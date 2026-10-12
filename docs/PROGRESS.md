@@ -1,14 +1,19 @@
 # Awl progress
 
-Updated: 2026-10-12. Only documentation exists. No Cargo workspace or application has been built or run.
+Updated: 2026-10-12. Phase 1 authorized in checkpoints; 1a now IN PROGRESS. Phases 2 onward remain unauthorized.
 
 | Piece | Status | Evidence / remaining work |
 | --- | --- | --- |
 | Architecture document preparation | DONE | ARCHITECTURE.md covers all requested topics, with primary-source links, explicit unresolved feasibility and phase gates. Documentation validation recorded below. This status means the document was written, not that the architecture works or is approved. |
-| Architecture review / roadmap phase 0 | IN PROGRESS | Initial review received: D005/D006/D007/D010 approved, D008 deferred, D009 scope accepted. Required continuous-frame revision written; next user confirmation pending. |
+| Architecture review / roadmap phase 0 | DONE | User confirmed revised documentation and lifted D011 for Phase 1 only, with checkpoint stops. |
 | Frame architecture revision | DONE | ARCHITECTURE.md section 4A compares click-through and both motion paths, sparse textures, work area/fullscreen; revised material/WPE/provider scope and phase gates recorded. Documentation done only; no prototype measurements exist. |
 | Decisions and progress records | DONE | DECISIONS.md distinguishes user requirements, proposals and unresolved research; this file records actual implementation status. |
-| Native feasibility / workspace (phase 1) | NOT STARTED | Awaiting next user confirmation. No Cargo.toml, Rust files, executable, video or trace. Gate: real per-monitor solid frame, app click-through, measured panel morph, zero idle presents, mixed DPI and work-area reservation; both motion prototypes and WPE notification experiment. Acrylic optional. |
+| Native feasibility / workspace (phase 1) | IN PROGRESS | 1a authorized and starting; full gate remains unmet. |
+| 1a — workspace/frame/input/mixed DPI | IN PROGRESS | Implementation and actual runtime/manual evidence pending. Cross-process click-through failure stops before 1b. |
+| 1b — reservation/taskbar/fullscreen | NOT STARTED | Taskbar default researched: preserve preference, optional supported auto-hide with restore. Helper/negotiation/fullscreen tests pending. |
+| 1c — motion comparison | NOT STARTED | Both prototypes and measurements pending. |
+| 1d — idle/topology/WPE/blur | NOT STARTED | No idle trace/topology/WPE result. Acrylic optional. |
+| Evidence reproduction guide | DONE | TESTING.md records exact capture steps/tool prerequisites and local versus user responsibilities. Presence of the guide does not establish passing runtime evidence. |
 | UI foundation (phase 2) | NOT STARTED | No implementation/evidence. |
 | Config and packages (phase 3) | NOT STARTED | No implementation/evidence. |
 | Taskbar (phase 4) | NOT STARTED | No implementation/evidence. |

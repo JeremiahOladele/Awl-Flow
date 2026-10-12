@@ -1,6 +1,6 @@
 # Awl architecture
 
-Date: 2026-10-12. Status: revised design awaiting user review. D005/D006/D007/D010 are approved with the amendments below; native plugins are deferred. Phase 1 requires the user's next confirmation before code starts. No executable, renderer, UI, or integration has been implemented. Examples below define contracts, not working features.
+Date: 2026-10-12. Status: revised design confirmed; Phase 1 only authorized, split into checkpoints 1a–1d with a report/stop after each. D005/D006/D007/D010 are approved; native plugins and phases 2 onward remain unauthorized. Implementation evidence and limitations live in PROGRESS.md; contracts here do not imply working features.
 
 ## 1. Constraints and scope
 
@@ -121,6 +121,21 @@ Reserve persistent inner frame insets so maximized windows stop at the frame's i
 One appbar HWND normally describes one edge band; do not register the full-monitor overlay as a monitor-sized appbar. Phase 1 must test nonrendering edge-sized reservation helper HWNDs (up to four per monitor) owned by the overlay lifecycle. They are reservation infrastructure, not additional UI windows; report their count. Hidden-helper participation in shell negotiation is unproven and must be tested. If supported reservation requires additional visible surfaces or invasive global work-area mutation, return that architecture conflict for review. Do not use `SPI_SETWORKAREA` to trample Explorer's work area as an unreviewed shortcut.
 
 Default fullscreen policy: dismiss panels, cancel motion/visualizer, hide the overlay on affected monitors and yield z-order without taking focus. React to appbar fullscreen notifications and foreground/location events; validate actual foreground bounds/style/state rather than confuse maximized with fullscreen. Restore on exit or foreground change. Keep persistent reservations stable by default during fullscreen because fullscreen apps normally use monitor bounds; test borderless and exclusive modes and record any need for event-driven reservation suspension. No geometry polling. Secure desktop/session lock also suspends drawing. Multi-monitor fullscreen hides only the covered frame(s); no stealing focus to force restoration.
+
+### Explorer taskbar coexistence policy (checkpoint 1b)
+
+| Option | Supported path / work-area interaction | Decision |
+| --- | --- | --- |
+| Leave native taskbar visible | Do not change Explorer's setting. Existing taskbar reservation remains; negotiate Awl insets against that work area, without double-counting Explorer's band | Proposed default for Phase 1: preserves Start, tray, recovery and user preferences. Awl's single overlay region excludes the native taskbar's actual area so it is visible/clickable; contour follows the available desktop boundary. This accessibility exception must be explicit in geometry, not an invisible topmost obstruction |
+| Supported auto-hide | User selects Settings > Personalization > Taskbar > Taskbar behaviors > Automatically hide the taskbar; alternatively documented `SHAppBarMessage(ABM_GETSTATE/ABM_SETSTATE)` | Optional explicit opt-in tested in 1b, not enabled now. Query saved auto-hide bit, journal original state before changing it, then verify actual state and native edge reveal. Auto-hide generally releases most native work-area reservation but retains an edge activation area; test each monitor, same-edge Awl collision and maximize behavior |
+| Keep user's existing auto-hide | Preserve setting and native edge reveal path; no journal/mutation | Also covered by default preserve policy. Cut a measured reveal corridor from Awl's region if needed; if reliable coexistence is impossible on the same edge, report and offer alternate bar placement rather than silently disable Explorer |
+| Hide/kill/reparent Explorer taskbar or mutate private registry state | `ShowWindow` on discovered Explorer HWNDs does not establish a supported shell policy and work-area synchronization; private registry writes are not a contract | Excluded. Do not kill Explorer or spoof its taskbar class to hide it |
+
+Documented taskbar state messages expose auto-hide; `ABM_SETSTATE` returning TRUE alone is insufficient verification. `ABM_GETSTATE` does not return the always-on-top bit on modern Windows, so preserve/restore the meaningful auto-hide setting rather than claim an exact modern z-order roundtrip. [Microsoft: ABM_GETSTATE](https://learn.microsoft.com/en-us/windows/win32/shell/abm-getstate), [Microsoft: ABM_SETSTATE](https://learn.microsoft.com/en-us/windows/win32/shell/abm-setstate)
+
+For optional application-managed auto-hide, restore on normal exit and expose a recovery command using the journal before that mode can ship. After crash, user can always restore through Windows Settings independently of Awl. Re-read current state before restoring; do not overwrite a setting the user changed meanwhile. Test restart/crash recovery and primary/secondary taskbar differences. No taskbar-state change in 1a. Fullscreen policy continues to yield to the application without disabling Explorer.
+
+Checkpoint 1b records baseline monitor/work rectangles and native taskbar bounds/state, then negotiated helper reservations, maximize and edge reveal before/during/after Awl, Explorer restart, Awl exit, optional auto-hide restore and fullscreen. Hidden appbar helpers are an experiment; native taskbar policy and four-edge reservation must work together. Automatic contour adjustment/topology handling is 1d; 1a only records initial monitor geometry and leaves Explorer untouched.
 
 ## 5. Retained UI, input, DPI, and accessibility
 
@@ -262,7 +277,7 @@ Phases are sequential where dependencies apply. All implementation phases are NO
 
 | Phase | Deliverable | Verifiable exit gate |
 | --- | --- | --- |
-| 0 — Architecture review | Revised document, decisions and progress | Initial review recorded; user confirms this revision before Phase 1 code. Documentation-only commit exists |
+| 0 — Architecture review | Revised document, decisions and progress | Confirmed by user; Phase 1 only authorized with four checkpoint stops |
 | 1 — Native feasibility and workspace | One overlay HWND per monitor, real solid frame and extending panel, both motion prototypes | Build/check/clippy pass; video shows per-monitor drawn frame, real apps visible and clickable underneath, concave panel morph at measured display refresh rate, mixed-DPI move/reconfiguration and work-area reservation. Trace shows **zero Awl presents when unchanged and idle**, no polling and blocked waits. Compare A/B CPU/GPU/frame timing/memory/input evidence and recommend one; verify fullscreen yield and region alignment. Log whether Wallpaper Engine changes emit notifications; negative finding is allowed. No external runtime. Blur is a separate optional rectangular-panel experiment and cannot block this gate |
 | 2 — UI foundation | Real layout, controls, text input, focus, scrolling, UIA | Meaningful layout/hit-test tests; actual editable Unicode/IME text, keyboard operation and screen-reader navigation; mixed-DPI screenshots; scrolling/transition input alignment and no idle pacing |
 | 3 — Config and package foundation | Single config, atomic reload, template/icon imports | Valid replacement visibly redesigns live surfaces; invalid/partial saves preserve them; rename/overflow tests; migrations/rollback; malicious ZIP suite proves containment, bounds, collision and reparse rejection; no permissions silently granted |
@@ -277,8 +292,10 @@ Phases are sequential where dependencies apply. All implementation phases are NO
 
 Performance results must specify wallpaper type, monitors/resolutions, enabled surfaces/plugins, hardware, OS build and sampling method. Separate Awl from Wallpaper Engine/DWM consumption; do not hide helper costs. Screenshots establish appearance, traces establish idle/animation behavior, and fault tests establish recovery. Until measurements exist, RAM and CPU remain targets.
 
+Phase 1 checkpoint order: **1a** workspace + per-monitor solid frame + real cross-process click/double-click/drag/scroll/focus at mixed DPI; **1b** helper reservation + native taskbar coexistence + fullscreen yield; **1c** motion A/B and section 4A measurements; **1d** zero-present idle ETW trace + topology changes + Wallpaper Engine notification test + optional blur. Stop/report after each. If 1a cannot achieve click-through with the continuous frame, stop and present alternatives before any further checkpoint; multiple rendered HWNDs still require explicit approval. Reproduction and evidence responsibilities: [TESTING.md](TESTING.md).
+
 ## 12. Review decisions and open risks
 
-Review outcome: workspace/frame direction D005, Windows 22621+ D006, TOML D007 and updates D010 are approved. Native runtime D008 is deferred: declarative extensions only until the core works. D009 is accepted as an honest finding with surface-open/settings-message/manual refresh allowed for v1. D011 is amended for Phase 1 only, but **this revision must receive the user's next confirmation before any code begins**. No later phase is authorized by that confirmation.
+Review outcome: workspace/frame direction D005, Windows 22621+ D006, TOML D007 and updates D010 are approved. Native runtime D008 is deferred. D009 is accepted with surface-open/settings-message/manual refresh for v1. D011 is lifted for **Phase 1 only**; the user confirmed the revision and instructed 1a to begin. Stop at every checkpoint; phases 2 onward remain unauthorized.
 
 First implementation must prove solid continuous geometry, cross-process click-through, both motion alternatives, idle quiescence, work-area reservation and mixed-DPI behavior. Acrylic is optional. Open risks include region/compositor alignment, reservation helper compatibility, noninteractive desktop decoration, tray hosting and cross-app notification access, foreground activation restrictions, monitor identity and cache pressure. Native sandbox research remains deferred. None is reported as solved. Record choices and measurements in DECISIONS.md and PROGRESS.md.

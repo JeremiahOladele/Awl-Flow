@@ -1,0 +1,251 @@
+[
+  {
+    "label": "01-click-focus",
+    "time": "2026-10-12T14:44:34.638Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "input-test.txt - Notepad"
+    },
+    "focused": "134 document (settable, string) Text editor Value: Awl input test line 001 — click selection drag scroll focus. Awl input test line 002 — click selection drag scroll focus. Awl input test line 003 — click selection drag ",
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "02-typed-marker",
+    "time": "2026-10-12T14:45:04.320Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "input-test.txt - Notepad"
+    },
+    "focused": "134 document (settable, string) Text editor Value: Awl input test line 001 — click selection drag scroll focus. Awl input test line 002 — click selection drag scroll focus. Awl input test line 003 — click selection drag ",
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "02-typed-marker",
+    "time": "2026-10-12T14:45:31.056Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "input-test.txt - Notepad"
+    },
+    "focused": "134 document (settable, string) Text editor Value: Awl input test line 001 — click selection drag scroll focus. Awl input test line 002 — click selection drag scroll focus. Awl input test line 003 — click selection drag ",
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "02-typing-retry",
+    "time": "2026-10-12T14:47:08.027Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "focused": "134 document (settable, string) Text editor Value: Awl input test line 001 — click selection drag scroll focus. Awl input test line 002 — click AWL_FOCUS_125_PERCENT selection drag scroll focus. Awl input test line 003 —",
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "03-double-click-word",
+    "time": "2026-10-12T14:47:43.443Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "focused": "134 document (settable, string) Text editor Value: Awl input test line 001 — click selection drag scroll focus. Awl input test line 002 — click AWL_FOCUS_125_PERCENT selection drag scroll focus. Awl input test line 003 —",
+    "selected": "selection",
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "04-drag-selection",
+    "time": "2026-10-12T14:48:40.170Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "focused": "134 document (settable, string) Text editor Value: Awl input test line 001 — click selection drag scroll focus. Awl input test line 002 — click AWL_FOCUS_125_PERCENT selection drag scroll focus. Awl input test line 003 —",
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "04-drag-selection-retry",
+    "time": "2026-10-12T14:49:54.252Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "focused": "134 document (settable, string) Text editor Value: Awl input test line 001 — click selection drag scroll focus. Awl input test line 002 — click AWL_FOCUS_125_PERCENT selection drag scroll focus. Awl input test line 003 —",
+    "selected": " input test line 004 — click selection drag scroll focus.\nAwl input test line 005 — click selection drag scroll focus.\nAwl input test line 006 — click selection ",
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "05-scroll-down",
+    "time": "2026-10-12T14:50:16.853Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "05-scroll-down-settled",
+    "time": "2026-10-12T14:50:42.677Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "06-scroll-up",
+    "time": "2026-10-12T14:51:12.883Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "06-scroll-up-settled",
+    "time": "2026-10-12T14:51:30.204Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 87,
+      "originY": 31
+    }
+  },
+  {
+    "label": "07-titlebar-drag",
+    "time": "2026-10-12T14:51:59.587Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "geometry": {
+      "width": 858,
+      "height": 690,
+      "originX": 212,
+      "originY": 31
+    }
+  },
+  {
+    "label": "08-maximized-frame",
+    "time": "2026-10-12T14:52:39.648Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "geometry": {
+      "width": 1280,
+      "height": 720,
+      "originX": 0,
+      "originY": 0
+    }
+  },
+  {
+    "label": "09-inner-corner-file-menu",
+    "time": "2026-10-12T14:53:09.489Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 525066,
+      "title": "*input-test.txt - Notepad"
+    },
+    "focused": "134 document (settable, string) Text editor Value: Awl input test line 001 — click selection drag scroll focus. Awl input test line 002 — click AWL_FOCUS_125_PERCENT selection drag scroll focus. Awl input test line 003 —",
+    "selected": " input test line 004 — click selection drag scroll focus.\nAwl input test line 005 — click selection drag scroll focus.\nAwl input test line 006 — click selection ",
+    "geometry": {
+      "width": 1280,
+      "height": 720,
+      "originX": 0,
+      "originY": 0
+    }
+  },
+  {
+    "label": "11-explorer-double-click-folder",
+    "time": "2026-10-12T14:58:26.208Z",
+    "window": {
+      "app": "process:C:\\Windows\\explorer.exe",
+      "id": 1180814,
+      "title": "1a-125pct - File Explorer"
+    },
+    "focused": "153 edit (settable, string) Address Bar ID: TextBox",
+    "geometry": {
+      "width": 787,
+      "height": 594,
+      "originX": 318,
+      "originY": 85
+    }
+  },
+  {
+    "label": "12-explorer-address-focus",
+    "time": "2026-10-12T14:59:14.366Z",
+    "window": {
+      "app": "process:C:\\Windows\\explorer.exe",
+      "id": 1180814,
+      "title": "navigation-test - File Explorer"
+    },
+    "focused": "153 edit (settable, string) Address Bar Value: C:\\Users\\jerem\\Desktop\\Awl-Rust\\evidence\\1a-125pct\\navigation-test ID: TextBox",
+    "selected": "C:\\Users\\jerem\\Desktop\\Awl-Rust\\evidence\\1a-125pct\\navigation-test",
+    "geometry": null
+  }
+]

@@ -25,6 +25,8 @@ Date: 2026-10-12. Revised architecture confirmed; Phase 1 only authorized with c
 | D019 | CHECKPOINT SCOPE | Create only working crates in 1a; broader UI/config/package/plugin/service crates wait for their authorized phase. Initial TOML frame/theme subset is genuine and static; no schema/hot-reload stubs. Operational diagnostic flags/logs and external evidence scripts are test instrumentation. |
 | D020 | ACCEPTED — user test adjustment | User explicitly authorized computer-use testing and accepted partial single-monitor evidence. Simultaneous mixed-DPI is UNAVAILABLE; 100% pass recorded separately. Stop for user to set 120%, then repeat at reported actual DPI. Sequential scale tests do not prove mixed-monitor transfers; no display-setting changes by agent. |
 | D021 | IMPLEMENTED — diagnostic improvement | Default log at LOCALAPPDATA/Awl/logs/phase1a.log; create explicit log parent folders. Toolwindow omission from sky's window list is recorded as a selection limitation, not an inferred startup failure. |
+| D022 | ACCEPTED — scale correction | User selected 125% rather than previously planned 120%. Second sequential run must use actual reported DPI; runtime confirms DPI 120 (125%) with 10/40/30-pixel frame/bar/radius. No simultaneous mixed-DPI claim. |
+| D023 | EVIDENCE RECORDED — checkpoint stop | 1a completed under user's accepted partial-evidence adjustment: actual 100% and 125% single-monitor passes with retained retry caveats. Simultaneous mixed-DPI/video helper gaps are UNAVAILABLE; full original hardware gate not claimed. No multiple rendered HWNDs or code change for 125% repeat. Stop/report before 1b. |
 
 ## Review history
 

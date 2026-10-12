@@ -1,6 +1,6 @@
 # 100% single-monitor computer-use pass
 
-Date: 2026-10-12. Local input test **DONE** with partial evidence accepted by user. Overall 1a remains IN PROGRESS awaiting the requested sequential 120% run. Simultaneous mixed DPI is **UNAVAILABLE**, not passing.
+Date: 2026-10-12. Local input test **DONE** with partial evidence accepted by user. At this report overall 1a awaited the second scale run; the subsequent [125% pass](../gui-125pct/README.md) completes the accepted partial scope. Simultaneous mixed DPI is **UNAVAILABLE**, not passing.
 
 Tested source accompanies this evidence commit. Release executable: 520,192 bytes, SHA-256 `26F162B2026D44FC6855A416C1474FA0BFBF884DB382956958292B4DF7E8D119`. Same embedded top-edge baseline (8-DIP frame, 32-DIP bar, 24-DIP radius, #18252D). Actual [runtime log](runtime.log) records PID 16088, one 1600×900 monitor at DPI 96, startup/shutdown counters 4 presents/1 commit. No ETW idle inference.
 
@@ -20,6 +20,6 @@ Input performed by the explicitly requested computer-use skill (`@oai/sky`, OS S
 
 Limits: video UNAVAILABLE through this helper. Snipping Tool selection returned `foreground window did not report a process id`, then no targetable recorder on reselection. Recorder opened for test was closed. Simultaneous mixed DPI/negative-coordinate monitor/monitor transfer/touch UNAVAILABLE. Not every pixel/edge or hardware input device was exercised; no animation/provider/work-area/idle checkpoint claim.
 
-The dedicated test text file was saved and closed; user's existing documents were not edited. No display/taskbar preference changed. Awl is stopped. User will set 120%; wait for that before restarting and repeat, recording actual DPI rather than assuming the requested percentage.
+The dedicated test text file was saved and closed; user's existing documents were not edited. No display/taskbar preference changed. Awl stopped after this pass. The originally planned 120% repeat was subsequently changed by the user to 125%; see the separate report for its verified actual DPI and results.
 
 After predictable log-location change, [tests](tests.txt) and [Clippy](clippy.txt) passed, release build and format check passed. Earlier launch warning does not imply renderer failure: sky excludes the tool overlay from selectable windows. Current default log is `%LOCALAPPDATA%\Awl\logs\phase1a.log`.

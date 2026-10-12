@@ -275,7 +275,7 @@ Rollback preserves package pins and restores a schema-compatible config snapshot
 
 ## 11. Phased roadmap and evidence gates
 
-Phases are sequential where dependencies apply. Phase 1 checkpoint 1a is IN PROGRESS; checkpoints 1b onward are NOT STARTED. Phases 2 onward remain unauthorized. No phase is DONE from compilation alone. Each gate attaches test output, machine/OS/GPU details and screenshots/video or traces where behavior requires them, tied to a commit.
+Phases are sequential where dependencies apply. Phase 1 checkpoint 1a is recorded DONE under the user's accepted single-monitor partial-evidence adjustment (100% and 125% runs; simultaneous mixed DPI and helper video UNAVAILABLE); checkpoints 1b onward are NOT STARTED. Full Phase 1 remains IN PROGRESS and phases 2 onward unauthorized. No phase is DONE from compilation alone. Each gate attaches test output, machine/OS/GPU details and screenshots/video or traces where behavior requires them, tied to a commit.
 
 | Phase | Deliverable | Verifiable exit gate |
 | --- | --- | --- |
@@ -296,7 +296,7 @@ Performance results must specify wallpaper type, monitors/resolutions, enabled s
 
 Phase 1 checkpoint order: **1a** workspace + per-monitor solid frame + real cross-process click/double-click/drag/scroll/focus at mixed DPI; **1b** helper reservation + native taskbar coexistence + fullscreen yield; **1c** motion A/B and section 4A measurements; **1d** zero-present idle ETW trace + topology changes + Wallpaper Engine notification test + optional blur. Stop/report after each. If 1a cannot achieve click-through with the continuous frame, stop and present alternatives before any further checkpoint; multiple rendered HWNDs still require explicit approval. Reproduction and evidence responsibilities: [TESTING.md](TESTING.md).
 
-Test adjustment approved by user: on the current single 1600×900 monitor, simultaneous mixed-DPI/monitor-transfer evidence is UNAVAILABLE and partial 1a evidence is accepted. Record 100% and later user-selected 120% runs separately, verifying actual DPI at each restart. This does not waive product multi-monitor support or convert sequential scale tests into mixed-DPI evidence. Wait for user scale change before the second run; 1b remains stopped.
+Test adjustment approved by user: on the current single 1600×900 monitor, simultaneous mixed-DPI/monitor-transfer evidence is UNAVAILABLE and partial 1a evidence is accepted. Actual 100% and user-selected 125% runs are recorded separately with verified DPI 96/120. This does not waive product multi-monitor support or convert sequential scale tests into mixed-DPI evidence. 1a report retains unavailable video and input-helper/retry caveats; 1b remains stopped.
 
 ## 12. Review decisions and open risks
 

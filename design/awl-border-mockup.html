@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Awl border mockup</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef2f5;--fg:#16212a;--card:#fff;--mut:#5b6b78;--line:#cfd8df;--ac:#2f7d8c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f161b;--fg:#e6edf1;--card:#18232b;--mut:#8ea0ad;--line:#2a3944;--ac:#6cc3d2}}
+:root[data-theme="dark"]{--bg:#0f161b;--fg:#e6edf1;--card:#18232b;--mut:#8ea0ad;--line:#2a3944;--ac:#6cc3d2}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,"Segoe UI",sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:12px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr) 270px}
+@media(max-width:900px){.wrap{grid-template-columns:1fr}}
+#stage{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:10px;touch-action:none;user-select:none;background:radial-gradient(ellipse at 28% 18%,#e9a57a99,transparent 38%),radial-gradient(ellipse at 75% 30%,#9fc3e066,transparent 40%),linear-gradient(#2d5d8c,#183656 62%,#0e2238)}
+#cv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.win{position:absolute;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;z-index:2}
+.tb{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;cursor:move;border-bottom:1px solid var(--line);font-weight:600}
+.tb button{font:inherit;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:6px;padding:2px 8px}
+.bd{padding:10px;color:var(--mut);overflow:hidden;white-space:nowrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+#ctl label{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:6px 0;font-size:13px}
+#ctl input[type=range]{grid-column:1/3;width:100%;accent-color:var(--ac)}
+#ctl b{font-weight:600;color:var(--mut)}
+h2{font-size:15px;margin:10px 0 4px}
+p{margin:6px 0;color:var(--mut);font-size:13px}
+#st{font-weight:600;color:var(--fg)}
+button.m{font:inherit;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--fg);border-radius:6px;padding:4px 10px;margin-top:6px}
+</style></head><body>
+<div class="wrap">
+<div>
+<div id="stage">
+<div class="win" id="win"><div class="tb" id="tb"><span>Notepad (fake app)</span><button id="mx">Maximize</button></div>
+<div class="bd">Drag me toward the border.<br>Clicks here pass through the opening.<br>Line three of fake text<br>Line four of fake text<br>Line five of fake text</div></div>
+<canvas id="cv" width="960" height="540"></canvas>
+</div>
+<div class="card" style="margin-top:12px"><span id="st">Hover the stage</span>
+<p>Drag a panel (Dashboard, Launcher, Media) out of the border and release far away: it stays detached. Release close to home: it merges back. Drag or maximize the window: the border retreats and panels get pushed back.</p>
+<p>Frames drawn: <b id="fc">0</b> (stays still when nothing moves)</p></div>
+</div>
+<div class="card" id="ctl"><h2 style="margin-top:0">Border</h2><p>One full loop around the screen. Gaps split it into sections. Positions are % of the perimeter, clockwise from the top-left.</p></div>
+</div>
+<script>
+const W=960,H=540,P=2*(W+H),R=[0,W,W+H,2*W+H,P];
+const S={fil:20,mer:40,snap:90,cor:28,dbg:false};
+const G=[{c:25,w:0},{c:58,w:0},{c:88,w:0}],T={t:26};
+const secs=[{p:[8,20],d:150,l:'Dashboard'},{p:[66,77],d:90,l:'Launcher'},{p:[36,44],d:130,l:'Media'}].map(s=>({...s,de:s.d,ox:0,oy:0,drag:0,back:0,g:[0,0]}));
+const win={x0:300,y0:170,x1:660,y1:400},wt={...win};let sv={...win},isMax=false,dirty=1,frames=0;
+const $=id=>document.getElementById(id),stage=$('stage'),cx=$('cv').getContext('2d'),ctl=$('ctl');
+const toU=(e,p)=>e==0?p:e==1?p-W:e==2?W-(p-W-H):H-(p-2*W-H);
+function rbox(e,lo,hi,d,x){let x0,x1,y0,y1;
+ if(e==0){x0=lo;x1=hi;y0=-x;y1=d}else if(e==1){y0=lo;y1=hi;x0=W-d;x1=W+x}
+ else if(e==2){x0=lo;x1=hi;y0=H-d;y1=H+x}else{y0=lo;y1=hi;x0=-x;x1=d}
+ return[(x0+x1)/2,(y0+y1)/2,(x1-x0)/2,(y1-y0)/2]}
+function pieces(p0,p1,d,out){for(const k of[-P,0,P])for(let e=0;e<4;e++){
+ const a=Math.max(p0+k,R[e]),b=Math.min(p1+k,R[e+1]);if(b-a<2)continue;
+ const u0=toU(e,a),u1=toU(e,b);out.push(rbox(e,Math.min(u0,u1),Math.max(u0,u1),d,60))}}
+function secGeo(s){const p0=s.p[0]*P/100,e=p0<W?0:p0<W+H?1:p0<2*W+H?2:3;
+ const p1=Math.min(s.p[1]*P/100,R[e+1]-1),u0=toU(e,p0),u1=toU(e,p1);return{e,lo:Math.min(u0,u1),hi:Math.max(u0,u1)}}
+function secBox(s,ext){const g=secGeo(s),b=rbox(g.e,g.lo,g.hi,s.de,ext);b[0]+=s.ox;b[1]+=s.oy;return b}
+function pushDepth(s){if(s.ox||s.oy||s.drag)return s.d;const g=secGeo(s),m=14;let a,b,da;
+ if(g.e%2==0){a=win.x0;b=win.x1;da=g.e==0?win.y0-m:H-win.y1-m}else{a=win.y0;b=win.y1;da=g.e==1?W-win.x1-m:win.x0-m}
+ if(b+m<g.lo||a-m>g.hi)return s.d;return Math.max(0,Math.min(s.d,da))}
+function borderIntervals(){const cut=[];for(const g of G){if(g.w<=0)continue;let a=(g.c-g.w/2)*P/100,b=(g.c+g.w/2)*P/100;
+ if(a<0){cut.push([a+P,P]);a=0}if(b>P){cut.push([0,b-P]);b=P}cut.push([a,b])}
+ cut.sort((x,y)=>x[0]-y[0]);const out=[];let cur=0;for(const[a,b]of cut){if(a>cur)out.push([cur,a]);cur=Math.max(cur,b)}
+ if(cur<P)out.push([cur,P]);return out}
+function sd(x,y,b,r){const qx=Math.abs(x-b[0])-b[2]+r,qy=Math.abs(y-b[1])-b[3]+r,ax=Math.max(qx,0),ay=Math.max(qy,0);
+ return Math.sqrt(ax*ax+ay*ay)+Math.min(Math.max(qx,qy),0)-r}
+const smin=(a,b,k)=>{if(k<=0)return Math.min(a,b);const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k/4};
+const smax=(a,b,k)=>-smin(-a,-b,k);
+function frame(){const B=[];for(const[p0,p1]of borderIntervals())pieces(p0,p1,T.t,B);
+ const m=14,w=[(win.x0+win.x1)/2,(win.y0+win.y1)/2,(win.x1-win.x0)/2+m,(win.y1-win.y0)/2+m];
+ return{B,w,S:secs.map(s=>secBox(s,s.drag||s.ox||s.oy?0:40)),k:Math.min(S.fil,T.t-1)}}
+function fld(x,y,F){let db=1e9;for(const b of F.B)db=smin(db,sd(x,y,b,14),S.cor);
+ db=smax(db,-sd(x,y,F.w,18),12);
+ const fil=smin(db,Math.min(x,y,W-x,H-y),F.k);
+ let dm=db;for(const s of F.S)dm=smin(dm,sd(x,y,s,20),S.mer);
+ return Math.min(fil,dm)}
+const off=document.createElement('canvas');off.width=W/2;off.height=H/2;
+const oc=off.getContext('2d'),img=oc.createImageData(W/2,H/2);
+function draw(){const F=frame(),d=img.data,c=S.dbg?[230,70,70]:[24,37,45];let i=0;
+ for(let j=0;j<H/2;j++)for(let k=0;k<W/2;k++){const v=fld(k*2+1,j*2+1,F);
+  d[i++]=c[0];d[i++]=c[1];d[i++]=c[2];d[i++]=Math.max(0,Math.min(1,.5-v/2))*245}
+ oc.putImageData(img,0,0);cx.clearRect(0,0,W,H);cx.imageSmoothingEnabled=true;cx.drawImage(off,0,0,W,H);
+ cx.fillStyle='#e6edf1';cx.font='600 15px system-ui,sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+ F.S.forEach((b,n)=>cx.fillText(secs[n].l,b[0],b[1]));
+ frames++;$('fc').textContent=frames}
+function place(){const f=(k,v,t)=>win[k]=win[k];
+ const el=$('win');el.style.left=win.x0/W*100+'%';el.style.top=win.y0/H*100+'%';
+ el.style.width=(win.x1-win.x0)/W*100+'%';el.style.height=(win.y1-win.y0)/H*100+'%'}
+function tick(){let m=dirty;dirty=0;
+ for(const k in win){const d=wt[k]-win[k];if(Math.abs(d)>.3){win[k]+=d*.2;m=1}else if(win[k]!=wt[k]){win[k]=wt[k];m=1}}
+ for(const s of secs)if(s.back){s.ox*=.78;s.oy*=.78;if(Math.abs(s.ox)+Math.abs(s.oy)<.4){s.ox=s.oy=0;s.back=0}m=1}
+ for(const s of secs){const t=pushDepth(s);if(Math.abs(t-s.de)>.3){s.de+=(t-s.de)*.25;m=1}else if(s.de!=t){s.de=t;m=1}}
+ if(m){place();draw()}requestAnimationFrame(tick)}
+const pt=e=>{const r=stage.getBoundingClientRect();return[(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]};
+function hit(x,y){const F=frame();for(let n=secs.length-1;n>=0;n--)if(sd(x,y,secBox(secs[n],0),20)<0)return{s:secs[n]};
+ return fld(x,y,F)<0.5?{border:1}:{}}
+let drag=null;
+stage.addEventListener('pointerdown',e=>{const[x,y]=pt(e),h=hit(x,y);
+ if(h.s){drag=h.s;h.s.drag=1;h.s.back=0;h.s.g=[x-h.s.ox,y-h.s.oy];stage.setPointerCapture(e.pointerId);e.stopPropagation();e.preventDefault()}
+ else if(h.border){e.stopPropagation();e.preventDefault()}},true);
+stage.addEventListener('pointermove',e=>{const[x,y]=pt(e);
+ if(drag){drag.ox=x-drag.g[0];drag.oy=y-drag.g[1];dirty=1;return}
+ const h=hit(x,y);$('st').textContent=h.s?'Over an Awl panel: drag to detach':h.border?'Over the Awl border: click is captured':'Over the opening: click passes through to the app'});
+stage.addEventListener('pointerup',()=>{if(drag){drag.drag=0;if(Math.hypot(drag.ox,drag.oy)<S.snap)drag.back=1;drag=null;dirty=1}});
+let wd=null;
+$('tb').addEventListener('pointerdown',e=>{if(e.target.id=='mx')return;const[x,y]=pt(e);wd={x,y,o:{...wt}};$('tb').setPointerCapture(e.pointerId)});
+$('tb').addEventListener('pointermove',e=>{if(!wd||isMax)return;const[x,y]=pt(e),dx=x-wd.x,dy=y-wd.y;
+ wt.x0=wd.o.x0+dx;wt.x1=wd.o.x1+dx;wt.y0=wd.o.y0+dy;wt.y1=wd.o.y1+dy;win.x0=wt.x0;win.x1=wt.x1;win.y0=wt.y0;win.y1=wt.y1;dirty=1});
+$('tb').addEventListener('pointerup',()=>wd=null);
+$('mx').onclick=()=>{if(!isMax){sv={...wt};Object.assign(wt,{x0:0,y0:0,x1:W,y1:H})}else Object.assign(wt,sv);isMax=!isMax;$('mx').textContent=isMax?'Restore':'Maximize';dirty=1};
+function row(l,min,max,v,f){const d=document.createElement('label');d.innerHTML=`<span>${l}</span><b>${v}</b><input type="range" min="${min}" max="${max}" value="${v}">`;
+ const i=d.querySelector('input'),b=d.querySelector('b');i.oninput=()=>{b.textContent=i.value;f(+i.value);dirty=1};ctl.append(d);return i}
+row('Border thickness',8,60,T.t,v=>T.t=v);row('Inner corner radius',0,60,S.cor,v=>S.cor=v);
+const gh=document.createElement('h2');gh.textContent='Divide the border (width 0 = no gap)';ctl.append(gh);
+const gi=G.map((g,n)=>[row('Gap '+(n+1)+' position %',0,100,g.c,v=>g.c=v),row('Gap '+(n+1)+' width %',0,30,g.w,v=>g.w=v)]);
+const setG=a=>a.forEach((v,n)=>v.forEach((x,k)=>{const i=gi[n][k];i.value=x;i.dispatchEvent(new Event('input'))}));
+function btn(t,f){const b=document.createElement('button');b.className='m';b.style.marginRight='6px';b.textContent=t;b.onclick=()=>{f();dirty=1};ctl.append(b)}
+btn('Full border',()=>setG([[25,0],[58,0],[88,0]]));btn('Split into 3',()=>setG([[25,6],[58,6],[88,6]]));
+const h2=document.createElement('h2');h2.textContent='Shape feel';ctl.append(h2);
+row('End fillet (short, round)',2,25,S.fil,v=>S.fil=v);row('Merge blend (surface tension)',0,80,S.mer,v=>S.mer=v);row('Snap-back distance',20,200,S.snap,v=>S.snap=v);
+const dl=document.createElement('label');dl.innerHTML='<span>Tint the input region red</span><input type="checkbox">';dl.querySelector('input').onchange=e=>{S.dbg=e.target.checked;dirty=1};ctl.append(dl);
+const rb=document.createElement('button');rb.className='m';rb.textContent='Reset panels';rb.onclick=()=>{secs.forEach(s=>s.back=1);dirty=1};ctl.append(rb);
+place();requestAnimationFrame(tick);
+</script></body></html>

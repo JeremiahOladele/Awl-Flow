@@ -1,32 +1,39 @@
 # Awl progress
 
-Updated: 2026-10-12. Phase 1 authorized in checkpoints; 1a now IN PROGRESS. Phases 2 onward remain unauthorized.
+Updated: 2026-10-12. B0 documentation preparation complete, owner review PENDING. B1–B4 NOT STARTED and require confirmation; phases 2 onward unauthorized. Historical 1a stays DONE under owner-accepted partial evidence. The old unstarted 1b–1d plan is superseded.
 
-| Piece | Status | Evidence / remaining work |
+## Current B0 record
+
+| Piece | Status | Evidence / boundary |
 | --- | --- | --- |
-| Architecture document preparation | DONE | ARCHITECTURE.md covers all requested topics, with primary-source links, explicit unresolved feasibility and phase gates. Documentation validation recorded below. This status means the document was written, not that the architecture works or is approved. |
-| Architecture review / roadmap phase 0 | DONE | User confirmed revised documentation and lifted D011 for Phase 1 only, with checkpoint stops. |
-| Frame architecture revision | DONE | ARCHITECTURE.md section 4A compares click-through and both motion paths, sparse textures, work area/fullscreen; revised material/WPE/provider scope and phase gates recorded. Documentation done only; no prototype measurements exist. |
-| Decisions and progress records | DONE | DECISIONS.md distinguishes user requirements, proposals and unresolved research; this file records actual implementation status. |
-| Native feasibility / workspace (phase 1) | IN PROGRESS | 1a recorded under accepted partial-evidence adjustment; 1b–1d have not started, full Phase 1 gate remains unmet. |
-| 1a — workspace/frame/input/mixed DPI | DONE | Accepted partial scope: actual single-monitor 100% and 125% screenshot/input passes; native probes, tests/build and self-contained executable evidence. Simultaneous mixed DPI/video through helper UNAVAILABLE, not passing. All caveats below remain open for later hardware validation. No multiple rendered HWND fallback adopted. |
-| 1a — 125% sequential pass | DONE | [125% report](evidence/phase1a/gui-125pct/README.md). Same binary as 100%; actual DPI 120, frame/bar/radius 10/40/30 pixels. Click/verified typing, double-click, drag, scroll, window movement, Explorer and visible frame recorded. Initial unverified attempts/retries retained; not an error-free-first-attempt claim. |
-| 1a — 100% computer-use input pass | DONE | Actual Notepad/Explorer OS-input tests and screenshots pass; [report](evidence/phase1a/gui-100pct/README.md). Partial evidence accepted by user. Video and simultaneous mixed DPI UNAVAILABLE; 120% sequential run pending. This is not completion of the full original gate. |
-| 1b — reservation/taskbar/fullscreen | NOT STARTED | Taskbar default researched: preserve preference, optional supported auto-hide with restore. Helper/negotiation/fullscreen tests pending. |
-| 1c — motion comparison | NOT STARTED | Both prototypes and measurements pending. |
-| 1d — idle/topology/WPE/blur | NOT STARTED | No idle trace/topology/WPE result. Acrylic optional. |
-| Evidence reproduction guide | DONE | TESTING.md records exact capture steps/tool prerequisites and local versus user responsibilities. Presence of the guide does not establish passing runtime evidence. |
-| UI foundation (phase 2) | NOT STARTED | No implementation/evidence. |
-| Config and packages (phase 3) | NOT STARTED | No implementation/evidence. |
-| Taskbar (phase 4) | NOT STARTED | No implementation/evidence. |
-| Start Menu (phase 5) | NOT STARTED | No implementation/evidence. |
-| Providers/drawer/launcher/tray (phase 6) | NOT STARTED | Section 9A lists notifications/history, Wi-Fi/Bluetooth/volume/brightness/battery, media, dashboard tabs, `>` command mode, tray host and widgets/visualizer. System notifications, tray, live stats and hardware support unresolved; no implementation/evidence. |
-| Wallpaper adaptation (phase 7) | NOT STARTED | V1 refresh on surface open/settings-change/manual action accepted; universal push integration not required. Phase 1 notification test has not run. |
-| Declarative extensions (phase 8) | NOT STARTED | Declarative packages only; no implementation/evidence. |
-| Native executable plugins (future, deferred) | NOT STARTED | D008 deferred until core shell works and separate review; no host or sandbox implemented. |
-| Updates and channels (phase 9) | NOT STARTED | No release/build/update infrastructure. |
-| Performance/compatibility (phase 10) | NOT STARTED | CPU/RAM targets unmeasured. |
-| Replacement shell (phase 11) | NOT STARTED | No shell registration changes. |
+| B0 documentation preparation | DONE | ARCHITECTURE/DECISIONS/TESTING revised for owner request; pinned complete script read, six independent plan reports, documentation checks below. DONE means documents prepared, not implementation or review approval |
+| B0 owner confirmation | NOT STARTED | Stop here for review; no feature/test generator code authorized before confirmation |
+| B1 border/gaps/config/input | NOT STARTED | Golden generator, Rust parity/properties and new-boundary runtime evidence do not exist |
+| B2 real windows/tracking | NOT STARTED | No new hooks/retreat/maximize/fullscreen/Explorer recovery evidence |
+| B3 sections/content/push | NOT STARTED | No native section content/clipping/depth evidence |
+| B4 detach/motion/idle comparison | NOT STARTED | No new frame/contour/region/GPU/memory measurements or idle ETW; B recommendation is unmeasured |
+| Whole Phase 1 | IN PROGRESS | Historical 1a accepted; B1–B4 and carried required topology/fullscreen/WPE research remain. Optional acrylic does not block |
+| Mixed-DPI/negative-coordinate monitor | NOT STARTED | UNAVAILABLE on one 1600×900 monitor; sequential 100%/125% evidence retained, not mixed-DPI |
+| Browser inspection of new reference | NOT STARTED | BLOCKED: browser tool disallowed local file URL. Complete source read; no visual interaction/screenshot claimed |
+| Native video / unaided first-click | NOT STARTED | Current helper video path unavailable in 1a; target activation prevents isolated unaided first-click proof. Owner physical input/video required unless verified capability changes |
+| Optional reservation/helper experiment | NOT STARTED | Deferred future mode; no default appbars or work-area changes |
+| Explorer taskbar design | NOT STARTED | OPEN policy; no settings changes. B2 reachability/conflict evidence required |
+| Topology/resume / Wallpaper Engine notification / optional blur | NOT STARTED | Carried compatibility/research items; no new result |
+| Phases 2–11, declarative packages/providers/updates | NOT STARTED | Earlier architecture retains scope/gates; unauthorized. Native plugins still deferred |
+
+Current workspace limitation: Cargo.toml, crates/apps/config/build files and old measurement scripts were already deleted when B0 began. Their deletions are preserved and excluded from this docs commit. No current binary, tests, Clippy, build or native run is claimed; current build validation NOT APPLICABLE (source absent). The inherited PROGRESS prefix claiming a new restart implements sections/carves/tests was unsupported and is replaced by this record. BORDER_SYSTEM remains unmodified as competing input, explicitly superseded by owner semantics. Historical 1a evidence below remains valid for its tested commits.
+
+Reference: design/awl-border-mockup.html copied from owner's Downloads attachment with matching SHA-256907BF05A720165BB1FBAAB2B9415A43778599AA91662B857337F6B0B38781A24. Complete script inspected; browser opening rejected by tool security policy. No feature code/test scripts written in B0.
+
+Independent agents: three child agents, each writing a separate report for two roles sequentially. Geometry and adversarial share one agent, visual and tracking another, input and performance another; role passes are separate, but six separate agent identities are NOT claimed. Agents wrote plans/reviews only, no product code. [Role index](evidence/subagents/README.md). B0 plan PASS/with issues never waives future runtime gates; adversarial observed issues and semantic proposals remain listed for owner review.
+
+## B0 documentation verification
+
+[Actual documentation check record](evidence/subagents/b0-documentation-verification.md). Checks recorded after edits: exact reference-copy hash; all four requested documents and six role reports exist/nonempty; local Markdown links checked; balanced Markdown fences; decision/checkpoint/role coverage checked; git diff --check. No Cargo/build success or runtime measurements are implied. Final commit identifies the reviewed documentation snapshot. STOP for owner review.
+
+## Historical 1a and prior documentation record
+
+The following dated records describe the original native spike only. Their startup counters/geometry probes are not B-series performance evidence. User accepted partial 100%/125% evidence, including retries and unavailable simultaneous mixed-DPI/video. New geometry must earn new evidence.
 
 ## Documentation verification
 

@@ -1,95 +1,150 @@
-# Phase 1 evidence reproduction (Windows)
+# B-series evidence reproduction (Windows)
 
-Use Windows 11 22621+, native x64 hardware, Explorer running. Run Awl unelevated; only tracing tools may need Administrator. Each checkpoint stops for review. Do not mark DONE from compile, geometry probes or a single screenshot.
+Date: 2026-10-12. B0 is docs/test-plan preparation only; no new commands below have been run against a B-series executable. Current Cargo/source/tools are absent. Historical 1a remains accepted; old 1b–1d/reservation testing is superseded. B1–B4 stop separately for owner review. Never mark DONE from compile or reference mockup output.
 
-## Evidence ownership and environment
+## Environment and responsibility
 
-This agent has a local Windows shell, Rust 1.96.0, cached `windows` 0.62.2, MSVC, Windows build 26200, Intel UHD Graphics, WPR 10.0.26100 and WPA available. It can build/run the actual executable, enumerate real attached monitor/DPI data, inspect native HWND/region/present diagnostics, run meaningful geometry tests and attempt captures supported by installed tools/permissions. These capabilities are not evidence until the run is attached in PROGRESS.md.
+Agent environment previously ran native Rust/window probes and real @oai/sky SendInput/UIA screenshots on Windows 11 build 26200, Intel UHD Graphics, one 1600×900 monitor at 100%/125%. Tool availability must be rechecked for each run; current source absence prevents new builds. Agents can prepare documentation, future golden/properties/fuzz tests, offscreen reference/Rust comparisons, actual native screenshot/input evidence where helper permits, and external measurements/traces if permissions/tools allow. All B-series runtime evidence is NOT STARTED.
 
-Correction after reading/initializing the computer-use skill: native interactive automation **is available** through `@oai/sky` in node_repl. It can inject OS input into real apps and capture screenshots. The earlier claim of unavailable native control was incorrect. The helper activates targets before input, so this verifies input delivery and editor/field focus but does not isolate unaided foreground switching from a mouse click. It cannot fabricate a second monitor or replace physical mixed-DPI testing with math tests. Trace elevation/tool limits are recorded, never called passing; GPU/idle/motion evidence remains pending for its checkpoint.
+Owner must supply a second physical monitor for simultaneous mixed DPI/negative-origin/transfer tests (currently UNAVAILABLE), physical unaided-first-click evidence because helper input activates targets, and video if Snipping Tool remains untargetable. User changes display scale; agent does not alter settings. GPU/ETW evidence requiring elevation or unsupported tools must be owner-produced if agent cannot collect it. Use dedicated test fixtures rather than personal documents.
 
-User accepted partial evidence on one 1600×900 monitor. Simultaneous mixed-DPI/negative-coordinate-monitor testing is **UNAVAILABLE** on this hardware. Actual completed runs are 100% (DPI 96) and user-selected **125% (DPI 120)**, replacing the originally planned 120%. Restart Awl at each user-selected scale and record actual DPI. These are sequential single-monitor scale runs, not mixed-DPI monitor-transfer evidence. Do not change display settings on the user's behalf. The helper emits DPI-adjusted captures at 125%; never infer native monitor resolution from their dimensions.
+Browser local-file opening was rejected by tool security policy; complete HTML script read, exact copy/hash pinned. Reference browser interaction/video is BLOCKED for the agent, not passing. Owner can open the file normally and attach reference captures. Fake Notepad/labels in the HTML are not native evidence.
 
-In the 100% run, Snipping Tool's selection overlay was not targetable: `get_window_state` returned `foreground window did not report a process id`, and reselection found no recorder target. Video is **UNAVAILABLE through this helper for that pass**; original screenshot/action evidence is retained. The user can produce video manually using the sequence below. Wallpaper Engine availability is verified separately in 1d.
+## Baseline and identity (after checkpoint authorization)
 
-## Reproducible run folder and baseline
+Use unelevated Windows 11 22621+ with Explorer running. Leave taskbar settings unchanged. Development executable must be Awl-Rust-Dev.exe, own classes/IPC/quit identity, LOCALAPPDATA/Awl-Rust-Dev state. Never kill an existing WPF Awl by process name. Future dev shutdown/diagnostic flags are not implemented; record actual supported invocation once B1 exists.
 
-From PowerShell at repository root (adjust the path to your checkout):
+From repository root in PowerShell:
 
-```powershell
+~~~powershell
 $awlRoot = (Get-Location).Path
 $awlRun = Join-Path $awlRoot ('evidence\' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $awlRun -Force | Out-Null
 git rev-parse HEAD | Set-Content (Join-Path $awlRun 'commit.txt')
 git diff | Set-Content (Join-Path $awlRun 'working-diff.patch')
-rustc -Vv | Set-Content (Join-Path $awlRun 'rust.txt')
 Get-CimInstance Win32_OperatingSystem | Select-Object Caption,BuildNumber | Format-List | Out-File (Join-Path $awlRun 'os.txt')
 Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List | Out-File (Join-Path $awlRun 'gpu.txt')
-cargo test --workspace 2>&1 | Tee-Object (Join-Path $awlRun 'tests.txt')
-cargo build --release 2>&1 | Tee-Object (Join-Path $awlRun 'build.txt')
-Get-FileHash .\target\release\Awl.exe | Format-List | Out-File (Join-Path $awlRun 'binary-hash.txt')
-```
+~~~
 
-Attach active config, Awl's diagnostic log and release PDB. Record Settings > System > Display: arrangement, primary monitor, pixel resolution, scale, HDR and Advanced display refresh rate per monitor. Use two physical monitors at 100% and 150% (or record actual different scales); include a monitor left of primary for negative coordinates. Do not change desktop scale just to claim simultaneous mixed DPI. Note native taskbar preference and Wallpaper Engine state. Tests using `--diagnose` report system/region data, not manual input success.
+After source exists, save rustc -Vv, cargo test --workspace, cargo clippy --workspace --all-targets -- -D warnings, cargo fmt --all -- --check and cargo build --release output, checking exit codes. Hash actual Awl-Rust-Dev.exe, attach PDB/effective TOML/runtime log. Reject evidence if identity/config differ between captures.
 
-## 1a: real click-through and video
+Record Settings > System > Display arrangement, primary display, resolution, scale, HDR and Advanced display refresh for every monitor. Record native taskbar state, rcMonitor/rcWork and taskbar rectangles before/after Awl; default rcWork must stay unchanged (D014/D016). No helper appbar/auto-hide experiments in these checkpoints. Capture Wallpaper Engine state/version separately.
 
-1. Close any previous **Awl-Rust spike** instance using `--quit`; leave unrelated apps untouched. Open Explorer and Notepad normally, containing a real folder and enough text to scroll. Position windows so their controls/title bars lie inside the frame opening on each monitor, near all four inner corners and edges. Keep Explorer taskbar reachable. Launch `target\release\Awl.exe --config config\awl.toml --log evidence\YOUR-RUN\runtime.log`; use an existing run folder. With no `--config`, the executable uses its embedded copy of the same baseline. The default log is now `%LOCALAPPDATA%\Awl\logs\phase1a.log`, independent of launcher working directory; explicit log parent folders are created. Only frame/theme subset is implemented now; no hot reload. Use the same config and binary for all trials.
-2. Record the entire display, including frame and underlying apps. Use Windows Snipping Tool video for a selected monitor area (Win+Shift+R, select entire monitor, Start; stop and save MP4). Repeat each monitor. For simultaneous multi-monitor/higher-rate capture, use OBS Display Capture with cursor enabled; set canvas/output to combined desktop size and FPS to monitor rate if supported, disable rescaling, use hardware encoder, record MKV then File > Remux to MP4. Record capture tool version/settings. Video encoding is test tooling, not part of Awl.
-3. On each monitor: click Notepad and type a unique line (proves focus); double-click a word and show selection; drag-select several lines; wheel-scroll down/up; drag the real title bar; click Explorer navigation/address field and type a path; double-click a real folder and show it opens. Repeat near curved hole boundaries and with overlapping apps. Move the pointer visibly to each target. Frame clicks should stay with Awl, not reach the underlying app.
-4. Move the real app between 100%/150% monitors and repeat. Awl's per-monitor frame remains at DIP-scaled thickness and corners. Test touch if hardware exists; otherwise record unavailable. Save `1a-monitor-1.mp4`, `1a-monitor-2.mp4`, and a result sheet with action/monitor/pass/fail/time-in-video. Capture stills showing frame/curve continuity. Snipping Tool footage is functional evidence, not a 144-Hz timing measurement.
-5. Exit Awl using Ctrl+Alt+Shift+Q, or `target\release\Awl.exe --quit` from another terminal (requests WM_CLOSE on Awl's exact overlay class), then show Explorer still works. If overlay blocks interaction, use this shortcut/command or Task Manager > Awl > End task. Awl makes no shell registration/taskbar changes in 1a. On any input obstruction stop; do not continue to 1b or use multiple rendered HWNDs.
+## Video and native input
 
-## 1b: reservation/taskbar/fullscreen (not implemented in 1a)
+1. Open only dedicated Notepad text/Explorer fixture folder. Include enough lines for scroll and a word for double-click selection. Record PIDs/paths and bounds. Keep personal documents untouched. Start Awl using checkpoint's documented invocation/config; save native field/region generations and DPI metadata.
+2. Owner video path: open Snipping Tool, select Record (or Win+Shift+R), select whole monitor, Start; stop/save MP4. Include cursor/overlay/underlying windows. For simultaneous monitors/high refresh use OBS Display Capture, combined desktop dimensions, no rescaling, FPS equal to monitor refresh if supported, cursor enabled, hardware encoder; MKV then File > Remux to MP4. Save recorder version/settings. Capture video separately from definitive idle trace. Footage at30Hz cannot certify 144 Hz timing.
+3. For each actual boundary compute test points from production field snapshot, with pixels mapped to monitor-local DIPs; never guess geometry from an old screenshot. Use interior/exterior samples at least 3 physical pixels from contour, then separate 1–2px fringe samples. Helper 125% captures are DPI adjusted, not physical1600×900; save mapping and re-observe after every input.
+4. In Notepad opening: click/type unique marker, double-click word, drag-select lines, wheel down/up, title drag. Explorer: double-click real folder, click/type address. On band, inner corner, both gap ends/fillets and sections verify no underlying action; section drag later verifies Awl capture. Where no app lies underneath, absence of text change does NOT prove border capture: record native hit target/foreground plus observable action from actual window beneath.
+5. Unaided first-click: owner activates a different real app first, physically clicks Notepad through opening WITHOUT activation assistance, types marker and shows foreground/caret/text. Repeat 10 trials at opening/near boundary, preserve failures. Current sky activation-assisted clicks do not pass. Future no-activation API must be documented/independently verified before automated PASS.
+6. Repeat during/after moving bites and push/detach (video required for moving boundary), all four edges/corners. Repeat sequential 100%/125% using unchanged binary/config, actual DPI 96/120 verified. Simultaneous different scales/monitor transfer stay UNAVAILABLE until hardware exists. Touch unavailable unless hardware present.
+7. Record action, target PID, monitor/DPI, field/input generation, coordinates, expected capture/pass-through, observed result and video timestamp. Save original captures/failed attempts. On ANY unexpected cross-process obstruction stop; bring options before further feature work, no multiple rendered HWNDs.
 
-Capture baseline and after-start work rectangles, helper HWND count/bounds and native taskbar state using that checkpoint's diagnostics. Maximize real apps on each monitor; verify edges stop at the persistent frame and temporary panels do not resize the work area. Open native Start/tray, reveal an already auto-hidden taskbar, and test every same-edge collision. Exit Awl and compare work rectangles with baseline. Test helper hide/remove, Explorer restart, monitor disconnect, and crash cleanup separately; record limitations.
+## Checkpoint scenario matrix
 
-Default is preserve native preference. Optional auto-hide trial must record the original setting, enable it through Settings > Personalization > Taskbar > Taskbar behaviors, verify edge reveal and maximization, then restore the original setting through that same UI. App-managed auto-hide is not testable until the journal/restore command exists. Test an actual borderless fullscreen video/app and an exclusive fullscreen app where available: Awl yields only covered monitors, cancels motion, restores without focus theft. Maximized is not fullscreen.
+| Checkpoint | Scenario progression | Required evidence |
+| --- | --- | --- |
+| B1 | Full loop; each edge gap; three gaps 25/58/88 width6; seam/every corner gap; overlapping/touching/100%-width gaps; thickness/radius/fillet cap; owner-reviewed legacy migration staging | Golden/property outputs, fixed renders/crops/metrics and boundary input, no missing gap/extra thickness |
+| B2 | Move Notepad toward/along every edge; resize across margin; maximize/restore/minimize/show/close; Win+arrow snap; two overlapping windows; virtual desktop switch; Explorer restart | Real bounds/events/redraw counters with video; eligibility; no stale bites; full covered-border removal; native taskbar/Start/tray reachable or explicit failure |
+| B3 | Each section attached, content crossing curved edges, window approaches overlapping/nonoverlapping along-edge ranges, depth to zero/recovery, multiwindow minimum clearance, detached/drag exemption | Native clipped real content, region probes/input, push timecurve at actual refresh, no placeholder provider data |
+| B4 | Drag one-axis/diagonal through finite neck pinch; release below/equal/above snap distance; detached reapproach; cancel/capture loss; snap interrupted | Original near/at/after pinch crops, clip/input generations/video; finite return/idle settle; A/B measurements |
 
-## 1c: frame intervals and resource measurements (future checkpoint)
+Explorer restart is a later controlled B2 test, not B0. Owner saves Explorer-dependent work, uses Task Manager > Windows Explorer > Restart, verifies taskbar reappears. Do not terminate WPF Awl. Owner creates/switches test virtual desktop/returns; attach state/events. Automation follows computer-use confirmations/restrictions; unavailable scenarios cannot be simulated and called native PASS.
 
-Install the official [PresentMon console release](https://github.com/GameTechDev/PresentMon/releases), store its version/help in evidence, and use the console executable path as `$awlPresentMon`. Run as Administrator if ETW permissions require. Use the same panel geometry, spring parameters, display mode and 20 open/close/reversal trials for A then B, repeated three times. Future checkpoint supplies the actual A/B trigger; do not claim a command exists now.
+Test relevant windows plus tool/invisible/cloaked/minimized cases; duplicate/irrelevant events must cause no presents/contour/region work. After destroy/reused HWND/shutdown/restart, hooks/handles/state return to baseline. Fullscreen yields only covered monitors; maximize is distinct bite case. Negative-coordinate/multi-monitor cases stay hardware-gated.
 
-```powershell
+## Independent reference/geometry/visual tests (planned)
+
+[Role index](evidence/subagents/README.md) specifies responsibilities/outcomes. Future geometry agent creates tools/gen-golden.js extracting pinned script's own math into stubbed DOM; preserve untouched 960×540 oracle. Fixtures: full ring/one/three/corner gap, bites, attached/pushed/detached sections. Native generalizations use separate cases, not edited reference output mislabeled original. Rust scalar tolerance .001 DIP, .01 for approved large cases; contour target .25 physical pixel. Properties: closure, wrapping/complement, fixed straight thickness, capped fillets, continuity, holes/islands/finite topology and bounded geometry.
+
+Visual role uses production offscreen Rust renderer, lossless PNG/masks, independent supersampled reference and native geometry; half-resolution matching separate from HiDPI crispness. Proposed thresholds: max contour distance .5 physical pixel, p99 .25; IoU>=.995; interior disagreement zero outside 1px boundary; mean alpha error<=2/255 overall and16/255 within 1px edge. Freeze before implementation; small-shape exceptions need owner review. Save 8x nearest-neighbor crops fillets/corners/bites/necks/pinch/seams/clips and diff heatmaps. Mockup labels unclipped; production must clip.
+
+Adversarial fuzzing is future test code: malformed/unknown/duplicate fields, NaN/infinity/negative/zero/huge input, overlap/seam gaps, crossing sections, dimensions/radii exceeding bounds, budgets, winding/saddles/tiny necks, region failure/ownership, hidden timers and unsupported progress claims. Record seed/corpus/minimized crash using actual production parser, never surrogate.
+
+## B4 intervals, contour/region cost and resources
+
+A = bounded physical-resolution coverage; B = marching-squares D2D path/same polygon region; C optional GPU. Identical fixture/state/easing/duration/DPI/refresh, 3 repetitions of 20 active trials per approach, covering motion/reversal/interrupt. Warm 60s; mark each contiguous interval with explicit trial/frame/generation ID. Record surface count/dirty bounds/material.
+
+Future instrumentation contract (NOT IMPLEMENTED): QPC/frequency; transition start/end; monitor/frame/generation ID; contour extraction, coverage generation, region assembly and SetWindowRgn start/end; present chain/commit; tile dimensions/resource lifetime; eligibility/change counts. Record full region install even when extraction tiled. Save geometry for input/render mismatch reproduction.
+
+Install official [PresentMon](https://github.com/GameTechDev/PresentMon/releases); save version/help. Set $awlPresentMon to console exe; $awlTestPid from Get-Process Awl-Rust-Dev with exact path/starttime and matching log. Admin only if needed; do not stop other sessions. For versions supporting these options:
+
+~~~powershell
 & $awlPresentMon --help | Set-Content (Join-Path $awlRun 'presentmon-help.txt')
-& $awlPresentMon --process_id $awlTestPid --output_file (Join-Path $awlRun 'motion-B.csv') --qpc_time_ms --timed 60 --terminate_after_timed
-```
+& $awlPresentMon --process_id $awlTestPid --output_file (Join-Path $awlRun 'motion.csv') --qpc_time_ms --timed 120 --terminate_after_timed
+~~~
 
-Analyze each swap chain separately; never concatenate strip presents as if they were sequential monitor frames. For B calculate p50/p95/p99 from present intervals **within active transitions**, excluding idle gaps and first frame. For A static content may produce no presents during compositor motion: use DesktopComposition ETW/WPA display events and video, plus Awl's future transition/region/commit timestamps. Absence of PresentMon rows does not measure compositor smoothness. The later motion checkpoint must provide region-update durations and grouped frame IDs. Count intervals >1.5× nominal refresh period as missed-refresh candidates and inspect trace/video; report dropped frames rather than filter them away. [PresentMon console metrics](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md)
+Retain dropped frames; never exclude_dropped. Join QPC to marked active intervals; group PID/swapchain and logical monitor frame independently. Do not concatenate strip presents into display frames or include idle gaps. Save per-trial CSV. [PresentMon metrics](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md) distinguish presents/display.
 
-After 1c provides transition timestamps, export each contiguous active-transition interval to a separate CSV with its header; do not concatenate intervals across pauses. Then run `tools\Summarize-Presents.ps1 -CsvPath PATH-TO-TRANSITION.csv -RefreshHz 60 -OutputPath PATH-TO-STATS.json` for each. This script preserves per-chain grouping and uses nearest-rank percentiles. For compositor/display intervals use WPA export with the same boundaries; the script cannot infer those from static presents.
+Analysis: for each group remove only first interval (no preceding active sample), sort remaining intervals. p50/p95/p99 element ceil(q*n)-1 (nearest rank), report n/max. Nominal=1000/refreshHz; count >1.5× as missed-refresh candidates, correlate display/video/ETW, retain stalls. Compositor-only movement needs DesktopComposition display events/generation timestamps; absent rows do not prove smoothness. Report refresh/VRR and display intervals. Region/contour costs=(endQPC-startQPC)/frequency, same percentiles; max/vertices/affected area and assembly vs install separately. No analysis script exists currently; deleted tools are not advertised as available.
 
-Measure process CPU as total processor-time delta divided by wall seconds and logical processor count; report percent. Use start/end `Get-Process Awl` snapshots for CPU, PrivateMemorySize64 and WorkingSet64; also collect 1-Hz samples externally for peaks during motion. Record sample cadence/overhead; this external sampler is not an Awl polling loop. Task Manager Details can display dedicated/shared GPU memory and GPU engine per PID; save stills at rest and peak motion. WPA GPU activity provides process-attributed engine duration; report memory snapshots separately from GPU time. Do not attribute Wallpaper Engine/DWM/OBS work to Awl or hide costs of future Awl children.
+External CPU/memory sampling, separate from definitive idle wake trace:
 
-Use `Get-Process Awl | Select-Object Id,ProcessName,Path` and the PID in the startup log to set `$awlTestPid` to the tested Awl-Rust executable, then `tools\Measure-Awl.ps1 -AwlProcessId $awlTestPid -Seconds 60 -OutputPath PATH-TO-CPU-MEMORY.csv`. Existing unrelated programs can also be named Awl.exe; never combine their rows. Output includes samples plus `.summary.json` with normalized CPU and memory peaks. Use a separate run without sampler/video for the definitive idle wake trace. No GPU figures are invented when unavailable.
+~~~powershell
+$awlLogicalCores = (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
+$awlSamples = @()
+$awlPrev = Get-Process -Id $awlTestPid
+$awlPrevCpu = $awlPrev.TotalProcessorTime.TotalSeconds
+$awlPrevTime = [Diagnostics.Stopwatch]::GetTimestamp()
+for ($awlSampleIndex=0; $awlSampleIndex -lt 60; $awlSampleIndex++) {
+    Start-Sleep -Seconds 1
+    $awlNow = Get-Process -Id $awlTestPid -ErrorAction Stop
+    $awlNowTime = [Diagnostics.Stopwatch]::GetTimestamp()
+    $awlElapsed = ($awlNowTime-$awlPrevTime)/[Diagnostics.Stopwatch]::Frequency
+    $awlNowCpu = $awlNow.TotalProcessorTime.TotalSeconds
+    $awlSamples += [pscustomobject]@{
+        Timestamp=(Get-Date).ToString('o')
+        PID=$awlTestPid
+        CpuPercent=100*($awlNowCpu-$awlPrevCpu)/($awlElapsed*$awlLogicalCores)
+        WorkingSetBytes=$awlNow.WorkingSet64
+        PrivateBytes=$awlNow.PrivateMemorySize64
+    }
+    $awlPrevTime=$awlNowTime
+    $awlPrevCpu=$awlNowCpu
+}
+$awlSamples | Export-Csv (Join-Path $awlRun 'cpu-memory.csv') -NoTypeInformation
+~~~
 
-## 1d: idle WPR/ETW and WPA (future checkpoint)
+This sleep is EXTERNAL test tooling, never Awl polling/animation. Record cadence/overhead/PID lifetime, weighted CPU actual intervals and peaks/WS/private. Target<=.1% normalized idleCPU and10–40 MiB memory unmeasured. Report helper costs separately.
 
-Install Windows Performance Toolkit from Windows ADK if WPA is missing. In elevated PowerShell run `wpr -status` first; do not cancel someone else's trace. Run `wpr -profiles` and save output. The following names exist on the agent's WPR; if absent on your version, use WPR UI CPU Usage + GPU Activity + Desktop Composition at verbose detail and save the selected profile/settings. No video recording during the idle run.
+Task Manager Details: add PID/GPU engine/dedicated/shared GPU memory columns; capture settled/peak views exact dev PID. WPA GPU tables attribute engine duration; GPU activity separate from memory. Allocation manifest width*height*4*buffer_count per chain plus targets/caches/field/contours/GDI, cross-check device memory. Do not attribute DWM/Wallpaper Engine/recorder work to Awl.
 
-```powershell
+## Definitive zero-present idle ETW/WPA
+
+Windows Performance Toolkit/WPR/WPA; elevated if required. wpr -status first; do not cancel other sessions. Save wpr -profiles/help/version/settings. Start trace BEFORE Awl for startup positive control. Names existed previously; if absent use WPR UI CPU Usage+GPU Activity+Desktop Composition verbose, save profile/settings and matching providers.
+
+~~~powershell
 wpr -start CPU -start GPU -start DesktopComposition -filemode
-wpr -marker 'AWL_WARMUP_BEGIN'
-```
+wpr -marker AWL_STARTUP_BEGIN
+~~~
 
-After 60 seconds untouched, mark `AWL_IDLE_BEGIN`, leave desktop unchanged for 300 seconds, mark `AWL_IDLE_END`, then save:
+Launch actual dev binary, record PID/starttime/config. Warm 60seconds externally. Settle transitions; stop helper input, clocks/visualizer/semantic updates, video and sampling. Mark:
 
-```powershell
-wpr -marker 'AWL_IDLE_BEGIN'
-# Wait 300 seconds without interacting; use an external stopwatch.
-wpr -marker 'AWL_IDLE_END'
+~~~powershell
+wpr -marker AWL_IDLE_BEGIN
+~~~
+
+Leave desktop unchanged 300 seconds, then:
+
+~~~powershell
+wpr -marker AWL_IDLE_END
+wpr -marker AWL_ACTIVE_CONTROL_BEGIN
+~~~
+
+Perform one authorized real transition (or config-triggered redraw in B1 where no sections exist); verify visible/captured presents. Save:
+
+~~~powershell
+wpr -marker AWL_ACTIVE_CONTROL_END
 wpr -status collectors -details | Out-File (Join-Path $awlRun 'trace-status.txt')
-wpr -stop (Join-Path $awlRun 'idle.etl') 'Awl unchanged 300 second idle'
-```
+wpr -stop (Join-Path $awlRun 'idle.etl') 'Awl dev 300s marked idle and active controls'
+~~~
 
-Warmup/markers are explicit boundaries; do not include startup in idle statistics. Retain ETL and status/lost-event information. An empty present trace without confirmed providers, process lifetime and startup presents is invalid. WPR commands and profiles are documented by [Microsoft](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/wpr-command-line-options).
+[WPR commands](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/wpr-command-line-options). Keep ETL/providers/PID lifetime/startup/active controls and event-loss counts. Loss/missing markers/providers/PID/controls invalidates zero-present inference. Empty CSV alone is not proof. Elevation unavailable means owner capture, not PASS.
 
-Open ETL in WPA, add Generic Events to find marker timestamps; select exactly the interval between idle markers. Add CPU Usage (Sampled) and CPU Usage (Precise), filter by recorded Awl PID, group by thread/stack. Load release PDB and Microsoft symbols if available. Show blocking message waits, scheduling/wake intervals, total CPU and absence of recurrent animation/polling stacks. Export table CSV and screenshots with time range/PID visible. Sampled CPU alone cannot prove no wakes. [Microsoft: CPU analysis](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/cpu-analysis)
+WPA: Generic Events finds markers; select exactly IDLE_BEGIN..IDLE_END. CPU Usage(Sampled)+CPU Usage(Precise) filter PID/group thread/stack; export CSV/screenshots with interval/PID. Load release PDB/Microsoft symbols. Require blocked waits/no recurrent pacing/polling wakes, not just low sampledCPU. GPU/desktop-composition/DXGI Present events: save provider/table/filter; zero Awl Presents/commits unchanged idle, corroborate counters; startup/active controls captured. DWM may present other apps. Report loss. Relevant OS changes invalidate unchanged-idle: record/rerun, do not delete rows.
 
-Add GPU/desktop-composition events and inspect process-attributed DXGI Present start events and DComposition commits. Providers/table names vary with WPT; save the exact table/filter. Require zero Awl Present calls in the marked interval, corroborated by Awl cumulative present counters before/after, while proving startup calls were captured. DWM may still present Wallpaper Engine/other apps. Record any unrelated event invalidation; rerun a truly unchanged interval rather than delete inconvenient events. Run separate active-transition and visualizer traces. WPR overhead is part of trace context, not steady app RAM.
+## Carried Phase 1 cases and acceptance
 
-In 1d also video/log physical unplug/replug, scale/resolution changes and resume; Wallpaper Engine scene/video/web/property/playlist/pause changes with timestamped notification log; optional rectangular-panel acrylic test with moving high-contrast background. Record negative WPE findings or blur failure without blocking the solid-frame gate.
+Topology/resume: physical connect/disconnect, resolution/scale notifications, lock/unlock/sleep/resume; per-monitor HWND/resources/config/cleanup, no stale input. Multi-monitor UNAVAILABLE. Wallpaper Engine: timestamp scene/video/web/property/playlist/pause/per-monitor changes against WM_SETTINGCHANGE/observed OS messages; WPE/OS versions, negative findings accepted. No universal event requirement/polling. Optional rectangular-panel acrylic uses moving high-contrast content/video; failure does not block solid frame.
 
-## Attachment checklist
-
-Attach run folder with commit/diff, binary hash/config, logs/PDB, test/build output, hardware/display metadata, manual result sheet/video, motion CSV/statistics and ETL/WPA exports appropriate to the checkpoint. Mark absent evidence PENDING or UNAVAILABLE with reason. Checkpoint 1a does not require 1c/1d measurements and cannot claim them. Recording screen content/ETL may include personal app data; choose test windows you are comfortable attaching.
+Attach commit/diff/binary hash/path/PID/PDB/config, role reports/logs, reference/fixtures, real captures/action times, motion/statistics, contour/region costs, resources and ETL/WPA. Relevant role PASS or owner acceptance of listed issues required for DONE. Limitations stay UNAVAILABLE/BLOCKED. Stop each checkpoint; B0 ends at documentation review.

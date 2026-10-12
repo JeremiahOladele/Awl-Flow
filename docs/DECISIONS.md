@@ -1,19 +1,27 @@
 # Awl decisions
 
-Date: 2026-10-12. Architecture proposals await review; no implementation decisions below imply working functionality.
+Date: 2026-10-12. Initial review and requested amendments recorded. Revised documentation awaits confirmation; no implementation decisions below imply working functionality.
 
 | ID | Status | Decision / rationale |
 | --- | --- | --- |
-| D001 | ACCEPTED — user requirement | Rust with `windows`; Win32, D2D/DWrite, DXGI flip-model chains and DirectComposition. Custom retained UI; compositor animations; prohibited frameworks/runtimes excluded. |
+| D001 | ACCEPTED — amended by review | Rust with `windows`; Win32, D2D/DWrite, DXGI flip-model chains and DirectComposition. Custom retained UI; compositor preferred, transition-scoped vsync drawing allowed for comparison. No work while idle. Prohibited frameworks/runtimes remain excluded. |
 | D002 | ACCEPTED — user requirement | Event-driven operation; near-zero idle CPU and roughly 10–40 MB RAM target; one executable; PMv2 DPI and multiple monitors. Targets require measured evidence. |
 | D003 | ACCEPTED — user requirement | One authoritative settings file; ZIP plugins, icon packs and saved templates. |
 | D004 | ACCEPTED — user requirement | Explorer coexistence first; replacement shell last with safe revert. Honest progress, decisions, evidence and commits per completed piece. |
-| D005 | PROPOSED | Workspace boundaries and dependency graph in ARCHITECTURE.md; only `Awl.exe` shipped. |
-| D006 | PROPOSED — review before implementation | Windows 11 build 22621+ baseline for documented DWM acrylic. Exact HWND/material combination requires a feasibility gate. Build 22000 support needs another approved path. |
-| D007 | PROPOSED | TOML schema v1, strict validation, transactional directory-notification hot reload and package pins. No settings split across plugins/registry. |
-| D008 | PROPOSED — review before implementation | Declarative extensions first; executable native plugins hosted by the same exe in isolated AppContainer children. No in-process third-party code. Sandbox feasibility and process-tree RAM must pass gates. Wasm not selected under runtime prohibition. |
-| D009 | RESEARCH FINDING / OPEN | Wallpaper Engine CLI supports current wallpaper path queries; reviewed public docs do not establish a universal external palette-change subscription. Event-driven universal adaptation remains unproven. No idle querying or capture loop approved. |
-| D010 | PROPOSED | Signed, separate Alpha/Beta/Release channels with SemVer prereleases, side-by-side staging and rollback using the same exe as helper. |
-| D011 | ACCEPTED — current task boundary | Documentation only now. Stop after delivery for user review; no Cargo skeleton or feature code until authorized. |
+| D005 | APPROVED — with frame amendment | Workspace graph retained; one overlay HWND and continuous frame per monitor. Strip/panel-sized chains within the root visual tree. Native ABI crate deferred. Only `Awl.exe` shipped. |
+| D006 | APPROVED | Windows 11 build 22621+ baseline, x64 first. Solid tinted frame default; acrylic optional and not a Phase 1 blocker. |
+| D007 | APPROVED | TOML schema v1, strict validation, transactional hot reload and package pins; add frame/bar-edge and spring settings. No settings split across plugins/registry. |
+| D008 | DEFERRED | Declarative extensions only now. Native isolated host proposal retained as future research after core shell works; no native host/ABI scaffolding authorized. Wasm remains excluded. |
+| D009 | ACCEPTED FINDING — v1 scope revised | Universal external palette subscription remains unproven. V1 allows surface open, system settings-change message and manual refresh. Phase 1 tests whether Wallpaper Engine emits notifications; absence is not a failure. No universal live-adaptation gate or idle polling. |
+| D010 | APPROVED | Signed Alpha/Beta/Release channels with SemVer prereleases, side-by-side staging and rollback using the same exe as helper. |
+| D011 | AMENDED — confirmation pending | Original documentation-only boundary may be lifted for Phase 1 only after this revised documentation receives the user's next confirmation. Current task is docs only; stop after delivery. |
+| D012 | REQUIRED BY REVIEW | Config-generated continuous frame with concave panel joins, selectable bar edge, shared palette/radii, work-area insets and fullscreen yield; design brief is authority. |
+| D013 | REQUIRED COMPARISON — selection pending evidence | Prototype compositor rounded clips/corner fillers and transition-scoped vsync D2D outline redraw in Phase 1. Final recommendation uses measured frame timing, CPU/GPU, memory and input alignment. Sustained per-frame drawing only for visible visualizer with audio playing. |
+| D014 | FEASIBILITY CANDIDATE | Region-driven click-through preferred; compare layered styles and multiple HWNDs. No assumption that DComposition alpha or HTTRANSPARENT passes cross-process input. Test nonrendering appbar helpers for four-edge reservation; multiple rendered HWNDs need architecture review. |
+| D015 | REQUIRED SCOPE — NOT IMPLEMENTED | Phase 6 includes notifications/history, Wi-Fi/Bluetooth/volume/brightness/battery, media, dashboard tabs, `>` launcher, tray host and widgets/visualizer with individual feasibility/evidence. |
+
+## Review history
+
+2026-10-12, initial proposal committed as `6dc6726`: D005–D008 and D010 were proposals; D009 was unresolved research; D011 required docs-only work. User subsequently approved D005/D006/D007/D010, deferred D008, accepted D009 with v1 refresh triggers, and requested the frame/motion/material/provider amendments above. This revision supersedes the compositor-only animation and mandatory-acrylic Phase 1 gates. D011's lifting remains conditional on the next user confirmation; later phases remain unauthorized.
 
 Evidence and sources: [ARCHITECTURE.md](ARCHITECTURE.md). Future entries must record date, changed choice, reason, approval where required, and affected gates. Never overwrite decision history to imply a proposal was previously accepted.

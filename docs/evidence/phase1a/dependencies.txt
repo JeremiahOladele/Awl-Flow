@@ -1,0 +1,32 @@
+Microsoft (R) COFF/PE Dumper Version 14.51.36248.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file target\release\Awl.exe
+
+File Type: EXECUTABLE IMAGE
+
+  Image has the following dependencies:
+
+    ole32.dll
+    oleaut32.dll
+    kernel32.dll
+    user32.dll
+    gdi32.dll
+    d3d11.dll
+    d2d1.dll
+    dcomp.dll
+    ntdll.dll
+    api-ms-win-core-winrt-error-l1-1-0.dll
+    api-ms-win-core-synch-l1-2-0.dll
+    KERNEL32.dll
+
+  Summary
+
+        2000 .data
+        1000 .fptable
+        3000 .pdata
+       1E000 .rdata
+        1000 .reloc
+        1000 .rsrc
+       59000 .text

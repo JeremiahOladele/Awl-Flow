@@ -1,0 +1,11 @@
+Awl v0.0.0 checkpoint=1a pid=9892 config=Some("evidence/1a-local/right.toml") settings=Config { schema_version: 1, frame: Frame { bar_edge: Right, thickness: 8.0, bar_thickness: 32.0, radius: 24.0 }, theme: Theme { frame_color: "#18252D" } }
+monitors=1 no_taskbar_mutation=true reservation=false topology_hot_reload=false
+monitor=Monitor { name: "\\\\.\\DISPLAY1", bounds: Rect { x: 0, y: 0, width: 1600, height: 900 }, work: Rect { x: 0, y: 0, width: 1600, height: 900 } } hwnd=HWND(0x2e06f8) dpi=96 scale=1.00 outer=Rect { x: 0, y: 0, width: 1600, height: 900 } inner=Rect { x: 8, y: 8, width: 1560, height: 884 } radius=24 polygon_points=44
+double_buffer_pixel_bytes=1086720 strips=[Rect { x: 0, y: 0, width: 1600, height: 32 }, Rect { x: 0, y: 868, width: 1600, height: 32 }, Rect { x: 0, y: 32, width: 8, height: 836 }, Rect { x: 1568, y: 32, width: 32, height: 836 }]
+probe=hole-center screen=(788, 450) region=false target=HWND(0x20438) target_pid=828 own_overlay=false expected_region=false
+probe=hole-top-left screen=(34, 10) region=false target=HWND(0x20438) target_pid=828 own_overlay=false expected_region=false
+probe=hole-bottom-right screen=(1542, 890) region=false target=HWND(0x20438) target_pid=828 own_overlay=false expected_region=false
+probe=frame-top screen=(800, 1) region=true target=HWND(0x2e06f8) target_pid=9892 own_overlay=true expected_region=true
+probe=frame-left screen=(1, 450) region=true target=HWND(0x2e06f8) target_pid=9892 own_overlay=true expected_region=true
+startup_region_probes=PASS manual_input=NOT_TESTED presents=4 commits=1 idle_trace=NOT_TESTED
+exit presents=4 commits=1 reason=diagnose-complete

@@ -1,0 +1,4 @@
+[package]
+name = "awl-core"
+version.workspace = true
+edition.workspace = true

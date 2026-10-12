@@ -33,6 +33,8 @@ Target near-zero idle CPU and roughly 10–40 MiB RAM. These are acceptance targ
 
 Keep the graph acyclic. UI emits typed render commands; render implements their consumer without UI importing concrete GPU objects. Configuration and packages contain data, not HWNDs or COM pointers. `awl` wires adapters to interfaces and owns lifecycle. Small crates are boundaries, not separate shipping DLLs. Enable only required `windows` features, pin dependency versions and commit Cargo.lock when code begins.
 
+Checkpoint 1a creates only crates with actual implemented responsibilities: `awl`, core geometry, initial frame config, platform window/region lifetime, and rendering. UI/packages/plugins/wallpaper/shell/update crates are not empty scaffolds; they will be added only when their authorized work starts. The 1a config implements frame edge/thickness/radius and solid color only, read once from `--config` or the embedded baseline; production location/hot reload and broader schema remain future work. No retained controls, service data or panels are claimed in 1a.
+
 Concentrate unsafe code in OS, rendering, and ABI boundaries. Use RAII for handles, COM objects, hooks, appbars, and overlapped operations. Never unwind across Win32 callbacks or a plugin ABI. Document ownership, apartment, pointer lifetime, and thread requirements at every unsafe boundary.
 
 ## 3. Events, threads, and shell state
@@ -273,7 +275,7 @@ Rollback preserves package pins and restores a schema-compatible config snapshot
 
 ## 11. Phased roadmap and evidence gates
 
-Phases are sequential where dependencies apply. All implementation phases are NOT STARTED. No phase is DONE from compilation alone. Each gate attaches test output, machine/OS/GPU details and screenshots/video or traces where behavior requires them, tied to a commit.
+Phases are sequential where dependencies apply. Phase 1 checkpoint 1a is IN PROGRESS; checkpoints 1b onward are NOT STARTED. Phases 2 onward remain unauthorized. No phase is DONE from compilation alone. Each gate attaches test output, machine/OS/GPU details and screenshots/video or traces where behavior requires them, tied to a commit.
 
 | Phase | Deliverable | Verifiable exit gate |
 | --- | --- | --- |

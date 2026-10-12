@@ -1,0 +1,3 @@
+
+Caption     : Microsoft Windows 11 Pro
+BuildNumber : 26200

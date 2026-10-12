@@ -21,6 +21,8 @@ Date: 2026-10-12. Revised architecture confirmed; Phase 1 only authorized with c
 | D015 | REQUIRED SCOPE — NOT IMPLEMENTED | Phase 6 includes notifications/history, Wi-Fi/Bluetooth/volume/brightness/battery, media, dashboard tabs, `>` launcher, tray host and widgets/visualizer with individual feasibility/evidence. |
 | D016 | PROPOSED DEFAULT — test in 1b | Preserve Explorer taskbar visibility/auto-hide preference, respect its reservation and keep it clickable. Supported auto-hide is optional opt-in with saved state, verification and independent Settings restore. No native taskbar mutation in 1a; no kill/hide/private registry approach. |
 | D017 | REQUIRED EVIDENCE | TESTING.md supplies reproducible video/PresentMon/CPU/GPU/memory/ETW steps and responsibility split. Runtime geometry probes are supporting evidence, not a substitute for real human input/video at mixed DPI. |
+| D018 | IMPLEMENTED CANDIDATE — 1a gate still open | Solid path uses WS_POPUP with TOOLWINDOW/NOACTIVATE/TOPMOST/NOREDIRECTIONBITMAP, one shaped overlay per monitor. Shared integer rounded-hole polygon feeds SetWindowRgn and D2D; four disjoint strip chains. Local probes pass on one DPI-96 monitor; physical input/mixed-DPI evidence pending. No multiple rendered HWNDs. |
+| D019 | CHECKPOINT SCOPE | Create only working crates in 1a; broader UI/config/package/plugin/service crates wait for their authorized phase. Initial TOML frame/theme subset is genuine and static; no schema/hot-reload stubs. Operational diagnostic flags/logs and external evidence scripts are test instrumentation. |
 
 ## Review history
 

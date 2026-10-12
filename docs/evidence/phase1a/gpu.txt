@@ -1,0 +1,3 @@
+
+Name          : Intel(R) UHD Graphics
+DriverVersion : 31.0.101.2140

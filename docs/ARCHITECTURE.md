@@ -296,6 +296,8 @@ Performance results must specify wallpaper type, monitors/resolutions, enabled s
 
 Phase 1 checkpoint order: **1a** workspace + per-monitor solid frame + real cross-process click/double-click/drag/scroll/focus at mixed DPI; **1b** helper reservation + native taskbar coexistence + fullscreen yield; **1c** motion A/B and section 4A measurements; **1d** zero-present idle ETW trace + topology changes + Wallpaper Engine notification test + optional blur. Stop/report after each. If 1a cannot achieve click-through with the continuous frame, stop and present alternatives before any further checkpoint; multiple rendered HWNDs still require explicit approval. Reproduction and evidence responsibilities: [TESTING.md](TESTING.md).
 
+Test adjustment approved by user: on the current single 1600×900 monitor, simultaneous mixed-DPI/monitor-transfer evidence is UNAVAILABLE and partial 1a evidence is accepted. Record 100% and later user-selected 120% runs separately, verifying actual DPI at each restart. This does not waive product multi-monitor support or convert sequential scale tests into mixed-DPI evidence. Wait for user scale change before the second run; 1b remains stopped.
+
 ## 12. Review decisions and open risks
 
 Review outcome: workspace/frame direction D005, Windows 22621+ D006, TOML D007 and updates D010 are approved. Native runtime D008 is deferred. D009 is accepted with surface-open/settings-message/manual refresh for v1. D011 is lifted for **Phase 1 only**; the user confirmed the revision and instructed 1a to begin. Stop at every checkpoint; phases 2 onward remain unauthorized.

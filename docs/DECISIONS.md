@@ -23,6 +23,8 @@ Date: 2026-10-12. Revised architecture confirmed; Phase 1 only authorized with c
 | D017 | REQUIRED EVIDENCE | TESTING.md supplies reproducible video/PresentMon/CPU/GPU/memory/ETW steps and responsibility split. Runtime geometry probes are supporting evidence, not a substitute for real human input/video at mixed DPI. |
 | D018 | IMPLEMENTED CANDIDATE — 1a gate still open | Solid path uses WS_POPUP with TOOLWINDOW/NOACTIVATE/TOPMOST/NOREDIRECTIONBITMAP, one shaped overlay per monitor. Shared integer rounded-hole polygon feeds SetWindowRgn and D2D; four disjoint strip chains. Local probes pass on one DPI-96 monitor; physical input/mixed-DPI evidence pending. No multiple rendered HWNDs. |
 | D019 | CHECKPOINT SCOPE | Create only working crates in 1a; broader UI/config/package/plugin/service crates wait for their authorized phase. Initial TOML frame/theme subset is genuine and static; no schema/hot-reload stubs. Operational diagnostic flags/logs and external evidence scripts are test instrumentation. |
+| D020 | ACCEPTED — user test adjustment | User explicitly authorized computer-use testing and accepted partial single-monitor evidence. Simultaneous mixed-DPI is UNAVAILABLE; 100% pass recorded separately. Stop for user to set 120%, then repeat at reported actual DPI. Sequential scale tests do not prove mixed-monitor transfers; no display-setting changes by agent. |
+| D021 | IMPLEMENTED — diagnostic improvement | Default log at LOCALAPPDATA/Awl/logs/phase1a.log; create explicit log parent folders. Toolwindow omission from sky's window list is recorded as a selection limitation, not an inferred startup failure. |
 
 ## Review history
 

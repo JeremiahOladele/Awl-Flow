@@ -16,7 +16,8 @@ fn options() -> Result<Options, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let mut result = Options {
         config: None,
-        log: PathBuf::from("awl-1a.log"),
+        log: PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is unavailable")?)
+            .join("Awl/logs/phase1a.log"),
         diagnose: false,
         quit: false,
     };
@@ -133,6 +134,15 @@ fn main() {
             std::process::exit(1);
         }
         return;
+    }
+    if let Some(parent) = options
+        .log
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        && let Err(error) = std::fs::create_dir_all(parent)
+    {
+        eprintln!("log directory: {error}");
+        std::process::exit(2);
     }
     let mut log = match File::create(&options.log) {
         Ok(file) => file,

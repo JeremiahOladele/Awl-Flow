@@ -15,7 +15,7 @@ Input performed by the explicitly requested computer-use skill (`@oai/sky`, OS S
 | Title-bar drag | Window origin moves (17,37) -> (157,168) | [moved window](07-titlebar-drag.jpg), actions metadata |
 | Actual visible frame | Solid frame and rounded desktop opening visible over maximized Notepad; title/tab overlap expected until work-area checkpoint 1b | [full monitor capture](08-maximized-frame.jpg) |
 | Click near upper inner corner | Notepad File menu opens at screen (21,49) inside the hole | [opened menu](09-inner-corner-file-menu.jpg) |
-| Explorer double-click/focus | Real navigation-test folder opens and verified-folder.txt is listed; later click focuses actual address editor | [folder](11-explorer-double-click-folder.jpg), focus metadata in actions.json |
+| Explorer double-click/focus | Real navigation-test folder opens and verified-folder.txt is listed; later click focuses actual address editor | folder (image removed for privacy), focus metadata in actions.json |
 | Safe exit | Hotkey shuts down spike; original Notepad tabs remain unmodified and Explorer's original folder restored | runtime shutdown entry and tool observations |
 
 Limits: video UNAVAILABLE through this helper. Snipping Tool selection returned `foreground window did not report a process id`, then no targetable recorder on reselection. Recorder opened for test was closed. Simultaneous mixed DPI/negative-coordinate monitor/monitor transfer/touch UNAVAILABLE. Not every pixel/edge or hardware input device was exercised; no animation/provider/work-area/idle checkpoint claim.

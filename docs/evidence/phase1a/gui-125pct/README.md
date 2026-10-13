@@ -14,7 +14,7 @@ Executable SHA-256: `26F162B2026D44FC6855A416C1474FA0BFBF884DB382956958292B4DF7E
 | Window drag | Helper-reported origin changes (87,31) -> (212,31) | [title drag](07-titlebar-drag.jpg), action metadata |
 | Visible continuous frame | Actual solid frame/rounded opening remains visible over maximized Notepad | [frame](08-maximized-frame.jpg) |
 | Click near upper inner curve | Real File menu opens | [menu](09-inner-corner-file-menu.jpg) |
-| Explorer | Double-click opens navigation-test and lists verified-folder.txt; pointer click focuses address editor | [folder](11-explorer-double-click-folder.jpg), action metadata |
+| Explorer | Double-click opens navigation-test and lists verified-folder.txt; pointer click focuses address editor | folder (image removed for privacy), action metadata |
 | Cleanup | Saved/closed only fixture; Explorer restored to observed Windows Kits/10 directory; Awl hotkey shutdown recorded | runtime.log and tool observations |
 
 [Timestamped action records](actions.json) include focus/selection and screenshot geometry. Images are original helper captures. Its full-monitor screenshot at this DPI is 1280×720 (DPI-adjusted), while the native monitor remains 1600×900 physical pixels. Do not infer physical-pixel dimensions directly from JPEG or mix helper coordinates with native ones; the renderer's dimensions are established by the runtime log.

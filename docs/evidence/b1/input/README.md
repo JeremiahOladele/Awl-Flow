@@ -25,8 +25,8 @@ The helper uses real OS input/UIA but activates selected targets before input. A
 | Right gap scrollbar, 15 | PASS | [15](15-right-gap-scrollbar-0.jpg) shows the document scrolled to line 027 after the scrollbar click. |
 | Top gap title drag, 16 | PASS | [16](16-top-gap-title-drag-0.jpg) and recorded capture bounds show Notepad restored/moved from maximized to an 859×690 window at (343,0). No retreat behavior is claimed. |
 | Bottom gap click/type, 17–20 | PASS | Previously enabled Notepad status bar was temporarily disabled, then restored. Click approximately 15 physical pixels from the bottom produces `B1_BOTTOM_GAP` in [19](19-bottom-gap-marker-0.jpg). |
-| Explorer folder double-click, 24 | PASS | Raw title remains stale as `fixture`; [24 app image](24-explorer-double-click-folder-1.jpg) shows `navigation-test` containing `readme.txt`. Screenshot supports actual folder navigation. |
-| Explorer pointer navigation, 25 | PASS for breadcrumb navigation | Raw title remains stale as `navigation-test`; [25 app image](25-explorer-pointer-address-1.jpg) shows parent `fixture`. UIA address-field focus does **not** establish separately isolated pointer-to-address-editor focus. |
+| Explorer folder double-click, 24 | PASS | Raw title remains stale as `fixture`; 24 app image (image removed for privacy) shows `navigation-test` containing `readme.txt`. Screenshot supports actual folder navigation. |
+| Explorer pointer navigation, 25 | PASS for breadcrumb navigation | Raw title remains stale as `navigation-test`; 25 app image (image removed for privacy) shows parent `fixture`. UIA address-field focus does **not** establish separately isolated pointer-to-address-editor focus. |
 | Origin/corner-wrapping gap, 26–27 | PASS at sampled opening | [corner-wrap.toml](corner-wrap.toml) wraps a gap across origin. [27](27-corner-wrap-file-menu-0.jpg) shows File menu opened approximately 22 physical pixels from the left edge in that opening. |
 
 ## Region corroboration and unexercised capture

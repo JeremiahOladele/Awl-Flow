@@ -1,6 +1,6 @@
 # Awl decisions
 
-Updated: 2026-10-13. Current owner direction: B0/D026 approved, D011 lifted for B1 only. B2–B4 await authorization. Historical 1a accepted; phases 2 onward unauthorized. Decisions do not imply tested functionality.
+Updated: 2026-10-13. Current owner direction: B1 owner accepted DONE; D011 lifted for B2 only. B3 onward await authorization. Historical 1a accepted; phases 2 onward unauthorized. Decisions do not imply tested functionality.
 
 | ID | Status | Decision / rationale |
 | --- | --- | --- |
@@ -69,3 +69,11 @@ B0 D031 source-absence finding is historical and resolved by D033, not retroacti
 
 | D039 | IMPLEMENTED / TESTED — INPUT FRINGE REPAIR | Rounded GDI contours lost thin wedges, clipping actual D2D AA pixels. Axis/diagonal expansion of the rounded region did not repair this. Build a halo directly from shared floating polygon segments, include integer input points at Euclidean distance<=2physicalpixels, union row runs with base region and clip to monitor. 52 actual-D2D cases / 7,971,794 alpha-positive pixels covered. Empty contours yield empty region. This is static startup work, not certified motion performance. Failures preserved. |
 | D040 | FINAL DRAWING VERIFIED, ACCEPTANCE OPEN | Final executable exports all52 BGRA/contour files byte-identically to frozen visual matrix. Earlier live pointer/resources have distinct binary provenance. Final pointer repeat incomplete after desktop apps closed; unaided first-click/band capture and final pointer repeat remain open; final independent static visual review passed. No B2 authorization inferred. |
+
+## Owner B1 acceptance and B2 authorization
+
+| ID | Status | Decision / evidence |
+| --- | --- | --- |
+| D041 | OWNER ACCEPTED — B1 DONE | Owner reports approximately10physical first-click tests into unfocused Notepad, including near rounded corners, no lost clicks/keystrokes; border clicks did not reach underlying apps. Accept B1 with recorded simultaneous mixed-DPI/video UNAVAILABLE. This is owner-reported evidence, not new agent video. |
+| D042 | D011 LIFTED — B2 ONLY | Implement approved4A real-window tracking/retreat, maximize removal, fullscreen yield, taskbar bite. Subscribe before startup enumeration; no polling; only event-loss/Explorer-restart reconciliation. No taskbar settings/work-area mutation. Sections waitB3. Six role verdicts and real scripted scenarios; stop/report afterB2. B3 onward unauthorized. |
+| D043 | REQUIRED — PRIVATE EVIDENCE | Dedicated test windows only; minimize/close personal apps before screenshot/recording. Review all docs/evidence images before commit, remove/crop personal content. Tracking logs omit titles/content. Existing images are audited; no history rewrite inferred. |

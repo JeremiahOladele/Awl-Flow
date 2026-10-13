@@ -1,6 +1,6 @@
 # B1 actual D2D visual comparisons
 
-Date: 2026-10-13. Root measured PASS: 52 cases (13 fixtures × DPI96/120/144/192), all unchanged thresholds. Independent final visual role remains OPEN after agent usage limit; final adversarial reviewer checked identities and all52summary results, not a complete independent image review. Native offscreen Direct2D outputs are not display-scale/video evidence.
+Date: 2026-10-13. Root measured PASS: 52 cases (13 fixtures × DPI96/120/144/192), all unchanged thresholds. Initial visual agent hit usage limit. A fresh [independent final static visual review](final-visual-review.md) passed: all52case/crop/topology metrics and104output hashes checked,7representative images actually inspected. First-click, motion and ETW excluded. Native offscreen Direct2D outputs are not display-scale/video evidence.
 
 [Verified summary](verified/summary.json), [frozen identity](verified/identity.json), [final binary byte equivalence](verified/final-binary-equivalence.json). Frozen binary SHA25644CBCA47FB54AB84F3BCF8DBB26D1AB7035745C1935BAD6C1006CC4CC97D9246; final binary SHA2561EE2C39F4B75CC6EA0535EDBB5D317704D514AB4207FE6F99807B891541AA14F. Current renderer/core/config/main exactly match frozen source hashes; platform region builder changed. Final binary re-exported52BGRA/contour files with matching hashes.
 

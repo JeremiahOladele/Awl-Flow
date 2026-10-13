@@ -20,7 +20,7 @@ User explicitly requested geometry, visual, input, performance-idle and adversar
 | Role | B1 result |
 | --- | --- |
 | Geometry | Independent initial 12-case parity/property PASS; root extended to13cases/174,460samples, final independent adversarial audit reran all6geometry tests PASS. |
-| Visual | OPEN independent final visual review. Agent found corner defect and later hit usage limit; root completed52actualD2D comparisons PASS. |
+| Visual | Final independent static B1 PASS: all52results/104hashes checked and7representative images inspected. Initial agent limit/failures preserved. [Review](../b1/visual/final-visual-review.md). |
 | Input | Observed earlier real-app actions PASS WITH OPEN ISSUES: unaidedfirstclick, occupiedframe/fringe capture and correctedfinalbinary pointer repeat. |
 | Performance-idle | Earlier static sample PASS scoped; ETW/wakes/GPU/motion OPEN. |
 | Adversarial | Final source/automated-test PASS:12config,6geometry,52nativecoverage cases; precise hash/provenance and halo review. Input/ETW excluded. |

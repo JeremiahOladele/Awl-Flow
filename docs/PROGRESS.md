@@ -1,6 +1,6 @@
 # Awl progress
 
-Updated: 2026-10-13. B0 approved; D011 lifted for **B1 only**. B1 remains **IN PROGRESS**, with working implementation and measured evidence, but incomplete input acceptance and independent final visual review. Stop for owner review. B2–B4 and phases 2 onward are NOT STARTED and unauthorized.
+Updated: 2026-10-13. B0 approved; D011 lifted for **B1 only**. B1 remains **IN PROGRESS**, with working implementation and measured evidence, but incomplete input acceptance. Stop for owner review. B2–B4 and phases 2 onward are NOT STARTED and unauthorized.
 
 ## Current B1 record
 
@@ -26,7 +26,7 @@ Updated: 2026-10-13. B0 approved; D011 lifted for **B1 only**. B1 remains **IN P
 | Role | Outcome | Scope / open issues |
 | --- | --- | --- |
 | Geometry | PASS for independent original 12-case review | Agent generated original oracle and 5 tests. Root added right-edge fixture, clipping-zero regression and legacy depth regression; current tests pass, distinguish root follow-ups from initial independent pass. [Role report](evidence/subagents/geometry-parity.md). |
-| Visual | OPEN independent final review; root measured PASS | Independent role found genuine corner AA defect. Agent later hit usage limit. Root repaired clipping, corrected geometric-zero measurement without lowering thresholds and completed 52 cases. No independent final PASS invented. [Visual record](evidence/b1/visual/README.md). |
+| Visual | PASS for static B1 scope | Initial role found corner defect and hit usage limit; root repaired it. A fresh independent final visual pass verified all52cases/104output hashes and inspected7representative images, with no blocking defect. [Final review](evidence/b1/visual/final-visual-review.md). |
 | Input | PASS for observed earlier actions WITH OPEN ISSUES | Unaided first click, delivered border/fillet/fringe capture and final-binary pointer repeat pending. [Role report](evidence/subagents/input-click-through.md). |
 | Performance-idle | PASS only early static sample; OPEN definitive idle/motion | No ETW/GPU/wake/motion result; final region startup cost separately logged. [Role report](evidence/subagents/performance-idle.md). |
 | Adversarial | PASS for final source / automated-test scope | Independent final follow-up reran 12 config / 6 geometry and the 52-case native coverage test, verified source identities and reviewed late contour-halo / viewport / migration fixes. Physical input and ETW excluded. [Role report](evidence/subagents/adversarial-reviewer.md). |

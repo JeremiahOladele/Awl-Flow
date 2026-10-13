@@ -50,3 +50,7 @@ Each future run must retain fixture TOML/serialized state, reference hash, execu
 ## B1 status — root follow-up, 2026-10-13
 
 The visual subagent implemented the independent comparison tools and found actual corner antialiasing loss. Subsequent work hit the agent usage limit. Root corrected viewport occupancy and measured actual exported zero contours separately from alpha50 pixel averaging; thresholds were not relaxed. Root's52native comparisons PASS, final executable byte-equivalence PASS; independent final visual inspection remains OPEN. This append is root-authored and does not invent a subagent final verdict. [Measured visual evidence](../b1/visual/README.md).
+
+## Independent final static review completed
+
+A fresh visual role pass by b1_geometry reviewed the final static artifacts and comparison method, verified all52case metrics and104actual output hashes, and inspected7representative images. **PASS for static B1 visual scope.** [Independent final report](../b1/visual/final-visual-review.md). Initial visual-agent usage limit and root fixes remain recorded; this new review does not certify pointer activation, motion or ETW.

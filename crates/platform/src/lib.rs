@@ -1,5 +1,10 @@
 //! Native lifetime/input-region boundary for the 1a spike. Called only on the UI thread.
-use awl_core::{FrameGeometry, Rect};
+use awl_core::{BorderField, FrameGeometry, Rect};
+use std::sync::Mutex;
+static CAPTURED: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
+pub fn captured_clicks() -> Vec<(i32, i32)> {
+    CAPTURED.lock().map(|v| v.clone()).unwrap_or_default()
+}
 use windows::{
     Win32::{
         Foundation::*,
@@ -97,7 +102,7 @@ pub fn monitors() -> Result<Vec<Monitor>> {
     Ok(state.items)
 }
 
-const CLASS: PCWSTR = w!("Awl.Phase1.FrameOverlay");
+const CLASS: PCWSTR = w!("Awl.RustDev.B1.FrameOverlay");
 const QUIT_ID: i32 = 0x4157;
 
 unsafe extern "system" fn window_proc(
@@ -109,6 +114,17 @@ unsafe extern "system" fn window_proc(
     // No pointers/state borrowed across callback reentrancy. Never panic in this boundary.
     match message {
         WM_ERASEBKGND => LRESULT(1),
+        WM_LBUTTONDOWN => {
+            if let Ok(mut hits) = CAPTURED.lock()
+                && hits.len() < 1024
+            {
+                hits.push((
+                    (lparam.0 as u16 as i16) as i32,
+                    ((lparam.0 >> 16) as u16 as i16) as i32,
+                ));
+            }
+            LRESULT(0)
+        }
         WM_PAINT => {
             let mut paint = PAINTSTRUCT::default();
             unsafe {
@@ -164,7 +180,7 @@ impl Overlay {
             CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
                 CLASS,
-                w!("Awl frame — checkpoint 1a"),
+                w!("Awl Rust Dev — B1"),
                 WS_POPUP,
                 b.x,
                 b.y,
@@ -187,94 +203,77 @@ impl Overlay {
     }
 
     pub fn frame_bounds(&self) -> Rect {
-        // Preserve existing Explorer/appbar reservation in 1a without changing any OS setting.
-        let m = &self.monitor;
         Rect {
-            x: m.work.x - m.bounds.x,
-            y: m.work.y - m.bounds.y,
-            width: m.work.width,
-            height: m.work.height,
+            x: 0,
+            y: 0,
+            width: self.monitor.bounds.width,
+            height: self.monitor.bounds.height,
         }
     }
-
-    pub fn apply_region(&self, frame: &FrameGeometry) -> Result<()> {
-        let b = frame.outer;
-        let outer = Region::new(unsafe { CreateRectRgn(b.x, b.y, b.right(), b.bottom()) })?;
-        let points: Vec<POINT> = frame
-            .hole
-            .iter()
-            .map(|p| POINT { x: p.x, y: p.y })
-            .collect();
-        let hole = Region::new(unsafe { CreatePolygonRgn(&points, ALTERNATE) })?;
-        if unsafe { CombineRgn(Some(outer.0), Some(outer.0), Some(hole.0), RGN_DIFF) } == RGN_ERROR
-        {
+    pub fn apply_region(&self, frame: &FrameGeometry) -> Result<(u128, u128)> {
+        let start = std::time::Instant::now();
+        let expanded = Region::for_frame(frame)?;
+        let build = start.elapsed().as_micros();
+        let install = std::time::Instant::now();
+        if unsafe { SetWindowRgn(self.hwnd, Some(expanded.0), false) } == 0 {
             return Err(Error::from_thread());
         }
-        if unsafe { SetWindowRgn(self.hwnd, Some(outer.0), false) } == 0 {
-            return Err(Error::from_thread());
-        }
-        // SAFETY: successful SetWindowRgn transfers outer ownership; hole remains ours.
-        std::mem::forget(outer);
-        Ok(())
+        // Successful install transfers ownership to OS, failure leaves RAII ownership local.
+        std::mem::forget(expanded);
+        Ok((build, install.elapsed().as_micros()))
     }
-
     pub fn show(&self) {
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
         }
     }
 
-    pub fn probe(&self, frame: &FrameGeometry) -> Result<Vec<String>> {
+    pub fn probe(&self, frame: &FrameGeometry, field: &BorderField) -> Result<Vec<String>> {
         let region = Region::new(unsafe { CreateRectRgn(0, 0, 0, 0) })?;
         if unsafe { GetWindowRgn(self.hwnd, region.0) } == RGN_ERROR {
             return Err(Error::from_thread());
         }
+        let scale = self.dpi as f64 / 96.;
         let mut rows = Vec::new();
-        let i = frame.inner;
-        let r = frame.radius;
-        for (name, x, y, expected) in [
-            ("hole-center", i.x + i.width / 2, i.y + i.height / 2, false),
-            ("hole-top-left", i.x + r + 2, i.y + 2, false),
-            (
-                "hole-bottom-right",
-                i.right() - r - 2,
-                i.bottom() - 2,
-                false,
-            ),
-            (
-                "frame-top",
-                frame.outer.x + frame.outer.width / 2,
-                frame.outer.y + 1,
-                true,
-            ),
-            (
-                "frame-left",
-                frame.outer.x + 1,
-                frame.outer.y + frame.outer.height / 2,
-                true,
-            ),
-        ] {
-            let in_region = unsafe { PtInRegion(region.0, x, y) }.as_bool();
-            let screen = POINT {
-                x: self.monitor.bounds.x + x,
-                y: self.monitor.bounds.y + y,
-            };
-            let target = unsafe { WindowFromPoint(screen) };
-            let ours = target == self.hwnd;
-            let mut pid = 0;
-            unsafe {
-                GetWindowThreadProcessId(target, Some(&mut pid));
+        let mut tested = 0;
+        let mut failures = 0;
+        // Only test points outside documented2px fringe and clear from system screen boundary.
+        for y in (4..frame.outer.height - 4).step_by(13) {
+            for x in (4..frame.outer.width - 4).step_by(13) {
+                let value = field.sample(x as f64 / scale, y as f64 / scale) * scale;
+                if value.abs() < 3. {
+                    continue;
+                }
+                let expected = value < 0.;
+                let actual = unsafe { PtInRegion(region.0, x, y) }.as_bool();
+                let target = unsafe {
+                    WindowFromPoint(POINT {
+                        x: self.monitor.bounds.x + x,
+                        y: self.monitor.bounds.y + y,
+                    })
+                };
+                // Explorer taskbar/shell can be topmost; report sampled region mismatch separately.
+                if actual != expected {
+                    failures += 1
+                }
+                if tested % 200 == 0 {
+                    let mut pid = 0;
+                    unsafe {
+                        GetWindowThreadProcessId(target, Some(&mut pid));
+                    }
+                    rows.push(format!("probe=grid local=({x},{y}) field_px={value:.4} region={actual} expected={expected} target={target:?} target_pid={pid} own_overlay={}",target==self.hwnd));
+                }
+                tested += 1;
             }
-            rows.push(format!("probe={name} screen=({}, {}) region={in_region} target={:?} target_pid={pid} own_overlay={ours} expected_region={expected}", screen.x, screen.y, target));
-            if in_region != expected || ours != expected || target.0.is_null() || pid == 0 {
-                return Err(Error::new(
-                    E_FAIL,
-                    format!(
-                        "native region/WindowFromPoint probe failed: {}",
-                        rows.last().unwrap()
-                    ),
-                ));
-            }
+        }
+        rows.push(format!(
+            "native_region_grid tested={tested} mismatches={failures} aa_fringe_physical_px=2"
+        ));
+        if failures != 0 {
+            return Err(Error::new(
+                E_FAIL,
+                format!("region differs from field at{failures} grid points"),
+            ));
         }
         Ok(rows)
     }
@@ -287,8 +286,102 @@ impl Drop for Overlay {
     }
 }
 
-struct Region(HRGN);
+/// Owned native input region built from the exact shared contour polygons.
+pub struct Region(HRGN);
 impl Region {
+    pub fn for_frame(frame: &FrameGeometry) -> Result<Self> {
+        let mut points = Vec::new();
+        let mut counts = Vec::new();
+        for p in &frame.polygons {
+            let mut ring: Vec<POINT> = p
+                .iter()
+                .map(|v| POINT {
+                    x: v.x.round() as i32,
+                    y: v.y.round() as i32,
+                })
+                .collect();
+            ring.dedup_by(|a, b| a.x == b.x && a.y == b.y);
+            if ring.len() >= 3 {
+                counts.push(ring.len() as i32);
+                points.extend(ring)
+            }
+        }
+        let base = Region::new(if points.is_empty() {
+            unsafe { CreateRectRgn(0, 0, 0, 0) }
+        } else {
+            unsafe { CreatePolyPolygonRgn(points.as_ptr(), &counts, ALTERNATE) }
+        })?;
+        let expanded = Region::new(unsafe { CreateRectRgn(0, 0, 0, 0) })?;
+        if unsafe { CombineRgn(Some(expanded.0), Some(base.0), Some(base.0), RGN_COPY) }
+            == RGN_ERROR
+        {
+            return Err(Error::from_thread());
+        }
+        // Cover diagonal antialiasing too; cap added pixels against the floating contour below.
+        // GDI rounding can lose a subpixel wedge altogether. Add a contour halo
+        // directly. Each added integer point is within 2 physical pixels of the path.
+        let mut halo = std::collections::HashSet::<(i32, i32)>::new();
+        for ring in &frame.polygons {
+            for i in 0..ring.len() {
+                let a = ring[i];
+                let b = ring[(i + 1) % ring.len()];
+                let dx = b.x - a.x;
+                let dy = b.y - a.y;
+                let len2 = dx * dx + dy * dy;
+                for y in ((a.y.min(b.y).floor() as i32 - 2).max(0))
+                    ..=((a.y.max(b.y).ceil() as i32 + 2).min(frame.outer.height - 1))
+                {
+                    for x in ((a.x.min(b.x).floor() as i32 - 2).max(0))
+                        ..=((a.x.max(b.x).ceil() as i32 + 2).min(frame.outer.width - 1))
+                    {
+                        if base.contains(x, y) {
+                            continue;
+                        }
+                        let t = if len2 == 0. {
+                            0.
+                        } else {
+                            (((x as f64 - a.x) * dx + (y as f64 - a.y) * dy) / len2).clamp(0., 1.)
+                        };
+                        let d2 =
+                            (x as f64 - a.x - t * dx).powi(2) + (y as f64 - a.y - t * dy).powi(2);
+                        if d2 <= 4. {
+                            halo.insert((y, x));
+                        }
+                    }
+                }
+            }
+        }
+        let mut halo: Vec<_> = halo.into_iter().collect();
+        halo.sort_unstable();
+        let mut i = 0;
+        while i < halo.len() {
+            let (y, start) = halo[i];
+            let mut end = start + 1;
+            i += 1;
+            while i < halo.len() && halo[i] == (y, end) {
+                end += 1;
+                i += 1;
+            }
+            let run = Region::new(unsafe { CreateRectRgn(start, y, end, y + 1) })?;
+            if unsafe { CombineRgn(Some(expanded.0), Some(expanded.0), Some(run.0), RGN_OR) }
+                == RGN_ERROR
+            {
+                return Err(Error::from_thread());
+            }
+        }
+        let bounds =
+            Region::new(unsafe { CreateRectRgn(0, 0, frame.outer.width, frame.outer.height) })?;
+        if unsafe { CombineRgn(Some(expanded.0), Some(expanded.0), Some(bounds.0), RGN_AND) }
+            == RGN_ERROR
+        {
+            return Err(Error::from_thread());
+        }
+        Ok(expanded)
+    }
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        unsafe { PtInRegion(self.0, x, y) }.as_bool()
+    }
+
     fn new(handle: HRGN) -> Result<Self> {
         if handle.0.is_null() {
             Err(Error::from_thread())

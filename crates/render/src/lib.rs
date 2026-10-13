@@ -79,30 +79,7 @@ impl Renderer {
             let target = self.composition.CreateTargetForHwnd(hwnd, true)?;
             let root = self.composition.CreateVisual()?;
             target.SetRoot(&root)?;
-            let path = self.factory.CreatePathGeometry()?;
-            let sink = path.Open()?;
-            sink.SetFillMode(D2D1_FILL_MODE_ALTERNATE);
-            let b = frame.outer;
-            add_polygon(
-                &sink,
-                &[
-                    Point { x: b.x, y: b.y },
-                    Point {
-                        x: b.right(),
-                        y: b.y,
-                    },
-                    Point {
-                        x: b.right(),
-                        y: b.bottom(),
-                    },
-                    Point {
-                        x: b.x,
-                        y: b.bottom(),
-                    },
-                ],
-            );
-            add_polygon(&sink, &frame.hole);
-            sink.Close()?;
+            let path = self.path(frame)?;
             let color = D2D1_COLOR_F {
                 r: rgba[0],
                 g: rgba[1],
@@ -185,6 +162,104 @@ impl Renderer {
                 pixel_buffer_bytes: frame.buffer_bytes(),
             })
         }
+    }
+    fn path(&self, frame: &FrameGeometry) -> Result<ID2D1PathGeometry1> {
+        unsafe {
+            let path = self.factory.CreatePathGeometry()?;
+            let sink = path.Open()?;
+            sink.SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+            for polygon in &frame.polygons {
+                add_polygon(&sink, polygon);
+            }
+            sink.Close()?;
+            Ok(path)
+        }
+    }
+    /// Diagnostic export: actual D2D path rasterization into the same bounded strips.
+    /// No full-monitor GPU texture; rows assemble directly into a raw BGRA evidence file.
+    pub fn export_frame(
+        &self,
+        frame: &FrameGeometry,
+        rgba: [f32; 4],
+        output: &std::path::Path,
+    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
+        use std::io::{Seek, SeekFrom, Write};
+        let mut file = std::fs::File::create(output)?;
+        file.set_len(frame.outer.width as u64 * frame.outer.height as u64 * 4)?;
+        unsafe {
+            let path = self.path(frame)?;
+            let brush = self.d2d.CreateSolidColorBrush(
+                &D2D1_COLOR_F {
+                    r: rgba[0],
+                    g: rgba[1],
+                    b: rgba[2],
+                    a: rgba[3],
+                },
+                None,
+            )?;
+            for b in &frame.strips {
+                let props = D2D1_BITMAP_PROPERTIES1 {
+                    pixelFormat: D2D1_PIXEL_FORMAT {
+                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                    },
+                    dpiX: 96.,
+                    dpiY: 96.,
+                    bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                    ..Default::default()
+                };
+                let size = D2D_SIZE_U {
+                    width: b.width as u32,
+                    height: b.height as u32,
+                };
+                let target = self.d2d.CreateBitmap(size, None, 0, &props)?;
+                self.d2d.SetTarget(&target);
+                self.d2d.SetDpi(96., 96.);
+                self.d2d.SetTransform(&Matrix3x2 {
+                    M11: 1.,
+                    M12: 0.,
+                    M21: 0.,
+                    M22: 1.,
+                    M31: -b.x as f32,
+                    M32: -b.y as f32,
+                });
+                self.d2d.BeginDraw();
+                self.d2d.Clear(Some(&D2D1_COLOR_F {
+                    r: 0.,
+                    g: 0.,
+                    b: 0.,
+                    a: 0.,
+                }));
+                self.d2d.FillGeometry(&path, &brush, None);
+                self.d2d.EndDraw(None, None)?;
+                self.d2d.SetTarget(None);
+                let read_props = D2D1_BITMAP_PROPERTIES1 {
+                    bitmapOptions: D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                    ..props
+                };
+                let read = self.d2d.CreateBitmap(size, None, 0, &read_props)?;
+                read.CopyFromBitmap(None, &target, None)?;
+                let mapped = read.Map(D2D1_MAP_OPTIONS_READ)?;
+                // SAFETY: Map guarantees pitch*height storage until Unmap; rows limited to bitmap width.
+                let result = (|| -> std::io::Result<()> {
+                    for y in 0..b.height {
+                        let row = std::slice::from_raw_parts(
+                            mapped.bits.add(y as usize * mapped.pitch as usize),
+                            b.width as usize * 4,
+                        );
+                        let offset = ((y + b.y - frame.outer.y) as u64 * frame.outer.width as u64
+                            + (b.x - frame.outer.x) as u64)
+                            * 4;
+                        file.seek(SeekFrom::Start(offset))?;
+                        file.write_all(row)?;
+                    }
+                    Ok(())
+                })();
+                read.Unmap()?;
+                result?;
+            }
+        }
+        Ok(())
     }
 }
 

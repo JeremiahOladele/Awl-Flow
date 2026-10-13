@@ -1,35 +1,43 @@
 # Awl progress
 
-Updated: 2026-10-12. B0 documentation preparation complete, owner review PENDING. B1–B4 NOT STARTED and require confirmation; phases 2 onward unauthorized. Historical 1a stays DONE under owner-accepted partial evidence. The old unstarted 1b–1d plan is superseded.
+Updated: 2026-10-13. B0 approved; D011 lifted for **B1 only**. B1 remains **IN PROGRESS**, with working implementation and measured evidence, but incomplete input acceptance and independent final visual review. Stop for owner review. B2–B4 and phases 2 onward are NOT STARTED and unauthorized.
 
-## Current B0 record
+## Current B1 record
 
-| Piece | Status | Evidence / boundary |
+| Piece | Status | Real evidence / limitation |
 | --- | --- | --- |
-| B0 documentation preparation | DONE | ARCHITECTURE/DECISIONS/TESTING revised for owner request; pinned complete script read, six independent plan reports, documentation checks below. DONE means documents prepared, not implementation or review approval |
-| B0 owner confirmation | NOT STARTED | Stop here for review; no feature/test generator code authorized before confirmation |
-| B1 border/gaps/config/input | NOT STARTED | Golden generator, Rust parity/properties and new-boundary runtime evidence do not exist |
-| B2 real windows/tracking | NOT STARTED | No new hooks/retreat/maximize/fullscreen/Explorer recovery evidence |
-| B3 sections/content/push | NOT STARTED | No native section content/clipping/depth evidence |
-| B4 detach/motion/idle comparison | NOT STARTED | No new frame/contour/region/GPU/memory measurements or idle ETW; B recommendation is unmeasured |
-| Whole Phase 1 | IN PROGRESS | Historical 1a accepted; B1–B4 and carried required topology/fullscreen/WPE research remain. Optional acrylic does not block |
-| Mixed-DPI/negative-coordinate monitor | NOT STARTED | UNAVAILABLE on one 1600×900 monitor; sequential 100%/125% evidence retained, not mixed-DPI |
-| Browser inspection of new reference | NOT STARTED | BLOCKED: browser tool disallowed local file URL. Complete source read; no visual interaction/screenshot claimed |
-| Native video / unaided first-click | NOT STARTED | Current helper video path unavailable in 1a; target activation prevents isolated unaided first-click proof. Owner physical input/video required unless verified capability changes |
-| Optional reservation/helper experiment | NOT STARTED | Deferred future mode; no default appbars or work-area changes |
-| Explorer taskbar design | NOT STARTED | OPEN policy; no settings changes. B2 reachability/conflict evidence required |
-| Topology/resume / Wallpaper Engine notification / optional blur | NOT STARTED | Carried compatibility/research items; no new result |
-| Phases 2–11, declarative packages/providers/updates | NOT STARTED | Earlier architecture retains scope/gates; unauthorized. Native plugins still deferred |
+| Restore accepted 1a before changes | DONE | Exact source commit `33934b0436a27dbce06a8f1605cf7342152867db`; clean source comparison, original 3 tests and release build before edits. [Restoration record](evidence/b1/restoration/README.md); archive/restoration commit `eccc121`. |
+| History and competing document | DONE | Reachable history/reflog and unreachable snapshots inspected; earlier 1a logging variants, no recovered competing border implementation. Discarded uncommitted work cannot be disproved. [BORDER_SYSTEM archive](archive/BORDER_SYSTEM.md) is superseded/unverified. |
+| Node reference and Rust parity/properties | DONE | Original pinned HTML script executes with stub DOM/inert RAF, no browser. 13 cases / 174,460 numeric samples; production field tolerance 1e-9 DIP; original coverage PNGs. [Generator](../tools/gen-golden.js), [tests](evidence/b1/tests.txt). Native intentionally retains intervals shorter than 2 DIP that the reference omits. |
+| Full loop, gaps, fillets, four edges/corner wraps | IN PROGRESS | Actual D2D export matrix 52/52 PASS at offscreen DPI96/120/144/192; shared contours, capped fillets and config-driven geometry. Input acceptance still incomplete. [Matrix](evidence/b1/visual/verified/summary.json). |
+| Schema 2 / accepted 1a migration | DONE for static B1 subset | Strict production parser and 12 adversarial tests, including 2048 deterministic ASCII mutations/truncated prefixes, legacy 1 DIP, precise legacy section depth. Source file never rewritten. Actual sections/hot reload await later scope. |
+| Native boundary coverage | DONE for artifact matrix | Production GDI region covers all **7,971,794** actual D2D painted pixels across 52 cases. Earlier rounding failures preserved; direct shared-contour halo fixes thin wedges, bounded to 2 physical pixels. [Explicit native test](evidence/b1/region-coverage-final.txt). This does not prove physical capture or first-click activation. |
+| Real app input | IN PROGRESS | Earlier distinct binary: Notepad click/type, double-click, drag, wheel, four edge gaps, corner-wrap menu and Explorer navigation observed and independently reviewed. [Input report](evidence/b1/input/README.md). Final corrected build passed 8,387 native probes, but repeat pointer session ended when Notepad/dev process closed; no final pointer action falsely claimed. |
+| Unaided first click / occupied-band and fringe capture | IN PROGRESS | Owner manual result PENDING. Helper activates target and refuses occupied overlay pixels before injection. Activation-assisted first click is explicitly partial evidence. |
+| Build health | DONE for current snapshot | 18 meaningful workspace tests, Clippy warnings denied, release build, fmt check. Additional explicit native artifact test PASS. Build success is not checkpoint acceptance. |
+| Static resources / startup counters | IN PROGRESS | Earlier binary: 60.83 s resource sample, observed CPU delta 0, peak WS29.07 MiB/private10.87 MiB; stable handles. Final startup/exit counters 4 presents/1 commit. No ETW/wake/GPU proof. Final region build ~260 ms; no refresh-rate motion claim. |
+| Simultaneous mixed DPI / negative-origin transfer | NOT STARTED | **UNAVAILABLE** on one monitor. Current B1 runtime reports 1600×900/DPI96; offscreen DPI matrix and historical sequential 125% are separate. |
+| Video / idle ETW / motion A/B / topology / WPE / blur | NOT STARTED | No new successful video/ETW; future B4/carried gates. Optional blur remains optional. |
+| Taskbar retreat / work-area / fullscreen | NOT STARTED | B2 unauthorized. `yield_to_taskbar=true` parsed, behavior deferred; no taskbar settings changed, no work-area reservation. |
+| B2–B4; phases 2 onward | NOT STARTED | Require owner authorization. No multiple rendered HWNDs; WPF Awl untouched. |
 
-Current workspace limitation: Cargo.toml, crates/apps/config/build files and old measurement scripts were already deleted when B0 began. Their deletions are preserved and excluded from this docs commit. No current binary, tests, Clippy, build or native run is claimed; current build validation NOT APPLICABLE (source absent). The inherited PROGRESS prefix claiming a new restart implements sections/carves/tests was unsupported and is replaced by this record. BORDER_SYSTEM remains unmodified as competing input, explicitly superseded by owner semantics. Historical 1a evidence below remains valid for its tested commits.
+## B1 five-role report
 
-Reference: design/awl-border-mockup.html copied from owner's Downloads attachment with matching SHA-256907BF05A720165BB1FBAAB2B9415A43778599AA91662B857337F6B0B38781A24. Complete script inspected; browser opening rejected by tool security policy. No feature code/test scripts written in B0.
+| Role | Outcome | Scope / open issues |
+| --- | --- | --- |
+| Geometry | PASS for independent original 12-case review | Agent generated original oracle and 5 tests. Root added right-edge fixture, clipping-zero regression and legacy depth regression; current tests pass, distinguish root follow-ups from initial independent pass. [Role report](evidence/subagents/geometry-parity.md). |
+| Visual | OPEN independent final review; root measured PASS | Independent role found genuine corner AA defect. Agent later hit usage limit. Root repaired clipping, corrected geometric-zero measurement without lowering thresholds and completed 52 cases. No independent final PASS invented. [Visual record](evidence/b1/visual/README.md). |
+| Input | PASS for observed earlier actions WITH OPEN ISSUES | Unaided first click, delivered border/fillet/fringe capture and final-binary pointer repeat pending. [Role report](evidence/subagents/input-click-through.md). |
+| Performance-idle | PASS only early static sample; OPEN definitive idle/motion | No ETW/GPU/wake/motion result; final region startup cost separately logged. [Role report](evidence/subagents/performance-idle.md). |
+| Adversarial | PASS for final source / automated-test scope | Independent final follow-up reran 12 config / 6 geometry and the 52-case native coverage test, verified source identities and reviewed late contour-halo / viewport / migration fixes. Physical input and ETW excluded. [Role report](evidence/subagents/adversarial-reviewer.md). |
 
-Independent agents: three child agents, each writing a separate report for two roles sequentially. Geometry and adversarial share one agent, visual and tracking another, input and performance another; role passes are separate, but six separate agent identities are NOT claimed. Agents wrote plans/reviews only, no product code. [Role index](evidence/subagents/README.md). B0 plan PASS/with issues never waives future runtime gates; adversarial observed issues and semantic proposals remain listed for owner review.
+## Evidence identity and preservation
 
-## B0 documentation verification
+Final dev binary SHA-256: `1EE2C39F4B75CC6EA0535EDBB5D317704D514AB4207FE6F99807B891541AA14F`. [Final render equivalence](evidence/b1/visual/verified/final-binary-equivalence.json) shows all 52 BGRA files and contour exports exactly match the frozen matrix binary. Platform region changes do not silently relabel older live pointer/resource evidence as final. Final native logs/counters: [repeat session](evidence/b1/input/final-build/gaps-live.log). Separate state/log folders and executable identity remain intact.
 
-[Actual documentation check record](evidence/subagents/b0-documentation-verification.md). Checks recorded after edits: exact reference-copy hash; all four requested documents and six role reports exist/nonempty; local Markdown links checked; balanced Markdown fences; decision/checkpoint/role coverage checked; git diff --check. No Cargo/build success or runtime measurements are implied. Final commit identifies the reviewed documentation snapshot. STOP for owner review.
+52-case worst geometric distance 0.353553 physical pixel (limit0.5), worst p99 0.009957 (limit0.25), minimum IoU0.9997528 (limit0.995), maximum whole-image mean alpha error0.010083/255 (limit2/255). All crop/topology checks also pass. These are actual native offscreen outputs, not screenshots of a mock UI and not a motion/video gate.
+
+Pinned reference SHA-256 `907BF05A720165BB1FBAAB2B9415A43778599AA91662B857337F6B0B38781A24`. Failed/candidate artifacts remain locally available; ignored raw BGRA/plain contour JSON can be regenerated. Verified PNGs/metrics/compressed contours and meaningful test logs are retained in Git. Reproduction and owner manual cases: [TESTING](TESTING.md). **B1 is not DONE; stop here for review and the remaining input evidence.**
 
 ## Historical 1a and prior documentation record
 

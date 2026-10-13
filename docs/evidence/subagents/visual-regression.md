@@ -46,3 +46,7 @@ Each future run must retain fixture TOML/serialized state, reference hash, execu
 - The reference has a radius-18 inflated window box and smoothed inner corners, while the owner exposes radius-related configuration. Specify these semantics in the canonical geometry plan so golden differences are deliberate and reviewed.
 - `docs/BORDER_SYSTEM.md` describes square-root fillets, 60% drag follow, maximized-only carve, full-monitor swap chains and different defaults. Those claims conflict with the new owner direction; the main documentation must explicitly supersede them before code. This report does not modify that file.
 - A native bounded D2D/region design has not been measured here. Render recommendation remains provisional until B4 measurements; offscreen images alone cannot prove cross-process click-through, temporal smoothness, zero idle presents or low memory.
+
+## B1 status — root follow-up, 2026-10-13
+
+The visual subagent implemented the independent comparison tools and found actual corner antialiasing loss. Subsequent work hit the agent usage limit. Root corrected viewport occupancy and measured actual exported zero contours separately from alpha50 pixel averaging; thresholds were not relaxed. Root's52native comparisons PASS, final executable byte-equivalence PASS; independent final visual inspection remains OPEN. This append is root-authored and does not invent a subagent final verdict. [Measured visual evidence](../b1/visual/README.md).

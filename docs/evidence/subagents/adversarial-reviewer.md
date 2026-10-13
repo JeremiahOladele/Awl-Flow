@@ -1,5 +1,15 @@
 # Adversarial reviewer independent report
 
+## Final B1 independent audit, 2026-10-13
+
+**PASS for the bounded B1 parser/geometry/source audit.** Fresh production runs passed 11 config adversarial tests and 5 geometry/parity tests; 161,040 oracle samples differ by at most approximately 2.84e-14 DIP under the 1e-9 tolerance. The legacy exactly-1-DIP migration finding is resolved, with a regression covering all four edge extensions, finite bounded contours and clear central opening. Shared polygon use, explicit two-physical-pixel input fringe, empty region safety, GDI ownership, sparse surfaces, allocation ceilings and blocking idle message handling were inspected. No new product defect was found. [Final scope, source hashes, raw output and limits](../b1/adversarial/README.md).
+
+This PASS does not close unaided first-click focus, native visual output, ETW idle, owner manual evidence or other roles' open issues. No exhaustive fuzzer, GDI failure injection, repeated-rebuild leak experiment or UI automation was performed by this reviewer. B2 taskbar retreat remains unimplemented; B1 contains only its config switch and changes no Windows taskbar settings. Earlier findings below are historical and superseded where expressly repaired.
+
+## B1 independent implementation pass
+
+Production adversarial suite: **PASS, 10 tests**, including 2,048 deterministic parser byte mutations and every truncated fixture prefix. Source audit: **OPEN ISSUE** for historical schema-1 thickness exactly 1 DIP versus the approved schema-2 greater-than-1 bound. Full coverage, raw command output, repairs and acceptance limits: [B1 report](../b1/adversarial/README.md). This implementation pass supersedes the B0 NOT STARTED status for parser/geometry attacks only. Real UI, ETW and exhaustive fuzzing are not claimed by this role.
+
 Date: 2026-10-12. Scope: B0 plan and evidence audit. Role: adversarial-reviewer, separate pass from geometry-parity.
 
 **B0 adversarial audit: ISSUES FOUND; test-plan preparation complete. Runtime implementation review and fuzzing: NOT STARTED.** The issues below concern the documents observed at the start of this pass; the main B0 revision may address them. No product source was restored, no test/fuzzer was written or run, and no runtime PASS is claimed. B1–B4 remain untested.
@@ -68,3 +78,7 @@ These are documentation clarifications pending the root's final repair/owner rev
 Re-read the repaired architecture schema section. The three findings now have explicit dispositions: radius validation applies to nominal geometry; zero-depth omission and effective runtime radius clamping are separately disclosed proposals departing from raw reference math; historical explicit schema 1 is distinguished from a proposed versionless-file convention; and the legacy-bar/B1 staging conflict requires an owner-approved exception or moving its compatibility gate before code. Concrete allocation/contour/window-record ceilings are also proposed rather than represented as achieved budgets. Reported one remaining roadmap wording adjustment so B1 does not imply completed legacy compatibility while that exception is pending.
 
 The documentation findings are therefore resolved or openly gated for owner review, rather than concealed. **B0 documentation-plan verdict remains PASS WITH LISTED REVIEW ISSUES; no runtime verdict changes.** No code, fuzzer, test or runtime measurement was executed in this repair pass.
+
+## Final B1 shared-contour halo follow-up, 2026-10-13
+
+**PASS within final parser/geometry/region source and automated-test scope.** Independently reran 12 config attacks, 6 core tests and the enabled native GDI coverage test: 52 saved production D2D matrices, 7,971,794 painted pixels, zero clipped pixels. Reviewed strict-negative field occupancy versus inclusive viewport clipping, approved static legacy-section blending and direct two-physical-pixel integer-coordinate halo from shared floating contours. Current core/config/renderer/main match the frozen visual identity; only the region builder differs, and the fresh coverage test exercises it. Verified the visual summary has 52 PASS entries and the frozen binary matches its hash. [Detailed follow-up and fresh output with exact hashes](../b1/adversarial/README.md). No new product defect found in this scope. No UI, first-click, exhaustive outside-fringe scan, failure injection or ETW certification is claimed; those gates remain open.

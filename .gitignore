@@ -1,3 +1,9 @@
 /target/
 /evidence/
 /awl-1a.log
+
+# Regenerable readbacks and historical candidates remain local.
+/docs/evidence/b1/visual/**/*.bgra
+/docs/evidence/b1/visual/**/native.contours.json
+/docs/evidence/b1/visual/*/
+!/docs/evidence/b1/visual/verified/

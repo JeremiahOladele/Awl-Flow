@@ -1,5 +1,13 @@
 # Independent performance / idle review
 
+## B1 executed early-static verdict
+
+**PASS for B1 early static CPU/memory and bounded-surface evidence, with the explicit future-gate issues below.** On 2026-10-13 independently sampled native development PID 15344 for 60.8275771 seconds: 61 snapshots, CPU delta 0 seconds at OS accounting resolution, normalized CPU 0%, peak private 10.8671875 MiB, peak working set 29.07421875 MiB, stable 274 handles and threads 7→6. Exact executable path/start/hash and CSV are under `docs/evidence/b1/performance/`; no WPF process was sampled. Actual runtime geometry was 1600×900 **DPI 96**, not 125%; adapter WMI mode differed and is separately retained without substituting it for the runtime bounds.
+
+Corner-wrap single-startup measurements: contour 199,557 μs/10,068 vertices, region build 46,639 μs, install 1,413 μs; four bounded double-buffer pixel allocations total 1,920,000 bytes. These are static measurements, not refresh-rate motion proof. Their costs greatly exceed a 60-Hz interval; continuous updates will require measured moving-area/algorithm improvements before B4 can pass. Native blocked-GetMessage/no-timer source inspection and full-ring startup/exit present counters (4→4, commits 1→1) corroborate stopped rendering but **do not constitute ETW proof**.
+
+Open future issues: definitive 300-second zero-present/wake ETW/WPA capture, process-attributed GPU usage/memory, refresh-interval distributions and missed-refresh counts, repeated contour/region costs during motion, render-technique comparison and actual 125% resource run. WPR availability/profile listing was recorded read-only; no ETL capture was performed. See `docs/evidence/b1/performance/README.md` for exact command, limitations and raw-file references. This verdict must not be used as a PASS for B2–B4. The historical B0 test-plan review below is preserved.
+
 Role: performance/idle. Date: 2026-10-12. Scope: **B0 plan review only**. B0 protocol review: **PASS WITH OPEN ISSUES** below. Runtime measurements for the replacement B1–B4 geometry: **NOT STARTED**. No trace, performance test, test script or product instrumentation was produced during B0.
 
 Reviewed the owner's border-system direction, [TESTING.md](../../TESTING.md), the architecture and historical [1a evidence](../phase1a/README.md). Historical 1a startup/exit present counters and short resource sample are not a zero-idle proof and do not measure replacement geometry. Existing `tools/Measure-Awl.ps1` and `tools/Summarize-Presents.ps1` are absent from the current checkout; their old references do not make them working tools. Any replacement instrumentation or analysis scripts are future work after B0 approval.

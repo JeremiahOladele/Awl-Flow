@@ -5,7 +5,7 @@ edition.workspace = true
 build = "build.rs"
 
 [[bin]]
-name = "Awl"
+name = "Awl-Rust-Dev"
 path = "src/main.rs"
 
 [dependencies]

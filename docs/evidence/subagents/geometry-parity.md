@@ -1,5 +1,13 @@
 # Geometry-parity independent review
 
+## B1 executed geometry verdict
+
+**PASS for B1 scalar geometry and interval/property scope.** Executed `node tools/gen-golden.js` and `cargo test -p awl-core --test parity -- --nocapture` against the production `BorderField`, using the source-pinned original HTML script in a Node VM with stub DOM. Twelve reference cases contain 161,040 scalar samples; maximum observed absolute error was `2.84e-14` DIP, below the predeclared `1e-9` DIP tolerance. All five integration tests passed. Raw test output: `docs/evidence/b1/geometry/parity-test.txt`. Fixtures, full-resolution coverage PNGs and provenance are in `docs/evidence/b1/geometry/README.md` and `goldens.json`. Golden JSON SHA-256: `711c7ff31bdb51fb1cd51dce2967d0d05cf8701747036937737e36338dc7a799`.
+
+Properties cover straight depth within 0.01 DIP, fillet no-thickening and cap, four-corner closure, 0/100-percent wrapping, duplicate/overlap complement lengths and ordering, finite field continuity, and retention of a sub-two-DIP complement as the documented native generalization. Exact parity fixtures retain the reference's hard-coded border-box radius 14. A tiny retained interval need not produce visible coverage when the fixed rounded-box radius consumes it; the property checks retention, not a fabricated visible island.
+
+This verdict does not establish native render/input parity, first-click activation or idle ETW evidence. Those are independent input, visual and performance roles. B2 windows and B3/B4 section/drag goldens remain NOT STARTED; the adapter deliberately removes sections and places the simulated window far outside the monitor for B1. The previous B0 review below remains historical, not a second runtime result.
+
 Date: 2026-10-12. Role: geometry-parity. Scope: B0 documentation and future test design only.
 
 **B0 review: PASS for the test plan, with the semantic differences below requiring explicit documentation. Runtime geometry parity: NOT STARTED.** No generator, Rust test, property test, feature code, or measurement was written or run during this review. This report is not a PASS for B1–B4 and cannot supply runtime acceptance evidence.

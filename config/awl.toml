@@ -1,11 +1,11 @@
-# Actual implemented 1a subset; broader schema/hot reload remains future work.
-schema_version = 1
+schema_version = 2
 
 [frame]
-bar_edge = "top"
-thickness = 8.0
-bar_thickness = 32.0
-radius = 24.0
+border_thickness = 26
+inner_corner_radius = 28
+end_fillet = 20
+border_box_corner_radius = 14
+yield_to_taskbar = true
 
 [theme]
-frame_color = "#18252D"
+frame_color = "#18252d"

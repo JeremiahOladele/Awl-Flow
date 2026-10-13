@@ -1,0 +1,4 @@
+Wrote 13 visual fixture configurations.
+warning: in the working copy of 'config/awl.toml', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'crates/core/Cargo.toml', CRLF will be replaced by LF the next time Git touches it
+Visual runs=52 failed=0

@@ -1,0 +1,14 @@
+   Compiling awl-core v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.31s
+     Running tests\parity.rs (target\debug\deps\parity-aaae62c1f1094952.exe)
+
+running 5 tests
+test straight_border_depth_and_fillet_never_thicken_straight_segments ... ok
+test native_retains_sub_two_dip_interval_as_documented_generalization ... ok
+test full_loop_closed_at_four_corners_and_origin_wrapping_is_periodic ... ok
+test gap_complement_overlap_and_continuity_properties ... ok
+oracle samples=161040, max absolute error=0.0000000000000284 DIP, tolerance=0.000000001
+test pinned_script_numeric_goldens_match_production_field ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.33s
+

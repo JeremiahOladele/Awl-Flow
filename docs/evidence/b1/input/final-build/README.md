@@ -1,0 +1,3 @@
+# Final build repeat attempt
+
+The initial --diagnose run exits after startup probes; 01-final-gaps is not a frame screenshot. A persistent run was launched, but immediate02-live-gaps preceded a verified settled capture. The next capture failed with `foreground window did not report a process id`; fresh list_windows showed Notepad absent. Live Awl log records graceful shutdown,4presents/1commit. No pointer action against this final binary is claimed. Captures are original failed-attempt records. Native grid8387samples/zero mismatch and separate52-case painted-pixel coverage support geometry only.

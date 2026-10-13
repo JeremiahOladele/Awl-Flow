@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 
 use awl_config::Config;
-use awl_core::FrameGeometry;
+use awl_core::{BorderField, FrameGeometry, Rect};
 use awl_platform::{Apartment, Overlay, QuitHotkey};
 use awl_render::Renderer;
 use std::{error::Error, fs::File, io::Write, path::PathBuf};
@@ -11,15 +11,23 @@ struct Options {
     log: PathBuf,
     diagnose: bool,
     quit: bool,
+    export: Option<PathBuf>,
+    width: i32,
+    height: i32,
+    dpi: u32,
 }
 fn options() -> Result<Options, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let mut result = Options {
         config: None,
         log: PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is unavailable")?)
-            .join("Awl/logs/phase1a.log"),
+            .join("Awl-Rust-Dev/logs/b1.log"),
         diagnose: false,
         quit: false,
+        export: None,
+        width: 960,
+        height: 540,
+        dpi: 96,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -27,6 +35,12 @@ fn options() -> Result<Options, Box<dyn Error>> {
             "--log" => result.log = args.next().ok_or("--log needs a path")?.into(),
             "--diagnose" => result.diagnose = true,
             "--quit" => result.quit = true,
+            "--export" => {
+                result.export = Some(args.next().ok_or("--export needs raw BGRA path")?.into())
+            }
+            "--width" => result.width = args.next().ok_or("--width needs pixels")?.parse()?,
+            "--height" => result.height = args.next().ok_or("--height needs pixels")?.parse()?,
+            "--dpi" => result.dpi = args.next().ok_or("--dpi needs DPI")?.parse()?,
             _ => return Err(format!("unknown argument: {arg}").into()),
         }
     }
@@ -37,11 +51,69 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let config = Config::load(options.config.as_deref())?;
     writeln!(
         log,
-        "Awl v0.0.0 checkpoint=1a pid={} config={:?} settings={config:?}",
+        "Awl-Rust-Dev v0.0.0 checkpoint=B1 pid={} config={:?} settings={config:?}",
         std::process::id(),
         options.config
     )?;
     let _apartment = Apartment::new()?;
+    if let Some(path) = &options.export {
+        let scale = options.dpi as f64 / 96.;
+        let field = BorderField::new(
+            options.width as f64 / scale,
+            options.height as f64 / scale,
+            config.border_spec(options.width as f64 / scale, options.height as f64 / scale)?,
+        )?;
+        let frame = FrameGeometry::from_field(
+            Rect {
+                x: 0,
+                y: 0,
+                width: options.width,
+                height: options.height,
+            },
+            options.dpi,
+            &field,
+        )?;
+        let renderer = Renderer::new()?;
+        renderer.export_frame(&frame, config.color()?, path)?;
+        let mut contour_file = File::create(path.with_extension("contours.json"))?;
+        write!(
+            contour_file,
+            "{{\"width\":{},\"height\":{},\"dpi\":{},\"strips\":[",
+            frame.outer.width, frame.outer.height, options.dpi
+        )?;
+        for (i, b) in frame.strips.iter().enumerate() {
+            if i > 0 {
+                write!(contour_file, ",")?
+            }
+            write!(contour_file, "[{},{},{},{}]", b.x, b.y, b.width, b.height)?;
+        }
+        write!(contour_file, "],\"polygons\":[")?;
+        for (i, p) in frame.polygons.iter().enumerate() {
+            if i > 0 {
+                write!(contour_file, ",")?
+            }
+            write!(contour_file, "[")?;
+            for (j, v) in p.iter().enumerate() {
+                if j > 0 {
+                    write!(contour_file, ",")?
+                }
+                write!(contour_file, "[{:.8},{:.8}]", v.x, v.y)?;
+            }
+            write!(contour_file, "]")?;
+        }
+        writeln!(contour_file, "]}}")?;
+        writeln!(
+            log,
+            "offscreen_export={path:?} physical={}x{} dpi={} contour_us={} vertices={} bounded_buffer_bytes={}",
+            options.width,
+            options.height,
+            options.dpi,
+            frame.contour_micros,
+            frame.vertex_count,
+            frame.buffer_bytes()
+        )?;
+        return Ok(());
+    }
     awl_platform::register_class()?;
     let _hotkey = QuitHotkey::new()?;
     let monitors = awl_platform::monitors()?;
@@ -56,28 +128,32 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut frames = Vec::new();
     for monitor in monitors {
         let overlay = Overlay::new(monitor)?;
-        let f = &config.frame;
-        let frame = FrameGeometry::new(
-            overlay.frame_bounds(),
-            overlay.dpi,
-            f.bar_edge.into(),
-            f.thickness,
-            f.bar_thickness,
-            f.radius,
+        let scale = overlay.dpi as f64 / 96.;
+        let bounds = overlay.frame_bounds();
+        let field = BorderField::new(
+            bounds.width as f64 / scale,
+            bounds.height as f64 / scale,
+            config.border_spec(bounds.width as f64 / scale, bounds.height as f64 / scale)?,
         )?;
+        let frame = FrameGeometry::from_field(bounds, overlay.dpi, &field)?;
         writeln!(
             log,
-            "monitor={:?} hwnd={:?} dpi={} scale={:.2} outer={:?} inner={:?} radius={} polygon_points={}",
+            "monitor={:?} hwnd={:?} dpi={} bounds={:?} contour_us={} vertices={} intervals={:?} fillet_cap={} yield_to_taskbar={} behavior_pending_B2=true",
             overlay.monitor,
             overlay.hwnd,
             overlay.dpi,
-            overlay.dpi as f32 / 96.0,
-            frame.outer,
-            frame.inner,
-            frame.radius,
-            frame.hole.len()
+            bounds,
+            frame.contour_micros,
+            frame.vertex_count,
+            field.intervals(),
+            field.fillet_cap(),
+            config.frame.yield_to_taskbar
         )?;
-        overlay.apply_region(&frame)?;
+        let (build, install) = overlay.apply_region(&frame)?;
+        writeln!(
+            log,
+            "region_build_us={build} region_install_us={install} aa_fringe_physical_px=2"
+        )?;
         let scene = renderer.attach(overlay.hwnd, &frame, config.color()?)?;
         writeln!(
             log,
@@ -86,11 +162,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         )?;
         overlay.show();
         scenes.push(scene);
-        frames.push(frame);
+        frames.push((frame, field));
         overlays.push(overlay);
     }
-    for (overlay, frame) in overlays.iter().zip(&frames) {
-        for row in overlay.probe(frame)? {
+    for (overlay, (frame, field)) in overlays.iter().zip(&frames) {
+        for row in overlay.probe(frame, field)? {
             writeln!(log, "{row}")?;
         }
     }
@@ -103,6 +179,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     if !options.diagnose {
         awl_platform::message_loop()?;
     }
+    writeln!(
+        log,
+        "captured_native_border_clicks={:?}",
+        awl_platform::captured_clicks()
+    )?;
     writeln!(
         log,
         "exit presents={} commits={} reason={}",

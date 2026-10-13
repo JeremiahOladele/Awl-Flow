@@ -1,14 +1,47 @@
 # B-series evidence reproduction (Windows)
 
-Date: 2026-10-12. B0 is docs/test-plan preparation only; no new commands below have been run against a B-series executable. Current Cargo/source/tools are absent. Historical 1a remains accepted; old 1b–1d/reservation testing is superseded. B1–B4 stop separately for owner review. Never mark DONE from compile or reference mockup output.
+Updated: 2026-10-13. B1 authorized and implemented; B2–B4 remain unauthorized. Actual agent evidence includes Node original-script goldens, Rust tests, native D2D offscreen comparisons, real Notepad/Explorer input on an earlier candidate and static resource measurements. No native video, mixed-monitor transfer, unaided first-click or successful idle ETW capture is claimed. [Current progress and exact binary identity](PROGRESS.md).
 
-## Environment and responsibility
+## Exact B1 reproduction
 
-Agent environment previously ran native Rust/window probes and real @oai/sky SendInput/UIA screenshots on Windows 11 build 26200, Intel UHD Graphics, one 1600×900 monitor at 100%/125%. Tool availability must be rechecked for each run; current source absence prevents new builds. Agents can prepare documentation, future golden/properties/fuzz tests, offscreen reference/Rust comparisons, actual native screenshot/input evidence where helper permits, and external measurements/traces if permissions/tools allow. All B-series runtime evidence is NOT STARTED.
+Run from `C:\Users\jerem\Desktop\Awl-Rust` in PowerShell 7 with Rust MSVC, Windows SDK and Node installed. No browser or downloaded reference renderer is needed.
 
-Owner must supply a second physical monitor for simultaneous mixed DPI/negative-origin/transfer tests (currently UNAVAILABLE), physical unaided-first-click evidence because helper input activates targets, and video if Snipping Tool remains untargetable. User changes display scale; agent does not alter settings. GPU/ETW evidence requiring elevation or unsupported tools must be owner-produced if agent cannot collect it. Use dedicated test fixtures rather than personal documents.
+```powershell
+$awlNode = 'C:/Users/jerem/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node.exe'
+& $awlNode tools/gen-golden.js
+cargo test --workspace -- --nocapture
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo build --release
+./tools/Run-B1-Visual.ps1 -NodePath $awlNode -OutputRoot docs/evidence/b1/visual/verified
+cargo test -p awl-platform --test region_coverage --release -- --ignored --nocapture
+./tools/Verify-B1-Render.ps1
+```
 
-Browser local-file opening was rejected by tool security policy; complete HTML script read, exact copy/hash pinned. Reference browser interaction/video is BLOCKED for the agent, not passing. Owner can open the file normally and attach reference captures. Fake Notepad/labels in the HTML are not native evidence.
+The generator executes the pinned HTML script's math in a Node VM with stubbed DOM/canvas and inert requestAnimationFrame. 13 scalar/interval/fillet fixtures produce 174,460 original-script samples and full-resolution reference coverage PNGs. Labels/fake windows/half-resolution canvas upsampling are not native evidence. Rust tests use the production parser/field; native short intervals deliberately retained rather than silently dropped like reference spans<2 DIP.
+
+Visual runner creates genuine D2D bitmap readbacks using the production path, 13 fixtures × four offscreen DPIs (96/120/144/192). Save identity.json, metrics, native/reference/diff/crops and compressed shared contours. Zero contour distance uses the exported shared path and original-script quarter-physical-pixel bisection grid; coverage alpha50 diagnostic is distinct from geometric zero. Thresholds: max0.5px, p99 0.25px, IoU>=0.995, alpha mean<=2/255 whole image and16/255 boundary band, zero disputes farther than1px, crop/topology checks. CPU exported coordinates precede D2D f32 conversion; maximum quantization at these dimensions is below0.000125px. Actual pixels separately validate the rasterization.
+
+The explicit ignored-by-default region test requires all 52 native raw BGRA/contour files. It calls the **production** GDI region builder and tests every alpha>0 pixel. Standard `cargo test` alone does not run it. Raw artifacts are ignored in Git but reproducible with the runner; compressed contours and lossless images are committed. Verify-B1-Render re-exports current binary into target/ and checks byte-for-byte identity with measured artifacts; fail on any difference. The frozen verified matrix predates the final input-region repair; exact equivalence establishes unchanged final drawing.
+
+## Owner physical input cases still required
+
+Use the separate dev executable and dedicated fixture. Do not change taskbar settings or run the WPF Awl as a test target.
+
+```powershell
+./target/release/Awl-Rust-Dev.exe --config docs/evidence/b1/input/four-edge-gaps.toml --log docs/evidence/b1/input/owner-gaps.log
+# In a separate terminal after testing:
+./target/release/Awl-Rust-Dev.exe --quit
+```
+
+Record binary SHA256, actual startup monitor/DPI and original video/actions. Open the dedicated b1-input.txt in real Notepad, maximize it, then:
+
+1. Verify click/caret/type, double-click selection, drag-selection, wheel and focus through the opening, left/top/right/bottom gaps and both ends of each gap. Repeat the corner-wrap config. Save text only in the fixture.
+2. **First click into an unfocused window:** activate another real app, physically click Notepad through the opening without helper activation, then type a unique marker. Repeat10 trials at center and near boundary. Record whether that first click placed the caret and focused the window, not only whether a later key appeared.
+3. **Occupied frame/fillets and fringe:** with a real editable app underneath, physically click band, occupied rounded gap ends and the documented <=2physical-pixel input fringe. Confirm no underlying selection/caret/text change; quit Awl and collect captured_native_border_clicks from the log. Click clearly beyond fringe and confirm delivery. A helper refusal is not injected capture proof.
+4. Repeat on the final corrected binary. The earlier candidate's successful injected actions remain evidence for that candidate; final native geometry probes and pixel coverage do not replace actual pointer behavior.
+
+The computer-use skill activates its targets and rejects coordinates covered by a different HWND. Agent can therefore produce activation-assisted opening actions/screenshots and native region probes, but cannot certify unaided first-click or occupied-overlay injection through that API. The final repeat was interrupted when Notepad and the dev process closed; no final pointer PASS claimed. No video tool successfully recorded the native frame. Owner must produce physical-input/video evidence. Current one-monitor simultaneous mixed DPI/negative-origin transfer is **UNAVAILABLE**; offscreen 125/150/200% exports are not monitor tests. Agent never changes the user's display scale.
 
 ## Baseline and identity (after checkpoint authorization)
 
@@ -53,13 +86,13 @@ Explorer restart is a later controlled B2 test, not B0. Owner saves Explorer-dep
 
 Test relevant windows plus tool/invisible/cloaked/minimized cases; duplicate/irrelevant events must cause no presents/contour/region work. After destroy/reused HWND/shutdown/restart, hooks/handles/state return to baseline. Fullscreen yields only covered monitors; maximize is distinct bite case. Negative-coordinate/multi-monitor cases stay hardware-gated.
 
-## Independent reference/geometry/visual tests (planned)
+## Independent reference/geometry/visual protocol (B1 implemented subset above)
 
 [Role index](evidence/subagents/README.md) specifies responsibilities/outcomes. Future geometry agent creates tools/gen-golden.js extracting pinned script's own math into stubbed DOM; preserve untouched 960×540 oracle. Fixtures: full ring/one/three/corner gap, bites, attached/pushed/detached sections. Native generalizations use separate cases, not edited reference output mislabeled original. Rust scalar tolerance .001 DIP, .01 for approved large cases; contour target .25 physical pixel. Properties: closure, wrapping/complement, fixed straight thickness, capped fillets, continuity, holes/islands/finite topology and bounded geometry.
 
 Visual role uses production offscreen Rust renderer, lossless PNG/masks, independent supersampled reference and native geometry; half-resolution matching separate from HiDPI crispness. Proposed thresholds: max contour distance .5 physical pixel, p99 .25; IoU>=.995; interior disagreement zero outside 1px boundary; mean alpha error<=2/255 overall and16/255 within 1px edge. Freeze before implementation; small-shape exceptions need owner review. Save 8x nearest-neighbor crops fillets/corners/bites/necks/pinch/seams/clips and diff heatmaps. Mockup labels unclipped; production must clip.
 
-Adversarial fuzzing is future test code: malformed/unknown/duplicate fields, NaN/infinity/negative/zero/huge input, overlap/seam gaps, crossing sections, dimensions/radii exceeding bounds, budgets, winding/saddles/tiny necks, region failure/ownership, hidden timers and unsupported progress claims. Record seed/corpus/minimized crash using actual production parser, never surrogate.
+B1 actual parser fuzzing is recorded above; later checkpoint adversarial scenarios include: malformed/unknown/duplicate fields, NaN/infinity/negative/zero/huge input, overlap/seam gaps, crossing sections, dimensions/radii exceeding bounds, budgets, winding/saddles/tiny necks, region failure/ownership, hidden timers and unsupported progress claims. Record seed/corpus/minimized crash using actual production parser, never surrogate.
 
 ## B4 intervals, contour/region cost and resources
 

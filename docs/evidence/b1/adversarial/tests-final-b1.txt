@@ -1,0 +1,55 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running tests\adversarial.rs (target\debug\deps\adversarial-043da90698b89734.exe)
+
+running 11 tests
+test byte_and_monitor_bounds_are_checked_before_geometry_use ... ok
+test color_is_strict_hex_and_remains_opaque ... ok
+test physical_origins_cannot_overflow_win32_coordinates ... ok
+test legacy_bar_is_real_geometry_on_each_selected_edge_not_silently_dropped ... ok
+test taskbar_policy_default_and_opt_out_are_explicit_config_only ... ok
+test unknown_duplicate_and_ambiguous_fields_fail_closed ... ok
+test numeric_parameters_reject_nonfinite_negative_and_excessive_values ... ok
+test gap_extrema_counts_and_unknown_fields_are_validated ... ok
+test zero_is_valid_for_optional_radii_blends_and_margins ... ok
+test deterministic_byte_mutations_cannot_panic_the_real_parser ... ok
+test historical_one_dip_thickness_survives_migration_only ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+
+exit_code=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests\parity.rs (target\debug\deps\parity-aaae62c1f1094952.exe)
+
+running 5 tests
+test straight_border_depth_and_fillet_never_thicken_straight_segments ... ok
+test native_retains_sub_two_dip_interval_as_documented_generalization ... ok
+test full_loop_closed_at_four_corners_and_origin_wrapping_is_periodic ... ok
+test gap_complement_overlap_and_continuity_properties ... ok
+oracle samples=161040, max absolute error=0.0000000000000284 DIP, tolerance=0.000000001
+test pinned_script_numeric_goldens_match_production_field ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+
+exit_code=0
+
+Algorithm : SHA256
+Hash      : F9084EBB309FC59F6BD75BD8358005248FE55BB71DA6EF81D127C7B5EADEC952
+Path      : C:\Users\jerem\Desktop\Awl-Rust\crates\config\src\lib.rs
+
+Algorithm : SHA256
+Hash      : 69DC362E99D1FE4121ABF7B29FDA9B9FA0A5F77ED8BE3E4005A46D5AC3DBB6B2
+Path      : C:\Users\jerem\Desktop\Awl-Rust\crates\core\src\lib.rs
+
+Algorithm : SHA256
+Hash      : 153E55F2329493953B6B74129D0C598B5FA1F650D44F30DEA95FBFA53C072563
+Path      : C:\Users\jerem\Desktop\Awl-Rust\crates\platform\src\lib.rs
+
+Algorithm : SHA256
+Hash      : ED88466C9F9A150E20444AAB4AA170DCF7A3C75E96C3C4F15685668366785EDA
+Path      : C:\Users\jerem\Desktop\Awl-Rust\crates\render\src\lib.rs
+
+Algorithm : SHA256
+Hash      : 97E1E2D9C170CDCC911386B656418A6B78776E2F9A3DA41A1DB88755FA84A885
+Path      : C:\Users\jerem\Desktop\Awl-Rust\apps\awl\src\main.rs
+
+

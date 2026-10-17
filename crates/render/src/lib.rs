@@ -1,5 +1,6 @@
 //! Small strip swap chains, one visual root/target per monitor. UI-thread only.
-use awl_core::{FrameGeometry, Point};
+use awl_core::{FrameGeometry, Point, Rect};
+use std::cell::RefCell;
 use windows::{
     Win32::{
         Foundation::*,
@@ -21,6 +22,7 @@ pub struct Renderer {
     factory: ID2D1Factory1,
     dxgi_factory: IDXGIFactory2,
     composition: IDCompositionDevice,
+    raster_scratch: RefCell<Option<(u32, u32, ID2D1Bitmap1)>>,
     pub presents: u64,
     pub commits: u64,
 }
@@ -63,6 +65,7 @@ impl Renderer {
                 factory,
                 dxgi_factory,
                 composition,
+                raster_scratch: RefCell::new(None),
                 presents: 0,
                 commits: 0,
             })
@@ -121,26 +124,7 @@ impl Renderer {
                 let bitmap = self
                     .d2d
                     .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?;
-                self.d2d.SetTarget(&bitmap);
-                self.d2d.SetDpi(96.0, 96.0); // Geometry already scaled to physical pixels.
-                self.d2d.SetTransform(&Matrix3x2 {
-                    M11: 1.0,
-                    M12: 0.0,
-                    M21: 0.0,
-                    M22: 1.0,
-                    M31: -band.x as f32,
-                    M32: -band.y as f32,
-                });
-                self.d2d.BeginDraw();
-                self.d2d.Clear(Some(&D2D1_COLOR_F {
-                    r: 0.0,
-                    g: 0.0,
-                    b: 0.0,
-                    a: 0.0,
-                }));
-                self.d2d.FillGeometry(&path, &brush, None);
-                self.d2d.EndDraw(None, None)?;
-                self.d2d.SetTarget(None);
+                self.draw_band(&bitmap, band, &path, &brush)?;
                 chain
                     .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
                     .ok()?;
@@ -162,6 +146,174 @@ impl Renderer {
                 pixel_buffer_bytes: frame.buffer_bytes(),
             })
         }
+    }
+    pub fn redraw(
+        &mut self,
+        scene: &FrameScene,
+        frame: &FrameGeometry,
+        rgba: [f32; 4],
+    ) -> Result<()> {
+        unsafe {
+            let path = self.path(frame)?;
+            let brush = self.d2d.CreateSolidColorBrush(
+                &D2D1_COLOR_F {
+                    r: rgba[0],
+                    g: rgba[1],
+                    b: rgba[2],
+                    a: rgba[3],
+                },
+                None,
+            )?;
+            for ((chain, _), band) in scene._strips.iter().zip(&frame.strips) {
+                let surface: IDXGISurface = chain.GetBuffer(0)?;
+                let properties = D2D1_BITMAP_PROPERTIES1 {
+                    pixelFormat: D2D1_PIXEL_FORMAT {
+                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                    },
+                    dpiX: 96.,
+                    dpiY: 96.,
+                    bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                    ..Default::default()
+                };
+                let bitmap = self
+                    .d2d
+                    .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?;
+                self.draw_band(&bitmap, band, &path, &brush)?;
+                chain
+                    .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
+                    .ok()?;
+                self.presents += 1;
+            }
+            self.composition.Commit()?;
+            self.commits += 1;
+            self.composition.WaitForCommitCompletion()?;
+        }
+        Ok(())
+    }
+    pub fn raster_scratch_bytes(&self) -> u64 {
+        self.raster_scratch
+            .borrow()
+            .as_ref()
+            .map(|(w, h, _)| *w as u64 * *h as u64 * 4)
+            .unwrap_or(0)
+    }
+    /// All live and diagnostic paths use the same bounded 2x coverage resolve.
+    /// Vertical strips transpose into landscape storage, avoiding a monitor-sized scratch.
+    fn draw_band(
+        &self,
+        target: &ID2D1Bitmap1,
+        band: &Rect,
+        path: &ID2D1PathGeometry1,
+        brush: &ID2D1SolidColorBrush,
+    ) -> Result<()> {
+        let vertical = band.height > band.width;
+        let long = band.width.max(band.height) as u32 * 2;
+        let short = band.width.min(band.height) as u32 * 2;
+        unsafe {
+            let mut cache = self.raster_scratch.borrow_mut();
+            if cache
+                .as_ref()
+                .is_none_or(|(w, h, _)| *w < long || *h < short)
+            {
+                let width = cache.as_ref().map(|v| v.0).unwrap_or(0).max(long);
+                let height = cache.as_ref().map(|v| v.1).unwrap_or(0).max(short);
+                let properties = D2D1_BITMAP_PROPERTIES1 {
+                    pixelFormat: D2D1_PIXEL_FORMAT {
+                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                    },
+                    dpiX: 96.,
+                    dpiY: 96.,
+                    bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+                    ..Default::default()
+                };
+                let bitmap =
+                    self.d2d
+                        .CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &properties)?;
+                *cache = Some((width, height, bitmap));
+            }
+            let scratch = &cache
+                .as_ref()
+                .ok_or_else(|| Error::new(E_FAIL, "raster scratch absent"))?
+                .2;
+            self.d2d.SetTarget(scratch);
+            self.d2d.SetDpi(96., 96.);
+            self.d2d.SetTransform(&if vertical {
+                Matrix3x2 {
+                    M11: 0.,
+                    M12: 2.,
+                    M21: 2.,
+                    M22: 0.,
+                    M31: -2. * band.y as f32,
+                    M32: -2. * band.x as f32,
+                }
+            } else {
+                Matrix3x2 {
+                    M11: 2.,
+                    M12: 0.,
+                    M21: 0.,
+                    M22: 2.,
+                    M31: -2. * band.x as f32,
+                    M32: -2. * band.y as f32,
+                }
+            });
+            self.d2d.BeginDraw();
+            let clear = D2D1_COLOR_F {
+                r: 0.,
+                g: 0.,
+                b: 0.,
+                a: 0.,
+            };
+            self.d2d.Clear(Some(&clear));
+            self.d2d.FillGeometry(path, brush, None);
+            self.d2d.EndDraw(None, None)?;
+            self.d2d.SetTarget(target);
+            self.d2d.SetTransform(&if vertical {
+                Matrix3x2 {
+                    M11: 0.,
+                    M12: 1.,
+                    M21: 1.,
+                    M22: 0.,
+                    M31: 0.,
+                    M32: 0.,
+                }
+            } else {
+                Matrix3x2 {
+                    M11: 1.,
+                    M12: 0.,
+                    M21: 0.,
+                    M22: 1.,
+                    M31: 0.,
+                    M32: 0.,
+                }
+            });
+            self.d2d.BeginDraw();
+            self.d2d.Clear(Some(&clear));
+            let source = D2D_RECT_F {
+                left: 0.,
+                top: 0.,
+                right: long as f32,
+                bottom: short as f32,
+            };
+            let destination = D2D_RECT_F {
+                left: 0.,
+                top: 0.,
+                right: long as f32 / 2.,
+                bottom: short as f32 / 2.,
+            };
+            self.d2d.DrawBitmap(
+                scratch,
+                Some(&destination),
+                1.,
+                D2D1_INTERPOLATION_MODE_LINEAR,
+                Some(&source),
+                None,
+            );
+            self.d2d.EndDraw(None, None)?;
+            self.d2d.SetTarget(None);
+        }
+        Ok(())
     }
     fn path(&self, frame: &FrameGeometry) -> Result<ID2D1PathGeometry1> {
         unsafe {
@@ -213,26 +365,7 @@ impl Renderer {
                     height: b.height as u32,
                 };
                 let target = self.d2d.CreateBitmap(size, None, 0, &props)?;
-                self.d2d.SetTarget(&target);
-                self.d2d.SetDpi(96., 96.);
-                self.d2d.SetTransform(&Matrix3x2 {
-                    M11: 1.,
-                    M12: 0.,
-                    M21: 0.,
-                    M22: 1.,
-                    M31: -b.x as f32,
-                    M32: -b.y as f32,
-                });
-                self.d2d.BeginDraw();
-                self.d2d.Clear(Some(&D2D1_COLOR_F {
-                    r: 0.,
-                    g: 0.,
-                    b: 0.,
-                    a: 0.,
-                }));
-                self.d2d.FillGeometry(&path, &brush, None);
-                self.d2d.EndDraw(None, None)?;
-                self.d2d.SetTarget(None);
+                self.draw_band(&target, b, &path, &brush)?;
                 let read_props = D2D1_BITMAP_PROPERTIES1 {
                     bitmapOptions: D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
                     ..props

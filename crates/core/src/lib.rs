@@ -8,7 +8,7 @@ pub enum Edge {
     Bottom,
     Left,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Rect {
     pub x: i32,
     pub y: i32,
@@ -55,6 +55,29 @@ impl Default for BorderSpec {
         }
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowBite {
+    pub creation_id: u64,
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct WindowSpec {
+    pub margin: f64,
+    pub smoothing: f64,
+    pub corner_radius: f64,
+}
+impl Default for WindowSpec {
+    fn default() -> Self {
+        Self {
+            margin: 14.,
+            smoothing: 12.,
+            corner_radius: 18.,
+        }
+    }
+}
 #[derive(Debug)]
 pub struct BorderField {
     pub width: f64,
@@ -63,6 +86,10 @@ pub struct BorderField {
     intervals: Vec<(f64, f64)>,
     boxes: Vec<[f64; 4]>,
     legacy_box: Option<[f64; 4]>,
+    windows: Vec<[f64; 4]>,
+    window_spec: WindowSpec,
+    covered: bool,
+    opaque: Vec<WindowBite>,
 }
 pub fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
     if k <= 0. {
@@ -226,7 +253,71 @@ impl BorderField {
             intervals,
             boxes,
             legacy_box,
+            windows: Vec::new(),
+            window_spec: WindowSpec::default(),
+            covered: false,
+            opaque: Vec::new(),
         })
+    }
+    pub fn with_windows(
+        mut self,
+        mut windows: Vec<WindowBite>,
+        spec: WindowSpec,
+    ) -> Result<Self, &'static str> {
+        if windows.len() > 256 {
+            return Err("window influence budget exceeded");
+        }
+        if [spec.margin, spec.smoothing, spec.corner_radius]
+            .iter()
+            .any(|v| !v.is_finite() || !(0. ..=512.).contains(v))
+        {
+            return Err("invalid window field parameters");
+        }
+        windows.sort_by_key(|w| w.creation_id);
+        for (i, w) in windows.iter().enumerate() {
+            if [w.x0, w.y0, w.x1, w.y1]
+                .iter()
+                .any(|v| !v.is_finite() || v.abs() > 1e7)
+                || w.x1 <= w.x0
+                || w.y1 <= w.y0
+            {
+                return Err("invalid window rectangle");
+            }
+            if i > 0 && windows[i - 1].creation_id == w.creation_id {
+                return Err("duplicate window lifecycle order");
+            }
+        }
+        self.covered = windows
+            .iter()
+            .any(|w| w.x0 <= 0. && w.y0 <= 0. && w.x1 >= self.width && w.y1 >= self.height);
+        self.windows = windows
+            .iter()
+            .map(|w| {
+                [
+                    (w.x0 + w.x1) / 2.,
+                    (w.y0 + w.y1) / 2.,
+                    (w.x1 - w.x0) / 2. + spec.margin,
+                    (w.y1 - w.y0) / 2. + spec.margin,
+                ]
+            })
+            .collect();
+        self.window_spec = spec;
+        Ok(self)
+    }
+    pub fn without_rects(mut self, rects: Vec<WindowBite>) -> Result<Self, &'static str> {
+        if rects.len() > 256
+            || rects.iter().any(|w| {
+                [w.x0, w.y0, w.x1, w.y1]
+                    .iter()
+                    .any(|v| !v.is_finite() || v.abs() > 1e7)
+                    || w.x1 <= w.x0
+                    || w.y1 <= w.y0
+            })
+        {
+            return Err("invalid opaque rectangle budget/bounds");
+        }
+        self.opaque = rects;
+        Ok(self)
     }
     pub fn intervals(&self) -> &[(f64, f64)] {
         &self.intervals
@@ -236,6 +327,14 @@ impl BorderField {
     }
     /// Raw reference field (not monitor clipping). Distant reference window has no effect.
     pub fn sample(&self, x: f64, y: f64) -> f64 {
+        if self.covered
+            || self
+                .opaque
+                .iter()
+                .any(|w| x >= w.x0 && x <= w.x1 && y >= w.y0 && y <= w.y1)
+        {
+            return 1e9;
+        }
         let mut db = 1e9;
         for &b in &self.boxes {
             db = smooth_min(
@@ -243,6 +342,13 @@ impl BorderField {
                 rounded_box(x, y, b, self.spec.border_box_corner_radius),
                 self.spec.inner_corner_radius,
             )
+        }
+        for &w in &self.windows {
+            db = -smooth_min(
+                -db,
+                rounded_box(x, y, w, self.window_spec.corner_radius),
+                self.window_spec.smoothing,
+            );
         }
         let screen = x.min(y).min(self.width - x).min(self.height - y);
         let union = self
@@ -279,8 +385,38 @@ pub struct FrameGeometry {
     pub contour_micros: u128,
     pub vertex_count: usize,
 }
+#[derive(Default)]
+pub struct ContourCache {
+    entries: HashMap<Rect, (Vec<u64>, Vec<Vec<Point>>)>,
+    extent: Option<(Rect, u32)>,
+    pub rebuilt_tiles: usize,
+}
+fn contour_tiles(strips: &[Rect]) -> Vec<Rect> {
+    let mut result = Vec::new();
+    for b in strips {
+        for y in (b.y..b.bottom()).step_by(128) {
+            for x in (b.x..b.right()).step_by(128) {
+                result.push(Rect {
+                    x,
+                    y,
+                    width: (b.right() - x).min(128),
+                    height: (b.bottom() - y).min(128),
+                });
+            }
+        }
+    }
+    result
+}
 impl FrameGeometry {
     pub fn from_field(outer: Rect, dpi: u32, field: &BorderField) -> Result<Self, &'static str> {
+        Self::from_field_cached(outer, dpi, field, &mut ContourCache::default())
+    }
+    pub fn from_field_cached(
+        outer: Rect,
+        dpi: u32,
+        field: &BorderField,
+        cache: &mut ContourCache,
+    ) -> Result<Self, &'static str> {
         if outer.x.checked_add(outer.width).is_none() || outer.y.checked_add(outer.height).is_none()
         {
             return Err("physical rectangle overflow");
@@ -339,27 +475,121 @@ impl FrameGeometry {
         let start = std::time::Instant::now();
         let mut polygons = Vec::new();
         let mut vertex_count = 0;
+        cache.rebuilt_tiles = 0;
+        if cache.extent != Some((outer, dpi)) {
+            cache.entries.clear();
+            cache.extent = Some((outer, dpi));
+        }
         for band in &strips {
-            let loops = contours(*band, |x, y| {
-                let raw = field.sample((x - outer.x as f64) / scale, (y - outer.y as f64) / scale)
-                    * scale;
-                let outside = (-x + band.x as f64)
-                    .max(-y + band.y as f64)
-                    .max(x - band.right() as f64)
-                    .max(y - band.bottom() as f64);
-                (raw.max(outside), raw < 0. && outside <= 0.)
-            })?;
-            for mut p in loops {
-                // Clip numerical bisection overshoot back to the exact bounded surface.
-                for point in &mut p {
-                    point.x = point.x.clamp(band.x as f64, band.right() as f64);
-                    point.y = point.y.clamp(band.y as f64, band.bottom() as f64);
+            if (band.width as u64 + 2) * (band.height as u64 + 2) > 4_000_000 {
+                return Err("contour band cell budget exceeded");
+            }
+        }
+        let tiles = contour_tiles(&strips);
+        let active: HashSet<_> = tiles.iter().copied().collect();
+        cache.entries.retain(|r, _| active.contains(r));
+        for band in tiles {
+            let rect = [
+                (band.x - outer.x) as f64 / scale,
+                (band.y - outer.y) as f64 / scale,
+                (band.right() - outer.x) as f64 / scale,
+                (band.bottom() - outer.y) as f64 / scale,
+            ];
+            let intersects = |l: f64, t: f64, r: f64, b: f64| {
+                r >= rect[0] && b >= rect[1] && l <= rect[2] && t <= rect[3]
+            };
+            let fully_opaque = field
+                .opaque
+                .iter()
+                .any(|w| w.x0 <= rect[0] && w.y0 <= rect[1] && w.x1 >= rect[2] && w.y1 >= rect[3]);
+            let fully_bitten = field.legacy_box.is_none()
+                && field.windows.iter().any(|w| {
+                    [
+                        (rect[0], rect[1]),
+                        (rect[2], rect[1]),
+                        (rect[2], rect[3]),
+                        (rect[0], rect[3]),
+                    ]
+                    .iter()
+                    .all(|&(x, y)| {
+                        rounded_box(x, y, *w, field.window_spec.corner_radius)
+                            <= -field.fillet_cap() - 1.
+                    })
+                });
+            if field.covered || fully_opaque || fully_bitten {
+                continue;
+            }
+            let mut key = vec![
+                field.spec.thickness.to_bits(),
+                field.spec.inner_corner_radius.to_bits(),
+                field.spec.end_fillet.to_bits(),
+                field.spec.border_box_corner_radius.to_bits(),
+                field.window_spec.margin.to_bits(),
+                field.window_spec.smoothing.to_bits(),
+                field.window_spec.corner_radius.to_bits(),
+            ];
+            for b in &field.boxes {
+                key.extend(b.iter().map(|v| v.to_bits()));
+            }
+            if let Some(b) = field.legacy_box {
+                key.extend(b.iter().map(|v| v.to_bits()));
+            }
+            key.push(u64::MAX);
+            let padding = field.window_spec.corner_radius
+                + field.window_spec.smoothing
+                + field.fillet_cap()
+                + 3.;
+            for w in &field.windows {
+                if intersects(
+                    w[0] - w[2] - padding,
+                    w[1] - w[3] - padding,
+                    w[0] + w[2] + padding,
+                    w[1] + w[3] + padding,
+                ) {
+                    key.extend(w.iter().map(|v| v.to_bits()));
                 }
+            }
+            key.push(u64::MAX - 1);
+            for w in &field.opaque {
+                if intersects(w.x0, w.y0, w.x1, w.y1) {
+                    key.extend([
+                        w.x0.to_bits(),
+                        w.y0.to_bits(),
+                        w.x1.to_bits(),
+                        w.y1.to_bits(),
+                    ]);
+                }
+            }
+            if cache.entries.get(&band).is_none_or(|(old, _)| *old != key) {
+                cache.rebuilt_tiles += 1;
+                let loops = contours(band, |x, y| {
+                    let raw = field
+                        .sample((x - outer.x as f64) / scale, (y - outer.y as f64) / scale)
+                        * scale;
+                    let outside = (-x + band.x as f64)
+                        .max(-y + band.y as f64)
+                        .max(x - band.right() as f64)
+                        .max(y - band.bottom() as f64);
+                    (raw.max(outside), raw < 0. && outside <= 0.)
+                })?;
+                let loops = loops
+                    .into_iter()
+                    .map(|mut p| {
+                        for point in &mut p {
+                            point.x = point.x.clamp(band.x as f64, band.right() as f64);
+                            point.y = point.y.clamp(band.y as f64, band.bottom() as f64);
+                        }
+                        p
+                    })
+                    .collect();
+                cache.entries.insert(band, (key, loops));
+            }
+            for p in &cache.entries[&band].1 {
                 vertex_count += p.len();
                 if vertex_count > 262144 {
                     return Err("contour vertex budget exceeded");
                 }
-                polygons.push(p)
+                polygons.push(p.clone());
             }
         }
         Ok(Self {
@@ -369,6 +599,9 @@ impl FrameGeometry {
             contour_micros: start.elapsed().as_micros(),
             vertex_count,
         })
+    }
+    pub fn contour_tiles(&self) -> Vec<Rect> {
+        contour_tiles(&self.strips)
     }
     pub fn buffer_bytes(&self) -> u64 {
         self.strips
@@ -396,9 +629,9 @@ fn key(p: Point) -> Key {
     ((p.x * 1e6).round() as i64, (p.y * 1e6).round() as i64)
 }
 fn contours(b: Rect, f: impl Fn(f64, f64) -> (f64, bool)) -> Result<Vec<Vec<Point>>, &'static str> {
-    const STEP: f64 = 1.;
-    let nx = b.width as usize + 2;
-    let ny = b.height as usize + 2;
+    const STEP: f64 = 0.5;
+    let nx = (b.width as f64 / STEP).ceil() as usize + 4;
+    let ny = (b.height as f64 / STEP).ceil() as usize + 4;
     if nx.checked_mul(ny).is_none_or(|n| n > 4_000_000) {
         return Err("contour sample budget exceeded");
     }
@@ -438,7 +671,7 @@ fn contours(b: Rect, f: impl Fn(f64, f64) -> (f64, bool)) -> Result<Vec<Vec<Poin
                 let mut c = ps[n];
                 let sign = vs[e].1;
                 // Bisection of the actual field, not a linear-distance approximation.
-                for _ in 0..18 {
+                for _ in 0..8 {
                     let m = Point {
                         x: (a.x + c.x) / 2.,
                         y: (a.y + c.y) / 2.,

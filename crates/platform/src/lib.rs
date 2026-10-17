@@ -1,4 +1,5 @@
-//! Native lifetime/input-region boundary for the 1a spike. Called only on the UI thread.
+//! Native lifetime/input-region boundary. Called only on the UI thread.
+pub mod tracking;
 use awl_core::{BorderField, FrameGeometry, Rect};
 use std::sync::Mutex;
 static CAPTURED: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
@@ -111,6 +112,9 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if tracking::shell_message(message, wparam, lparam) {
+        return LRESULT(0);
+    }
     // No pointers/state borrowed across callback reentrancy. Never panic in this boundary.
     match message {
         WM_ERASEBKGND => LRESULT(1),
@@ -211,8 +215,23 @@ impl Overlay {
         }
     }
     pub fn apply_region(&self, frame: &FrameGeometry) -> Result<(u128, u128)> {
+        self.apply_region_excluding(frame, &[])
+    }
+    pub fn apply_region_excluding(
+        &self,
+        frame: &FrameGeometry,
+        excluded: &[Rect],
+    ) -> Result<(u128, u128)> {
         let start = std::time::Instant::now();
         let expanded = Region::for_frame(frame)?;
+        for b in excluded {
+            let cut = Region::new(unsafe { CreateRectRgn(b.x, b.y, b.right(), b.bottom()) })?;
+            if unsafe { CombineRgn(Some(expanded.0), Some(expanded.0), Some(cut.0), RGN_DIFF) }
+                == RGN_ERROR
+            {
+                return Err(Error::from_thread());
+            }
+        }
         let build = start.elapsed().as_micros();
         let install = std::time::Instant::now();
         if unsafe { SetWindowRgn(self.hwnd, Some(expanded.0), false) } == 0 {
@@ -221,6 +240,11 @@ impl Overlay {
         // Successful install transfers ownership to OS, failure leaves RAII ownership local.
         std::mem::forget(expanded);
         Ok((build, install.elapsed().as_micros()))
+    }
+    pub fn hide(&self) {
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_HIDE);
+        }
     }
     pub fn show(&self) {
         unsafe {
@@ -334,9 +358,6 @@ impl Region {
                     for x in ((a.x.min(b.x).floor() as i32 - 2).max(0))
                         ..=((a.x.max(b.x).ceil() as i32 + 2).min(frame.outer.width - 1))
                     {
-                        if base.contains(x, y) {
-                            continue;
-                        }
                         let t = if len2 == 0. {
                             0.
                         } else {
@@ -354,6 +375,7 @@ impl Region {
         let mut halo: Vec<_> = halo.into_iter().collect();
         halo.sort_unstable();
         let mut i = 0;
+        let mut runs = Vec::<RECT>::new();
         while i < halo.len() {
             let (y, start) = halo[i];
             let mut end = start + 1;
@@ -362,9 +384,54 @@ impl Region {
                 end += 1;
                 i += 1;
             }
-            let run = Region::new(unsafe { CreateRectRgn(start, y, end, y + 1) })?;
-            if unsafe { CombineRgn(Some(expanded.0), Some(expanded.0), Some(run.0), RGN_OR) }
-                == RGN_ERROR
+            runs.push(RECT {
+                left: start,
+                top: y,
+                right: end,
+                bottom: y + 1,
+            });
+        }
+        if !runs.is_empty() {
+            let header = RGNDATAHEADER {
+                dwSize: std::mem::size_of::<RGNDATAHEADER>() as u32,
+                iType: RDH_RECTANGLES,
+                nCount: runs.len() as u32,
+                nRgnSize: (runs.len() * std::mem::size_of::<RECT>()) as u32,
+                rcBound: RECT {
+                    left: 0,
+                    top: 0,
+                    right: frame.outer.width,
+                    bottom: frame.outer.height,
+                },
+            };
+            // u32 backing gives required DWORD alignment. Header and sorted, non-overlapping
+            // row rectangles are copied into contiguous RGNDATA; the native API reads synchronously.
+            let bytes =
+                std::mem::size_of::<RGNDATAHEADER>() + runs.len() * std::mem::size_of::<RECT>();
+            let mut data = vec![0u32; bytes / 4];
+            unsafe {
+                std::ptr::copy_nonoverlapping(
+                    &header as *const _ as *const u8,
+                    data.as_mut_ptr() as *mut u8,
+                    std::mem::size_of::<RGNDATAHEADER>(),
+                );
+                std::ptr::copy_nonoverlapping(
+                    runs.as_ptr() as *const u8,
+                    (data.as_mut_ptr() as *mut u8).add(std::mem::size_of::<RGNDATAHEADER>()),
+                    runs.len() * std::mem::size_of::<RECT>(),
+                );
+            }
+            let halo_region = Region::new(unsafe {
+                ExtCreateRegion(None, bytes as u32, data.as_ptr() as *const RGNDATA)
+            })?;
+            if unsafe {
+                CombineRgn(
+                    Some(expanded.0),
+                    Some(expanded.0),
+                    Some(halo_region.0),
+                    RGN_OR,
+                )
+            } == RGN_ERROR
             {
                 return Err(Error::from_thread());
             }
@@ -422,6 +489,9 @@ impl Drop for QuitHotkey {
 
 /// Blocks indefinitely at rest. Returns for shutdown; no timer, animation or polling loop.
 pub fn message_loop() -> Result<()> {
+    message_loop_events(|| Ok(()))
+}
+pub fn message_loop_events(mut update: impl FnMut() -> Result<()>) -> Result<()> {
     let mut message = MSG::default();
     loop {
         let status = unsafe { GetMessageW(&mut message, None, 0, 0) }.0;
@@ -435,5 +505,31 @@ pub fn message_loop() -> Result<()> {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
+        if message.message == tracking::TRACK_WAKE {
+            update()?;
+        }
     }
+}
+
+pub type NativeError = windows::core::Error;
+pub fn native_error(message: String) -> NativeError {
+    NativeError::new(E_FAIL, message)
+}
+
+/// Pump only already queued startup messages, after subscription and enumeration.
+pub fn reconcile_startup_messages() -> Result<()> {
+    let mut msg = MSG::default();
+    for _ in 0..4096 {
+        if !unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
+            return Ok(());
+        }
+        if msg.message == WM_QUIT {
+            return Err(Error::new(E_FAIL, "shutdown during startup reconciliation"));
+        }
+        unsafe {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    Err(Error::new(E_FAIL, "startup message budget exceeded"))
 }

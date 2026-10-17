@@ -25,4 +25,17 @@ User explicitly requested geometry, visual, input, performance-idle and adversar
 | Performance-idle | Earlier static sample PASS scoped; ETW/wakes/GPU/motion OPEN. |
 | Adversarial | Final source/automated-test PASS:12config,6geometry,52nativecoverage cases; precise hash/provenance and halo review. Input/ETW excluded. |
 
-See [current progress](../../PROGRESS.md) and [B1 evidence](../b1/README.md). B1 remains IN PROGRESS; B2–B4 unauthorized.
+The table preserves the agent observations before owner acceptance. The owner subsequently accepted B1 as DONE after the manual first-click test passed, with simultaneous mixed DPI and video unavailable, and authorized B2 only. B3 onward remain unauthorized. See [current progress](../../PROGRESS.md) and [B1 acceptance](../b2/owner-b1-acceptance.md).
+
+## B2 evidence review — 2026-10-16
+
+| Role | Current scoped result |
+| --- | --- |
+| Geometry | Algorithmic parity/property PASS in the recorded geometry report; does not establish GUI tracking. |
+| Visual | IN PROGRESS: complete 84-case current 2x raster matrix pending; retained earlier failures remain failures. |
+| Input | Observed real-window and scoped exclusive/foreground/maximized-edge scenarios PASS. Owner reports manual snap/unsnap, virtual-desktop out/back and unaided near-retreated-corner first-click/typing/recovery PASS. Native base-region coverage: all84cases, 9,690,941 drawn pixels, zero clipped. Manual evidence is not agent-scripted input. |
+| Window-tracking | Source/automated subset PASS; actual Explorer restart has one reconciliation and enum1→2, then native maximize/restore delivers events with enum2 stable. Snap/virtual-desktop checks are owner-reported PASS; universal exclusive notification and endurance limits remain. |
+| Performance-idle | Current exact-candidate short quiet observation has low CPU and unchanged app counters; working set44.5195MiB exceeds approximate40MiB target. WPR policy failure means noETL/ETW proof. Cadence/GPU remain OPEN; additional strip scratch is counted separately. |
+| Adversarial | Inspected source/automated subset and evidence provenance/privacy PASS; no overall runtime PASS while scenario/visual/trace gates remain open. |
+
+Each linked role file distinguishes dates and measured candidate scope. Added dedicated-fixture screenshots15–18 pass independent privacy review. All947images in the fixed October16B2inventory were inspected via ten contact sheets and pass content/privacy review; subsequently generated/changed images still require review. This index does not supersede later raw evidence or turn unexecuted scenarios into DONE.

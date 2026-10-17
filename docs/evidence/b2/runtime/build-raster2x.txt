@@ -1,0 +1,4 @@
+   Compiling awl-platform v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\platform)
+   Compiling awl-render v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\render)
+   Compiling awl v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\apps\awl)
+    Finished `release` profile [optimized + debuginfo] target(s) in 13.58s

@@ -1,0 +1,18 @@
+{
+  "utc": "2026-10-14T00:27:03.439Z",
+  "fixturePid": 28940,
+  "overlayPid": 2868,
+  "fullscreenEntry": "actual F11 native WS_POPUP+WS_VISIBLE",
+  "restore": "actual F11 exit",
+  "foregroundEvidence": "../runtime/foreground-after-f11.txt",
+  "screenshot": [
+    {
+      "height": 493,
+      "id": "screenshot-0",
+      "originX": 187,
+      "originY": 140,
+      "width": 786,
+      "zIndex": 0
+    }
+  ]
+}

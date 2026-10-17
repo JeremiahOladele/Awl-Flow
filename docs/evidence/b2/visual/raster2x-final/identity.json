@@ -1,0 +1,8 @@
+{
+  "binary": "C:\\Users\\jerem\\Desktop\\Awl-Rust\\target\\b2-raster2x\\Awl-Rust-Dev.exe",
+  "binary_sha256": "3fae6c79b8e64069ecb754251bdf5b98ca82009c2506b798a128e6cb85204fd7",
+  "source_sha256": "907bf05a720165bb1fbaab2b9415a43778599aa91662b857337f6b0b38781a24",
+  "utc": "2026-10-14T00:34:30.653Z",
+  "workers": 2,
+  "scope": "Native diagnostic offscreen exports of generated rectangles only; no HWND tracking/input/desktop captures"
+}

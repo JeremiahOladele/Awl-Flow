@@ -1,0 +1,9 @@
+{
+  "Pid": 16708,
+  "BinarySha256": "3FAE6C79B8E64069ECB754251BDF5B98CA82009C2506B798A128E6CB85204FD7",
+  "ElapsedSeconds": 30.4047174,
+  "CpuDelta": 0.046875,
+  "LogicalProcessors": 8,
+  "MaxWorkingSet": 46682112.0,
+  "MaxPrivateBytes": 20492288.0
+}

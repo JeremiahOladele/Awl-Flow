@@ -4,16 +4,27 @@ use awl_core::{FrameGeometry, Point, Rect};
 use awl_platform::Region;
 use serde_json::Value;
 #[test]
-#[ignore = "requires tools/Run-B1-Visual.ps1 native artifact matrix"]
+#[ignore = "requires a complete native artifact matrix; AWL_REGION_MATRIX and AWL_REGION_EXPECTED select B2"]
 fn native_input_region_covers_every_drawn_antialiasing_pixel() {
-    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/evidence/b1/visual/verified");
+    let root = std::env::var_os("AWL_REGION_MATRIX")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/evidence/b1/visual/verified")
+        });
+    let expected = std::env::var("AWL_REGION_EXPECTED")
+        .map(|v| {
+            v.parse::<usize>()
+                .expect("AWL_REGION_EXPECTED must be a positive count")
+        })
+        .unwrap_or(52);
+    assert!(expected > 0);
     let mut cases = 0;
     let mut covered = 0;
     let mut misses = Vec::new();
     for entry in std::fs::read_dir(root).unwrap() {
         let dir = entry.unwrap().path();
-        if !dir.join("metrics.json").exists() {
+        if !dir.join("native.bgra").exists() || !dir.join("native.contours.json").exists() {
             continue;
         }
         let v: Value =
@@ -111,7 +122,7 @@ fn native_input_region_covers_every_drawn_antialiasing_pixel() {
         cases += 1;
     }
     println!("cases={cases} drawn_pixels={covered} cases_with_clipped_aa={misses:?}");
-    assert_eq!(cases, 52, "incomplete real D2D artifact matrix");
+    assert_eq!(cases, expected, "incomplete real D2D artifact matrix");
     assert!(
         misses.is_empty(),
         "input/window region would clip real drawn AA pixels"

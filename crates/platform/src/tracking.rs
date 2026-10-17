@@ -1,0 +1,618 @@
+//! Hooks enqueue identities; the pumping UI thread resolves actual state. No timer/polling.
+use awl_core::{Rect, WindowBite};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
+    },
+};
+use windows::{
+    Win32::{
+        Foundation::*,
+        Graphics::Dwm::*,
+        System::{Com::*, Threading::*},
+        UI::{Accessibility::*, Shell::*, WindowsAndMessaging::*},
+    },
+    core::*,
+};
+
+pub const TRACK_WAKE: u32 = WM_APP + 41;
+static WAKE_PENDING: AtomicBool = AtomicBool::new(false);
+static TARGET: AtomicUsize = AtomicUsize::new(0);
+static SHELL_MESSAGE: AtomicU32 = AtomicU32::new(0);
+static EVENTS: Mutex<EventQueue> = Mutex::new(EventQueue::new());
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowEvent {
+    pub hwnd: usize,
+    pub event: u32,
+    pub time: u32,
+}
+pub struct EventQueue {
+    events: VecDeque<WindowEvent>,
+    pub lost: bool,
+}
+impl Default for EventQueue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl EventQueue {
+    pub const fn new() -> Self {
+        Self {
+            events: VecDeque::new(),
+            lost: false,
+        }
+    }
+    pub fn push(&mut self, event: WindowEvent) {
+        if self.events.len() >= 4096 {
+            self.lost = true;
+            return;
+        }
+        // Lifecycle order stays intact; only consecutive location reports can be superseded.
+        if event.event == EVENT_OBJECT_LOCATIONCHANGE
+            && self
+                .events
+                .back()
+                .is_some_and(|v| v.hwnd == event.hwnd && v.event == event.event)
+        {
+            self.events.pop_back();
+        }
+        self.events.push_back(event);
+    }
+    pub fn take(&mut self) -> (Vec<WindowEvent>, bool) {
+        (
+            self.events.drain(..).collect(),
+            std::mem::take(&mut self.lost),
+        )
+    }
+}
+fn enqueue(event: WindowEvent) {
+    if let Ok(mut q) = EVENTS.lock() {
+        q.push(event);
+        if !WAKE_PENDING.load(Ordering::Relaxed) {
+            let target = TARGET.load(Ordering::Relaxed);
+            if target != 0 {
+                if unsafe {
+                    PostMessageW(
+                        Some(HWND(target as *mut _)),
+                        TRACK_WAKE,
+                        WPARAM(0),
+                        LPARAM(0),
+                    )
+                }
+                .is_ok()
+                {
+                    WAKE_PENDING.store(true, Ordering::Relaxed);
+                } else {
+                    q.lost = true;
+                }
+            }
+        }
+    }
+}
+unsafe extern "system" fn callback(
+    _: HWINEVENTHOOK,
+    event: u32,
+    hwnd: HWND,
+    object: i32,
+    child: i32,
+    _: u32,
+    time: u32,
+) {
+    if event >= EVENT_OBJECT_CREATE && (object != OBJID_WINDOW.0 || child != 0) {
+        return;
+    }
+    if hwnd.0.is_null() && event != EVENT_SYSTEM_DESKTOPSWITCH {
+        return;
+    }
+    enqueue(WindowEvent {
+        hwnd: hwnd.0 as usize,
+        event,
+        time,
+    });
+}
+pub fn shell_message(message: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
+    if message != SHELL_MESSAGE.load(Ordering::Relaxed) || message == 0 {
+        return false;
+    }
+    let event = match (wparam.0 as u32) & 0x7fff {
+        HSHELL_WINDOWCREATED => EVENT_OBJECT_CREATE,
+        HSHELL_WINDOWDESTROYED => EVENT_OBJECT_DESTROY,
+        HSHELL_WINDOWACTIVATED => EVENT_SYSTEM_FOREGROUND,
+        HSHELL_REDRAW => EVENT_OBJECT_STATECHANGE,
+        _ => return true,
+    };
+    enqueue(WindowEvent {
+        hwnd: lparam.0 as usize,
+        event,
+        time: 0,
+    });
+    true
+}
+pub struct Hooks {
+    target: HWND,
+    hooks: Vec<HWINEVENTHOOK>,
+}
+impl Hooks {
+    pub fn subscribe(target: HWND) -> Result<Self> {
+        if TARGET
+            .compare_exchange(0, target.0 as usize, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err(Error::new(E_FAIL, "tracking hooks already active"));
+        }
+        if let Ok(mut q) = EVENTS.lock() {
+            let _ = q.take();
+        }
+        WAKE_PENDING.store(false, Ordering::Relaxed);
+        let mut result = Self {
+            target,
+            hooks: Vec::new(),
+        };
+        let msg = unsafe { RegisterWindowMessageW(w!("SHELLHOOK")) };
+        if msg == 0 {
+            return Err(Error::from_thread());
+        }
+        SHELL_MESSAGE.store(msg, Ordering::Relaxed);
+        if !unsafe { RegisterShellHookWindow(target) }.as_bool() {
+            return Err(Error::from_thread());
+        }
+        for event in [
+            EVENT_OBJECT_CREATE,
+            EVENT_OBJECT_DESTROY,
+            EVENT_OBJECT_SHOW,
+            EVENT_OBJECT_HIDE,
+            EVENT_OBJECT_LOCATIONCHANGE,
+            EVENT_OBJECT_STATECHANGE,
+            EVENT_OBJECT_CLOAKED,
+            EVENT_OBJECT_UNCLOAKED,
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_MINIMIZESTART,
+            EVENT_SYSTEM_MINIMIZEEND,
+            EVENT_SYSTEM_MOVESIZESTART,
+            EVENT_SYSTEM_MOVESIZEEND,
+            EVENT_SYSTEM_DESKTOPSWITCH,
+        ] {
+            let hook = unsafe {
+                SetWinEventHook(
+                    event,
+                    event,
+                    None,
+                    Some(callback),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+                )
+            };
+            if hook.0.is_null() {
+                return Err(Error::from_thread());
+            }
+            result.hooks.push(hook);
+        }
+        Ok(result)
+    }
+    pub fn take(&self) -> (Vec<WindowEvent>, bool) {
+        WAKE_PENDING.store(false, Ordering::Relaxed);
+        EVENTS
+            .lock()
+            .map(|mut q| q.take())
+            .unwrap_or((Vec::new(), true))
+    }
+}
+impl Drop for Hooks {
+    fn drop(&mut self) {
+        for hook in &self.hooks {
+            unsafe {
+                let _ = UnhookWinEvent(*hook);
+            }
+        }
+        unsafe {
+            let _ = DeregisterShellHookWindow(self.target);
+        }
+        TARGET.store(0, Ordering::Relaxed);
+        SHELL_MESSAGE.store(0, Ordering::Relaxed);
+        WAKE_PENDING.store(false, Ordering::Relaxed);
+        if let Ok(mut q) = EVENTS.lock() {
+            let _ = q.take();
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lifecycle {
+    pub pid: u32,
+    pub tid: u32,
+    pub process_created: u64,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrackedWindow {
+    pub hwnd: usize,
+    pub identity: Lifecycle,
+    pub order: u64,
+    pub bounds: Rect,
+    pub visible: bool,
+    pub minimized: bool,
+    pub cloaked: bool,
+    pub tool: bool,
+    pub shell: bool,
+    pub taskbar: bool,
+    pub maximized: bool,
+    pub borderless: bool,
+}
+impl TrackedWindow {
+    pub fn eligible(&self, yield_to_taskbar: bool) -> bool {
+        self.visible
+            && !self.minimized
+            && !self.cloaked
+            && self.bounds.width > 0
+            && self.bounds.height > 0
+            && if self.taskbar {
+                yield_to_taskbar
+            } else {
+                !self.tool && !self.shell
+            }
+    }
+    pub fn covers(&self, monitor: Rect) -> bool {
+        self.bounds.x <= monitor.x
+            && self.bounds.y <= monitor.y
+            && self.bounds.right() >= monitor.right()
+            && self.bounds.bottom() >= monitor.bottom()
+    }
+}
+pub struct Tracker {
+    pub records: HashMap<usize, TrackedWindow>,
+    pub enumerations: u64,
+    next_order: u64,
+    taskbar_pid: Option<u32>,
+    created: HashSet<usize>,
+    pending_destroy: HashSet<usize>,
+    pub unavailable: Vec<String>,
+    desktop_manager: Option<IVirtualDesktopManager>,
+}
+impl Default for Tracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl Tracker {
+    pub fn new() -> Self {
+        let desktop_manager =
+            unsafe { CoCreateInstance(&VirtualDesktopManager, None, CLSCTX_INPROC_SERVER) }.ok();
+        let capability = format!(
+            "current_desktop_api_available={} dwm_cloak_filter=true",
+            desktop_manager.is_some()
+        );
+        Self {
+            records: HashMap::new(),
+            enumerations: 0,
+            next_order: 1,
+            taskbar_pid: None,
+            created: HashSet::new(),
+            pending_destroy: HashSet::new(),
+            unavailable: vec![capability],
+            desktop_manager,
+        }
+    }
+    pub fn observe(&mut self, mut window: TrackedWindow) -> Result<bool> {
+        if let Some(old) = self.records.get(&window.hwnd)
+            && old.identity == window.identity
+        {
+            window.order = old.order;
+        }
+        if window.order == 0 {
+            window.order = self.next_order;
+            self.next_order += 1;
+        }
+        if self.records.len() >= 1024 && !self.records.contains_key(&window.hwnd) {
+            return Err(Error::new(E_OUTOFMEMORY, "tracking record budget exceeded"));
+        }
+        if window.taskbar {
+            self.taskbar_pid = Some(window.identity.pid);
+        }
+        let changed = self.records.get(&window.hwnd) != Some(&window);
+        self.records.insert(window.hwnd, window);
+        Ok(changed)
+    }
+    /// Preserve an ordered destroy tombstone until a following CREATE, even if
+    /// the numeric HWND already refers to a same-process replacement when queried.
+    pub fn note_destroy(&mut self, hwnd: usize, still_alive: bool) {
+        if still_alive {
+            self.pending_destroy.insert(hwnd);
+        } else {
+            self.pending_destroy.remove(&hwnd);
+            self.created.remove(&hwnd);
+            if self.records.remove(&hwnd).is_some_and(|w| w.taskbar) {
+                self.taskbar_pid = None;
+            }
+        }
+    }
+    pub fn note_create(&mut self, hwnd: usize) {
+        let replacement = self.pending_destroy.remove(&hwnd);
+        let first = self.created.insert(hwnd);
+        if replacement || first {
+            self.records.remove(&hwnd);
+        }
+    }
+    fn resolve(&mut self, hwnd: HWND) -> Option<TrackedWindow> {
+        match query(hwnd) {
+            Ok(Some(mut w)) => {
+                if !w.taskbar
+                    && !w.shell
+                    && let Some(manager) = &self.desktop_manager
+                {
+                    match unsafe { manager.IsWindowOnCurrentVirtualDesktop(hwnd) } {
+                        Ok(current) => w.cloaked |= !current.as_bool(),
+                        Err(_) => {
+                            if self.unavailable.len() < 128 {
+                                self.unavailable.push(format!("virtual_desktop_query_unavailable hwnd={:x} cloak_filter_retained=true",hwnd.0 as usize));
+                            }
+                        }
+                    }
+                }
+                Some(w)
+            }
+            Ok(None) => None,
+            Err(e) => {
+                if self.unavailable.len() < 128 {
+                    self.unavailable.push(format!(
+                        "window_query_unavailable hwnd={:x} error={:x}",
+                        hwnd.0 as usize,
+                        e.code().0
+                    ));
+                }
+                None
+            }
+        }
+    }
+    pub fn enumerate(&mut self, reset: bool) -> Result<()> {
+        if reset {
+            self.records.clear();
+            self.taskbar_pid = None;
+            self.created.clear();
+            self.pending_destroy.clear();
+        }
+        self.enumerations += 1;
+        unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> BOOL {
+            unsafe {
+                (*(data.0 as *mut Vec<HWND>)).push(hwnd);
+            }
+            BOOL(1)
+        }
+        let mut handles: Vec<HWND> = Vec::new();
+        unsafe {
+            EnumWindows(Some(collect), LPARAM(&mut handles as *mut _ as isize))?;
+        }
+        let present: HashSet<_> = handles.iter().map(|h| h.0 as usize).collect();
+        self.records.retain(|h, _| present.contains(h));
+        self.created.retain(|h| present.contains(h));
+        self.pending_destroy.retain(|h| present.contains(h));
+        for hwnd in handles {
+            if let Some(window) = self.resolve(hwnd) {
+                self.observe(window)?;
+            }
+        }
+        Ok(())
+    }
+    pub fn update(&mut self, events: &[WindowEvent], lost: bool) -> Result<Vec<String>> {
+        let mut notes = Vec::new();
+        if lost {
+            self.enumerate(true)?;
+            notes.push("reconcile=event-loss lifecycle_order_reset=true".into());
+            return Ok(notes);
+        }
+        let mut recheck_all = false;
+        let mut explorer_restart = false;
+        for e in events {
+            if matches!(
+                e.event,
+                EVENT_SYSTEM_FOREGROUND
+                    | EVENT_SYSTEM_DESKTOPSWITCH
+                    | EVENT_OBJECT_CLOAKED
+                    | EVENT_OBJECT_UNCLOAKED
+            ) {
+                recheck_all = true;
+            }
+            if e.hwnd == 0 {
+                continue;
+            }
+            let hwnd = HWND(e.hwnd as *mut _);
+            if e.event == EVENT_OBJECT_DESTROY {
+                let still_alive = unsafe { IsWindow(Some(hwnd)) }.as_bool();
+                self.note_destroy(e.hwnd, still_alive);
+                if !still_alive {
+                    continue;
+                }
+            }
+            if let Some(mut window) = self.resolve(hwnd) {
+                if window.taskbar
+                    && self
+                        .taskbar_pid
+                        .is_none_or(|pid| pid != window.identity.pid)
+                    && self.enumerations > 0
+                {
+                    explorer_restart = true;
+                }
+                if e.event == EVENT_OBJECT_CREATE {
+                    self.note_create(e.hwnd);
+                    window.order = 0;
+                }
+                self.observe(window)?;
+            } else {
+                self.records.remove(&e.hwnd);
+                self.created.remove(&e.hwnd);
+                self.pending_destroy.remove(&e.hwnd);
+            }
+        }
+        if explorer_restart {
+            self.enumerate(false)?;
+            notes.push("reconcile=explorer-restart".into());
+        } else if recheck_all {
+            let handles: Vec<_> = self.records.keys().copied().collect();
+            for h in handles {
+                if let Some(w) = self.resolve(HWND(h as *mut _)) {
+                    self.observe(w)?;
+                } else {
+                    self.records.remove(&h);
+                    self.created.remove(&h);
+                    self.pending_destroy.remove(&h);
+                }
+            }
+            notes.push("known-window-eligibility-refresh=true enumeration=false".into());
+        }
+        Ok(notes)
+    }
+    pub fn influences(
+        &self,
+        monitor: Rect,
+        dpi: u32,
+        yield_to_taskbar: bool,
+        margin: f64,
+    ) -> Vec<WindowBite> {
+        let scale = dpi as f64 / 96.;
+        let pad = (margin * scale).ceil() as i32;
+        let mut windows: Vec<_> = self
+            .records
+            .values()
+            .filter(|w| {
+                w.eligible(yield_to_taskbar)
+                    && w.bounds.right().saturating_add(pad) > monitor.x
+                    && w.bounds.bottom().saturating_add(pad) > monitor.y
+                    && w.bounds.x.saturating_sub(pad) < monitor.right()
+                    && w.bounds.y.saturating_sub(pad) < monitor.bottom()
+                    && (w.bounds.x.saturating_sub(pad) < monitor.x
+                        || w.bounds.y.saturating_sub(pad) < monitor.y
+                        || w.bounds.right().saturating_add(pad) > monitor.right()
+                        || w.bounds.bottom().saturating_add(pad) > monitor.bottom())
+            })
+            .collect();
+        windows.sort_by_key(|w| w.order);
+        windows
+            .into_iter()
+            .map(|w| WindowBite {
+                creation_id: w.order,
+                x0: (w.bounds.x - monitor.x) as f64 / scale,
+                y0: (w.bounds.y - monitor.y) as f64 / scale,
+                x1: (w.bounds.right() - monitor.x) as f64 / scale,
+                y1: (w.bounds.bottom() - monitor.y) as f64 / scale,
+            })
+            .collect()
+    }
+    pub fn fullscreen(&self, monitor: Rect) -> bool {
+        let foreground = unsafe { GetForegroundWindow() }.0 as usize;
+        self.records.get(&foreground).is_some_and(|w| {
+            if !w.eligible(false) || w.taskbar {
+                return false;
+            }
+            if !w.maximized && w.borderless && w.covers(monitor) {
+                return true;
+            }
+            if unsafe { SHQueryUserNotificationState() }.ok() != Some(QUNS_RUNNING_D3D_FULL_SCREEN)
+            {
+                return false;
+            }
+            let mut r = RECT::default();
+            unsafe { GetWindowRect(HWND(w.hwnd as *mut _), &mut r) }.is_ok()
+                && r.left <= monitor.x
+                && r.top <= monitor.y
+                && r.right >= monitor.right()
+                && r.bottom >= monitor.bottom()
+        })
+    }
+    pub fn opaque_rects(&self, monitor: Rect) -> Vec<Rect> {
+        self.records
+            .values()
+            .filter(|w| w.eligible(false) && w.maximized)
+            .map(|w| Rect {
+                x: w.bounds.x - monitor.x,
+                y: w.bounds.y - monitor.y,
+                width: w.bounds.width,
+                height: w.bounds.height,
+            })
+            .collect()
+    }
+}
+fn query(hwnd: HWND) -> Result<Option<TrackedWindow>> {
+    unsafe {
+        if !IsWindow(Some(hwnd)).as_bool() || GetAncestor(hwnd, GA_ROOT) != hwnd {
+            return Ok(None);
+        }
+        let mut pid = 0;
+        let tid = GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == std::process::id() || pid == 0 {
+            return Ok(None);
+        }
+        let mut class = [0u16; 256];
+        let n = GetClassNameW(hwnd, &mut class);
+        let class = String::from_utf16_lossy(&class[..n.max(0) as usize]);
+        let taskbar = matches!(class.as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd");
+        let shell = matches!(
+            class.as_str(),
+            "Progman"
+                | "WorkerW"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "DV2ControlHost"
+                | "MsgrIMEWindowClass"
+                | "IME"
+                | "ApplicationManager_DesktopShellWindow"
+        );
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)?;
+        let mut created = FILETIME::default();
+        let mut exit = FILETIME::default();
+        let mut kernel = FILETIME::default();
+        let mut user = FILETIME::default();
+        let times = GetProcessTimes(process, &mut created, &mut exit, &mut kernel, &mut user);
+        let _ = CloseHandle(process);
+        times?;
+        let mut bounds = RECT::default();
+        if taskbar {
+            GetWindowRect(hwnd, &mut bounds)?;
+        } else {
+            DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                &mut bounds as *mut _ as *mut _,
+                std::mem::size_of::<RECT>() as u32,
+            )?;
+        }
+        let mut cloak = 0u32;
+        DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloak as *mut _ as *mut _, 4)?;
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE) as u32;
+        let mut verified_pid = 0;
+        if GetWindowThreadProcessId(hwnd, Some(&mut verified_pid)) != tid
+            || verified_pid != pid
+            || !IsWindow(Some(hwnd)).as_bool()
+        {
+            return Err(Error::new(
+                E_FAIL,
+                "window identity changed during state query",
+            ));
+        }
+        Ok(Some(TrackedWindow {
+            hwnd: hwnd.0 as usize,
+            identity: Lifecycle {
+                pid,
+                tid,
+                process_created: ((created.dwHighDateTime as u64) << 32)
+                    | created.dwLowDateTime as u64,
+            },
+            order: 0,
+            bounds: Rect {
+                x: bounds.left,
+                y: bounds.top,
+                width: bounds.right - bounds.left,
+                height: bounds.bottom - bounds.top,
+            },
+            visible: IsWindowVisible(hwnd).as_bool(),
+            minimized: IsIconic(hwnd).as_bool(),
+            cloaked: cloak != 0,
+            tool: ex & WS_EX_TOOLWINDOW.0 != 0,
+            shell,
+            taskbar,
+            maximized: IsZoomed(hwnd).as_bool(),
+            borderless: style & WS_CAPTION.0 == 0,
+        }))
+    }
+}

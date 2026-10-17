@@ -1,0 +1,12 @@
+   Compiling awl-core v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\core)
+   Compiling windows v0.62.2
+   Compiling awl-platform v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\platform)
+    Finished `release` profile [optimized + debuginfo] target(s) in 1m 09s
+     Running tests\region_coverage.rs (target\release\deps\region_coverage-4811663cb6905ee9.exe)
+
+running 1 test
+cases=52 drawn_pixels=7971794 cases_with_clipped_aa=[]
+test native_input_region_covers_every_drawn_antialiasing_pixel ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.41s
+

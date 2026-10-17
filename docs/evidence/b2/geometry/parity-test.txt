@@ -1,0 +1,16 @@
+   Compiling awl-core v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.58s
+     Running tests\b2_geometry.rs (target\debug\deps\b2_geometry-a36a16b34aac678b.exe)
+
+running 6 tests
+test b2_maximized_opaque_exclusion_is_inclusive_and_preserves_outside_math ... ok
+test b2_full_monitor_safety_policy_removes_edge_residue ... ok
+B2 changed-identity-order max field delta=0.09751157407407618 DIP
+test b2_creation_order_is_stable_not_enumeration_order ... ok
+test b2_subtraction_cannot_add_inside_coverage_and_removal_restores ... ok
+test b2_non_full_cover_bite_is_finite_and_continuous ... ok
+B2 oracle samples=283668, max absolute error=0.0000000000000284 DIP, tolerance=0.000000001
+test b2_original_script_and_stable_order_goldens_match ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
+

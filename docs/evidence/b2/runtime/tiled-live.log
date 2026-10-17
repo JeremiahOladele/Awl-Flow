@@ -1,0 +1,80 @@
+Awl-Rust-Dev v0.0.0 checkpoint=B2 pid=17676 config=None settings=Config { frame: Frame { border_thickness: 26.0, inner_corner_radius: 28.0, end_fillet: 20.0, merge_blend_radius: 40.0, snap_back_distance: 90.0, border_box_corner_radius: 14.0, window_margin: 14.0, window_smoothing: 12.0, window_corner_radius: 18.0, section_push_margin: 14.0, push_factor_60hz: 0.25, yield_to_taskbar: true, reservation: "none" }, theme: Theme { frame_color: "#18252d" }, gaps: [], migration: None, legacy_bar: None }
+monitors=1 no_taskbar_mutation=true reservation=false topology_hot_reload=false
+tracking_subscribed_before_enumeration=true startup_enumerations=1 first_observed_startup_order=true titles_logged=false
+monitor=Monitor { name: "\\\\.\\DISPLAY1", bounds: Rect { x: 0, y: 0, width: 1600, height: 900 }, work: Rect { x: 0, y: 0, width: 1600, height: 900 } } dpi=96 windows=2 opaque=1 fullscreen=false contour_us=25390 region_build_us=2257 region_install_us=607 buffers=1920000 vertices=3256
+probe=grid local=(4,4) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1005,17) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(407,43) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1408,56) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(810,82) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(212,108) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1213,121) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(615,147) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(17,173) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1018,186) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(420,212) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1421,225) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(823,251) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(225,277) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1226,290) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(628,316) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(30,342) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1031,355) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(433,381) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1434,394) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(836,420) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(238,446) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1239,459) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(641,485) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(43,511) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1044,524) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(446,550) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1447,563) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(849,589) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(251,615) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1252,628) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(654,654) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(56,680) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1057,693) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(459,719) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1460,732) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(862,758) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(264,784) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1265,797) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(667,823) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(69,849) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1070,862) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(472,888) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+native_region_grid tested=8487 mismatches=0 aa_fringe_physical_px=2
+window_query_unavailable hwnd=80046 error=80070005
+window_query_unavailable hwnd=10048 error=80070005
+window_query_unavailable hwnd=2003c error=80070005
+startup presents=4 commits=1 tracking=true taskbar_mutation=false reservation=false
+window_query_unavailable hwnd=1d09d6 error=80070006
+window_query_unavailable hwnd=509fa error=80070006
+window_query_unavailable hwnd=1d09d6 error=80070006
+window_query_unavailable hwnd=509fa error=80070006
+window_query_unavailable hwnd=609fa error=80070006
+window_query_unavailable hwnd=609fa error=80070006
+window_query_unavailable hwnd=709fa error=80070006
+window_query_unavailable hwnd=209b0 error=80070006
+window_query_unavailable hwnd=709fa error=80070006
+window_query_unavailable hwnd=40a4a error=80070006
+window_query_unavailable hwnd=3f0a1e error=80070006
+window_query_unavailable hwnd=aa0a22 error=80070006
+window_query_unavailable hwnd=1e0a20 error=80070006
+window_query_unavailable hwnd=30a50 error=80070006
+window_query_unavailable hwnd=40a50 error=80070006
+window_query_unavailable hwnd=40a50 error=80070006
+window_query_unavailable hwnd=50a50 error=80070006
+window_query_unavailable hwnd=50a50 error=80070006
+window_query_unavailable hwnd=140636 error=80070006
+window_query_unavailable hwnd=7088a error=80070006
+window_query_unavailable hwnd=d0722 error=80070006
+window_query_unavailable hwnd=280844 error=80070006
+window_query_unavailable hwnd=60a64 error=80070006
+window_query_unavailable hwnd=70a64 error=80070006
+window_query_unavailable hwnd=70a64 error=80070006
+window_query_unavailable hwnd=80a64 error=80070006
+captured_native_border_clicks=[]
+exit presents=4 commits=1 enumerations=1 generations=0

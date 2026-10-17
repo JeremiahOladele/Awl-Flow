@@ -1,6 +1,6 @@
 # B-series evidence reproduction (Windows)
 
-Updated: 2026-10-13. B1 authorized and implemented; B2–B4 remain unauthorized. Actual agent evidence includes Node original-script goldens, Rust tests, native D2D offscreen comparisons, real Notepad/Explorer input on an earlier candidate and static resource measurements. No native video, mixed-monitor transfer, unaided first-click or successful idle ETW capture is claimed. [Current progress and exact binary identity](PROGRESS.md).
+Updated: 2026-10-16. B1 accepted DONE; B2 alone authorized and IN PROGRESS. B3 onward remain unauthorized. Actual agent evidence includes Node original-script goldens, Rust tests, native D2D offscreen comparisons, real dedicated-app input, borderless and DXGI fullscreen recovery, and scoped external CPU/memory sampling. Owner-reported B1 first-click acceptance is separate from agent input evidence. No native video, simultaneous mixed-monitor transfer or successful idle ETW capture is claimed. [Current progress and exact binary identity](PROGRESS.md).
 
 ## Exact B1 reproduction
 
@@ -181,3 +181,48 @@ WPA: Generic Events finds markers; select exactly IDLE_BEGIN..IDLE_END. CPU Usag
 Topology/resume: physical connect/disconnect, resolution/scale notifications, lock/unlock/sleep/resume; per-monitor HWND/resources/config/cleanup, no stale input. Multi-monitor UNAVAILABLE. Wallpaper Engine: timestamp scene/video/web/property/playlist/pause/per-monitor changes against WM_SETTINGCHANGE/observed OS messages; WPE/OS versions, negative findings accepted. No universal event requirement/polling. Optional rectangular-panel acrylic uses moving high-contrast content/video; failure does not block solid frame.
 
 Attach commit/diff/binary hash/path/PID/PDB/config, role reports/logs, reference/fixtures, real captures/action times, motion/statistics, contour/region costs, resources and ETL/WPA. Relevant role PASS or owner acceptance of listed issues required for DONE. Limitations stay UNAVAILABLE/BLOCKED. Stop each checkpoint; B0 ends at documentation review.
+
+
+## B2 native and offscreen reproduction
+
+Keep personal windows minimized; use only the dedicated fixture below for captures. Review every saved image before committing. Do not change taskbar settings or work-area reservation. Record the current display scale, actual monitor/work rectangles and executable hashes; the logs identify only PIDs/handles/bounds, not personal titles.
+
+```powershell
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build --release -p awl
+cargo build --release -p awl-render --example b2_window_fixture
+Get-FileHash target/release/Awl-Rust-Dev.exe
+Get-FileHash target/release/examples/b2_window_fixture.exe
+& target/release/Awl-Rust-Dev.exe --log docs/evidence/b2/runtime/owner-live.log
+```
+
+Start the second process from another terminal (or directly by its executable). It is a real Win32/DXGI test program, separate from Awl and the owner's WPF application:
+
+```powershell
+& target/release/examples/b2_window_fixture.exe docs/evidence/b2/runtime/owner-fixture.log
+```
+
+1. Move/resize the fixture into each screen edge. Confirm a rounded bite follows its actual rectangle and grows back afterward. Maximize/restore/minimize/restore/close with native buttons. After maximize, click the editable field near its left edge and type a unique marker. Retain actual captures and timestamped actions; a helper-assisted foreground activation is not an isolated first-click test.
+2. Press F11 in the fixture for borderless fullscreen, then F11 again to restore. Press F10 for actual DXGI fullscreen, then F10 again to restore. Require fixture logs to show GetFullscreenState=true, monitor coverage and notification_state=3 before calling the exclusive scenario established. Require Awl fullscreen_yield, restored generation, and a still-running fixture afterward. API success alone is insufficient. This tests these particular transitions, not universal fullscreen notification delivery.
+3. Immediately after restoration, without activating another window, use the actual fixture PID printed in its log for the read-only foreground assertion below. Do not reuse an old PID. Terminal commands here are owner-operated or normal CLI tool calls, never typed through computer-use UI automation.
+
+```powershell
+$env:AWL_EXPECT_FOREGROUND_PID = '<actual fixture PID>'
+cargo test -p awl-platform --test tracking_adversarial real_foreground_pid_matches_owner_scenario -- --ignored --nocapture
+cargo test -p awl-platform --test tracking_adversarial native_taskbar_policy_snapshot -- --ignored --nocapture
+```
+
+The taskbar snapshot is one explicit read-only diagnostic enumeration, separate from the shell's startup/reconciliation counter. It reports actual visibility, bounds, true/false eligibility and monitor work areas. An invisible taskbar cannot demonstrate a visible retreat; retain that limit rather than changing settings to manufacture a pass. For a visible taskbar, run separate schema2 configs with yield_to_taskbar=true and false, preserving every other setting; capture its actual rectangle and the changed bite, then compare work-area snapshots before/after. Close each dev overlay via its own --quit before the next run.
+
+Owner/manual cases: snap the fixture with Windows' native snap UI; switch to another virtual desktop and return; restart Windows Explorer through Task Manager. Record exact times, visual recovery and foreground behavior. The computer-use skill forbids Windows-key shortcuts, and Task Manager may be above the helper's integrity level. When these prevent agent execution, owner results stay explicitly owner-reported. Explorer restart must produce exactly one reconciliation enumeration for the restart and resume event tracking; ordinary actions must retain the initial count. Keep event-loss reconciliation distinct.
+
+For offscreen visual tests, freeze the release executable and record its hash. These generated rectangles are numerical fixtures, not live-window tracking evidence. All paths use the same production draw_band code; the reference executes the pinned HTML math with stubbed DOM, without a browser. Keep all failed results and unchanged crop/global thresholds.
+
+```powershell
+& $awlNode tools/b2-gen-golden.js
+& $awlNode tools/b2-compare-tiled.js --fixtures docs/evidence/b2/visual/configs
+& $awlNode tools/b2-run-tiled.js --exe target/b2-raster2x/Awl-Rust-Dev.exe --out docs/evidence/b2/visual/raster2x-final --workers 2 --compare-only true
+```
+
+Use compare-only only when every native BGRA/contour export already exists and identity.json matches the frozen binary/reference. Otherwise omit --compare-only true for a fresh export batch. The 2x raster scratch is a single landscape strip bitmap with vertical transpose; logs report shared_strip_scratch_bytes once globally, separately from swap-chain buffer bytes. Neither count is total GPU residency or process memory. Re-run quiet CPU/memory sampling without active visual comparisons, and use the marked ETW procedure above for a zero-present idle claim. A process sample or unchanged application counters alone do not prove ETW coverage.

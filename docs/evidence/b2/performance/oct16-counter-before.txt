@@ -1,0 +1,1 @@
+generation=19 monitor=0 events=1 windows=0 opaque=0 contour_us=103273 region_build_us=93256 region_install_us=1191 total_us=212729 rebuilt_tiles=15 presents=80 commits=20 enumerations=2

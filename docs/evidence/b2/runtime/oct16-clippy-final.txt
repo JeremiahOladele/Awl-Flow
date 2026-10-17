@@ -1,0 +1,2 @@
+    Checking awl-platform v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\platform)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.21s

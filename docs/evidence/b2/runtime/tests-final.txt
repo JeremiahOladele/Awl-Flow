@@ -1,0 +1,132 @@
+   Compiling awl-core v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\core)
+   Compiling awl-platform v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\platform)
+   Compiling awl-config v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\config)
+   Compiling awl-render v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\render)
+   Compiling awl v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\apps\awl)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.33s
+     Running unittests src\main.rs (target\debug\deps\Awl_Rust_Dev-c3bdf29ad323bbba.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs (target\debug\deps\awl_config-791eb5f88a3171ce.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\adversarial.rs (target\debug\deps\adversarial-043da90698b89734.exe)
+
+running 12 tests
+test color_is_strict_hex_and_remains_opaque ... ok
+test byte_and_monitor_bounds_are_checked_before_geometry_use ... ok
+test legacy_migration_uses_approved_section_blend_not_border_blend ... ok
+test legacy_bar_is_real_geometry_on_each_selected_edge_not_silently_dropped ... ok
+test physical_origins_cannot_overflow_win32_coordinates ... ok
+test taskbar_policy_default_and_opt_out_are_explicit_config_only ... ok
+test gap_extrema_counts_and_unknown_fields_are_validated ... ok
+test numeric_parameters_reject_nonfinite_negative_and_excessive_values ... ok
+test unknown_duplicate_and_ambiguous_fields_fail_closed ... ok
+test zero_is_valid_for_optional_radii_blends_and_margins ... ok
+test deterministic_byte_mutations_cannot_panic_the_real_parser ... ok
+test historical_one_dip_thickness_survives_migration_only ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.79s
+
+     Running unittests src\lib.rs (target\debug\deps\awl_core-d90759bfce75e970.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\b2_cache.rs (target\debug\deps\b2_cache-b0aabfabfdb4da7b.exe)
+
+running 1 test
+test event_scoped_cached_contours_equal_fresh_extraction_across_lifecycles ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.16s
+
+     Running tests\b2_geometry.rs (target\debug\deps\b2_geometry-a40a554ff42c13fc.exe)
+
+running 6 tests
+test b2_maximized_opaque_exclusion_is_inclusive_and_preserves_outside_math ... ok
+test b2_full_monitor_safety_policy_removes_edge_residue ... ok
+test b2_creation_order_is_stable_not_enumeration_order ... ok
+test b2_subtraction_cannot_add_inside_coverage_and_removal_restores ... ok
+test b2_non_full_cover_bite_is_finite_and_continuous ... ok
+test b2_original_script_and_stable_order_goldens_match ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.46s
+
+     Running tests\parity.rs (target\debug\deps\parity-4f0e4ebb04ed5bee.exe)
+
+running 6 tests
+test native_retains_sub_two_dip_interval_as_documented_generalization ... ok
+test straight_border_depth_and_fillet_never_thicken_straight_segments ... ok
+test full_loop_closed_at_four_corners_and_origin_wrapping_is_periodic ... ok
+test gap_complement_overlap_and_continuity_properties ... ok
+test zero_plateau_at_screen_edge_cannot_create_corner_input_islands ... ok
+test pinned_script_numeric_goldens_match_production_field ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+
+     Running unittests src\lib.rs (target\debug\deps\awl_platform-4a3e30cc8706898d.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\region_coverage.rs (target\debug\deps\region_coverage-ccc0314a4e7f46b7.exe)
+
+running 1 test
+test native_input_region_covers_every_drawn_antialiasing_pixel ... ignored, requires tools/Run-B1-Visual.ps1 native artifact matrix
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\tracking_adversarial.rs (target\debug\deps\tracking_adversarial-ab6af006ae4d54fe.exe)
+
+running 10 tests
+test real_foreground_pid_matches_owner_scenario ... ignored, read-only native foreground check; root supplies expected real app PID after GUI scenario
+test event_coalescing_never_crosses_lifecycle_or_other_window ... ok
+test reused_handle_pid_thread_or_process_birth_gets_new_order ... ok
+test covers_requires_full_monitor_bounds_and_opaque_snapshots_filter_state ... ok
+test observed_order_is_stable_across_geometry_and_eligibility_changes ... ok
+test same_process_reused_handle_and_duplicate_create_preserve_lifecycle_order ... ok
+test influence_order_dpi_conversion_and_monitor_exclusion_use_real_snapshot ... ok
+test taskbar_exception_and_every_visibility_exclusion_are_explicit ... ok
+test overflow_is_bounded_signaled_and_cleared_by_take ... ok
+test tracking_record_budget_rejects_new_and_allows_existing_updates ... ok
+
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\deps\awl_render-b6b57932188875a0.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests awl_config
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests awl_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests awl_platform
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests awl_render
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

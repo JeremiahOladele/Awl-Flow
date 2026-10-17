@@ -10,6 +10,7 @@ dependencies = [
  "awl-core",
  "awl-platform",
  "awl-render",
+ "serde_json",
 ]
 
 [[package]]

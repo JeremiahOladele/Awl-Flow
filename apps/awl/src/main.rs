@@ -1,7 +1,7 @@
 #![windows_subsystem = "windows"]
 
 use awl_config::Config;
-use awl_core::{BorderField, FrameGeometry, Rect};
+use awl_core::{BorderField, ContourCache, FrameGeometry, Rect, WindowBite, WindowSpec};
 use awl_platform::{Apartment, Overlay, QuitHotkey};
 use awl_render::Renderer;
 use std::{error::Error, fs::File, io::Write, path::PathBuf};
@@ -15,19 +15,23 @@ struct Options {
     width: i32,
     height: i32,
     dpi: u32,
+    window_fixture: Option<PathBuf>,
+    opaque_fixture: Option<PathBuf>,
 }
 fn options() -> Result<Options, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let mut result = Options {
         config: None,
         log: PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is unavailable")?)
-            .join("Awl-Rust-Dev/logs/b1.log"),
+            .join("Awl-Rust-Dev/logs/b2.log"),
         diagnose: false,
         quit: false,
         export: None,
         width: 960,
         height: 540,
         dpi: 96,
+        window_fixture: None,
+        opaque_fixture: None,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -37,6 +41,20 @@ fn options() -> Result<Options, Box<dyn Error>> {
             "--quit" => result.quit = true,
             "--export" => {
                 result.export = Some(args.next().ok_or("--export needs raw BGRA path")?.into())
+            }
+            "--opaque-fixture" => {
+                result.opaque_fixture = Some(
+                    args.next()
+                        .ok_or("--opaque-fixture needs JSON path")?
+                        .into(),
+                )
+            }
+            "--window-fixture" => {
+                result.window_fixture = Some(
+                    args.next()
+                        .ok_or("--window-fixture needs JSON path")?
+                        .into(),
+                )
             }
             "--width" => result.width = args.next().ok_or("--width needs pixels")?.parse()?,
             "--height" => result.height = args.next().ok_or("--height needs pixels")?.parse()?,
@@ -51,7 +69,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let config = Config::load(options.config.as_deref())?;
     writeln!(
         log,
-        "Awl-Rust-Dev v0.0.0 checkpoint=B1 pid={} config={:?} settings={config:?}",
+        "Awl-Rust-Dev v0.0.0 checkpoint=B2 pid={} config={:?} settings={config:?}",
         std::process::id(),
         options.config
     )?;
@@ -63,6 +81,61 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             options.height as f64 / scale,
             config.border_spec(options.width as f64 / scale, options.height as f64 / scale)?,
         )?;
+        let field = if let Some(path) = &options.window_fixture {
+            let bytes = std::fs::read(path)?;
+            if bytes.len() > 1024 * 1024 {
+                return Err("window fixture exceeds diagnostic budget".into());
+            }
+            let v: serde_json::Value = serde_json::from_slice(&bytes)?;
+            let windows = v
+                .as_array()
+                .ok_or("window fixture must be array")?
+                .iter()
+                .map(|w| -> Result<WindowBite, Box<dyn Error>> {
+                    Ok(WindowBite {
+                        creation_id: w["creation_id"].as_u64().ok_or("creation_id missing")?,
+                        x0: w["x0"].as_f64().ok_or("x0 missing")?,
+                        y0: w["y0"].as_f64().ok_or("y0 missing")?,
+                        x1: w["x1"].as_f64().ok_or("x1 missing")?,
+                        y1: w["y1"].as_f64().ok_or("y1 missing")?,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            field.with_windows(
+                windows,
+                WindowSpec {
+                    margin: config.frame.window_margin,
+                    smoothing: config.frame.window_smoothing,
+                    corner_radius: config.frame.window_corner_radius,
+                },
+            )?
+        } else {
+            field
+        };
+        let field = if let Some(path) = &options.opaque_fixture {
+            let bytes = std::fs::read(path)?;
+            if bytes.len() > 1024 * 1024 {
+                return Err("opaque fixture exceeds budget".into());
+            }
+            let v: serde_json::Value = serde_json::from_slice(&bytes)?;
+            let rects = v
+                .as_array()
+                .ok_or("opaque fixture must be array")?
+                .iter()
+                .map(|w| -> Result<WindowBite, Box<dyn Error>> {
+                    Ok(WindowBite {
+                        creation_id: w["creation_id"].as_u64().ok_or("creation_id missing")?,
+                        x0: w["x0"].as_f64().ok_or("x0 missing")?,
+                        y0: w["y0"].as_f64().ok_or("y0 missing")?,
+                        x1: w["x1"].as_f64().ok_or("x1 missing")?,
+                        y1: w["y1"].as_f64().ok_or("y1 missing")?,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            field.without_rects(rects)?
+        } else {
+            field
+        };
         let frame = FrameGeometry::from_field(
             Rect {
                 x: 0,
@@ -75,6 +148,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         )?;
         let renderer = Renderer::new()?;
         renderer.export_frame(&frame, config.color()?, path)?;
+        writeln!(
+            log,
+            "raster_scale=2 shared_strip_scratch_bytes={}",
+            renderer.raster_scratch_bytes()
+        )?;
         let mut contour_file = File::create(path.with_extension("contours.json"))?;
         write!(
             contour_file,
@@ -84,6 +162,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         for (i, b) in frame.strips.iter().enumerate() {
             if i > 0 {
                 write!(contour_file, ",")?
+            }
+            write!(contour_file, "[{},{},{},{}]", b.x, b.y, b.width, b.height)?;
+        }
+        write!(contour_file, "],\"tiles\":[")?;
+        for (i, b) in frame.contour_tiles().iter().enumerate() {
+            if i > 0 {
+                write!(contour_file, ",")?;
             }
             write!(contour_file, "[{},{},{},{}]", b.x, b.y, b.width, b.height)?;
         }
@@ -123,61 +208,219 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         monitors.len()
     )?;
     let mut renderer = Renderer::new()?;
-    let mut overlays = Vec::new();
-    let mut scenes = Vec::new();
-    let mut frames = Vec::new();
-    for monitor in monitors {
-        let overlay = Overlay::new(monitor)?;
-        let scale = overlay.dpi as f64 / 96.;
-        let bounds = overlay.frame_bounds();
-        let field = BorderField::new(
-            bounds.width as f64 / scale,
-            bounds.height as f64 / scale,
-            config.border_spec(bounds.width as f64 / scale, bounds.height as f64 / scale)?,
-        )?;
-        let frame = FrameGeometry::from_field(bounds, overlay.dpi, &field)?;
-        writeln!(
-            log,
-            "monitor={:?} hwnd={:?} dpi={} bounds={:?} contour_us={} vertices={} intervals={:?} fillet_cap={} yield_to_taskbar={} behavior_pending_B2=true",
-            overlay.monitor,
-            overlay.hwnd,
-            overlay.dpi,
-            bounds,
-            frame.contour_micros,
-            frame.vertex_count,
-            field.intervals(),
-            field.fillet_cap(),
-            config.frame.yield_to_taskbar
-        )?;
-        let (build, install) = overlay.apply_region(&frame)?;
-        writeln!(
-            log,
-            "region_build_us={build} region_install_us={install} aa_fringe_physical_px=2"
-        )?;
-        let scene = renderer.attach(overlay.hwnd, &frame, config.color()?)?;
-        writeln!(
-            log,
-            "double_buffer_pixel_bytes={} strips={:?}",
-            scene.pixel_buffer_bytes, frame.strips
-        )?;
-        overlay.show();
-        scenes.push(scene);
-        frames.push((frame, field));
-        overlays.push(overlay);
-    }
-    for (overlay, (frame, field)) in overlays.iter().zip(&frames) {
-        for row in overlay.probe(frame, field)? {
-            writeln!(log, "{row}")?;
-        }
+    let overlays = monitors
+        .into_iter()
+        .map(Overlay::new)
+        .collect::<Result<Vec<_>, _>>()?;
+    let hooks = awl_platform::tracking::Hooks::subscribe(overlays[0].hwnd)?;
+    let mut tracker = awl_platform::tracking::Tracker::new();
+    tracker.enumerate(false)?;
+    awl_platform::reconcile_startup_messages()?;
+    let (startup_events, startup_lost) = hooks.take();
+    for note in tracker.update(&startup_events, startup_lost)? {
+        writeln!(log, "startup {note}")?;
     }
     writeln!(
         log,
-        "startup_region_probes=PASS manual_input=NOT_TESTED presents={} commits={} idle_trace=NOT_TESTED",
-        renderer.presents, renderer.commits
+        "tracking_subscribed_before_enumeration=true startup_enumerations={} first_observed_startup_order=true titles_logged=false",
+        tracker.enumerations
+    )?;
+    let spec = WindowSpec {
+        margin: config.frame.window_margin,
+        smoothing: config.frame.window_smoothing,
+        corner_radius: config.frame.window_corner_radius,
+    };
+    let influence = spec.margin
+        + spec.smoothing
+        + spec.corner_radius
+        + config.frame.end_fillet
+        + config.frame.border_thickness
+        + config.frame.inner_corner_radius / 4.
+        + 3.;
+    let mut scenes = Vec::new();
+    let mut frames = Vec::new();
+    let mut signatures = Vec::new();
+    let mut caches = Vec::new();
+    for overlay in &overlays {
+        let scale = overlay.dpi as f64 / 96.;
+        let b = overlay.frame_bounds();
+        let windows = tracker.influences(
+            overlay.monitor.bounds,
+            overlay.dpi,
+            config.frame.yield_to_taskbar,
+            influence,
+        );
+        let opaque = tracker.opaque_rects(overlay.monitor.bounds);
+        let fullscreen = tracker.fullscreen(overlay.monitor.bounds);
+        let mut field = BorderField::new(
+            b.width as f64 / scale,
+            b.height as f64 / scale,
+            config.border_spec(b.width as f64 / scale, b.height as f64 / scale)?,
+        )?
+        .with_windows(windows.clone(), spec)?;
+        field = field.without_rects(
+            opaque
+                .iter()
+                .enumerate()
+                .map(|(i, r)| WindowBite {
+                    creation_id: i as u64,
+                    x0: r.x as f64 / scale,
+                    y0: r.y as f64 / scale,
+                    x1: r.right() as f64 / scale,
+                    y1: r.bottom() as f64 / scale,
+                })
+                .collect(),
+        )?;
+        let mut cache = ContourCache::default();
+        let frame = FrameGeometry::from_field_cached(b, overlay.dpi, &field, &mut cache)?;
+        caches.push(cache);
+        let (build, install) = overlay.apply_region_excluding(&frame, &opaque)?;
+        let scene = if fullscreen {
+            None
+        } else {
+            Some(renderer.attach(overlay.hwnd, &frame, config.color()?)?)
+        };
+        if fullscreen {
+            overlay.hide();
+        } else {
+            overlay.show();
+        }
+        writeln!(
+            log,
+            "monitor={:?} dpi={} windows={} opaque={} fullscreen={} contour_us={} region_build_us={build} region_install_us={install} buffers={} vertices={}",
+            overlay.monitor,
+            overlay.dpi,
+            windows.len(),
+            opaque.len(),
+            fullscreen,
+            frame.contour_micros,
+            scene.as_ref().map(|s| s.pixel_buffer_bytes).unwrap_or(0),
+            frame.vertex_count
+        )?;
+        if !fullscreen {
+            for row in overlay.probe(&frame, &field)? {
+                writeln!(log, "{row}")?;
+            }
+        }
+        frames.push(frame);
+        scenes.push(scene);
+        signatures.push((windows, opaque, fullscreen));
+    }
+    for note in tracker.unavailable.drain(..) {
+        writeln!(log, "{note}")?;
+    }
+    writeln!(
+        log,
+        "startup presents={} commits={} shared_strip_scratch_bytes={} raster_scale=2 tracking=true taskbar_mutation=false reservation=false",
+        renderer.presents,
+        renderer.commits,
+        renderer.raster_scratch_bytes()
     )?;
     log.flush()?;
+    let mut generation = 0u64;
     if !options.diagnose {
-        awl_platform::message_loop()?;
+        awl_platform::message_loop_events(|| {
+            let (events, lost) = hooks.take();
+            if events.is_empty() && !lost {
+                return Ok(());
+            }
+            for note in tracker.update(&events, lost)? {
+                let _ = writeln!(log, "{note}");
+            }
+            for note in tracker.unavailable.drain(..) {
+                let _ = writeln!(log, "{note}");
+            }
+            for (i, overlay) in overlays.iter().enumerate() {
+                let scale = overlay.dpi as f64 / 96.;
+                let b = overlay.frame_bounds();
+                let windows = tracker.influences(
+                    overlay.monitor.bounds,
+                    overlay.dpi,
+                    config.frame.yield_to_taskbar,
+                    influence,
+                );
+                let opaque = tracker.opaque_rects(overlay.monitor.bounds);
+                let fullscreen = tracker.fullscreen(overlay.monitor.bounds);
+                if signatures[i] == (windows.clone(), opaque.clone(), fullscreen) {
+                    continue;
+                }
+                if fullscreen {
+                    overlay.hide();
+                    signatures[i] = (windows, opaque, true);
+                    let _ = writeln!(
+                        log,
+                        "fullscreen_yield monitor={i} presents_suppressed=true input_suppressed=true"
+                    );
+                    continue;
+                }
+                let start = std::time::Instant::now();
+                let field = BorderField::new(
+                    b.width as f64 / scale,
+                    b.height as f64 / scale,
+                    config
+                        .border_spec(b.width as f64 / scale, b.height as f64 / scale)
+                        .map_err(|e| windows_error(e.to_string()))?,
+                )
+                .and_then(|f| f.with_windows(windows.clone(), spec))
+                .and_then(|f| {
+                    f.without_rects(
+                        opaque
+                            .iter()
+                            .enumerate()
+                            .map(|(j, r)| WindowBite {
+                                creation_id: j as u64,
+                                x0: r.x as f64 / scale,
+                                y0: r.y as f64 / scale,
+                                x1: r.right() as f64 / scale,
+                                y1: r.bottom() as f64 / scale,
+                            })
+                            .collect(),
+                    )
+                })
+                .map_err(|e| windows_error(e.into()))?;
+                let frame =
+                    FrameGeometry::from_field_cached(b, overlay.dpi, &field, &mut caches[i])
+                        .map_err(|e| windows_error(e.into()))?;
+                if frame.polygons == frames[i].polygons
+                    && opaque == signatures[i].1
+                    && !signatures[i].2
+                {
+                    signatures[i] = (windows, opaque, false);
+                    let _ = writeln!(
+                        log,
+                        "geometry_unchanged monitor={i} rebuilt_tiles={} presents={} commits={}",
+                        caches[i].rebuilt_tiles, renderer.presents, renderer.commits
+                    );
+                    continue;
+                }
+                let (build, install) = overlay.apply_region_excluding(&frame, &opaque)?;
+                let color = config.color().map_err(|e| windows_error(e.to_string()))?;
+                if let Some(scene) = &scenes[i] {
+                    renderer.redraw(scene, &frame, color)?;
+                } else {
+                    scenes[i] = Some(renderer.attach(overlay.hwnd, &frame, color)?);
+                }
+                overlay.show();
+                generation += 1;
+                let _ = writeln!(
+                    log,
+                    "generation={generation} monitor={i} events={} windows={} opaque={} contour_us={} region_build_us={build} region_install_us={install} total_us={} rebuilt_tiles={} presents={} commits={} enumerations={}",
+                    events.len(),
+                    windows.len(),
+                    opaque.len(),
+                    frame.contour_micros,
+                    start.elapsed().as_micros(),
+                    caches[i].rebuilt_tiles,
+                    renderer.presents,
+                    renderer.commits,
+                    tracker.enumerations
+                );
+                frames[i] = frame;
+                signatures[i] = (windows, opaque, false);
+            }
+            let _ = log.flush();
+            Ok(())
+        })?;
     }
     writeln!(
         log,
@@ -186,19 +429,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     )?;
     writeln!(
         log,
-        "exit presents={} commits={} reason={}",
-        renderer.presents,
-        renderer.commits,
-        if options.diagnose {
-            "diagnose-complete"
-        } else {
-            "shutdown"
-        }
+        "exit presents={} commits={} enumerations={} generations={generation}",
+        renderer.presents, renderer.commits, tracker.enumerations
     )?;
+    drop(hooks);
     // Drop composition content before its target HWNDs, while COM apartment is live.
     drop(scenes);
     drop(overlays);
     Ok(())
+}
+
+fn windows_error(message: String) -> awl_platform::NativeError {
+    awl_platform::native_error(message)
 }
 
 fn main() {

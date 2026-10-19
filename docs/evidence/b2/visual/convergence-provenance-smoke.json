@@ -1,0 +1,35 @@
+{
+  "scope": "Read-only hashes/config/contour validation; no coverage comparison",
+  "metadata_sha256": {
+    "identity": "1eccf75b6ef81cdca58ee44dff346108cb68d30fa405705ffab6ffcc88f838df",
+    "exports": "dfdfce5369e48374d0798b28441ea2b148ba2c8f9b108c8bdb82cfe6fcbbc0c6",
+    "summary": "9c967b4c6df8cbef5ec958e5c121e173976a16281c6f872f0460d68e1f337cec"
+  },
+  "binary_sha256": "c17689647ae856653458f55116d2eb94e78766d800d87682d3bbab6eb484061e",
+  "cases": [
+    {
+      "raw": "docs\\evidence\\b2\\visual\\native16x-all\\b1\\full-96\\native.bgra",
+      "contours": "docs\\evidence\\b2\\visual\\native16x-all\\b1\\full-96\\native.contours.json",
+      "raw_sha256": "2db9d2b6fd05e2e5b30776686df0eec2425fc5c2c15ee3c6afacc9ed96308df7",
+      "contours_sha256": "5f32c207e50cb912d19e956919dc9ef9fa87e100230c7750650e6a3274cf0fea",
+      "config_sha256": "50171906e9c12afffbc16eb0bb05ec4ffc1d209c8fc4a7984e791ebeff44dc54",
+      "command_sha256": "e09cf9e06b671953b46323f513bfb745d2e63b5b5458ee829daa72a03141c652"
+    },
+    {
+      "raw": "docs\\evidence\\b2\\visual\\native16x-all\\b2\\top-bite-96\\native.bgra",
+      "contours": "docs\\evidence\\b2\\visual\\native16x-all\\b2\\top-bite-96\\native.contours.json",
+      "raw_sha256": "0e8d39d8dd09cf0abe84b5e47363490b2096dc803f8aff33a8ce6e5b13858c5d",
+      "contours_sha256": "b44c22fb1bc180cbc90a8c21c76230a46c3b156a398419ef0a63cd9240ead0e4",
+      "config_sha256": "9eb8598342923332137211ced1aee93ae7fb5825e9b2d978015562ef255a3f11",
+      "command_sha256": "f1cb65d91c97e1534fa10e5d2c899668dd38815b386e62661143cf0bcab6c22a"
+    },
+    {
+      "raw": "docs\\evidence\\b2\\visual\\native16x-all\\b2\\workarea-maximized-120\\native.bgra",
+      "contours": "docs\\evidence\\b2\\visual\\native16x-all\\b2\\workarea-maximized-120\\native.contours.json",
+      "raw_sha256": "61c6aebc862f4686148834fb6752d891a899133be4820d1f5ce7d7ad437c8cdf",
+      "contours_sha256": "5534b1fe1a3af80833a26a6fe7bc90fdd7929ded076034ff0c26a333dfe8275f",
+      "config_sha256": "9eb8598342923332137211ced1aee93ae7fb5825e9b2d978015562ef255a3f11",
+      "command_sha256": "eca355fe521f7f51f1eb15a8fdbfb1473de1a03b62a9e30acfd7df15215332b5"
+    }
+  ]
+}

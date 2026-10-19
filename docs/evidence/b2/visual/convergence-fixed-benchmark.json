@@ -1,0 +1,98 @@
+{
+  "plan_sha256": "ad8754169ba649eec3a29a03be7e01562d4dcf09d65402284415f2eb029e7d68",
+  "note": "Per-pixel timing only; not extrapolated to a completed all-case run",
+  "results": [
+    {
+      "name": "analytic-quarter-circle",
+      "pixel": {
+        "x0": 0,
+        "y0": 0,
+        "x1": 1,
+        "y1": 1
+      },
+      "status": "RESOLVED",
+      "lo": 0.7849049568162455,
+      "hi": 0.7858850955981485,
+      "width": 0.0009801387819029508,
+      "alpha": 200,
+      "support": "PRESENT",
+      "negative_witnesses": 4289,
+      "exact_certificates": 0,
+      "exact_coverage": null,
+      "inside_cells": 4289,
+      "zero_cells": 3850,
+      "evaluations": 24463,
+      "evaluation_breakdown": {
+        "bounds": 16301,
+        "exact_area": 0,
+        "scalar": 8162
+      },
+      "unresolved_cells": 4087,
+      "reason": null,
+      "elapsed_ms": 545.0804999999999
+    },
+    {
+      "name": "source-straight-half-125pct",
+      "pixel": {
+        "x0": 125,
+        "y0": 32,
+        "x1": 126,
+        "y1": 33
+      },
+      "scale": 1.25,
+      "status": "RESOLVED",
+      "lo": 0.49999999999999994,
+      "hi": 0.5000000000000001,
+      "width": 1.665334536937735e-16,
+      "alpha": 128,
+      "support": "PRESENT",
+      "negative_witnesses": 1,
+      "exact_certificates": 1,
+      "exact_coverage": {
+        "n": "1",
+        "d": "2"
+      },
+      "inside_cells": 0,
+      "zero_cells": 0,
+      "evaluations": 2,
+      "evaluation_breakdown": {
+        "bounds": 1,
+        "exact_area": 1,
+        "scalar": 0
+      },
+      "unresolved_cells": 0,
+      "reason": null,
+      "elapsed_ms": 11.886099999999942
+    },
+    {
+      "name": "source-smooth-corner-96pct",
+      "pixel": {
+        "x0": 32.5,
+        "y0": 32.5,
+        "x1": 33.5,
+        "y1": 33.5
+      },
+      "scale": 1,
+      "status": "RESOLVED",
+      "lo": 0.5053166150997159,
+      "hi": 0.50629681349493,
+      "width": 0.000980198395214127,
+      "alpha": 129,
+      "support": "PRESENT",
+      "negative_witnesses": 15196,
+      "exact_certificates": 0,
+      "exact_coverage": null,
+      "inside_cells": 15196,
+      "zero_cells": 16201,
+      "evaluations": 125753,
+      "evaluation_breakdown": {
+        "bounds": 62849,
+        "exact_area": 31452,
+        "scalar": 31452
+      },
+      "unresolved_cells": 15740,
+      "reason": null,
+      "elapsed_ms": 34266.598
+    }
+  ]
+}

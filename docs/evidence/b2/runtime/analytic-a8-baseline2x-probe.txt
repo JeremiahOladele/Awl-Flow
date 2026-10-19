@@ -1,0 +1,15 @@
+   Compiling awl-render v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\render)
+    Finished `release` profile [optimized + debuginfo] target(s) in 19.18s
+     Running unittests src\lib.rs (target\release\deps\awl_render-631a264988e112ee.exe)
+
+running 4 tests
+test coverage_probe::analytic_primitive_areas ... ok
+test coverage_probe::analytic_scanline_matches_clipping_for_holes_and_tile_joins ... ok
+real top-bite96: 22 rings, 12536 vertices, 66002 positive pixels, 35.3211ms analytic conversion; prototype allocates full CPU area array (not GPU); live path unchanged
+test coverage_probe::analytic_real_bite_contour_benchmark ... ok
+diagonal: all 1089 D2D alpha bytes exactly match analytic A8 mask, including half128
+half-rectangle: all 1089 D2D alpha bytes exactly match analytic A8 mask, including half128
+test coverage_probe::analytic_a8_half_coverage_readback ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+

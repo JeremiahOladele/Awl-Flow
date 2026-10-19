@@ -1,0 +1,28 @@
+✔ binary neighbors and exact verified sqrt enclosures (17.7962ms)
+✔ straight and diagonal exact affine half ties round upward (22.7243ms)
+✔ arbitrary binary-rational affine edge and absent/full area (7.5009ms)
+✔ analytic quarter circle enclosed by bounded integration (635.4759ms)
+✔ thin strip missed by all 8/16/32 lattices is not declared absent (579.3247ms)
+✔ byte-zero with unproved positive support remains OPEN (1.1198ms)
+✔ opaque split uses exact union; boundaries and overlap do not double count (2.914ms)
+✔ all budgets fail explicitly and retain conservative unresolved area (1.962ms)
+✔ reference result independent of supplied native buffers (3.4989ms)
+✔ frozen manifest includes all 136 and delta audit refuses omissions, native swaps or threshold gaming (694.884ms)
+✔ all 255 half-up thresholds use exact rational endpoint quantization (7.1491ms)
+✔ raw IEEE negative never proves support at exact real tangent (1.6565ms)
+✔ tiny byte-zero residual stays UNKNOWN and exhausted qstable budget fails (3.539ms)
+✔ malformed or non-enclosing exact area certificates rejected (6.113ms)
+✔ original-expression affine branch proves 125pct straight half pixel (42.5658ms)
+✔ branch classifier refuses curved rounded box but certifies straight side (3.0987ms)
+✔ all fixture scalar lattice encloses unchanged source, affine values retain 1e-9 parity (7153.4407ms)
+✔ isolated sub-byte negative island is PRESENT despite zero output byte (47.3003ms)
+✔ near-tangent circle sliver is not erased by zero-byte quantization (63.7587ms)
+✔ two separated sub-byte islands cannot both vanish behind a sparse-grid plateau (13.4333ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10346.5869

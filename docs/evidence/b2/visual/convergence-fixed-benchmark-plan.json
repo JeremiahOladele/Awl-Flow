@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "scope": "Fixed synthetic/reference-math benchmark only; no native buffers, no case comparison",
+  "cases": [
+    {
+      "name": "analytic-quarter-circle",
+      "pixel": {
+        "x0": 0,
+        "y0": 0,
+        "x1": 1,
+        "y1": 1
+      }
+    },
+    {
+      "name": "source-straight-half-125pct",
+      "pixel": {
+        "x0": 125,
+        "y0": 32,
+        "x1": 126,
+        "y1": 33
+      },
+      "scale": 1.25
+    },
+    {
+      "name": "source-smooth-corner-96pct",
+      "pixel": {
+        "x0": 32.5,
+        "y0": 32.5,
+        "x1": 33.5,
+        "y1": 33.5
+      },
+      "scale": 1
+    }
+  ]
+}

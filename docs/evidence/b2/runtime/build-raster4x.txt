@@ -1,0 +1,15 @@
+   Compiling awl-render v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\render)
+   Compiling awl v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\apps\awl)
+error: 4 positional arguments in format string, but there are 3 arguments
+   --> apps\awl\src\main.rs:315:27
+    |
+315 | ...   "startup presents={} commits={} shared_strip_scratch_bytes={} raster_scale={} tracking=true taskbar_mutation=false reservatio...
+    |                         ^^         ^^                            ^^              ^^
+316 | ...   renderer.presents,
+    |       -----------------
+317 | ...   renderer.commits,
+    |       ----------------
+318 | ...   renderer.raster_scratch_bytes()
+    |       -------------------------------
+
+error: could not compile `awl` (bin "Awl-Rust-Dev") due to 1 previous error

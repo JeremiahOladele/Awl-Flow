@@ -1,0 +1,73 @@
+{
+  "scope": "Native-only diagnostic at preselected failing pixels. Same physical polygon exports; no new original-field coverage integration or converged comparison. Not a final visual PASS.",
+  "cases": [
+    {
+      "path": "docs\\evidence\\b2\\visual\\raster2x-final\\overlap-stable-order-144",
+      "raw_sha256": "a51102e0b7428c4690175977faedc757cf752be5ade089ac0ac8f74d2fbae991",
+      "geometry_sha256": "a9a7d2ca4a6b3658b34a8750011641ea5fb9e159b019ac4d22f55c995d33bc0a"
+    },
+    {
+      "path": "docs\\evidence\\b2\\visual\\raster4x-probe\\overlap-stable-order-144",
+      "raw_sha256": "a453158e997850f7c00db445f1d4da8814396dbd30f5b001718fd554acef1845",
+      "geometry_sha256": "a9a7d2ca4a6b3658b34a8750011641ea5fb9e159b019ac4d22f55c995d33bc0a"
+    },
+    {
+      "path": "docs\\evidence\\b2\\visual\\raster8x-probe\\overlap-stable-order-144",
+      "raw_sha256": "545f742747f8d243a911f1ec9dd0c8e3dc6fe44eb9a58414d1c239e7af80c926",
+      "geometry_sha256": "a9a7d2ca4a6b3658b34a8750011641ea5fb9e159b019ac4d22f55c995d33bc0a"
+    },
+    {
+      "path": "docs\\evidence\\b2\\visual\\raster16x-probe\\overlap-stable-order-144",
+      "raw_sha256": "921d84a04afcbd4cf2655c87d855774b7f395b763288bb92f5928585a8bb23b2",
+      "geometry_sha256": "a9a7d2ca4a6b3658b34a8750011641ea5fb9e159b019ac4d22f55c995d33bc0a"
+    }
+  ],
+  "pixels": [
+    {
+      "x": 435,
+      "y": 9,
+      "polygon_area_alpha": 119.99452142869245,
+      "native_2x_alpha": 131,
+      "native_4x_alpha": 123,
+      "native_8x_alpha": 122,
+      "native_16x_alpha": 121
+    },
+    {
+      "x": 434,
+      "y": 10,
+      "polygon_area_alpha": 121.75008806411824,
+      "native_2x_alpha": 131,
+      "native_4x_alpha": 125,
+      "native_8x_alpha": 124,
+      "native_16x_alpha": 122
+    },
+    {
+      "x": 424,
+      "y": 34,
+      "polygon_area_alpha": 124.0201163136544,
+      "native_2x_alpha": 135,
+      "native_4x_alpha": 129,
+      "native_8x_alpha": 126,
+      "native_16x_alpha": 125
+    },
+    {
+      "x": 416,
+      "y": 38,
+      "polygon_area_alpha": 126.67875785794877,
+      "native_2x_alpha": 135,
+      "native_4x_alpha": 129,
+      "native_8x_alpha": 128,
+      "native_16x_alpha": 127
+    },
+    {
+      "x": 613,
+      "y": 0,
+      "polygon_area_alpha": 119.40673859999663,
+      "native_2x_alpha": 123,
+      "native_4x_alpha": 121,
+      "native_8x_alpha": 120,
+      "native_16x_alpha": 120
+    }
+  ],
+  "status": "Experimental native-quality probe, not selected final renderer; full converged matrix still pending. No original-field integration performed by this probe."
+}

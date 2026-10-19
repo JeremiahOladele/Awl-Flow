@@ -150,7 +150,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         renderer.export_frame(&frame, config.color()?, path)?;
         writeln!(
             log,
-            "raster_scale=2 shared_strip_scratch_bytes={}",
+            "raster_scale={} shared_strip_scratch_bytes={}",
+            awl_render::RASTER_SCALE,
             renderer.raster_scratch_bytes()
         )?;
         let mut contour_file = File::create(path.with_extension("contours.json"))?;
@@ -311,10 +312,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     }
     writeln!(
         log,
-        "startup presents={} commits={} shared_strip_scratch_bytes={} raster_scale=2 tracking=true taskbar_mutation=false reservation=false",
+        "startup presents={} commits={} shared_strip_scratch_bytes={} raster_scale={} tracking=true taskbar_mutation=false reservation=false",
         renderer.presents,
         renderer.commits,
-        renderer.raster_scratch_bytes()
+        renderer.raster_scratch_bytes(),
+        awl_render::RASTER_SCALE
     )?;
     log.flush()?;
     let mut generation = 0u64;

@@ -19,13 +19,23 @@ use windows_numerics::{Matrix3x2, Vector2};
 #[cfg(test)]
 mod coverage_probe;
 
+pub const RASTER_SCALE: u32 = 16;
+const RASTER_TILE_LENGTH: u32 = 16;
+
+struct RasterScratch {
+    width: u32,
+    height: u32,
+    levels: Vec<ID2D1Bitmap1>,
+    bytes: u64,
+}
+
 pub struct Renderer {
     d3d: ID3D11Device,
     d2d: ID2D1DeviceContext,
     factory: ID2D1Factory1,
     dxgi_factory: IDXGIFactory2,
     composition: IDCompositionDevice,
-    raster_scratch: RefCell<Option<(u32, u32, ID2D1Bitmap1)>>,
+    raster_scratch: RefCell<Option<RasterScratch>>,
     pub presents: u64,
     pub commits: u64,
 }
@@ -198,11 +208,11 @@ impl Renderer {
         self.raster_scratch
             .borrow()
             .as_ref()
-            .map(|(w, h, _)| *w as u64 * *h as u64 * 4)
+            .map(|v| v.bytes)
             .unwrap_or(0)
     }
-    /// All live and diagnostic paths use the same bounded 2x coverage resolve.
-    /// Vertical strips transpose into landscape storage, avoiding a monitor-sized scratch.
+    /// Shared live/export coverage rasterizer. Tile storage stays bounded while
+    /// successive 2x float16 resolves average every high-resolution sample.
     fn draw_band(
         &self,
         target: &ID2D1Bitmap1,
@@ -211,109 +221,172 @@ impl Renderer {
         brush: &ID2D1SolidColorBrush,
     ) -> Result<()> {
         let vertical = band.height > band.width;
-        let long = band.width.max(band.height) as u32 * 2;
-        let short = band.width.min(band.height) as u32 * 2;
+        let length = band.width.max(band.height) as u32;
+        let breadth = band.width.min(band.height) as u32;
+        let required_width = length.min(RASTER_TILE_LENGTH) * RASTER_SCALE;
+        let required_height = breadth * RASTER_SCALE;
         unsafe {
-            let mut cache = self.raster_scratch.borrow_mut();
-            if cache
-                .as_ref()
-                .is_none_or(|(w, h, _)| *w < long || *h < short)
-            {
-                let width = cache.as_ref().map(|v| v.0).unwrap_or(0).max(long);
-                let height = cache.as_ref().map(|v| v.1).unwrap_or(0).max(short);
-                let properties = D2D1_BITMAP_PROPERTIES1 {
-                    pixelFormat: D2D1_PIXEL_FORMAT {
-                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                    },
-                    dpiX: 96.,
-                    dpiY: 96.,
-                    bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
-                    ..Default::default()
-                };
-                let bitmap =
-                    self.d2d
-                        .CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &properties)?;
-                *cache = Some((width, height, bitmap));
-            }
-            let scratch = &cache
-                .as_ref()
-                .ok_or_else(|| Error::new(E_FAIL, "raster scratch absent"))?
-                .2;
-            self.d2d.SetTarget(scratch);
-            self.d2d.SetDpi(96., 96.);
-            self.d2d.SetTransform(&if vertical {
-                Matrix3x2 {
-                    M11: 0.,
-                    M12: 2.,
-                    M21: 2.,
-                    M22: 0.,
-                    M31: -2. * band.y as f32,
-                    M32: -2. * band.x as f32,
-                }
-            } else {
-                Matrix3x2 {
-                    M11: 2.,
-                    M12: 0.,
-                    M21: 0.,
-                    M22: 2.,
-                    M31: -2. * band.x as f32,
-                    M32: -2. * band.y as f32,
-                }
-            });
-            self.d2d.BeginDraw();
+            let identity = Matrix3x2 {
+                M11: 1.,
+                M12: 0.,
+                M21: 0.,
+                M22: 1.,
+                M31: 0.,
+                M32: 0.,
+            };
             let clear = D2D1_COLOR_F {
                 r: 0.,
                 g: 0.,
                 b: 0.,
                 a: 0.,
             };
-            self.d2d.Clear(Some(&clear));
-            self.d2d.FillGeometry(path, brush, None);
-            self.d2d.EndDraw(None, None)?;
+            let mut cache = self.raster_scratch.borrow_mut();
+            if cache
+                .as_ref()
+                .is_none_or(|v| v.width < required_width || v.height < required_height)
+            {
+                let width = cache
+                    .as_ref()
+                    .map(|v| v.width)
+                    .unwrap_or(0)
+                    .max(required_width);
+                let height = cache
+                    .as_ref()
+                    .map(|v| v.height)
+                    .unwrap_or(0)
+                    .max(required_height);
+                let mut levels = Vec::new();
+                let mut bytes = 0;
+                let mut scale = RASTER_SCALE;
+                let mut size = D2D_SIZE_U { width, height };
+                while scale > 1 {
+                    let high = levels.is_empty();
+                    let props = D2D1_BITMAP_PROPERTIES1 {
+                        pixelFormat: D2D1_PIXEL_FORMAT {
+                            format: if high {
+                                DXGI_FORMAT_B8G8R8A8_UNORM
+                            } else {
+                                DXGI_FORMAT_R16G16B16A16_FLOAT
+                            },
+                            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                        },
+                        dpiX: 96.,
+                        dpiY: 96.,
+                        bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+                        ..Default::default()
+                    };
+                    levels.push(self.d2d.CreateBitmap(size, None, 0, &props)?);
+                    bytes += size.width as u64 * size.height as u64 * if high { 4 } else { 8 };
+                    size.width /= 2;
+                    size.height /= 2;
+                    scale /= 2;
+                }
+                *cache = Some(RasterScratch {
+                    width,
+                    height,
+                    levels,
+                    bytes,
+                });
+            }
+            let scratch = cache
+                .as_ref()
+                .ok_or_else(|| Error::new(E_FAIL, "raster scratch absent"))?;
+            self.d2d.SetDpi(96., 96.);
             self.d2d.SetTarget(target);
-            self.d2d.SetTransform(&if vertical {
-                Matrix3x2 {
-                    M11: 0.,
-                    M12: 1.,
-                    M21: 1.,
-                    M22: 0.,
-                    M31: 0.,
-                    M32: 0.,
-                }
-            } else {
-                Matrix3x2 {
-                    M11: 1.,
-                    M12: 0.,
-                    M21: 0.,
-                    M22: 1.,
-                    M31: 0.,
-                    M32: 0.,
-                }
-            });
+            self.d2d.SetTransform(&identity);
             self.d2d.BeginDraw();
             self.d2d.Clear(Some(&clear));
-            let source = D2D_RECT_F {
-                left: 0.,
-                top: 0.,
-                right: long as f32,
-                bottom: short as f32,
-            };
-            let destination = D2D_RECT_F {
-                left: 0.,
-                top: 0.,
-                right: long as f32 / 2.,
-                bottom: short as f32 / 2.,
-            };
-            self.d2d.DrawBitmap(
-                scratch,
-                Some(&destination),
-                1.,
-                D2D1_INTERPOLATION_MODE_LINEAR,
-                Some(&source),
-                None,
-            );
             self.d2d.EndDraw(None, None)?;
+            for offset in (0..length).step_by(RASTER_TILE_LENGTH as usize) {
+                let tile_length = (length - offset).min(RASTER_TILE_LENGTH);
+                let x = band.x as f32 + if vertical { 0. } else { offset as f32 };
+                let y = band.y as f32 + if vertical { offset as f32 } else { 0. };
+                let scale = RASTER_SCALE as f32;
+                self.d2d.SetTarget(&scratch.levels[0]);
+                self.d2d.SetTransform(&if vertical {
+                    Matrix3x2 {
+                        M11: 0.,
+                        M12: scale,
+                        M21: scale,
+                        M22: 0.,
+                        M31: -scale * y,
+                        M32: -scale * x,
+                    }
+                } else {
+                    Matrix3x2 {
+                        M11: scale,
+                        M12: 0.,
+                        M21: 0.,
+                        M22: scale,
+                        M31: -scale * x,
+                        M32: -scale * y,
+                    }
+                });
+                self.d2d.BeginDraw();
+                self.d2d.Clear(Some(&clear));
+                self.d2d.FillGeometry(path, brush, None);
+                self.d2d.EndDraw(None, None)?;
+                let mut source = D2D_RECT_F {
+                    left: 0.,
+                    top: 0.,
+                    right: tile_length as f32 * scale,
+                    bottom: breadth as f32 * scale,
+                };
+                for level in 1..scratch.levels.len() {
+                    let destination = D2D_RECT_F {
+                        left: 0.,
+                        top: 0.,
+                        right: source.right / 2.,
+                        bottom: source.bottom / 2.,
+                    };
+                    self.d2d.SetTarget(&scratch.levels[level]);
+                    self.d2d.SetTransform(&identity);
+                    self.d2d.BeginDraw();
+                    self.d2d.Clear(Some(&clear));
+                    self.d2d.DrawBitmap(
+                        &scratch.levels[level - 1],
+                        Some(&destination),
+                        1.,
+                        D2D1_INTERPOLATION_MODE_LINEAR,
+                        Some(&source),
+                        None,
+                    );
+                    self.d2d.EndDraw(None, None)?;
+                    source = destination;
+                }
+                self.d2d.SetTarget(target);
+                self.d2d.SetTransform(&if vertical {
+                    Matrix3x2 {
+                        M11: 0.,
+                        M12: 1.,
+                        M21: 1.,
+                        M22: 0.,
+                        M31: 0.,
+                        M32: 0.,
+                    }
+                } else {
+                    identity
+                });
+                let destination = D2D_RECT_F {
+                    left: offset as f32,
+                    top: 0.,
+                    right: (offset + tile_length) as f32,
+                    bottom: breadth as f32,
+                };
+                self.d2d.BeginDraw();
+                self.d2d.DrawBitmap(
+                    scratch
+                        .levels
+                        .last()
+                        .ok_or_else(|| Error::new(E_FAIL, "raster resolve absent"))?,
+                    Some(&destination),
+                    1.,
+                    D2D1_INTERPOLATION_MODE_LINEAR,
+                    Some(&source),
+                    None,
+                );
+                self.d2d.EndDraw(None, None)?;
+            }
             self.d2d.SetTarget(None);
         }
         Ok(())

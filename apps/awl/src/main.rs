@@ -101,14 +101,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            field.with_windows(
-                windows,
-                WindowSpec {
-                    margin: config.frame.window_margin,
-                    smoothing: config.frame.window_smoothing,
-                    corner_radius: config.frame.window_corner_radius,
-                },
-            )?
+            field
+                .with_windows(
+                    windows,
+                    WindowSpec {
+                        margin: config.frame.window_margin,
+                        smoothing: config.frame.window_smoothing,
+                        corner_radius: config.frame.window_corner_radius,
+                    },
+                )?
+                .with_straight_edge_guard()
         } else {
             field
         };
@@ -222,7 +224,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     }
     writeln!(
         log,
-        "tracking_subscribed_before_enumeration=true startup_enumerations={} first_observed_startup_order=true titles_logged=false",
+        "straight_edge_guard=true tracking_subscribed_before_enumeration=true startup_enumerations={} first_observed_startup_order=true titles_logged=false",
         tracker.enumerations
     )?;
     let spec = WindowSpec {
@@ -257,7 +259,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             b.height as f64 / scale,
             config.border_spec(b.width as f64 / scale, b.height as f64 / scale)?,
         )?
-        .with_windows(windows.clone(), spec)?;
+        .with_windows(windows.clone(), spec)?
+        .with_straight_edge_guard();
         field = field.without_rects(
             opaque
                 .iter()
@@ -362,6 +365,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         .map_err(|e| windows_error(e.to_string()))?,
                 )
                 .and_then(|f| f.with_windows(windows.clone(), spec))
+                .map(BorderField::with_straight_edge_guard)
                 .and_then(|f| {
                     f.without_rects(
                         opaque

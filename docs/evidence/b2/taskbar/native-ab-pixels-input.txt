@@ -1,0 +1,15 @@
+   Compiling awl-core v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\core)
+   Compiling awl-platform v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\platform)
+   Compiling awl-render v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\render)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.76s
+     Running tests\taskbar_native_bite.rs (target\debug\deps\taskbar_native_bite-35b3400a9cb79ead.exe)
+
+running 1 test
+actual_taskbar=Rect { x: 0, y: 852, width: 1600, height: 48 } monitor=Rect { x: 0, y: 0, width: 1600, height: 900 } work=Rect { x: 0, y: 0, width: 1600, height: 900 } dpi=96 diagnostic_startup_enumerations=1 isolated_taskbar_only=true
+yield_to_taskbar=true point_local=(800, 892) production_alpha=0 native_region=false vertices=16422 buffers=1920000 shared_2x_scratch=1280000 guard_span_bytes=384
+yield_to_taskbar=false point_local=(800, 892) production_alpha=255 native_region=true vertices=23840 buffers=1920000 shared_2x_scratch=1280000 guard_span_bytes=96
+PASS: actual taskbar A/B D2D pixels and native regions; taskbar_settings_changed=false reservation=false
+test actual_taskbar_yield_ab_pixels_and_input ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.66s
+

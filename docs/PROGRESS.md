@@ -1,6 +1,23 @@
 # Awl progress
 
-Updated: 2026-10-13. Owner accepted **B1 DONE** after approximately10physical first-click trials into unfocused Notepad, including rounded corners, with no lost clicks/keystrokes; border clicks did not reach underlying apps. Owner accepts recorded mixed-DPI/video limits. **B2 only authorized and IN PROGRESS**; stop/report after B2. B3 onward unauthorized.
+Updated: 2026-10-21. Owner accepted **B1 DONE** after approximately10physical first-click trials into unfocused Notepad, including rounded corners, with no lost clicks/keystrokes; border clicks did not reach underlying apps. Owner accepts recorded mixed-DPI/video limits. **B2 only authorized and IN PROGRESS**; stop/report after B2. B3 onward unauthorized.
+
+
+## Current B2 closeout — 2026-10-21
+
+**B2 IN PROGRESS — bounded work complete, stopped for owner review of open visual results. B3 remains NOT STARTED and unauthorized.** [Final report](B2_REPORT.md).
+
+- DONE implementation/scoped verification: hooks before startup enumeration; stable lifecycle order; real retreat/max removal/fullscreen yield; taskbar switch without settings/work-area mutation. Existing owner snap/desktop/first-click and real exclusive fixture recovery are accepted only within recorded scopes.
+- DONE bounded guard correction: C1suppression of only the straight-span screen-fillet contribution. Existing rounded bite/radius18/configurable margin, overlap subtraction order and maximized square policy remain. No new renderer or ordinary raw-rectangle cuts; arbitrary transparency/custom masks are not tracked. This explicitly documented D058deviation supersedes the unadopted D057rectangle proposal.
+- Renderer remains byte-identical to committed4b64b8c2x. Experiments preserved on codex/b2-raster-experiments/e7dd9c1 and removed from active source. Convergence/A8/exact-half work STOPPED by owner; no full136converged run.
+- Original visual result stays69/84PASS,15FAIL, with [all15original crops](evidence/b2/visual/owner-review/README.md). Separate [reference-plus-guard review](evidence/b2/visual/guard-owner-review/README.md):23cases,12PASS/11FAIL, all8controlsPASS. Four affected old cases nowPASS; eleven remain numericFAIL, including two96DPI topology failures. They are OPEN for review; no product threshold changed or failure hidden.
+- PASS current tests:47enabled Rust tests, strict all-targetClippy, original+separate6237sample guard parity,6geometry/4adversarialguard tests. Actual real-taskbar GPU/input A/B PASS (revealed y852,height48; truealpha0/regionfalse vs falsealpha255/regiontrue).23native matrices/1,586,512painted pixels:zero base-region AA clipping.
+- PASS scoped new computer-use input: maximize/restore; real DWMx0 move; clickx1atstraightedge and typedmarker, under both taskbar policies. Focus is helper-assisted; unaided owner results remain separate. Dedicated fixture and devoverlaycleanlyclosed. Current tracker audit:0otherAwl-named windows. Taskbar/workareacollapsed/revealed states retained; no historical WPFcause falsely proven.
+- MEASURED guard contour overhead normal+3.3411ms/taskbar+2.4168ms/overlap+6.0072ms in5alternating release medians; spanstorage192/384/192bytes incl96header. No new GPUtexture. No refresh-rate claim. Core44.52MiBWS/19.54MiBprivate are measured observations; proposed64MiBWS, no memory-targetPASS. Definitive300sidleETWwithpositivecontrols deferred to owner B4capture.
+- Sixroles: geometryPASSscoped; visualPASSrim/cornerbehavior/OPEN11metrics; inputPASSobserved/LIMITEDunaided scope; trackingPASSrecorded/LIMITEDuniversalexclusive; performanceMEASURED/ETWDEFERRED; adversarialPASSnogaming/acceptanceOPEN. [Audit](evidence/b2/CLOSEOUT_ROLE_AUDIT.md). Privacyreviewed allnewimages; no personal chats/accounts committed.
+
+The remaining chronology below is historical evidence and may describe gates later deferred or superseded by the owner. B2 is not marked DONE before owner acceptance of its explicitly open results.
+
 
 ## Accepted B1 record
 
@@ -14,11 +31,11 @@ Updated: 2026-10-13. Owner accepted **B1 DONE** after approximately10physical fi
 | Native boundary coverage | DONE for artifact matrix | Production GDI region covers all **7,971,794** actual D2D painted pixels across 52 cases. Earlier rounding failures preserved; direct shared-contour halo fixes thin wedges, bounded to 2 physical pixels. [Explicit native test](evidence/b1/region-coverage-final.txt). This does not prove physical capture or first-click activation. |
 | Real app input | DONE by owner acceptance | Earlier distinct binary: Notepad click/type, double-click, drag, wheel, four edge gaps, corner-wrap menu and Explorer navigation observed and independently reviewed. [Input report](evidence/b1/input/README.md). Final corrected build passed 8,387 native probes, but repeat pointer session ended when Notepad/dev process closed; no final pointer action falsely claimed. |
 | Unaided first click / occupied-band and fringe capture | DONE by owner acceptance | Owner reports ~10physical first clicks including rounded corners, no lost clicks/keys, border clicks blocked. Helper activates target and refuses occupied overlay pixels before injection. Activation-assisted first click is explicitly partial evidence. |
-| Build health | DONE for current snapshot | 18 meaningful workspace tests, Clippy warnings denied, release build, fmt check. Additional explicit native artifact test PASS. Build success is not checkpoint acceptance. |
+| Build health | DONE for historical B1 snapshot | 18 meaningful workspace tests, Clippy warnings denied, release build, fmt check. Additional explicit native artifact test PASS. Build success is not checkpoint acceptance. |
 | Static resources / startup counters | IN PROGRESS | Earlier binary: 60.83 s resource sample, observed CPU delta 0, peak WS29.07 MiB/private10.87 MiB; stable handles. Final startup/exit counters 4 presents/1 commit. No ETW/wake/GPU proof. Final region build ~260 ms; no refresh-rate motion claim. |
 | Simultaneous mixed DPI / negative-origin transfer | NOT STARTED | **UNAVAILABLE** on one monitor. Current B1 runtime reports 1600×900/DPI96; offscreen DPI matrix and historical sequential 125% are separate. |
 | Video / idle ETW / motion A/B / topology / WPE / blur | NOT STARTED | No new successful video/ETW; future B4/carried gates. Optional blur remains optional. |
-| Taskbar retreat / work-area / fullscreen | NOT STARTED | B2 unauthorized. `yield_to_taskbar=true` parsed, behavior deferred; no taskbar settings changed, no work-area reservation. |
+| Taskbar retreat / work-area / fullscreen | IN PROGRESS — owner closeout review | Implemented/tested in B2 with scoped fullscreen and real taskbar A/B evidence. No settings/reservation mutation. See current B2 closeout below. |
 | B2 | IN PROGRESS | Owner authorized event-driven tracking/retreat/fullscreen/taskbar and scripted scenarios; six roles required. No multiple rendered HWNDs; WPF Awl untouched. |
 | B3 onward | NOT STARTED | Unauthorized. |
 

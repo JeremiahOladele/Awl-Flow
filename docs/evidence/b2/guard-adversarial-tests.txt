@@ -1,0 +1,12 @@
+   Compiling awl-core v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.80s
+     Running tests\b2_guard_adversarial.rs (target\debug\deps\b2_guard_adversarial-f37e8eb15f0c7c68.exe)
+
+running 4 tests
+test protected_corner_zones_and_cap_zero_keep_original_bits ... ok
+test guard_obeys_creation_ids_and_builder_order_rebuilds_spans ... ok
+test guard_never_adds_paint_and_interior_only_window_leaves_original_bits ... ok
+test guard_cache_toggle_move_removal_equals_fresh_contours ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.64s
+

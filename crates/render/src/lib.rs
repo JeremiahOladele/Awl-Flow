@@ -16,9 +16,6 @@ use windows::{
 };
 use windows_numerics::{Matrix3x2, Vector2};
 
-#[cfg(test)]
-mod coverage_probe;
-
 pub struct Renderer {
     d3d: ID3D11Device,
     d2d: ID2D1DeviceContext,

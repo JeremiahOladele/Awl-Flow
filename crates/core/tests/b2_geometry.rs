@@ -64,6 +64,41 @@ fn make(c: &Value) -> BorderField {
         field
     }
 }
+
+#[test]
+fn separately_labeled_reference_plus_guard_goldens_match() {
+    let o: Value = serde_json::from_str(include_str!(
+        "../../../docs/evidence/b2/geometry/guard-goldens.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        o["source_sha256"],
+        "907bf05a720165bb1fbaab2b9415a43778599aa91662b857337f6b0b38781a24"
+    );
+    assert!(o["policy"].as_str().unwrap().contains("straight-edge"));
+    let tolerance = o["tolerance"].as_f64().unwrap();
+    let mut count = 0;
+    let mut maximum = 0f64;
+    for case in o["cases"].as_array().unwrap() {
+        let field = make(&case["config"]).with_straight_edge_guard();
+        for p in case["samples"].as_array().unwrap() {
+            let x = p[0].as_f64().unwrap();
+            let y = p[1].as_f64().unwrap();
+            let error = (field.sample(x, y) - p[2].as_f64().unwrap()).abs();
+            maximum = maximum.max(error);
+            count += 1;
+            assert!(
+                error <= tolerance,
+                "guard oracle {} ({x},{y}) err={error}",
+                case["name"]
+            );
+        }
+    }
+    assert_eq!(o["cases"].as_array().unwrap().len(), 21);
+    println!(
+        "separate reference-plus-guard samples={count} max_error={maximum} tolerance={tolerance}; original oracle unchanged"
+    );
+}
 fn oracle() -> Value {
     serde_json::from_str(include_str!(
         "../../../docs/evidence/b2/geometry/goldens.json"

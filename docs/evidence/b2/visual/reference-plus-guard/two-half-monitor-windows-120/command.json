@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\jerem\\Desktop\\Awl-Rust\\target\\b2-straight-guard\\Awl-Rust-Dev.exe",
+  "args": [
+    "--export",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\reference-plus-guard\\two-half-monitor-windows-120\\native.bgra",
+    "--config",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\two-half-monitor-windows.toml",
+    "--window-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\two-half-monitor-windows.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\two-half-monitor-windows.opaque.json",
+    "--width",
+    "1200",
+    "--height",
+    "675",
+    "--dpi",
+    "120",
+    "--log",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\reference-plus-guard\\two-half-monitor-windows-120\\export.log"
+  ]
+}

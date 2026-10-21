@@ -1,0 +1,17 @@
+{
+  "fingerprint": {
+    "binary_sha256": "3fae6c79b8e64069ecb754251bdf5b98ca82009c2506b798a128e6cb85204fd7",
+    "goldens_sha256": "93add20496428ae7fe273d401a6ad56d08acd1be484f7a4a42957ab1037950fe",
+    "comparator_sha256": "c744159433132beb37289990aab2259b22d0ca0b256687b9bd5cf1113d592576",
+    "boundary_classifier_sha256": "7b8bb844eb64b2709c174f5e4b31d4d1cbbca4084ea110044be333a181a19fab",
+    "reference_adapter_sha256": "3f2ce4a778ea2e4dce17c4eb635d94dd9ad32b5d505405f269f85f0ddd679166",
+    "reference_renderer_sha256": "54f0baa501abebdd976d8880f389cb54abf08c5e1ae000ea401fdb23ce9d9aca",
+    "fixture": "bottom-right-corner",
+    "dpi": 120,
+    "raw_sha256": "41006b55b83c95b7a3740cba101d35b2b40e7d2e0431140204b7ff8d3e910e4f",
+    "contours_sha256": "327c05927219ae7e82b6ff366d67b15706eba4d678b4938520aad3b174028fa4"
+  },
+  "metrics_sha256": "5df70517e4b663f383182a4b43289f4b6a5ba5c08dcef7537b60fdd38ed9a939",
+  "exit": 0,
+  "utc": "2026-10-16T20:48:15.276Z"
+}

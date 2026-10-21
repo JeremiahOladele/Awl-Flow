@@ -1,6 +1,6 @@
 # Awl architecture
 
-Date: 2026-10-13. B0 and D026 approved. D011 lifted for B1 ONLY; B2–B4 require separate confirmation and checkpoint review. Historical 1a remains accepted with partial evidence. Phases 2 onward remain unauthorized.
+Updated: 2026-10-21. B1 accepted DONE; B2 only authorized, closeout ready for owner review with open visual results. D026 remains the baseline with the explicit D058 straight-edge guard deviation. B3 onward require separate authorization. Historical1a remains accepted with partial evidence.
 
 ## 1. Constraints and scope
 
@@ -12,7 +12,7 @@ Initially run alongside Explorer as a normal, unelevated desktop application. Do
 
 Approved baseline: Windows 11 build 22621 or later, x64 first. Solid tinted frame rendering is the default. Acrylic is an optional experiment and does not block Phase 1. ARM64 is a later native build.
 
-Target near-zero idle CPU and roughly 10–40 MiB RAM. These are acceptance targets to measure, not current achievements. Track private committed memory and working set separately, report all Awl helper processes, and report GPU allocations independently. Start with bounded caches and surface-sized buffers; do not allocate full desktop textures for narrow bars.
+Target near-zero idle CPU. Owner timeboxed B2 closeout replaces the old approximate10–40MiB memory comparison with measured results and a proposed64MiB steady core-shell working-set budget (D055); this is not a memory PASS. These are acceptance targets to measure, not current achievements. Track private committed memory and working set separately, report all Awl helper processes, and report GPU allocations independently. Start with bounded caches and surface-sized buffers; do not allocate full desktop textures for narrow bars.
 
 ## 2. Proposed Cargo workspace
 
@@ -369,4 +369,22 @@ Four disjoint flip chains remain under one rendered HWND per monitor. Field extr
 
 Fullscreen uses actual foreground/monitor coverage with borderless eligibility or the documented exclusive-D3D notification-state query. The dedicated real DXGI fixture has now demonstrated state3, suppression, restoration and preserved foreground PID. Microsoft provides no notification from SHQueryUserNotificationState itself, so mode-only transitions without other subscribed events remain an explicit coverage limit; no polling was added. Fullscreen hides the monitor overlay and suppresses its presents/input; recovery uses no-activate showing.
 
-Native move/resize/maximize/restore/minimize/close and Explorer restart have scoped evidence; owner reports snap/virtual-desktop/first-click recovery works.84 actual D2D exports passed painted-pixel coverage against the base native region (9,690,941pixels, zero clipped), before the separately tested opaque-exclusion policy. Full static visual comparisons remain in progress. Active geometry/region costs remain substantial; no display-refresh motion claim is made. Current quiet working set44.52MiB exceeds the approximate40MiB target. WPR policy failure prevented ETW capture. These remain measured/open issues, not waived gates. Sections, active-transition optimization/comparison, providers and later phases remain outside current authorization.
+Native move/resize/maximize/restore/minimize/close and Explorer restart have scoped evidence; owner reports snap/virtual-desktop/first-click recovery works.84 actual D2D exports passed painted-pixel coverage against the base native region (9,690,941pixels, zero clipped), before the separately tested opaque-exclusion policy. Full static visual comparisons remain in progress. Active geometry/region costs remain substantial; no display-refresh motion claim is made. Measured quiet working set44.52MiB/private19.54MiB are observations, not a memory PASS/FAIL. Proposed core working-set target is64MiB. WPR policy failure prevented B2 ETW capture; the owner deferred definitive300-second marked idle with positive controls to B4. Visual numeric failures remain open for review. Sections, active-transition optimization/comparison, providers and later phases remain outside current authorization.
+
+
+### B2 owner closeout adjustments — 2026-10-19
+
+Production remains the manually tested2x strip raster. Experimental16x/A8/reference-certification code is retired to codex/b2-raster-experiments (e7dd9c1); no136case converged run and no further exact-half work. Known exact-half127/128 is an owner-accepted measurement limit, with all numeric product thresholds unchanged. Preserve all15old failed visual comparisons and their owner-review crops.
+
+Record44.52MiB working set and19.54MiB private as measured results. Proposed single-monitor steady core-shell working-set target:64MiB; no target PASS. Additional monitor/panel/provider costs remain to be measured separately. Definitive300-second idle ETW with positive controls is deferred to B4 and owner capture. B2's short process sample and unchanged submission counters remain scoped evidence only.
+
+D057's broad raw-rectangle proposal was not adopted. D058 below is the owner-approved bounded deviation. Original failed results remain exposed; none is relabeled. B3 remains unauthorized.
+
+
+### Approved straight-edge rim guard — D058
+
+The original screen-edge fillet could reintroduce a thin viewport rim after window subtraction. Remove only this straight-span contribution: for a real eligible window whose raw rectangle covers a monitor edge, project its raw endpoints a,b onto that edge and protect corner zones of radius r=min(configured window_corner_radius,raw half-width,raw half-height). Over [a+r,b-r], use a compact cubic smoothstep weight at each end, with taper=min(existing end-fillet cap,half the remaining span). No span or zero end-fillet means no guard. Do not clip endpoints to the monitor and invent new corner zones.
+
+For each edge, take the maximum window guard weight. Replace only that edge's screen-fillet coefficient k by k*(1-weight), take the minimum of the four edge blends and retain the existing union branch. All-zero weights use the original single-minimum path exactly. The rounded-box window subtraction and its stable creation order are untouched. Radius18, window_margin and window_smoothing remain configurable; the guard adds no new setting, framebuffer or renderer. Existing maximized rectangle exclusion is unchanged. Ordinary windows receive no hard rectangular cut. The compact C1 taper preserves the existing rounded bite and cap zones; protected short corner remnants are intentional rather than a new rounding approximation.
+
+This is explicitly reference PLUS guard, not a claim that the original reference changed. Original15FAILs and all thresholds are preserved. Separate23case results are12PASS/11FAIL (all8controls PASS), with11numerical failures still open, including two topology failures. See B2_REPORT.md and the two image indexes. B2 does not track arbitrary per-pixel window transparency or custom corner masks; it uses real bounds with the approved rounded geometric bite.

@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\jerem\\Desktop\\Awl-Rust\\target\\b2-straight-guard\\Awl-Rust-Dev.exe",
+  "args": [
+    "--export",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\reference-plus-guard\\full-monitor-maximized-96\\native.bgra",
+    "--config",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\full-monitor-maximized.toml",
+    "--window-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\full-monitor-maximized.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\full-monitor-maximized.opaque.json",
+    "--width",
+    "960",
+    "--height",
+    "540",
+    "--dpi",
+    "96",
+    "--log",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\reference-plus-guard\\full-monitor-maximized-96\\export.log"
+  ]
+}

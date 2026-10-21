@@ -1,6 +1,6 @@
 # B-series evidence reproduction (Windows)
 
-Updated: 2026-10-16. B1 accepted DONE; B2 alone authorized and IN PROGRESS. B3 onward remain unauthorized. Actual agent evidence includes Node original-script goldens, Rust tests, native D2D offscreen comparisons, real dedicated-app input, borderless and DXGI fullscreen recovery, and scoped external CPU/memory sampling. Owner-reported B1 first-click acceptance is separate from agent input evidence. No native video, simultaneous mixed-monitor transfer or successful idle ETW capture is claimed. [Current progress and exact binary identity](PROGRESS.md).
+Updated: 2026-10-21. B1 accepted DONE; B2 alone authorized and IN PROGRESS. B3 onward remain unauthorized. Actual agent evidence includes Node original-script goldens, Rust tests, native D2D offscreen comparisons, real dedicated-app input, borderless and DXGI fullscreen recovery, and scoped external CPU/memory sampling. Owner-reported B1 first-click acceptance is separate from agent input evidence. No native video, simultaneous mixed-monitor transfer or successful idle ETW capture is claimed. [Current progress and exact binary identity](PROGRESS.md).
 
 ## Exact B1 reproduction
 
@@ -138,11 +138,13 @@ for ($awlSampleIndex=0; $awlSampleIndex -lt 60; $awlSampleIndex++) {
 $awlSamples | Export-Csv (Join-Path $awlRun 'cpu-memory.csv') -NoTypeInformation
 ~~~
 
-This sleep is EXTERNAL test tooling, never Awl polling/animation. Record cadence/overhead/PID lifetime, weighted CPU actual intervals and peaks/WS/private. Target<=.1% normalized idleCPU and10–40 MiB memory unmeasured. Report helper costs separately.
+This sleep is EXTERNAL test tooling, never Awl polling/animation. Record cadence/overhead/PID lifetime, weighted CPU actual intervals and peaks/WS/private. Target<=.1% normalized idleCPU. Memory: report measured working set/private separately; owner closeout proposes64MiB steady core-shell working set, with no memory-target PASS (D055). Report helper costs separately.
 
 Task Manager Details: add PID/GPU engine/dedicated/shared GPU memory columns; capture settled/peak views exact dev PID. WPA GPU tables attribute engine duration; GPU activity separate from memory. Allocation manifest width*height*4*buffer_count per chain plus targets/caches/field/contours/GDI, cross-check device memory. Do not attribute DWM/Wallpaper Engine/recorder work to Awl.
 
-## Definitive zero-present idle ETW/WPA
+## Definitive zero-present idle ETW/WPA — deferred to B4
+
+Owner closeout direction: the owner will perform this elevated300-second marked idle capture with positive controls when B4 starts. It is not a B2 closeout requirement. The failed B2 WPR attempt remains unsuccessful evidence; application counters alone are not an ETW PASS.
 
 Windows Performance Toolkit/WPR/WPA; elevated if required. wpr -status first; do not cancel other sessions. Save wpr -profiles/help/version/settings. Start trace BEFORE Awl for startup positive control. Names existed previously; if absent use WPR UI CPU Usage+GPU Activity+Desktop Composition verbose, save profile/settings and matching providers.
 
@@ -226,3 +228,16 @@ For offscreen visual tests, freeze the release executable and record its hash. T
 ```
 
 Use compare-only only when every native BGRA/contour export already exists and identity.json matches the frozen binary/reference. Otherwise omit --compare-only true for a fresh export batch. The 2x raster scratch is a single landscape strip bitmap with vertical transpose; logs report shared_strip_scratch_bytes once globally, separately from swap-chain buffer bytes. Neither count is total GPU residency or process memory. Re-run quiet CPU/memory sampling without active visual comparisons, and use the marked ETW procedure above for a zero-present idle claim. A process sample or unchanged application counters alone do not prove ETW coverage.
+
+
+## Owner timeboxed B2 guard reproduction
+
+No further convergence/A8/exact-half work is part of B2. Original failures remain in evidence/b2/visual/raster2x-final and all15original crops are indexed in visual/owner-review. The separately labeled guard results/images are reference-plus-guard and guard-owner-review. All original numeric thresholds, crop definitions and8x8sampling remain unchanged. The bounded new run is23cases, not a136case certification.
+
+Run `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings`. Explicit hardware/native cases: `cargo test -p awl-platform --test taskbar_native_bite -- --ignored --nocapture` requires the real bottom taskbar revealed and D3D11; it performs no settings mutation or desktop capture. It isolates the actual taskbar snapshot, runs both eligibility policies through production contours/D2D/native regions and asserts central straight-rim absence. `cargo test -p awl-platform --test tracking_adversarial native_taskbar_policy_snapshot -- --ignored --nocapture` logs taskbar geometry/eligibility/work area and only other Awl-named tracked processes; it does not log personal window titles. Close old WPF Awl first.
+
+Run the active cost comparison explicitly with `cargo test -p awl-core --release --test b2_guard_cost -- --ignored --nocapture`; it is external test work, not an idle loop. Five old/new alternating iterations report raw and median scalar/contour times plus span storage. Never interpret this as a display-refresh result or total process/GPU memory.
+
+For a fresh bounded visual run, build release and freeze a separate copy of Awl-Rust-Dev.exe. Run Node `tools/b2-closeout-guard-run.js --exe ABSOLUTE_FROZEN_EXE --out NEW_OUTPUT_DIRECTORY`. It refuses an existing output directory, preserves all original15failed metrics and runs those15plus8controls with the separate guard adapter. Review every failed metric/image; its remaining11FAILs are not waived by source parity or the accepted127/128 measurement limit. No image-generation model or browser is used.
+
+Native input uses the computer-use skill and only dedicated test windows. Recorded guarded fixture actions include maximize/restore, real title dragging to DWMx0, near-edge clicks and visible typed markers under both taskbar policies. Helper activation does not establish unaided first-click delivery; the owner's prior explicit manual results remain separately identified. Definitive idle ETW remains deferred to owner B4 capture above. B3 is not authorized.

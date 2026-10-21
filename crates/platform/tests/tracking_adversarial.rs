@@ -349,6 +349,52 @@ fn interior_motion_outside_border_influence_is_culled_before_render() {
 fn native_taskbar_policy_snapshot() {
     let mut tracker = Tracker::new();
     tracker.enumerate(false).unwrap();
+    // Read-only provenance check after the owner quits the old WPF shell.
+    // Never log unrelated process names, paths, window titles, or content.
+    let mut other_awl_windows = 0;
+    for w in tracker.records.values() {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::*;
+        use windows::core::PWSTR;
+        let Ok(process) =
+            (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, w.identity.pid) })
+        else {
+            continue;
+        };
+        let mut buffer = [0u16; 32768];
+        let mut length = buffer.len() as u32;
+        let queried = unsafe {
+            QueryFullProcessImageNameW(
+                process,
+                PROCESS_NAME_WIN32,
+                PWSTR(buffer.as_mut_ptr()),
+                &mut length,
+            )
+        };
+        let _ = unsafe { CloseHandle(process) };
+        if queried.is_err() {
+            continue;
+        }
+        let path = String::from_utf16_lossy(&buffer[..length as usize]);
+        let leaf = std::path::Path::new(&path)
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
+        if leaf.to_ascii_lowercase().contains("awl")
+            && !leaf.eq_ignore_ascii_case("Awl-Rust-Dev.exe")
+        {
+            other_awl_windows += 1;
+            println!(
+                "other_awl_named_tracked_window pid={} exe={leaf}",
+                w.identity.pid
+            );
+        }
+    }
+    println!("other_awl_named_tracked_windows={other_awl_windows} titles_logged=false");
+    assert_eq!(
+        other_awl_windows, 0,
+        "old Awl must be closed for isolated taskbar evidence"
+    );
     let mut taskbars: Vec<_> = tracker.records.values().filter(|w| w.taskbar).collect();
     taskbars.sort_by_key(|w| w.hwnd);
     println!(

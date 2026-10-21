@@ -90,6 +90,26 @@ pub struct BorderField {
     window_spec: WindowSpec,
     covered: bool,
     opaque: Vec<WindowBite>,
+    straight_edge_guard: bool,
+    guard_spans: [Vec<FilletGuardSpan>; 4],
+}
+#[derive(Debug)]
+struct FilletGuardSpan {
+    start: f64,
+    end: f64,
+    taper: f64,
+}
+impl FilletGuardSpan {
+    fn weight(&self, u: f64) -> f64 {
+        if u <= self.start || u >= self.end {
+            return 0.;
+        }
+        let ease = |t: f64| {
+            let t = t.clamp(0., 1.);
+            t * t * (3. - 2. * t)
+        };
+        ease((u - self.start) / self.taper) * ease((self.end - u) / self.taper)
+    }
 }
 pub fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
     if k <= 0. {
@@ -257,6 +277,8 @@ impl BorderField {
             window_spec: WindowSpec::default(),
             covered: false,
             opaque: Vec::new(),
+            straight_edge_guard: false,
+            guard_spans: std::array::from_fn(|_| Vec::new()),
         })
     }
     pub fn with_windows(
@@ -302,7 +324,58 @@ impl BorderField {
             })
             .collect();
         self.window_spec = spec;
+        if self.straight_edge_guard {
+            self.rebuild_guard_spans();
+        }
         Ok(self)
+    }
+    /// Owner-approved B2 deviation: taper screen-fillet strength only over
+    /// straight raw-window spans. Original rounded corner zones remain intact.
+    pub fn with_straight_edge_guard(mut self) -> Self {
+        self.straight_edge_guard = true;
+        self.rebuild_guard_spans();
+        self
+    }
+    /// Span allocation plus its four Vec headers; not total process memory.
+    pub fn straight_edge_guard_storage_bytes(&self) -> usize {
+        std::mem::size_of_val(&self.guard_spans)
+            + self
+                .guard_spans
+                .iter()
+                .map(|v| v.capacity() * std::mem::size_of::<FilletGuardSpan>())
+                .sum::<usize>()
+    }
+    fn rebuild_guard_spans(&mut self) {
+        self.guard_spans = std::array::from_fn(|_| Vec::new());
+        let cap = self.fillet_cap();
+        if cap == 0. {
+            return;
+        }
+        for b in &self.windows {
+            let hx = b[2] - self.window_spec.margin;
+            let hy = b[3] - self.window_spec.margin;
+            let r = self.window_spec.corner_radius.min(hx).min(hy);
+            let x0 = b[0] - hx;
+            let x1 = b[0] + hx;
+            let y0 = b[1] - hy;
+            let y1 = b[1] + hy;
+            for (edge, covers, a, z) in [
+                (0, y0 <= 0. && y1 >= 0., x0, x1),
+                (1, x0 <= self.width && x1 >= self.width, y0, y1),
+                (2, y0 <= self.height && y1 >= self.height, x0, x1),
+                (3, x0 <= 0. && x1 >= 0., y0, y1),
+            ] {
+                let start = a + r;
+                let end = z - r;
+                if covers && end > start {
+                    self.guard_spans[edge].push(FilletGuardSpan {
+                        start,
+                        end,
+                        taper: cap.min((end - start) / 2.),
+                    });
+                }
+            }
+        }
     }
     pub fn without_rects(mut self, rects: Vec<WindowBite>) -> Result<Self, &'static str> {
         if rects.len() > 256
@@ -355,7 +428,27 @@ impl BorderField {
             .legacy_box
             .map(|b| smooth_min(db, rounded_box(x, y, b, 20.), 40.))
             .unwrap_or(db);
-        smooth_min(db, screen, self.fillet_cap()).min(union)
+        let cap = self.fillet_cap();
+        let mut weights = [0f64; 4];
+        if self.straight_edge_guard {
+            for (edge, spans) in self.guard_spans.iter().enumerate() {
+                let u = if edge % 2 == 0 { x } else { y };
+                for span in spans {
+                    weights[edge] = weights[edge].max(span.weight(u));
+                }
+            }
+        }
+        let fillet = if weights.iter().all(|w| *w == 0.) {
+            // Bit-identical original math in protected corners/unaffected areas.
+            smooth_min(db, screen, cap)
+        } else {
+            [y, self.width - x, self.height - y, x]
+                .into_iter()
+                .zip(weights)
+                .map(|(distance, weight)| smooth_min(db, distance, cap * (1. - weight)))
+                .fold(f64::INFINITY, f64::min)
+        };
+        fillet.min(union)
     }
     fn band_depths(&self) -> [f64; 4] {
         let base = self.spec.thickness
@@ -520,6 +613,7 @@ impl FrameGeometry {
                 continue;
             }
             let mut key = vec![
+                u64::from(field.straight_edge_guard),
                 field.spec.thickness.to_bits(),
                 field.spec.inner_corner_radius.to_bits(),
                 field.spec.end_fillet.to_bits(),

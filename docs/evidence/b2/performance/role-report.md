@@ -28,3 +28,10 @@ Exact candidate PID 16708, SHA-256 3FAE6C79B8E64069ECB754251BDF5B98CA82009C2506B
 `oct16-counter-before.txt` and `oct16-counter-after.txt` contain the same last generation 19, 80 presents, 20 commits and two enumerations. This corroborates stopped application submissions for the sampled interval only. Later live-log generations belong to resumed activity and are outside that saved interval; the evolving full log cannot replace these boundary snapshots.
 
 WPR attempt `oct16-wpr-start.txt` failed to enable the system-performance profiling policy, error 0xc5585011. `oct16-wpr-status-after.txt` explicitly says WPR is not recording. **No ETL was captured; zero-present ETW/wake proof is UNAVAILABLE from this attempt, requiring owner capture with sufficient tracing rights.** A failed start and unchanged app counters must not be presented as a successful trace. No GPU attribution or 300-second definitive idle result follows.
+
+
+## Owner timeboxed closeout — 2026-10-21 (supersedes earlier pending-gate status)
+
+See ../../../B2_REPORT.md and ../CLOSEOUT_ROLE_AUDIT.md for current scoped outcomes. Owner deferred definitive300-second marked ETW/positive controls to B4.44.52MiBWS/19.54MiBprivate are measured observations, neither PASS nor FAIL against the former40MB estimate; proposed64MiBcoreWS is not passed. Exclusive recovery and owner snap/desktop/first-click results remain scoped, not universal.
+
+Current2xrenderer is unchanged. The straight-span-only guard adds no GPUtexture; five alternating contour medians add3.3411/2.4168/6.0072ms for normal/taskbar/overlap, with192/384/192bytes spanstorage. Actual taskbar GPU/input A/B passes; all23guardexports cover1,586,512painted pixels without base-region clipping. New real computer-use maximize/normalDWMx0/clickx1/typing passes under both taskbar settings; helper activation limitation remains. No personal WPFapp/settings/workarea changes. Guard visual results remain12PASS/11FAIL, with acceptance OPEN; no performance, input or build PASS overrides those failures.

@@ -20,4 +20,12 @@ The separate final-field-hole test passed at96/120DPI:3,036/4,959 checked hole-i
 
 [Reviewed native label crop sheet](../visual/label-clip-review.png) displays no-label/oversized-label crops at both DPIs/depths. I viewed the full sheet: text ends at the rounded section edge, including partial letters where the oversized content crosses it. This is intended clipping. Privacy PASS: only generated fixture geometry and authorized placeholder text; image SHA recorded in `visual/label-image-review.json`. No desktop capture.
 
-Source concern reported to root: the D2D layer geometricMask uses a ManuallyDrop COM field and requires explicit release after PopLayer to avoid per-frame leaks. Font size is currently18 physical units while bounds scale by DPI; label text therefore changes relative DIP size between96 and120. This is an observed DPI consistency issue, not a numeric gate retune. Final source follow-up belongs to root.
+Source follow-up: root resolved the ManuallyDrop mask COM reference by releasing it after PushLayer takes its reference, and later scaled label font size by DPI. The native logs above predate the font-size change; do not infer a fresh typography test from those logs.
+
+## Existing-script bounded visual comparison
+
+Eight selected cases completed **8 PASS / 0 FAIL** using the unchanged established comparator thresholds: all four edges, attached96 and pushed120. `tools/b3-compare.js` adapts fixture/reference imports, disables the invalid B2 border-only empty-interior shortcut, and adds section-corner crops. `b3-reference-adapter.js` calls the existing original-script `configureSections`, `frame`, and `fld`; it implements no replacement field math. Native export uses empty labels to separate field comparison from the native label clipping tests. Root reviewed/committed the16 full native/reference source images in commit d8c3bb3; this role did not independently inspect those images. No failed crops required artifact classification in this bounded matrix. Source/binary identity and results: `visual/matrix/run.json`.
+
+## Post-font-fix rerun
+
+Root reran the explicit native test after scaling font size to physical `18 * dpi / 96`. All16 all-edge x96/120DPI x nominal/pushed cases and both final-field-hole checks pass with zero region/clip escapes beyond the unchanged2px allowance. Raw log: [label-input-native-after-font.txt](../visual/label-input-native-after-font.txt). A source test separately verifies the physical font size converts back to exactly18DIP at96/120/144/192. This closes the earlier font-size consistency issue; no new screenshot or comparator was introduced.

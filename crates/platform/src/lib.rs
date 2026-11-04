@@ -241,6 +241,30 @@ impl Overlay {
         std::mem::forget(expanded);
         Ok((build, install.elapsed().as_micros()))
     }
+    /// Installs an owner-authorized motion superset derived from the shared contour.
+    pub fn apply_motion_region(&self, source: &Region, excluded: &[Rect]) -> Result<(u128, u128)> {
+        let start = std::time::Instant::now();
+        let copy = Region::new(unsafe { CreateRectRgn(0, 0, 0, 0) })?;
+        if unsafe { CombineRgn(Some(copy.0), Some(source.0), Some(source.0), RGN_COPY) }
+            == RGN_ERROR
+        {
+            return Err(Error::from_thread());
+        }
+        for r in excluded {
+            let cut = Region::new(unsafe { CreateRectRgn(r.x, r.y, r.right(), r.bottom()) })?;
+            if unsafe { CombineRgn(Some(copy.0), Some(copy.0), Some(cut.0), RGN_DIFF) } == RGN_ERROR
+            {
+                return Err(Error::from_thread());
+            }
+        }
+        let build = start.elapsed().as_micros();
+        let install = std::time::Instant::now();
+        if unsafe { SetWindowRgn(self.hwnd, Some(copy.0), false) } == 0 {
+            return Err(Error::from_thread());
+        }
+        std::mem::forget(copy);
+        Ok((build, install.elapsed().as_micros()))
+    }
     pub fn hide(&self) {
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
@@ -575,4 +599,24 @@ pub fn reconcile_startup_messages() -> Result<()> {
         }
     }
     Err(Error::new(E_FAIL, "startup message budget exceeded"))
+}
+
+/// Diagnostic process CPU counter; includes scoped contour workers (100ns units).
+pub fn process_cpu_100ns() -> Result<u64> {
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    let mut created = FILETIME::default();
+    let mut exited = FILETIME::default();
+    let mut kernel = FILETIME::default();
+    let mut user = FILETIME::default();
+    unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        )?;
+    }
+    let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
+    Ok(ticks(kernel) + ticks(user))
 }

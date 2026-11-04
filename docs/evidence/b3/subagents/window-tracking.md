@@ -13,3 +13,5 @@ Still required for a checkpoint PASS: actual section targets driven by this cand
 ## Integration source follow-up
 
 Main now includes maximum nominal section depth, push margin and merge support in the influence reach, resolving the missing-interior-window concern at source level. It recomputes targets from fresh eligible windows on relevant tracking wakeups, using stable nominal config sections for targets and current depths only for presentation. Repeated active frames call tracker.update with an empty event list, which performs no enumeration or HWND re-query. Fullscreen suppresses rendering/input and recovery recomputes the field; live scenario evidence remains required.
+
+Closeout verdict is unchanged: **PASS bounded source/unit behavior; OPEN lifecycle matrix**. The B3 candidate was not rerun through snap, virtual-desktop switch or Explorer restart after the performance changes. No B2 manual result is promoted to this candidate.

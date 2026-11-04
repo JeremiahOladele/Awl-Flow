@@ -26,3 +26,9 @@ Default continuous-time 90% settling from the stated formula is ln(.1)/(60 ln(.7
 ## Root live result: FAIL
 
 Restore total work790541/861690/745240us per update, contour715336/794750/677517us; owner confirms full seconds of lag. B3 timing gate fails; stopped product work under owner rule. No ETW/idle or memory target PASS.
+
+## Owner-authorized optimization closeout
+
+Instrumentation was captured before changes, then the frozen(a)-(e) sequence ran. The final1600x900 live set failed the unchanged gate:16 combined updates median10.320ms/p99696.040ms; four restore updates median492.721ms/p99696.040ms. Restore elapsed steps were225.948/534.681/515.444ms, so about150ms/~9updates/no-misses also fails. Two B2 retreat observations cost70.291/94.645ms, dominated by exact region builds45.256/69.113ms. CPU optimization stopped as required.
+
+Scoped worker threads terminate with each contour build; settled source still blocks in GetMessage. This is source lifecycle evidence, not the owner-deferred300s ETW trace. Performance verdict: **FAIL active gate; idle trace OPEN/deferred to B4**. Full record: [B3_PERFORMANCE.md](../../../B3_PERFORMANCE.md).

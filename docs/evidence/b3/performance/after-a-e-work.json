@@ -1,0 +1,130 @@
+[
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 45797300,
+    "aggregate_process_cpu_ns": 46875000,
+    "present_wait_ns": 17170500,
+    "d2d_path_ns": 15900,
+    "draw_submission_ns": 4341500
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 14453200,
+    "aggregate_process_cpu_ns": 15625000,
+    "present_wait_ns": 1067400,
+    "d2d_path_ns": 10500,
+    "draw_submission_ns": 3288300
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 12052600,
+    "aggregate_process_cpu_ns": 15625000,
+    "present_wait_ns": 1424700,
+    "d2d_path_ns": 11100,
+    "draw_submission_ns": 3954100
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 8587000,
+    "aggregate_process_cpu_ns": 15625000,
+    "present_wait_ns": 2963600,
+    "d2d_path_ns": 10000,
+    "draw_submission_ns": 2673300
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 12567700,
+    "aggregate_process_cpu_ns": 0,
+    "present_wait_ns": 1083200,
+    "d2d_path_ns": 11400,
+    "draw_submission_ns": 3329600
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 7669200,
+    "aggregate_process_cpu_ns": 15625000,
+    "present_wait_ns": 6321800,
+    "d2d_path_ns": 32500,
+    "draw_submission_ns": 4027300
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 6924000,
+    "aggregate_process_cpu_ns": 15625000,
+    "present_wait_ns": 7353000,
+    "d2d_path_ns": 26600,
+    "draw_submission_ns": 3621900
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 7522300,
+    "aggregate_process_cpu_ns": 0,
+    "present_wait_ns": 6143100,
+    "d2d_path_ns": 24200,
+    "draw_submission_ns": 4454000
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 7322400,
+    "aggregate_process_cpu_ns": 0,
+    "present_wait_ns": 6558000,
+    "d2d_path_ns": 23700,
+    "draw_submission_ns": 4322400
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 6943300,
+    "aggregate_process_cpu_ns": 0,
+    "present_wait_ns": 6851300,
+    "d2d_path_ns": 16900,
+    "draw_submission_ns": 3930700
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 7539200,
+    "aggregate_process_cpu_ns": 15625000,
+    "present_wait_ns": 6274300,
+    "d2d_path_ns": 23700,
+    "draw_submission_ns": 4233500
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 4436100,
+    "aggregate_process_cpu_ns": 15625000,
+    "present_wait_ns": 9134500,
+    "d2d_path_ns": 19000,
+    "draw_submission_ns": 2675400
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 202409100,
+    "aggregate_process_cpu_ns": 328125000,
+    "present_wait_ns": 1894900,
+    "d2d_path_ns": 1096800,
+    "draw_submission_ns": 8203400
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 506275100,
+    "aggregate_process_cpu_ns": 796875000,
+    "present_wait_ns": 3575000,
+    "d2d_path_ns": 1116500,
+    "draw_submission_ns": 13426300
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 479166800,
+    "aggregate_process_cpu_ns": 812500000,
+    "present_wait_ns": 10104300,
+    "d2d_path_ns": 1371500,
+    "draw_submission_ns": 16202000
+  },
+  {
+    "monitor": 0,
+    "wall_cpu_work_ns": 696039500,
+    "aggregate_process_cpu_ns": 1015625000,
+    "present_wait_ns": 13266800,
+    "d2d_path_ns": 1061600,
+    "draw_submission_ns": 9502800
+  }
+]

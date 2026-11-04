@@ -253,6 +253,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut caches = Vec::new();
     let mut section_depths: Vec<Vec<f64>> = Vec::new();
     let mut motion_active = false;
+    let mut motion_regions = Vec::new();
+    let mut region_conservative = Vec::new();
     let mut last_tick = std::time::Instant::now();
     for overlay in &overlays {
         let scale = overlay.dpi as f64 / 96.;
@@ -266,6 +268,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         let opaque = tracker.opaque_rects(overlay.monitor.bounds);
         let fullscreen = tracker.fullscreen(overlay.monitor.bounds);
         let nominal = config.sections_for(b.width as f64 / scale, b.height as f64 / scale)?;
+        let superset_field = BorderField::new(
+            b.width as f64 / scale,
+            b.height as f64 / scale,
+            config.border_spec(b.width as f64 / scale, b.height as f64 / scale)?,
+        )?
+        .with_sections(nominal.clone(), config.frame.merge_blend_radius)?;
+        let superset_frame = FrameGeometry::from_field(b, overlay.dpi, &superset_field)?;
+        motion_regions.push(awl_platform::Region::for_frame(&superset_frame)?);
+        region_conservative.push(false);
         let depths: Vec<f64> = nominal
             .iter()
             .map(|s| {
@@ -381,6 +392,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     .sections_for(b.width as f64 / scale, b.height as f64 / scale)
                     .map_err(|e| windows_error(e.to_string()))?;
                 let old_depths = section_depths[i].clone();
+                let mut section_moving = false;
                 for (depth, section) in section_depths[i].iter_mut().zip(&nominal) {
                     let target = section.push_target(
                         b.width as f64 / scale,
@@ -390,10 +402,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     );
                     *depth =
                         awl_core::ease_depth(*depth, target, dt, config.frame.push_factor_60hz);
-                    motion_active |= *depth != target;
+                    section_moving |= *depth != target;
                 }
+                motion_active |= section_moving;
                 if signatures[i] == (windows.clone(), opaque.clone(), fullscreen)
                     && old_depths == section_depths[i]
+                    && !region_conservative[i]
                 {
                     continue;
                 }
@@ -407,6 +421,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     continue;
                 }
                 let start = std::time::Instant::now();
+                let cpu_start = awl_platform::process_cpu_100ns()?;
                 let field = BorderField::new(
                     b.width as f64 / scale,
                     b.height as f64 / scale,
@@ -434,13 +449,23 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     )
                 })
                 .map_err(|e| windows_error(e.into()))?;
+                let profiling = std::env::var_os("AWL_PROFILE_CONTOURS").is_some();
+                if profiling {
+                    awl_core::profile_start();
+                }
                 let frame =
                     FrameGeometry::from_field_cached(b, overlay.dpi, &field, &mut caches[i])
                         .map_err(|e| windows_error(e.into()))?;
+                let profile = if profiling {
+                    Some(awl_core::profile_finish())
+                } else {
+                    None
+                };
                 if frame.polygons == frames[i].polygons
                     && frame.labels == frames[i].labels
                     && opaque == signatures[i].1
                     && !signatures[i].2
+                    && !region_conservative[i]
                 {
                     signatures[i] = (windows, opaque, false);
                     let _ = writeln!(
@@ -450,13 +475,43 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     );
                     continue;
                 }
-                let (build, install) = overlay.apply_region_excluding(&frame, &opaque)?;
+                let (build, install) = if section_moving {
+                    overlay.apply_motion_region(&motion_regions[i], &opaque)?
+                } else {
+                    overlay.apply_region_excluding(&frame, &opaque)?
+                };
+                region_conservative[i] = section_moving;
+
                 let color = config.color().map_err(|e| windows_error(e.to_string()))?;
                 if let Some(scene) = &scenes[i] {
                     renderer.redraw(scene, &frame, color)?;
                 } else {
                     scenes[i] = Some(renderer.attach(overlay.hwnd, &frame, color)?);
                 }
+                if let Some(p) = profile {
+                    let _ = writeln!(
+                        log,
+                        "profile monitor={i} field_ns={} extraction_ns={} polygon_ns={} field_calls={} d2d_path_ns={} draw_submission_ns={} present_wait_ns={} region_build_us={build} region_install_us={install} contour_total_us={}",
+                        p.field_ns,
+                        p.extraction_ns,
+                        p.polygon_ns,
+                        p.calls,
+                        renderer.last_path_ns,
+                        renderer.last_draw_ns,
+                        renderer.last_present_wait_ns,
+                        frame.contour_micros
+                    );
+                }
+                let cpu_ns = (awl_platform::process_cpu_100ns()?.saturating_sub(cpu_start)) * 100;
+                let work_ns = start
+                    .elapsed()
+                    .as_nanos()
+                    .saturating_sub(renderer.last_present_wait_ns);
+                let _ = writeln!(
+                    log,
+                    "work monitor={i} wall_cpu_work_ns={work_ns} aggregate_process_cpu_ns={cpu_ns} present_wait_ns={} d2d_path_ns={} draw_submission_ns={} conservative_region={section_moving}",
+                    renderer.last_present_wait_ns, renderer.last_path_ns, renderer.last_draw_ns
+                );
                 overlay.show();
                 generation += 1;
                 let _ = writeln!(

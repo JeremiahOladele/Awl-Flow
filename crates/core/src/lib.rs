@@ -1,6 +1,21 @@
 //! One monitor-local distance field; bounded contours feed both D2D and Win32 regions.
 use std::collections::{HashMap, HashSet};
 
+/// Diagnostic-only nested timings. Disabled unless the caller explicitly enables them.
+#[derive(Default, Clone, Copy, Debug)]
+pub struct ContourProfile {
+    pub field_ns: u128,
+    pub extraction_ns: u128,
+    pub polygon_ns: u128,
+    pub calls: u64,
+}
+thread_local! {static PROFILE:std::cell::RefCell<Option<ContourProfile>>=const {std::cell::RefCell::new(None)};}
+pub fn profile_start() {
+    PROFILE.with(|p| *p.borrow_mut() = Some(ContourProfile::default()));
+}
+pub fn profile_finish() -> ContourProfile {
+    PROFILE.with(|p| p.borrow_mut().take().unwrap_or_default())
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edge {
     Top,
@@ -577,6 +592,21 @@ impl BorderField {
         };
         fillet.min(union)
     }
+    fn lipschitz_bound(&self) -> Option<f64> {
+        // Opaque rectangular overrides are discontinuous: never use distance skips there.
+        if !self.opaque.is_empty() {
+            return None;
+        }
+        let slope = self
+            .guard_spans
+            .iter()
+            .flatten()
+            .map(|s| 3. / s.taper)
+            .fold(0f64, f64::max);
+        // Constant-k smooth min/max has convex-combination gradients. Variable k has
+        // |df/dk| <= 1/4; each C1 guard product has derivative <= 3/taper.
+        Some(1. + self.fillet_cap() * slope / 4.)
+    }
     fn band_depths(&self) -> [f64; 4] {
         let base = self.spec.thickness
             + self.spec.inner_corner_radius / 4.
@@ -606,9 +636,10 @@ impl BorderField {
         depths
     }
 }
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SectionLabel {
     pub text: String,
+    pub font_size: f32,
     pub bounds: [f64; 4],
     pub clip: Vec<Vec<Point>>,
 }
@@ -626,6 +657,7 @@ pub struct FrameGeometry {
 pub struct ContourCache {
     entries: HashMap<Rect, (Vec<u64>, Vec<Vec<Point>>)>,
     extent: Option<(Rect, u32)>,
+    labels: HashMap<usize, (Vec<u64>, SectionLabel)>,
     pub rebuilt_tiles: usize,
 }
 fn contour_tiles(strips: &[Rect]) -> Vec<Rect> {
@@ -715,6 +747,7 @@ impl FrameGeometry {
         cache.rebuilt_tiles = 0;
         if cache.extent != Some((outer, dpi)) {
             cache.entries.clear();
+            cache.labels.clear();
             cache.extent = Some((outer, dpi));
         }
         for band in &strips {
@@ -725,7 +758,9 @@ impl FrameGeometry {
         let tiles = contour_tiles(&strips);
         let active: HashSet<_> = tiles.iter().copied().collect();
         cache.entries.retain(|r, _| active.contains(r));
-        for band in tiles {
+        let mut jobs = Vec::new();
+        let mut render_tiles = Vec::new();
+        for &band in &tiles {
             let rect = [
                 (band.x - outer.x) as f64 / scale,
                 (band.y - outer.y) as f64 / scale,
@@ -774,13 +809,21 @@ impl FrameGeometry {
                 key.extend(b.iter().map(|v| v.to_bits()));
             }
             key.push(field.section_merge.to_bits());
+            // A later polynomial blend can propagate an earlier operand's influence.
+            // N*k is deliberately conservative, including transitive overlap chains.
+            let section_padding =
+                field.sections.len() as f64 * field.section_merge + field.fillet_cap() + 3.;
             for section in &field.sections {
-                key.extend(
-                    section
-                        .bounds(field.width, field.height, 40.)
-                        .map(f64::to_bits),
-                );
-                key.push(section.corner_radius.to_bits());
+                let b = section.bounds(field.width, field.height, 40.);
+                if intersects(
+                    b[0] - b[2] - section_padding,
+                    b[1] - b[3] - section_padding,
+                    b[0] + b[2] + section_padding,
+                    b[1] + b[3] + section_padding,
+                ) {
+                    key.extend(b.map(f64::to_bits));
+                    key.push(section.corner_radius.to_bits());
+                }
             }
             key.push(u64::MAX);
             let padding = field.window_spec.corner_radius
@@ -808,30 +851,67 @@ impl FrameGeometry {
                     ]);
                 }
             }
+            render_tiles.push(band);
             if cache.entries.get(&band).is_none_or(|(old, _)| *old != key) {
-                cache.rebuilt_tiles += 1;
-                let loops = contours(band, |x, y| {
-                    let raw = field
-                        .sample((x - outer.x as f64) / scale, (y - outer.y as f64) / scale)
-                        * scale;
-                    let outside = (-x + band.x as f64)
-                        .max(-y + band.y as f64)
-                        .max(x - band.right() as f64)
-                        .max(y - band.bottom() as f64);
-                    (raw.max(outside), raw < 0. && outside <= 0.)
-                })?;
-                let loops = loops
-                    .into_iter()
-                    .map(|mut p| {
-                        for point in &mut p {
-                            point.x = point.x.clamp(band.x as f64, band.right() as f64);
-                            point.y = point.y.clamp(band.y as f64, band.bottom() as f64);
-                        }
-                        p
-                    })
-                    .collect();
-                cache.entries.insert(band, (key, loops));
+                jobs.push((band, key));
             }
+        }
+        cache.rebuilt_tiles = jobs.len();
+        let extract = |band: Rect| -> Result<Vec<Vec<Point>>, &'static str> {
+            let loops = contours(band, field.lipschitz_bound(), |x, y| {
+                let raw = field.sample((x - outer.x as f64) / scale, (y - outer.y as f64) / scale)
+                    * scale;
+                let outside = (-x + band.x as f64)
+                    .max(-y + band.y as f64)
+                    .max(x - band.right() as f64)
+                    .max(y - band.bottom() as f64);
+                (raw.max(outside), raw < 0. && outside <= 0.)
+            })?;
+            let loops = loops
+                .into_iter()
+                .map(|mut p| {
+                    for point in &mut p {
+                        point.x = point.x.clamp(band.x as f64, band.right() as f64);
+                        point.y = point.y.clamp(band.y as f64, band.bottom() as f64);
+                    }
+                    p
+                })
+                .collect();
+            Ok(loops)
+        };
+        let workers = std::thread::available_parallelism()
+            .map(|v| v.get())
+            .unwrap_or(1)
+            .min(4)
+            .min(jobs.len().max(1));
+        let results = if workers > 1 && !PROFILE.with(|p| p.borrow().is_some()) {
+            // Scoped bounded pool: threads terminate after work; no idle workers/polling.
+            std::thread::scope(|scope| {
+                let mut handles = Vec::new();
+                let extract = &extract;
+                for chunk in jobs.chunks(jobs.len().div_ceil(workers)) {
+                    handles.push(scope.spawn(move || {
+                        chunk
+                            .iter()
+                            .map(|(band, key)| Ok((*band, key.clone(), extract(*band)?)))
+                            .collect::<Result<Vec<_>, &'static str>>()
+                    }));
+                }
+                let mut all = Vec::new();
+                for handle in handles {
+                    all.extend(handle.join().map_err(|_| "contour worker panicked")??);
+                }
+                Ok::<_, &'static str>(all)
+            })?
+        } else {
+            jobs.iter()
+                .map(|(band, key)| Ok((*band, key.clone(), extract(*band)?)))
+                .collect::<Result<Vec<_>, &'static str>>()?
+        };
+        for (band, key, loops) in results {
+            cache.entries.insert(band, (key, loops));
+        }
+        for band in render_tiles {
             for p in &cache.entries[&band].1 {
                 vertex_count += p.len();
                 if vertex_count > 262144 {
@@ -841,7 +921,8 @@ impl FrameGeometry {
             }
         }
         let mut labels = Vec::new();
-        for section in &field.sections {
+        cache.labels.retain(|i, _| *i < field.sections.len());
+        for (index, section) in field.sections.iter().enumerate() {
             let b = section.bounds(field.width, field.height, 0.);
             let x0 = ((b[0] - b[2]) * scale).floor().max(0.) as i32;
             let y0 = ((b[1] - b[3]) * scale).floor().max(0.) as i32;
@@ -856,7 +937,23 @@ impl FrameGeometry {
                 width: x1 - x0,
                 height: y1 - y0,
             };
-            let mut clip = contours(rect, |x, y| {
+            let mut label_key = vec![u64::from(field.covered), section.corner_radius.to_bits()];
+            label_key.extend(b.map(f64::to_bits));
+            label_key.extend(section.label.bytes().map(u64::from));
+            label_key.push(u64::MAX);
+            // Inside its own section the smooth union is <= that operand, so
+            // ordinary bites/other sections cannot alter this intersection.
+            // Only full-cover and opaque overrides can remove its label ink.
+            for w in &field.opaque {
+                label_key.extend([w.x0, w.y0, w.x1, w.y1].map(f64::to_bits));
+            }
+            if let Some((key, label)) = cache.labels.get(&index)
+                && *key == label_key
+            {
+                labels.push(label.clone());
+                continue;
+            }
+            let mut clip = contours(rect, field.lipschitz_bound(), |x, y| {
                 let x = x / scale;
                 let y = y / scale;
                 let d = field
@@ -871,8 +968,9 @@ impl FrameGeometry {
                     point.y += outer.y as f64;
                 }
             }
-            labels.push(SectionLabel {
+            let label = SectionLabel {
                 text: section.label.clone(),
+                font_size: 18. * scale as f32,
                 bounds: [
                     (x0 + outer.x) as f64,
                     (y0 + outer.y) as f64,
@@ -880,7 +978,9 @@ impl FrameGeometry {
                     (y1 + outer.y) as f64,
                 ],
                 clip,
-            });
+            };
+            cache.labels.insert(index, (label_key, label.clone()));
+            labels.push(label);
         }
         Ok(Self {
             outer,
@@ -919,7 +1019,25 @@ type Key = (i64, i64);
 fn key(p: Point) -> Key {
     ((p.x * 1e6).round() as i64, (p.y * 1e6).round() as i64)
 }
-fn contours(b: Rect, f: impl Fn(f64, f64) -> (f64, bool)) -> Result<Vec<Vec<Point>>, &'static str> {
+fn contours(
+    b: Rect,
+    lipschitz: Option<f64>,
+    f: impl Fn(f64, f64) -> (f64, bool),
+) -> Result<Vec<Vec<Point>>, &'static str> {
+    let profiling = PROFILE.with(|p| p.borrow().is_some());
+    let whole = std::time::Instant::now();
+    let field_time = std::cell::Cell::new(0u128);
+    let calls = std::cell::Cell::new(0u64);
+    let f = |x, y| {
+        if !profiling {
+            return f(x, y);
+        }
+        let start = std::time::Instant::now();
+        let result = f(x, y);
+        field_time.set(field_time.get() + start.elapsed().as_nanos());
+        calls.set(calls.get() + 1);
+        result
+    };
     const STEP: f64 = 0.5;
     let nx = (b.width as f64 / STEP).ceil() as usize + 4;
     let ny = (b.height as f64 / STEP).ceil() as usize + 4;
@@ -928,14 +1046,28 @@ fn contours(b: Rect, f: impl Fn(f64, f64) -> (f64, bool)) -> Result<Vec<Vec<Poin
     }
     let ox = b.x as f64 - 1.;
     let oy = b.y as f64 - 1.;
-    let mut prev: Vec<(f64, bool)> = (0..=nx).map(|i| f(ox + i as f64 * STEP, oy)).collect();
+    let sample_row = |y: f64| {
+        let mut values = Vec::with_capacity(nx + 1);
+        for start in (0..=nx).step_by(32) {
+            let end = (start + 31).min(nx);
+            let center = f(ox + (start + end) as f64 * STEP / 2., y);
+            let radius = (end - start) as f64 * STEP / 2.;
+            if lipschitz.is_some_and(|l| center.0.abs() > l * radius) {
+                // Entire bounded row tile has the same sign. Real field bisection
+                // still locates every crossing; no interpolated-distance contour.
+                values.extend(std::iter::repeat_n(center, end - start + 1));
+            } else {
+                values.extend((start..=end).map(|i| f(ox + i as f64 * STEP, y)));
+            }
+        }
+        values
+    };
+    let mut prev = sample_row(oy);
     let mut adjacency: HashMap<Key, Vec<Key>> = HashMap::new();
     let mut points: HashMap<Key, Point> = HashMap::new();
     let mut segments = HashSet::new();
     for j in 0..ny {
-        let next: Vec<(f64, bool)> = (0..=nx)
-            .map(|i| f(ox + i as f64 * STEP, oy + j as f64 * STEP + STEP))
-            .collect();
+        let next = sample_row(oy + j as f64 * STEP + STEP);
         for i in 0..nx {
             let x = ox + i as f64 * STEP;
             let y = oy + j as f64 * STEP;
@@ -951,6 +1083,9 @@ fn contours(b: Rect, f: impl Fn(f64, f64) -> (f64, bool)) -> Result<Vec<Vec<Poin
             let vs = [prev[i], prev[i + 1], next[i + 1], next[i]];
             if vs.iter().any(|v| !v.0.is_finite()) {
                 return Err("nonfinite field");
+            }
+            if vs.iter().all(|v| v.1 == vs[0].1) {
+                continue;
             }
             let mut hits = Vec::new();
             for e in 0..4 {
@@ -1008,6 +1143,7 @@ fn contours(b: Rect, f: impl Fn(f64, f64) -> (f64, bool)) -> Result<Vec<Vec<Poin
         }
         prev = next;
     }
+    let assembly = std::time::Instant::now();
     if adjacency.values().any(|v| v.len() != 2) {
         return Err("unclosed/branching contour");
     }
@@ -1046,6 +1182,18 @@ fn contours(b: Rect, f: impl Fn(f64, f64) -> (f64, bool)) -> Result<Vec<Vec<Poin
         if ring.len() >= 3 {
             output.push(ring)
         }
+    }
+    if profiling {
+        let polygon_ns = assembly.elapsed().as_nanos();
+        let total = whole.elapsed().as_nanos();
+        PROFILE.with(|p| {
+            if let Some(p) = p.borrow_mut().as_mut() {
+                p.field_ns += field_time.get();
+                p.polygon_ns += polygon_ns;
+                p.extraction_ns += total.saturating_sub(field_time.get() + polygon_ns);
+                p.calls += calls.get();
+            }
+        });
     }
     Ok(output)
 }

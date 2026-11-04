@@ -25,8 +25,13 @@ pub struct Renderer {
     dxgi_factory: IDXGIFactory2,
     composition: IDCompositionDevice,
     raster_scratch: RefCell<Option<(u32, u32, ID2D1Bitmap1)>>,
+    label_paths: RefCell<Vec<(Vec<Vec<Point>>, ID2D1PathGeometry1)>>,
+    text_formats: RefCell<Vec<(u32, IDWriteTextFormat)>>,
     pub presents: u64,
     pub commits: u64,
+    pub last_path_ns: u128,
+    pub last_draw_ns: u128,
+    pub last_present_wait_ns: u128,
 }
 
 pub struct FrameScene {
@@ -69,8 +74,13 @@ impl Renderer {
                 dxgi_factory,
                 composition,
                 raster_scratch: RefCell::new(None),
+                label_paths: RefCell::new(Vec::new()),
+                text_formats: RefCell::new(Vec::new()),
                 presents: 0,
                 commits: 0,
+                last_path_ns: 0,
+                last_draw_ns: 0,
+                last_present_wait_ns: 0,
             })
         }
     }
@@ -156,8 +166,12 @@ impl Renderer {
         frame: &FrameGeometry,
         rgba: [f32; 4],
     ) -> Result<()> {
+        let total = std::time::Instant::now();
+        let mut wait = 0;
         unsafe {
+            let start = std::time::Instant::now();
             let path = self.path(frame)?;
+            self.last_path_ns = start.elapsed().as_nanos();
             let brush = self.d2d.CreateSolidColorBrush(
                 &D2D1_COLOR_F {
                     r: rgba[0],
@@ -183,15 +197,24 @@ impl Renderer {
                     .d2d
                     .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?;
                 self.draw_band(&bitmap, band, &path, &brush, &frame.labels)?;
+                let present = std::time::Instant::now();
                 chain
                     .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
                     .ok()?;
+                wait += present.elapsed().as_nanos();
                 self.presents += 1;
             }
             self.composition.Commit()?;
             self.commits += 1;
+            let commit_wait = std::time::Instant::now();
             self.composition.WaitForCommitCompletion()?;
+            wait += commit_wait.elapsed().as_nanos();
         }
+        self.last_present_wait_ns = wait;
+        self.last_draw_ns = total
+            .elapsed()
+            .as_nanos()
+            .saturating_sub(wait + self.last_path_ns);
         Ok(())
     }
     pub fn raster_scratch_bytes(&self) -> u64 {
@@ -272,22 +295,45 @@ impl Renderer {
             self.d2d.Clear(Some(&clear));
             self.d2d.FillGeometry(path, brush, None);
             for label in labels {
-                let clip = self.factory.CreatePathGeometry()?;
-                let sink = clip.Open()?;
-                sink.SetFillMode(D2D1_FILL_MODE_ALTERNATE);
-                for polygon in &label.clip {
-                    add_polygon(&sink, polygon);
-                }
-                sink.Close()?;
-                let format = self.text_factory.CreateTextFormat(
-                    w!("Segoe UI"),
-                    None,
-                    DWRITE_FONT_WEIGHT_NORMAL,
-                    DWRITE_FONT_STYLE_NORMAL,
-                    DWRITE_FONT_STRETCH_NORMAL,
-                    18.,
-                    w!("en-US"),
-                )?;
+                let mut cache = self.label_paths.borrow_mut();
+                let clip = if let Some((_, path)) = cache.iter().find(|(p, _)| *p == label.clip) {
+                    path.clone()
+                } else {
+                    let clip = self.factory.CreatePathGeometry()?;
+                    let sink = clip.Open()?;
+                    sink.SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+                    for polygon in &label.clip {
+                        add_polygon(&sink, polygon);
+                    }
+                    sink.Close()?;
+                    if cache.len() >= 32 {
+                        cache.remove(0);
+                    }
+                    cache.push((label.clip.clone(), clip.clone()));
+                    clip
+                };
+                drop(cache);
+                let mut formats = self.text_formats.borrow_mut();
+                let size = label.font_size.to_bits();
+                let format = if let Some((_, f)) = formats.iter().find(|(v, _)| *v == size) {
+                    f.clone()
+                } else {
+                    let f = self.text_factory.CreateTextFormat(
+                        w!("Segoe UI"),
+                        None,
+                        DWRITE_FONT_WEIGHT_NORMAL,
+                        DWRITE_FONT_STYLE_NORMAL,
+                        DWRITE_FONT_STRETCH_NORMAL,
+                        label.font_size,
+                        w!("en-US"),
+                    )?;
+                    if formats.len() >= 32 {
+                        formats.remove(0);
+                    }
+                    formats.push((size, f.clone()));
+                    f
+                };
+                drop(formats);
                 let text: Vec<u16> = label.text.encode_utf16().collect();
                 let white = self.d2d.CreateSolidColorBrush(
                     &D2D1_COLOR_F {

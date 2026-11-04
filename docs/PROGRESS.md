@@ -1,6 +1,6 @@
 # Awl progress
 
-Updated: 2026-11-04. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS: implementation IN PROGRESS under supplied B3 limits and frozen B3_ACCEPTANCE.md.** Config/core/render/motion integration in progress; no optional corner polish. Historical status entries below remain dated evidence.
+Updated: 2026-11-04. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE: the owner-authorized CPU optimization sequence completed, but its frozen performance gate failed.** CPU optimization stopped; test-only GPU feasibility is measured but not adopted. B4 onward unauthorized.
 
 
 
@@ -195,3 +195,11 @@ Owner supplied missing limits. Labels ONLY supersede earlier real-content restri
 ### B3 stopped on timing failure — 2026-11-04
 
 **IN PROGRESS / NOT DONE.** 65enabled workspace tests and strict Clippy PASS; independent scalar parity7tests and8original-script visual comparisons PASS. Native16label cases and final-hole checks PASS. Owner reports section capture and first-click typing work but shrink/recovery take full seconds. Live restore790.541/861.690/745.240ms per update confirms timing FAIL. No product optimization after discovery; stopped per owner push-back rule, options in B3_REPORT.md. B4 onward unauthorized. Dev shell/fixture closed gracefully. No threshold changes, new oracle, hairline polish or product content.
+
+### B3 bounded optimization result — 2026-11-04
+
+**IN PROGRESS / NOT DONE.** Owner authorized existing-path steps(a)-(e) with frozen8ms median/16ms p99 and roughly150ms/~9-update motion gate. Instrumentation was reported before behavior changes. Tile invalidation, distance-bound skips, scoped workers, conservative motion region/exact settle and bounded label caches were implemented and invariant-tested. Font size is now18DIP at96/120/144/192; the rerun native matrix passes all16 edge/DPI/depth cases plus the final-hole check.
+
+The live CPU gate failed: combined16-update work-wall median10.320ms/p99696.040ms; restore-only median492.721ms/p99696.040ms, four updates rather than roughly nine at60Hz. CPU optimization stopped. Two B2 retreat events on the same path cost70.291/94.645ms. Native conservative-region coverage passes818,270 painted pixels with zero misses and exact settle restoration; no physical motion-click PASS is inferred. Test-only Intel UHD bounded-strip kernel feasibility measured2.946/3.359ms GPU median/p99 for2x2 coverage and0.965/1.033ms for one-distance analytic coverage, with explicit missing end-to-end/parity/input scope. Production GPU rendering is not adopted or authorized.
+
+Still OPEN: frozen performance gate, physical clicks during conservative motion, B3 snap/virtual-desktop/Explorer-restart lifecycle matrix, end-to-end GPU architecture approval/proof if pursued, and definitive idle ETW deferred to owner B4. Full details: [B3 report](B3_REPORT.md) and [performance record](B3_PERFORMANCE.md).

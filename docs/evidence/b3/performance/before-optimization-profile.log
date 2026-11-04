@@ -1,0 +1,131 @@
+Awl-Rust-Dev v0.0.0 checkpoint=B3 pid=7912 config=Some("C:/Users/jerem/Desktop/Awl-Rust/config/b3-sections.toml") settings=Config { frame: Frame { border_thickness: 26.0, inner_corner_radius: 28.0, end_fillet: 20.0, merge_blend_radius: 40.0, snap_back_distance: 90.0, border_box_corner_radius: 14.0, window_margin: 14.0, window_smoothing: 12.0, window_corner_radius: 18.0, section_push_margin: 14.0, push_factor_60hz: 0.25, yield_to_taskbar: true, reservation: "none" }, theme: Theme { frame_color: "#18252d" }, gaps: [], migration: None, sections: [SectionInput { id: "dashboard", coordinate_space: "perimeter", edge: None, from_pct: 8.0, to_pct: 20.0, depth: 150.0, corner_radius: 20.0, label: "Dashboard" }, SectionInput { id: "launcher", coordinate_space: "perimeter", edge: None, from_pct: 66.0, to_pct: 77.0, depth: 90.0, corner_radius: 20.0, label: "Launcher" }, SectionInput { id: "media", coordinate_space: "perimeter", edge: None, from_pct: 36.0, to_pct: 44.0, depth: 130.0, corner_radius: 20.0, label: "Media" }], legacy_bar: None }
+monitors=1 no_taskbar_mutation=true reservation=false topology_hot_reload=false
+straight_edge_guard=true tracking_subscribed_before_enumeration=true startup_enumerations=1 first_observed_startup_order=true titles_logged=false
+monitor=Monitor { name: "\\\\.\\DISPLAY1", bounds: Rect { x: 0, y: 0, width: 1600, height: 900 }, work: Rect { x: 0, y: 0, width: 1600, height: 900 } } dpi=96 windows=2 opaque=0 fullscreen=false contour_us=771002 region_build_us=71902 region_install_us=340 buffers=4928976 vertices=24112
+probe=grid local=(4,4) field_px=-11.3125 region=true expected=true target=HWND(0x3005c2) target_pid=7912 own_overlay=true
+probe=grid local=(1005,17) field_px=-13.2250 region=true expected=true target=HWND(0x3005c2) target_pid=7912 own_overlay=true
+probe=grid local=(498,43) field_px=-83.0000 region=true expected=true target=HWND(0x3005c2) target_pid=7912 own_overlay=true
+probe=grid local=(1512,56) field_px=30.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(914,82) field_px=-44.0000 region=true expected=true target=HWND(0x3005c2) target_pid=7912 own_overlay=true
+probe=grid local=(316,108) field_px=72.9841 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1343,121) field_px=95.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(745,147) field_px=21.0000 region=false expected=false target=HWND(0x40472) target_pid=10496 own_overlay=false
+probe=grid local=(147,173) field_px=120.9643 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1148,186) field_px=152.8069 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(641,212) field_px=86.0000 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(56,238) field_px=30.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1057,251) field_px=144.1767 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(459,277) field_px=151.0000 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(1460,290) field_px=10.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(862,316) field_px=190.0000 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(264,342) field_px=236.5748 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(1265,355) field_px=205.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(667,381) field_px=255.0000 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(69,407) field_px=43.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1070,420) field_px=306.6435 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(472,446) field_px=320.0000 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(1473,459) field_px=-3.0000 region=true expected=true target=HWND(0x3005c2) target_pid=7912 own_overlay=true
+probe=grid local=(875,485) field_px=358.3750 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(277,511) field_px=251.0000 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(1278,524) field_px=192.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(680,550) field_px=322.7750 region=false expected=false target=HWND(0x303fc) target_pid=10496 own_overlay=false
+probe=grid local=(82,576) field_px=56.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1083,589) field_px=285.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(576,615) field_px=257.7750 region=false expected=false target=HWND(0x40472) target_pid=10496 own_overlay=false
+probe=grid local=(1590,628) field_px=-16.0000 region=true expected=true target=HWND(0x3005c2) target_pid=7912 own_overlay=true
+probe=grid local=(992,654) field_px=220.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(394,680) field_px=192.7750 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1395,693) field_px=127.6279 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(797,719) field_px=153.8974 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(199,745) field_px=128.9999 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1200,758) field_px=116.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(602,784) field_px=88.7750 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(4,810) field_px=-21.2500 region=true expected=true target=HWND(0x3005c2) target_pid=7912 own_overlay=true
+probe=grid local=(1005,823) field_px=51.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(459,849) field_px=23.7750 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1460,862) field_px=24.0000 region=false expected=false target=HWND(0x10104) target_pid=8836 own_overlay=false
+probe=grid local=(862,888) field_px=12.0000 region=false expected=false target=HWND(0x1010e) target_pid=8836 own_overlay=false
+native_region_grid tested=8457 mismatches=0 aa_fringe_physical_px=2
+current_desktop_api_available=true dwm_cloak_filter=true
+window_query_unavailable hwnd=100ee error=80070005
+window_query_unavailable hwnd=10046 error=80070005
+window_query_unavailable hwnd=100fc error=80070005
+startup presents=4 commits=1 shared_strip_scratch_bytes=4684800 raster_scale=2 tracking=true taskbar_mutation=false reservation=false
+window_query_unavailable hwnd=30394 error=80070006
+window_query_unavailable hwnd=200ec error=80070006
+window_query_unavailable hwnd=703d4 error=80070006
+window_query_unavailable hwnd=203fa error=80070006
+window_query_unavailable hwnd=203e6 error=80070006
+window_query_unavailable hwnd=20646 error=80070006
+window_query_unavailable hwnd=30622 error=80070006
+window_query_unavailable hwnd=30622 error=80070006
+window_query_unavailable hwnd=40622 error=80070006
+window_query_unavailable hwnd=40622 error=80070006
+window_query_unavailable hwnd=420622 error=80070006
+window_query_unavailable hwnd=8062a error=80070006
+window_query_unavailable hwnd=3079a error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=407e8 error=80070006
+window_query_unavailable hwnd=307b0 error=80070006
+profile monitor=0 field_ns=35232700 extraction_ns=42627200 polygon_ns=1000 field_calls=523010 d2d_path_ns=15100 draw_submission_ns=3310000 present_wait_ns=13386400 region_build_us=52 region_install_us=952 contour_total_us=77884
+generation=1 monitor=0 events=3 windows=2 opaque=1 contour_us=77884 region_build_us=52 region_install_us=952 total_us=96087 rebuilt_tiles=0 presents=8 commits=2 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[126.0, 0.0, 130.0] active=true
+known-window-eligibility-refresh=true enumeration=false
+profile monitor=0 field_ns=5264500 extraction_ns=6961500 polygon_ns=1800 field_calls=82410 d2d_path_ns=17100 draw_submission_ns=4152100 present_wait_ns=6520100 region_build_us=9 region_install_us=1264 contour_total_us=12252
+generation=2 monitor=0 events=5 windows=2 opaque=1 contour_us=12252 region_build_us=9 region_install_us=1264 total_us=24378 rebuilt_tiles=0 presents=12 commits=3 enumerations=1
+section_motion monitor=0 dt_ms=115.19500000000001 depths=[17.251683394216826, 0.0, 17.79935588292213] active=true
+window_query_unavailable hwnd=70636 error=80070006
+profile monitor=0 field_ns=2298200 extraction_ns=2892400 polygon_ns=1300 field_calls=34170 d2d_path_ns=10000 draw_submission_ns=1808600 present_wait_ns=1866400 region_build_us=4 region_install_us=727 contour_total_us=5218
+generation=3 monitor=0 events=4 windows=2 opaque=1 contour_us=5218 region_build_us=4 region_install_us=727 total_us=9791 rebuilt_tiles=0 presents=16 commits=4 enumerations=1
+section_motion monitor=0 dt_ms=69.0081 depths=[5.242330405535231, 0.0, 5.408753593012541] active=true
+profile monitor=0 field_ns=1965800 extraction_ns=2655400 polygon_ns=1500 field_calls=26130 d2d_path_ns=29000 draw_submission_ns=3508300 present_wait_ns=3980300 region_build_us=11 region_install_us=1142 contour_total_us=4660
+generation=4 monitor=0 events=0 windows=2 opaque=1 contour_us=4660 region_build_us=11 region_install_us=1142 total_us=13553 rebuilt_tiles=0 presents=20 commits=5 enumerations=1
+section_motion monitor=0 dt_ms=30.9588 depths=[3.072183752218023, 0.0, 3.16971339514558] active=true
+profile monitor=0 field_ns=2352900 extraction_ns=3115300 polygon_ns=800 field_calls=18090 d2d_path_ns=10800 draw_submission_ns=2415200 present_wait_ns=3803300 region_build_us=13 region_install_us=934 contour_total_us=5506
+generation=5 monitor=0 events=0 windows=2 opaque=1 contour_us=5506 region_build_us=13 region_install_us=934 total_us=12880 rebuilt_tiles=0 presents=24 commits=6 enumerations=1
+section_motion monitor=0 dt_ms=33.8416 depths=[1.713008756783607, 0.0, 1.7673899871576901] active=true
+profile monitor=0 field_ns=2199300 extraction_ns=2961800 polygon_ns=1500 field_calls=14070 d2d_path_ns=14800 draw_submission_ns=4077100 present_wait_ns=13807300 region_build_us=9 region_install_us=1252 contour_total_us=5207
+generation=6 monitor=0 events=0 windows=2 opaque=1 contour_us=5207 region_build_us=9 region_install_us=1252 total_us=24669 rebuilt_tiles=0 presents=28 commits=7 enumerations=1
+section_motion monitor=0 dt_ms=37.8613 depths=[0.8911257715790293, 0.0, 0.9194154786132844] active=true
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=28 commits=7
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=28 commits=7
+profile monitor=0 field_ns=789000 extraction_ns=1189700 polygon_ns=2100 field_calls=5635 d2d_path_ns=22500 draw_submission_ns=1726400 present_wait_ns=8209400 region_build_us=18 region_install_us=1502 contour_total_us=2023
+generation=7 monitor=0 events=0 windows=2 opaque=1 contour_us=2023 region_build_us=18 region_install_us=1502 total_us=13805 rebuilt_tiles=0 presents=32 commits=8 enumerations=1
+section_motion monitor=0 dt_ms=13.783999999999999 depths=[0.0, 0.0, 0.23961357788885101] active=true
+profile monitor=0 field_ns=0 extraction_ns=0 polygon_ns=0 field_calls=0 d2d_path_ns=10300 draw_submission_ns=1388400 present_wait_ns=2080800 region_build_us=6 region_install_us=2000 contour_total_us=31
+generation=8 monitor=0 events=1 windows=2 opaque=1 contour_us=31 region_build_us=6 region_install_us=2000 total_us=5721 rebuilt_tiles=0 presents=36 commits=9 enumerations=1
+section_motion monitor=0 dt_ms=35.2102 depths=[0.0, 0.0, 0.0] active=false
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=36 commits=9
+window_query_unavailable hwnd=c0746 error=80070006
+window_query_unavailable hwnd=d0746 error=80070006
+window_query_unavailable hwnd=d0746 error=80070006
+window_query_unavailable hwnd=e0746 error=80070006
+window_query_unavailable hwnd=e0746 error=80070006
+window_query_unavailable hwnd=307b0 error=80070006
+profile monitor=0 field_ns=973729600 extraction_ns=309487100 polygon_ns=10587900 field_calls=2959272 d2d_path_ns=855800 draw_submission_ns=5065000 present_wait_ns=14744700 region_build_us=83761 region_install_us=1014 contour_total_us=1296314
+generation=9 monitor=0 events=1 windows=2 opaque=0 contour_us=1296314 region_build_us=83761 region_install_us=1014 total_us=1401954 rebuilt_tiles=54 presents=40 commits=10 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[0.0, 0.0, 0.0] active=true
+window_query_unavailable hwnd=440622 error=80070006
+window_query_unavailable hwnd=507b0 error=80070006
+profile monitor=0 field_ns=1776228500 extraction_ns=583130500 polygon_ns=21007300 field_calls=3648330 d2d_path_ns=842200 draw_submission_ns=8856700 present_wait_ns=11493200 region_build_us=137384 region_install_us=1072 contour_total_us=2385112
+generation=10 monitor=0 events=11 windows=2 opaque=0 contour_us=2385112 region_build_us=137384 region_install_us=1072 total_us=2544936 rebuilt_tiles=54 presents=44 commits=11 enumerations=1
+section_motion monitor=0 dt_ms=1422.2114000000001 depths=[125.99999999725202, 0.0, 129.9999999971648] active=true
+geometry_unchanged monitor=0 rebuilt_tiles=54 presents=44 commits=11
+window_query_unavailable hwnd=607b0 error=80070006
+window_query_unavailable hwnd=607b0 error=80070006
+window_query_unavailable hwnd=707b0 error=80070006
+window_query_unavailable hwnd=707b0 error=80070006
+window_query_unavailable hwnd=807b0 error=80070006
+window_query_unavailable hwnd=807b0 error=80070006
+window_query_unavailable hwnd=907b0 error=80070006

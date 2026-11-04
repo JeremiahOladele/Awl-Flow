@@ -24,3 +24,9 @@ Additional independent core integration suite passed 3/3. It verifies stable nom
 Two concrete integration issues were sent to root and corrected in product source: (1) D2D layer geometricMask cast references were stored in ManuallyDrop and never released; current code releases immediately after PushLayer with no intervening fallible call; (2) a geometry-only redraw skip could retain stale label clips/bounds when section depth changed inside the existing border; current skip also compares frame.labels. The source fixes were inspected, not represented as memory-leak or GUI runtime measurements.
 
 Active pacing is DwmFlush-scoped and idle waits in GetMessageW. No polling/timer fallback found in the new loop. B4 dragging/detaching are absent. B3 remains OPEN for live section input, actual clipping/readback evidence, window lifecycle push/recovery and performance measurements. No universal runtime PASS is inferred from these source/tests.
+
+## Frozen-performance change review
+
+The independent optimization review requires conservative transitive blend influence, no raw-rectangle substitute for shared contours, exact settle restoration and explicit disclosure of transparent motion interception. Root's bounded tests exercise those requirements, including forward/reverse section order and merge40/128/512. Distance skips disable on opaque discontinuities; scoped workers have no idle lifetime. The GPU program is a diagnostic-only dev example and its report explicitly withholds parity, visual, input and product PASS.
+
+Threshold-gaming verdict: **PASS for the bounded change**. No comparator threshold, field equation, original-script source or failed CPU result changed. Checkpoint verdict remains OPEN because the frozen performance gate failed and the lifecycle/physical-motion-input cases remain unrun.

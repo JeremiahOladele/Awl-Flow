@@ -1,0 +1,263 @@
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\awl_core-3fq4e6gp5rsjw\s-hnuos2uk98-1tolm95-working`
+
+warning: `awl-core` (lib) generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\awl_core-0efegaqdeyj1n\s-hnuxak8ymp-12vctq4-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\b3_geometry-39hz0z15iszkq\s-hnuxakagb0-11nh08s-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\b2_guard-2st9hut1h6y90\s-hnuxak9opb-1jl6ltu-working`
+
+warning: `awl-core` (lib test) generated 1 warning
+warning: `awl-core` (test "b3_geometry") generated 1 warning
+warning: `awl-core` (test "b2_guard") generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\parity-2llbieum0cvsr\s-hnuxamog5p-01jfy0b-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\b2_guard_cost-1rsmtwzcc7txh\s-hnuxakbnq2-1ndqa69-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\b3_optimization-2aav7deikxu3x\s-hnuxcb4mko-1bbprwk-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\b2_guard_adversarial-3sl8c8rsigvg0\s-hnuxak9i57-0mvll4z-working`
+
+warning: `awl-core` (test "parity") generated 1 warning
+warning: `awl-core` (test "b2_guard_cost") generated 1 warning
+warning: `awl-core` (test "b3_optimization") generated 1 warning
+warning: `awl-core` (test "b2_guard_adversarial") generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\awl_config-0fop6e504idk8\s-hnuxak9o7w-19yb3ne-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\awl_config-0dn79x9rgdwlm\s-hnuxakaybd-0oc3x48-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\b2_cache-1z72lqeuvbgdp\s-hnuxamokml-1wh68zj-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\b2_geometry-0jxf6o5od10j3\s-hnuxamo0fr-0i50yxn-working`
+
+warning: `awl-config` (lib) generated 1 warning
+warning: `awl-config` (lib test) generated 1 warning
+warning: `awl-core` (test "b2_cache") generated 1 warning
+warning: `awl-core` (test "b2_geometry") generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\b3_adversarial-3jf3x9waymkgu\s-hnuxapdyiz-0wcy5wu-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\adversarial-3g2mnpfqiy2nl\s-hnuxapdydk-15c3vtk-working`
+
+warning: `awl-config` (test "b3_adversarial") generated 1 warning
+warning: `awl-config` (test "adversarial") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.66s
+     Running unittests src\main.rs (target\debug\deps\Awl_Rust_Dev-421346a017e834eb.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src\lib.rs (target\debug\deps\awl_config-791eb5f88a3171ce.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\adversarial.rs (target\debug\deps\adversarial-043da90698b89734.exe)
+
+running 12 tests
+test legacy_migration_uses_approved_section_blend_not_border_blend ... ok
+test byte_and_monitor_bounds_are_checked_before_geometry_use ... ok
+test color_is_strict_hex_and_remains_opaque ... ok
+test legacy_bar_is_real_geometry_on_each_selected_edge_not_silently_dropped ... ok
+test physical_origins_cannot_overflow_win32_coordinates ... ok
+test taskbar_policy_default_and_opt_out_are_explicit_config_only ... ok
+test unknown_duplicate_and_ambiguous_fields_fail_closed ... ok
+test gap_extrema_counts_and_unknown_fields_are_validated ... ok
+test zero_is_valid_for_optional_radii_blends_and_margins ... ok
+test numeric_parameters_reject_nonfinite_negative_and_excessive_values ... ok
+test deterministic_byte_mutations_cannot_panic_the_real_parser ... ok
+test historical_one_dip_thickness_survives_migration_only ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+     Running tests\b3_adversarial.rs (target\debug\deps\b3_adversarial-7a9a4536e497ea7a.exe)
+
+running 5 tests
+test perimeter_corner_crossing_is_rejected_without_truncation_per_monitor ... ok
+test all_edges_resolve_explicit_percentages_in_dips_in_configuration_order ... ok
+test nonfinite_negative_and_excessive_section_parameters_are_rejected ... ok
+test identity_label_coordinate_and_table_budgets_fail_closed ... ok
+test section_byte_mutations_and_truncations_do_not_panic ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running unittests src\lib.rs (target\debug\deps\awl_core-d90759bfce75e970.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\b2_cache.rs (target\debug\deps\b2_cache-b0aabfabfdb4da7b.exe)
+
+running 1 test
+test event_scoped_cached_contours_equal_fresh_extraction_across_lifecycles ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.18s
+
+     Running tests\b2_geometry.rs (target\debug\deps\b2_geometry-a40a554ff42c13fc.exe)
+
+running 7 tests
+test separately_labeled_reference_plus_guard_goldens_match ... ok
+test b2_full_monitor_safety_policy_removes_edge_residue ... ok
+test b2_maximized_opaque_exclusion_is_inclusive_and_preserves_outside_math ... ok
+test b2_creation_order_is_stable_not_enumeration_order ... ok
+test b2_subtraction_cannot_add_inside_coverage_and_removal_restores ... ok
+test b2_non_full_cover_bite_is_finite_and_continuous ... ok
+test b2_original_script_and_stable_order_goldens_match ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+     Running tests\b2_guard.rs (target\debug\deps\b2_guard-0e1d83411cca2c48.exe)
+
+running 6 tests
+test monitor_corner_is_preserved_but_square_maximize_exclusion_remains_absolute ... ok
+test all_four_straight_rims_disappear_without_changing_protected_corners ... ok
+test unrelated_windows_and_zero_fillet_leave_original_field_bit_identical ... ok
+test radius_margin_and_narrow_span_are_finite_and_taper_is_c1 ... ok
+test overlapping_guards_preserve_creation_order_semantics ... ok
+test enabling_guard_and_window_changes_invalidate_cached_geometry ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+
+     Running tests\b2_guard_adversarial.rs (target\debug\deps\b2_guard_adversarial-9955821a7258a7c1.exe)
+
+running 4 tests
+test protected_corner_zones_and_cap_zero_keep_original_bits ... ok
+test guard_obeys_creation_ids_and_builder_order_rebuilds_spans ... ok
+test guard_never_adds_paint_and_interior_only_window_leaves_original_bits ... ok
+test guard_cache_toggle_move_removal_equals_fresh_contours ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+
+     Running tests\b2_guard_cost.rs (target\debug\deps\b2_guard_cost-f039b849ce355ef4.exe)
+
+running 1 test
+test measured_guard_cost ... ignored, explicit release active-work benchmark, no HWND or desktop capture
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\b3_geometry.rs (target\debug\deps\b3_geometry-3794f32cee4c9a92.exe)
+
+running 7 tests
+test multiple_windows_choose_tightest_clearance_and_recover_for_all_edges ... ok
+test margin_overlap_is_inclusive_and_nonoverlapping_windows_do_not_push ... ok
+test time_scaled_easing_is_refresh_independent_before_snap_and_stops_exactly ... ok
+test sections_restore_original_border_exactly_when_removed ... ok
+test attached_sections_have_continuous_joins_and_no_remote_border_thickening ... ok
+test original_script_attached_and_pushed_fields_match_all_edges_in_toml_order ... ok
+test section_depth_changes_invalidate_contour_cache_and_removal_clears_it ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+
+     Running tests\b3_integration_audit.rs (target\debug\deps\b3_integration_audit-d0f2bbd5c5510732.exe)
+
+running 3 tests
+test active_depth_input_cannot_exceed_nominal_or_contain_nonfinite_values ... ok
+test label_clip_coordinates_translate_with_negative_monitor_origins ... ok
+test active_depth_changes_keep_nominal_surface_rectangles_and_buffer_sizes_stable ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.62s
+
+     Running tests\b3_optimization.rs (target\debug\deps\b3_optimization-a131b59e583cc77d.exe)
+
+running 5 tests
+test every_sample_in_a_proven_uniform_row_block_keeps_its_center_sign ... ok
+test motion_nominal_geometry_is_a_field_superset_even_outside_raw_section_rectangles ... ok
+test label_font_size_preserves_eighteen_dips_at_supported_test_dpis ... ok
+test uniform_sign_row_skips_produce_exact_contours_and_clips_as_disabled_skips ... ok
+test seeded_three_section_overlap_chains_cache_exactly_matches_fresh_at_each_depth_index ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.20s
+
+     Running tests\parity.rs (target\debug\deps\parity-4f0e4ebb04ed5bee.exe)
+
+running 6 tests
+test native_retains_sub_two_dip_interval_as_documented_generalization ... ok
+test straight_border_depth_and_fillet_never_thicken_straight_segments ... ok
+test full_loop_closed_at_four_corners_and_origin_wrapping_is_periodic ... ok
+test gap_complement_overlap_and_continuity_properties ... ok
+test zero_plateau_at_screen_edge_cannot_create_corner_input_islands ... ok
+test pinned_script_numeric_goldens_match_production_field ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.39s
+
+     Running unittests src\lib.rs (target\debug\deps\awl_platform-dbfd0b47d3ab76ce.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\b3_labels_input.rs (target\debug\deps\b3_labels_input-569ee65c37241094.exe)
+
+running 2 tests
+test oversized_label_does_not_paint_through_final_frame_hole ... ignored, explicit native D3D11 final-field-hole clipping evidence; no desktop capture
+test oversized_labels_are_clipped_and_native_region_covers_section_paint ... ignored, explicit native D3D11/DirectWrite evidence, no HWND or desktop capture
+
+test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\b3_motion_input.rs (target\debug\deps\b3_motion_input-bf432c3d2e9e9282.exe)
+
+running 1 test
+test installed_motion_superset_loses_no_painted_shape_pixels_then_restores_exact_region ... ignored, requires native Windows GDI and hardware D3D11
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\b3_tracking.rs (target\debug\deps\b3_tracking-1d78b87e491bb75f.exe)
+
+running 3 tests
+test section_depth_must_expand_candidate_influence_beyond_border ... ok
+test eligibility_transitions_restore_then_remove_push_candidates_without_enumeration ... ok
+test dpi_conversion_and_taskbar_switch_apply_to_push_candidates ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\region_coverage.rs (target\debug\deps\region_coverage-f67ec69e0ab60288.exe)
+
+running 1 test
+test native_input_region_covers_every_drawn_antialiasing_pixel ... ignored, requires a complete native artifact matrix; AWL_REGION_MATRIX and AWL_REGION_EXPECTED select B2
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\taskbar_native_bite.rs (target\debug\deps\taskbar_native_bite-963622e697b49b75.exe)
+
+running 1 test
+test actual_taskbar_yield_ab_pixels_and_input ... ignored, requires the owner's revealed real Explorer taskbar and D3D11; no desktop capture
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\tracking_adversarial.rs (target\debug\deps\tracking_adversarial-12e5371a8f6fd744.exe)
+
+running 13 tests
+test native_taskbar_policy_snapshot ... ignored, requires the owner's live Explorer taskbar; records no personal app metadata
+test real_foreground_pid_matches_owner_scenario ... ignored, read-only native foreground check; root supplies expected real app PID after GUI scenario
+test event_coalescing_never_crosses_lifecycle_or_other_window ... ok
+test covers_requires_full_monitor_bounds_and_opaque_snapshots_filter_state ... ok
+test interior_motion_outside_border_influence_is_culled_before_render ... ok
+test observed_order_is_stable_across_geometry_and_eligibility_changes ... ok
+test reused_handle_pid_thread_or_process_birth_gets_new_order ... ok
+test influence_order_dpi_conversion_and_monitor_exclusion_use_real_snapshot ... ok
+test same_process_handle_reuse_after_queued_destroy_resets_order_once ... ok
+test overflow_is_bounded_signaled_and_cleared_by_take ... ok
+test taskbar_exception_and_every_visibility_exclusion_are_explicit ... ok
+test same_process_reused_handle_and_duplicate_create_preserve_lifecycle_order ... ok
+test tracking_record_budget_rejects_new_and_allows_existing_updates ... ok
+
+test result: ok. 11 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src\lib.rs (target\debug\deps\awl_render-541f8bf7f3b297c9.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples\b2_window_fixture.rs (target\debug\examples\b2_window_fixture-fb90d7c2b93fec70.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests examples\b3_gpu_feasibility.rs (target\debug\examples\b3_gpu_feasibility-582688ba42ef1c96.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

@@ -21,3 +21,9 @@ These are actual Direct2D/DirectWrite offscreen exports and real GDI regions, wi
 ## Owner/root live follow-up
 
 Owner reports section click capture and first-click typing work; manual PASS with severe multi-second shrink/recovery lag. Root observed real native maximize/edit click/type B3_MAXIMIZED_CLICK_THROUGH_PASS, restore targets recovered; helper activates target so root does not claim unaided first-click. See B3_REPORT.md.
+
+## Conservative-motion region follow-up
+
+After the owner-authorized input optimization, an explicit native test installed the actual nominal shared-contour region on an overlay, exported production paint at seven depth/reversal states on all four edges, and checked every alpha-positive pixel against the installed HWND region.818,270 checks produced zero misses; exact region membership was restored at settle. [Raw log](../input/motion-region-native.txt).
+
+Verdict remains **PASS for generated native coverage, OPEN for physical motion input**. The earlier owner click PASS predates this conservative-motion policy. The superset intentionally captures some transparent area during motion; no claim of exact click-through or unaided first-click delivery while moving is made.

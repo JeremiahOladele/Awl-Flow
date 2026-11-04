@@ -69,7 +69,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let config = Config::load(options.config.as_deref())?;
     writeln!(
         log,
-        "Awl-Rust-Dev v0.0.0 checkpoint=B2 pid={} config={:?} settings={config:?}",
+        "Awl-Rust-Dev v0.0.0 checkpoint=B3 pid={} config={:?} settings={config:?}",
         std::process::id(),
         options.config
     )?;
@@ -80,6 +80,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             options.width as f64 / scale,
             options.height as f64 / scale,
             config.border_spec(options.width as f64 / scale, options.height as f64 / scale)?,
+        )?;
+        let field = field.with_sections(
+            config.sections_for(options.width as f64 / scale, options.height as f64 / scale)?,
+            config.frame.merge_blend_radius,
         )?;
         let field = if let Some(path) = &options.window_fixture {
             let bytes = std::fs::read(path)?;
@@ -232,7 +236,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         smoothing: config.frame.window_smoothing,
         corner_radius: config.frame.window_corner_radius,
     };
-    let influence = spec.margin
+    let section_reach = config.sections.iter().map(|s| s.depth).fold(0f64, f64::max)
+        + config.frame.section_push_margin
+        + config.frame.merge_blend_radius;
+    let influence = section_reach
+        + spec.margin
         + spec.smoothing
         + spec.corner_radius
         + config.frame.end_fillet
@@ -243,6 +251,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut frames = Vec::new();
     let mut signatures = Vec::new();
     let mut caches = Vec::new();
+    let mut section_depths: Vec<Vec<f64>> = Vec::new();
+    let mut motion_active = false;
+    let mut last_tick = std::time::Instant::now();
     for overlay in &overlays {
         let scale = overlay.dpi as f64 / 96.;
         let b = overlay.frame_bounds();
@@ -254,11 +265,26 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         );
         let opaque = tracker.opaque_rects(overlay.monitor.bounds);
         let fullscreen = tracker.fullscreen(overlay.monitor.bounds);
+        let nominal = config.sections_for(b.width as f64 / scale, b.height as f64 / scale)?;
+        let depths: Vec<f64> = nominal
+            .iter()
+            .map(|s| {
+                s.push_target(
+                    b.width as f64 / scale,
+                    b.height as f64 / scale,
+                    &windows,
+                    config.frame.section_push_margin,
+                )
+            })
+            .collect();
+        section_depths.push(depths.clone());
         let mut field = BorderField::new(
             b.width as f64 / scale,
             b.height as f64 / scale,
             config.border_spec(b.width as f64 / scale, b.height as f64 / scale)?,
         )?
+        .with_sections(nominal, config.frame.merge_blend_radius)?
+        .with_section_depths(&depths)?
         .with_windows(windows.clone(), spec)?
         .with_straight_edge_guard();
         field = field.without_rects(
@@ -322,11 +348,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     log.flush()?;
     let mut generation = 0u64;
     if !options.diagnose {
-        awl_platform::message_loop_events(|| {
+        awl_platform::message_loop_motion(|| {
             let (events, lost) = hooks.take();
-            if events.is_empty() && !lost {
-                return Ok(());
+            if events.is_empty() && !lost && !motion_active {
+                return Ok(false);
             }
+            let dt = if motion_active {
+                last_tick.elapsed().as_secs_f64()
+            } else {
+                0.
+            };
+            last_tick = std::time::Instant::now();
+            motion_active = false;
             for note in tracker.update(&events, lost)? {
                 let _ = writeln!(log, "{note}");
             }
@@ -344,7 +377,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 );
                 let opaque = tracker.opaque_rects(overlay.monitor.bounds);
                 let fullscreen = tracker.fullscreen(overlay.monitor.bounds);
-                if signatures[i] == (windows.clone(), opaque.clone(), fullscreen) {
+                let nominal = config
+                    .sections_for(b.width as f64 / scale, b.height as f64 / scale)
+                    .map_err(|e| windows_error(e.to_string()))?;
+                let old_depths = section_depths[i].clone();
+                for (depth, section) in section_depths[i].iter_mut().zip(&nominal) {
+                    let target = section.push_target(
+                        b.width as f64 / scale,
+                        b.height as f64 / scale,
+                        &windows,
+                        config.frame.section_push_margin,
+                    );
+                    *depth =
+                        awl_core::ease_depth(*depth, target, dt, config.frame.push_factor_60hz);
+                    motion_active |= *depth != target;
+                }
+                if signatures[i] == (windows.clone(), opaque.clone(), fullscreen)
+                    && old_depths == section_depths[i]
+                {
                     continue;
                 }
                 if fullscreen {
@@ -364,6 +414,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         .border_spec(b.width as f64 / scale, b.height as f64 / scale)
                         .map_err(|e| windows_error(e.to_string()))?,
                 )
+                .and_then(|f| f.with_sections(nominal, config.frame.merge_blend_radius))
+                .and_then(|f| f.with_section_depths(&section_depths[i]))
                 .and_then(|f| f.with_windows(windows.clone(), spec))
                 .map(BorderField::with_straight_edge_guard)
                 .and_then(|f| {
@@ -386,6 +438,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     FrameGeometry::from_field_cached(b, overlay.dpi, &field, &mut caches[i])
                         .map_err(|e| windows_error(e.into()))?;
                 if frame.polygons == frames[i].polygons
+                    && frame.labels == frames[i].labels
                     && opaque == signatures[i].1
                     && !signatures[i].2
                 {
@@ -419,11 +472,17 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     renderer.commits,
                     tracker.enumerations
                 );
+                let _ = writeln!(
+                    log,
+                    "section_motion monitor={i} dt_ms={} depths={:?} active={motion_active}",
+                    dt * 1000.,
+                    section_depths[i]
+                );
                 frames[i] = frame;
                 signatures[i] = (windows, opaque, false);
             }
             let _ = log.flush();
-            Ok(())
+            Ok(motion_active)
         })?;
     }
     writeln!(

@@ -1,12 +1,12 @@
 # Awl progress
 
-Updated: 2026-11-04. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS: scope reconciliation only, awaiting the referenced later process/scope message.** No B3 feature implementation or optional corner polish. Historical status entries below remain dated evidence.
+Updated: 2026-11-04. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS: implementation IN PROGRESS under supplied B3 limits and frozen B3_ACCEPTANCE.md.** Config/core/render/motion integration in progress; no optional corner polish. Historical status entries below remain dated evidence.
 
 
 
 ## Current B2 closeout — 2026-10-21
 
-**B2 DONE — owner accepted four comparator artifacts and the remaining numeric limits.** [Disposition and hairline counts](evidence/b2/visual/OWNER_DISPOSITION.md). B3 scope reconciliation started; no product code. [Final report](B2_REPORT.md).
+**B2 DONE — owner accepted four comparator artifacts and the remaining numeric limits.** [Disposition and hairline counts](evidence/b2/visual/OWNER_DISPOSITION.md). B3 implementation started; not validated as complete. [Final report](B2_REPORT.md).
 
 - DONE implementation/scoped verification: hooks before startup enumeration; stable lifecycle order; real retreat/max removal/fullscreen yield; taskbar switch without settings/work-area mutation. Existing owner snap/desktop/first-click and real exclusive fixture recovery are accepted only within recorded scopes.
 - DONE bounded guard correction: C1suppression of only the straight-span screen-fillet contribution. Existing rounded bite/radius18/configurable margin, overlap subtraction order and maximized square policy remain. No new renderer or ordinary raw-rectangle cuts; arbitrary transparency/custom masks are not tracked. This explicitly documented D058deviation supersedes the unadopted D057rectangle proposal.
@@ -187,3 +187,11 @@ Baseline provenance repeat: with production render source temporarily restored t
 
 
 Final scoped checks for this test/protocol piece:26/26Node regressions PASS, including refusal to overwrite preserved benchmark output; strict all-target Clippy PASS after all analytic test additions. The first benchmark-preservation regression exposed a duplicate declaration in the launcher, which was corrected and retested; its failed output is retained separately. The test/protocol commit adds no evidence images and does not promote the16x experimental live renderer. Production coverage remains an open B2 defect.
+
+## B3 implementation — 2026-11-04 (IN PROGRESS)
+
+Owner supplied missing limits. Labels ONLY supersede earlier real-content restriction. Acceptance protocol frozen before tests in B3_ACCEPTANCE.md. Independent geometry reports seven tests PASS and original-script parity over44,550samples; parser and tracking tests report bounded PASS. Labels, antialiased section/final-field clip, stable nominal surfaces and transition-only DwmFlush pacing are being integrated, not claimed DONE. Runtime motion/input/privacy-reviewed images and role final verdicts remain outstanding. B4 onward unauthorized.
+
+### B3 stopped on timing failure — 2026-11-04
+
+**IN PROGRESS / NOT DONE.** 65enabled workspace tests and strict Clippy PASS; independent scalar parity7tests and8original-script visual comparisons PASS. Native16label cases and final-hole checks PASS. Owner reports section capture and first-click typing work but shrink/recovery take full seconds. Live restore790.541/861.690/745.240ms per update confirms timing FAIL. No product optimization after discovery; stopped per owner push-back rule, options in B3_REPORT.md. B4 onward unauthorized. Dev shell/fixture closed gracefully. No threshold changes, new oracle, hairline polish or product content.

@@ -55,6 +55,55 @@ impl Default for BorderSpec {
         }
     }
 }
+/// Attached section in monitor-local DIPs; order is configuration order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    pub id: String,
+    pub edge: Edge,
+    pub from: f64,
+    pub to: f64,
+    pub depth: f64,
+    pub corner_radius: f64,
+    pub label: String,
+}
+impl Section {
+    pub fn bounds(&self, width: f64, height: f64, outward: f64) -> [f64; 4] {
+        let r = match self.edge {
+            Edge::Top => [self.from, -outward, self.to, self.depth],
+            Edge::Right => [width - self.depth, self.from, width + outward, self.to],
+            Edge::Bottom => [self.from, height - self.depth, self.to, height + outward],
+            Edge::Left => [-outward, self.from, self.depth, self.to],
+        };
+        [
+            (r[0] + r[2]) / 2.,
+            (r[1] + r[3]) / 2.,
+            (r[2] - r[0]) / 2.,
+            (r[3] - r[1]) / 2.,
+        ]
+    }
+    pub fn push_target(&self, width: f64, height: f64, windows: &[WindowBite], margin: f64) -> f64 {
+        windows.iter().fold(self.depth, |target, w| {
+            let (a, b, clearance) = match self.edge {
+                Edge::Top => (w.x0, w.x1, w.y0 - margin),
+                Edge::Bottom => (w.x0, w.x1, height - w.y1 - margin),
+                Edge::Right => (w.y0, w.y1, width - w.x1 - margin),
+                Edge::Left => (w.y0, w.y1, w.x0 - margin),
+            };
+            if b + margin < self.from || a - margin > self.to {
+                target
+            } else {
+                target.min(clearance.max(0.))
+            }
+        })
+    }
+}
+/// Transition-only integration. Caller stops requesting frames at exact target.
+pub fn ease_depth(current: f64, target: f64, dt: f64, factor: f64) -> f64 {
+    if (target - current).abs() <= 0.3 {
+        return target;
+    }
+    current + (target - current) * (1. - (1. - factor).powf(60. * dt.max(0.)))
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowBite {
     pub creation_id: u64,
@@ -86,6 +135,9 @@ pub struct BorderField {
     intervals: Vec<(f64, f64)>,
     boxes: Vec<[f64; 4]>,
     legacy_box: Option<[f64; 4]>,
+    sections: Vec<Section>,
+    section_merge: f64,
+    section_nominal: Vec<f64>,
     windows: Vec<[f64; 4]>,
     window_spec: WindowSpec,
     covered: bool,
@@ -273,6 +325,9 @@ impl BorderField {
             intervals,
             boxes,
             legacy_box,
+            sections: Vec::new(),
+            section_merge: 40.,
+            section_nominal: Vec::new(),
             windows: Vec::new(),
             window_spec: WindowSpec::default(),
             covered: false,
@@ -280,6 +335,66 @@ impl BorderField {
             straight_edge_guard: false,
             guard_spans: std::array::from_fn(|_| Vec::new()),
         })
+    }
+    pub fn with_sections(
+        mut self,
+        sections: Vec<Section>,
+        merge: f64,
+    ) -> Result<Self, &'static str> {
+        if sections.len() > 32 || !merge.is_finite() || !(0. ..=512.).contains(&merge) {
+            return Err("invalid section count/merge");
+        }
+        let mut ids = HashSet::new();
+        for section in &sections {
+            let length = match section.edge {
+                Edge::Top | Edge::Bottom => self.width,
+                _ => self.height,
+            };
+            let inward = match section.edge {
+                Edge::Top | Edge::Bottom => self.height,
+                _ => self.width,
+            };
+            if section.id.is_empty()
+                || section.id.len() > 64
+                || !ids.insert(section.id.clone())
+                || section.label.len() > 4096
+                || [
+                    section.from,
+                    section.to,
+                    section.depth,
+                    section.corner_radius,
+                ]
+                .iter()
+                .any(|v| !v.is_finite())
+                || section.from < 0.
+                || section.to > length
+                || section.to - section.from < 2.
+                || section.depth < 0.
+                || section.depth > 512.
+                || section.depth >= inward - self.spec.thickness
+                || !(0. ..=512.).contains(&section.corner_radius)
+            {
+                return Err("invalid section bounds/id/label");
+            }
+        }
+        self.section_nominal = sections.iter().map(|s| s.depth).collect();
+        self.sections = sections;
+        self.section_merge = merge;
+        Ok(self)
+    }
+    pub fn with_section_depths(mut self, depths: &[f64]) -> Result<Self, &'static str> {
+        if depths.len() != self.sections.len()
+            || depths
+                .iter()
+                .zip(&self.section_nominal)
+                .any(|(d, n)| !d.is_finite() || *d < 0. || d > n)
+        {
+            return Err("invalid active section depths");
+        }
+        for (s, d) in self.sections.iter_mut().zip(depths) {
+            s.depth = *d;
+        }
+        Ok(self)
     }
     pub fn with_windows(
         mut self,
@@ -424,10 +539,22 @@ impl BorderField {
             );
         }
         let screen = x.min(y).min(self.width - x).min(self.height - y);
-        let union = self
+        let mut union = self
             .legacy_box
             .map(|b| smooth_min(db, rounded_box(x, y, b, 20.), 40.))
             .unwrap_or(db);
+        for section in &self.sections {
+            union = smooth_min(
+                union,
+                rounded_box(
+                    x,
+                    y,
+                    section.bounds(self.width, self.height, 40.),
+                    section.corner_radius,
+                ),
+                self.section_merge,
+            );
+        }
         let cap = self.fillet_cap();
         let mut weights = [0f64; 4];
         if self.straight_edge_guard {
@@ -466,8 +593,24 @@ impl BorderField {
             depths[index] =
                 depths[index].max(depth + self.spec.inner_corner_radius / 4. + 20. + 40. / 4. + 3.);
         }
+        for (section, nominal) in self.sections.iter().zip(&self.section_nominal) {
+            let i = match section.edge {
+                Edge::Top => 0,
+                Edge::Right => 1,
+                Edge::Bottom => 2,
+                Edge::Left => 3,
+            };
+            depths[i] =
+                depths[i].max(*nominal + section.corner_radius + self.section_merge / 4. + 3.);
+        }
         depths
     }
+}
+#[derive(Debug, PartialEq)]
+pub struct SectionLabel {
+    pub text: String,
+    pub bounds: [f64; 4],
+    pub clip: Vec<Vec<Point>>,
 }
 #[derive(Debug)]
 pub struct FrameGeometry {
@@ -477,6 +620,7 @@ pub struct FrameGeometry {
     pub polygons: Vec<Vec<Point>>,
     pub contour_micros: u128,
     pub vertex_count: usize,
+    pub labels: Vec<SectionLabel>,
 }
 #[derive(Default)]
 pub struct ContourCache {
@@ -595,7 +739,8 @@ impl FrameGeometry {
                 .opaque
                 .iter()
                 .any(|w| w.x0 <= rect[0] && w.y0 <= rect[1] && w.x1 >= rect[2] && w.y1 >= rect[3]);
-            let fully_bitten = field.legacy_box.is_none()
+            let fully_bitten = field.sections.is_empty()
+                && field.legacy_box.is_none()
                 && field.windows.iter().any(|w| {
                     [
                         (rect[0], rect[1]),
@@ -627,6 +772,15 @@ impl FrameGeometry {
             }
             if let Some(b) = field.legacy_box {
                 key.extend(b.iter().map(|v| v.to_bits()));
+            }
+            key.push(field.section_merge.to_bits());
+            for section in &field.sections {
+                key.extend(
+                    section
+                        .bounds(field.width, field.height, 40.)
+                        .map(f64::to_bits),
+                );
+                key.push(section.corner_radius.to_bits());
             }
             key.push(u64::MAX);
             let padding = field.window_spec.corner_radius
@@ -686,12 +840,55 @@ impl FrameGeometry {
                 polygons.push(p.clone());
             }
         }
+        let mut labels = Vec::new();
+        for section in &field.sections {
+            let b = section.bounds(field.width, field.height, 0.);
+            let x0 = ((b[0] - b[2]) * scale).floor().max(0.) as i32;
+            let y0 = ((b[1] - b[3]) * scale).floor().max(0.) as i32;
+            let x1 = ((b[0] + b[2]) * scale).ceil().min(outer.width as f64) as i32;
+            let y1 = ((b[1] + b[3]) * scale).ceil().min(outer.height as f64) as i32;
+            if x1 <= x0 || y1 <= y0 {
+                continue;
+            }
+            let rect = Rect {
+                x: x0,
+                y: y0,
+                width: x1 - x0,
+                height: y1 - y0,
+            };
+            let mut clip = contours(rect, |x, y| {
+                let x = x / scale;
+                let y = y / scale;
+                let d = field
+                    .sample(x, y)
+                    .max(rounded_box(x, y, b, section.corner_radius))
+                    * scale;
+                (d, d < 0.)
+            })?;
+            for poly in &mut clip {
+                for point in poly {
+                    point.x += outer.x as f64;
+                    point.y += outer.y as f64;
+                }
+            }
+            labels.push(SectionLabel {
+                text: section.label.clone(),
+                bounds: [
+                    (x0 + outer.x) as f64,
+                    (y0 + outer.y) as f64,
+                    (x1 + outer.x) as f64,
+                    (y1 + outer.y) as f64,
+                ],
+                clip,
+            });
+        }
         Ok(Self {
             outer,
             strips,
             polygons,
             contour_micros: start.elapsed().as_micros(),
             vertex_count,
+            labels,
         })
     }
     pub fn contour_tiles(&self) -> Vec<Rect> {

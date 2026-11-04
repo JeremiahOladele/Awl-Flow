@@ -9,6 +9,7 @@ use windows::{
             Direct3D::*,
             Direct3D11::*,
             DirectComposition::*,
+            DirectWrite::*,
             Dxgi::{Common::*, *},
         },
     },
@@ -20,6 +21,7 @@ pub struct Renderer {
     d3d: ID3D11Device,
     d2d: ID2D1DeviceContext,
     factory: ID2D1Factory1,
+    text_factory: IDWriteFactory,
     dxgi_factory: IDXGIFactory2,
     composition: IDCompositionDevice,
     raster_scratch: RefCell<Option<(u32, u32, ID2D1Bitmap1)>>,
@@ -63,6 +65,7 @@ impl Renderer {
                 d3d,
                 d2d,
                 factory,
+                text_factory: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
                 dxgi_factory,
                 composition,
                 raster_scratch: RefCell::new(None),
@@ -124,7 +127,7 @@ impl Renderer {
                 let bitmap = self
                     .d2d
                     .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?;
-                self.draw_band(&bitmap, band, &path, &brush)?;
+                self.draw_band(&bitmap, band, &path, &brush, &frame.labels)?;
                 chain
                     .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
                     .ok()?;
@@ -179,7 +182,7 @@ impl Renderer {
                 let bitmap = self
                     .d2d
                     .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?;
-                self.draw_band(&bitmap, band, &path, &brush)?;
+                self.draw_band(&bitmap, band, &path, &brush, &frame.labels)?;
                 chain
                     .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
                     .ok()?;
@@ -206,6 +209,7 @@ impl Renderer {
         band: &Rect,
         path: &ID2D1PathGeometry1,
         brush: &ID2D1SolidColorBrush,
+        labels: &[awl_core::SectionLabel],
     ) -> Result<()> {
         let vertical = band.height > band.width;
         let long = band.width.max(band.height) as u32 * 2;
@@ -267,6 +271,64 @@ impl Renderer {
             };
             self.d2d.Clear(Some(&clear));
             self.d2d.FillGeometry(path, brush, None);
+            for label in labels {
+                let clip = self.factory.CreatePathGeometry()?;
+                let sink = clip.Open()?;
+                sink.SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+                for polygon in &label.clip {
+                    add_polygon(&sink, polygon);
+                }
+                sink.Close()?;
+                let format = self.text_factory.CreateTextFormat(
+                    w!("Segoe UI"),
+                    None,
+                    DWRITE_FONT_WEIGHT_NORMAL,
+                    DWRITE_FONT_STYLE_NORMAL,
+                    DWRITE_FONT_STRETCH_NORMAL,
+                    18.,
+                    w!("en-US"),
+                )?;
+                let text: Vec<u16> = label.text.encode_utf16().collect();
+                let white = self.d2d.CreateSolidColorBrush(
+                    &D2D1_COLOR_F {
+                        r: 0.9,
+                        g: 0.94,
+                        b: 0.96,
+                        a: 1.,
+                    },
+                    None,
+                )?;
+                let mut mask: D2D1_LAYER_PARAMETERS1 = D2D1_LAYER_PARAMETERS1 {
+                    contentBounds: D2D_RECT_F {
+                        left: band.x as f32,
+                        top: band.y as f32,
+                        right: band.right() as f32,
+                        bottom: band.bottom() as f32,
+                    },
+                    geometricMask: std::mem::ManuallyDrop::new(Some(clip.cast()?)),
+                    maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    maskTransform: Matrix3x2::identity(),
+                    opacity: 1.,
+                    ..Default::default()
+                };
+                self.d2d.PushLayer(&mask, None);
+                std::mem::ManuallyDrop::drop(&mut mask.geometricMask);
+                self.d2d.DrawText(
+                    &text,
+                    &format,
+                    &D2D_RECT_F {
+                        left: label.bounds[0] as f32,
+                        top: label.bounds[1] as f32,
+                        right: label.bounds[2] as f32,
+                        bottom: label.bounds[3] as f32,
+                    },
+                    &white,
+                    D2D1_DRAW_TEXT_OPTIONS_NONE,
+                    DWRITE_MEASURING_MODE_NATURAL,
+                );
+                self.d2d.PopLayer();
+            }
+
             self.d2d.EndDraw(None, None)?;
             self.d2d.SetTarget(target);
             self.d2d.SetTransform(&if vertical {
@@ -365,7 +427,7 @@ impl Renderer {
                     height: b.height as u32,
                 };
                 let target = self.d2d.CreateBitmap(size, None, 0, &props)?;
-                self.draw_band(&target, b, &path, &brush)?;
+                self.draw_band(&target, b, &path, &brush, &frame.labels)?;
                 let read_props = D2D1_BITMAP_PROPERTIES1 {
                     bitmapOptions: D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
                     ..props

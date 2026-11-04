@@ -60,6 +60,7 @@ fn native_input_region_covers_every_drawn_antialiasing_pixel() {
             .collect();
         let vertex_count = polygons.iter().map(Vec::len).sum();
         let frame = FrameGeometry {
+            labels: Vec::new(),
             outer: Rect {
                 x: 0,
                 y: 0,

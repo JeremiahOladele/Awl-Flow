@@ -1,5 +1,5 @@
 //! Strict startup configuration and explicit schema1 migration. Live reload is not implemented.
-use awl_core::{BorderSpec, Edge, Gap};
+use awl_core::{BorderSpec, Edge, Gap, Section};
 use serde::Deserialize;
 use std::{error::Error, io::Read, path::Path};
 #[derive(Debug)]
@@ -8,6 +8,7 @@ pub struct Config {
     pub theme: Theme,
     pub gaps: Vec<Gap>,
     pub migration: Option<String>,
+    pub sections: Vec<SectionInput>,
     legacy_bar: Option<(Edge, f64)>,
 }
 #[derive(Debug, Deserialize)]
@@ -64,6 +65,81 @@ struct GapInput {
     center_pct: f64,
     width_pct: f64,
 }
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SectionInput {
+    pub id: String,
+    pub coordinate_space: String,
+    pub edge: Option<String>,
+    pub from_pct: f64,
+    pub to_pct: f64,
+    pub depth: f64,
+    #[serde(default = "section_radius")]
+    pub corner_radius: f64,
+    pub label: String,
+}
+fn section_radius() -> f64 {
+    20.
+}
+impl SectionInput {
+    pub fn resolve(&self, width: f64, height: f64) -> Result<Section, Box<dyn Error>> {
+        let parse_edge = |e: &str| -> Result<Edge, Box<dyn Error>> {
+            match e {
+                "top" => Ok(Edge::Top),
+                "right" => Ok(Edge::Right),
+                "bottom" => Ok(Edge::Bottom),
+                "left" => Ok(Edge::Left),
+                _ => Err("invalid section edge".into()),
+            }
+        };
+        let (edge, from, to) = if self.coordinate_space == "edge" {
+            let e = parse_edge(
+                self.edge
+                    .as_deref()
+                    .ok_or("edge coordinate section requires edge")?,
+            )?;
+            let len = match e {
+                Edge::Top | Edge::Bottom => width,
+                _ => height,
+            };
+            (e, self.from_pct * len / 100., self.to_pct * len / 100.)
+        } else if self.coordinate_space == "perimeter" {
+            if self.edge.is_some() {
+                return Err("perimeter section must not specify edge".into());
+            }
+            let p = 2. * (width + height);
+            let a = self.from_pct * p / 100.;
+            let b = self.to_pct * p / 100.;
+            let (e, start, end) = if a < width {
+                (Edge::Top, 0., width)
+            } else if a < width + height {
+                (Edge::Right, width, width + height)
+            } else if a < 2. * width + height {
+                (Edge::Bottom, width + height, 2. * width + height)
+            } else {
+                (Edge::Left, 2. * width + height, p)
+            };
+            if b > end {
+                return Err("section crosses a screen corner; split into separate sections".into());
+            }
+            match e {
+                Edge::Bottom | Edge::Left => (e, end - b, end - a),
+                _ => (e, a - start, b - start),
+            }
+        } else {
+            return Err("section coordinate_space must be edge or perimeter".into());
+        };
+        Ok(Section {
+            id: self.id.clone(),
+            edge,
+            from,
+            to,
+            depth: self.depth,
+            corner_radius: self.corner_radius,
+            label: self.label.clone(),
+        })
+    }
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct V2 {
@@ -74,6 +150,8 @@ struct V2 {
     theme: Theme,
     #[serde(default, rename = "gap")]
     gaps: Vec<GapInput>,
+    #[serde(default, rename = "section")]
+    sections: Vec<SectionInput>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -150,6 +228,7 @@ impl Config {
                     frame,
                     theme: old.theme,
                     gaps: Vec::new(),
+                    sections: Vec::new(),
                     legacy_bar: Some((edge, depth)),
                     migration: Some(format!(
                         "schema1 -> schema2: thickness/radius preserved, {edge:?} full-edge geometric extension depth={depth}; section merge40/radius20 retained; smooth-union outline differs from1a; input file unchanged"
@@ -162,6 +241,7 @@ impl Config {
                     return Err("invalid schema version".into());
                 }
                 Self {
+                    sections: parsed.sections,
                     frame: parsed.frame,
                     theme: parsed.theme,
                     gaps: parsed
@@ -219,6 +299,37 @@ impl Config {
                 return Err("gap percentages must be finite in0..100".into());
             }
         }
+        if result.sections.len() > 32 {
+            return Err("at most32 sections".into());
+        }
+        let mut ids = std::collections::HashSet::new();
+        for section in &result.sections {
+            if section.id.is_empty()
+                || section.id.len() > 64
+                || !ids.insert(&section.id)
+                || section.label.len() > 4096
+                || section.label.contains('\0')
+                || !section.from_pct.is_finite()
+                || !section.to_pct.is_finite()
+                || section.from_pct < 0.
+                || section.to_pct > 100.
+                || section.to_pct <= section.from_pct
+                || !section.depth.is_finite()
+                || !(0. ..=512.).contains(&section.depth)
+                || !section.corner_radius.is_finite()
+                || !(0. ..=512.).contains(&section.corner_radius)
+            {
+                return Err("invalid section id/percentages/depth/radius/label".into());
+            }
+            // Structural validation; aspect-dependent corner rejection occurs per monitor.
+            match section.coordinate_space.as_str() {
+                "edge" => {
+                    section.resolve(960., 540.)?;
+                }
+                "perimeter" if section.edge.is_none() => {}
+                _ => return Err("invalid section coordinate_space/edge combination".into()),
+            }
+        }
         result.color()?;
         Ok(result)
     }
@@ -233,6 +344,12 @@ impl Config {
         };
         awl_core::BorderField::new(width, height, spec.clone())?;
         Ok(spec)
+    }
+    pub fn sections_for(&self, width: f64, height: f64) -> Result<Vec<Section>, Box<dyn Error>> {
+        self.sections
+            .iter()
+            .map(|s| s.resolve(width, height))
+            .collect()
     }
     pub fn color(&self) -> Result<[f32; 4], Box<dyn Error>> {
         let hex = self

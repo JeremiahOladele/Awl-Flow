@@ -1,0 +1,38 @@
+    Blocking waiting for file lock on build directory
+   Compiling awl-core v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\core)
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\awl_core-3fq4e6gp5rsjw\s-hnuf2azrzn-1903d21-working`
+
+   Compiling awl-render v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\render)
+   Compiling awl-platform v0.0.0 (C:\Users\jerem\Desktop\Awl-Rust\crates\platform)
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\awl_render-1rci7jntt7r3u\s-hnuf2bgwps-07gsjby-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\jerem\Desktop\Awl-Rust\target\debug\incremental\awl_platform-2c119cqf4nsvx\s-hnuf2bh700-0yymfsx-working`
+
+warning: `awl-core` (lib) generated 1 warning
+warning: `awl-render` (lib) generated 1 warning
+warning: `awl-platform` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 44.48s
+     Running tests\b3_labels_input.rs (target\debug\deps\b3_labels_input-7e250ee6713faf40.exe)
+
+running 1 test
+case=Top-96-90 changed_label_pixels=2635 painted=86005 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Top-96-30 changed_label_pixels=765 painted=78095 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Right-96-90 changed_label_pixels=2295 painted=85992 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Right-96-30 changed_label_pixels=913 painted=78087 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Bottom-96-90 changed_label_pixels=2635 painted=85991 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Bottom-96-30 changed_label_pixels=765 painted=78086 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Left-96-90 changed_label_pixels=2295 painted=86003 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Left-96-30 changed_label_pixels=913 painted=78094 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Top-120-90 changed_label_pixels=4552 painted=135826 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Top-120-30 changed_label_pixels=1603 painted=123301 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Right-120-90 changed_label_pixels=4414 painted=135818 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Right-120-30 changed_label_pixels=1351 painted=123300 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+test oversized_labels_are_clipped_and_native_region_covers_section_paint has been running for over 60 seconds
+case=Bottom-120-90 changed_label_pixels=4558 painted=135817 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Bottom-120-30 changed_label_pixels=1606 painted=123300 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Left-120-90 changed_label_pixels=4419 painted=135826 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Left-120-30 changed_label_pixels=1357 painted=123301 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+test oversized_labels_are_clipped_and_native_region_covers_section_paint ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 82.06s
+

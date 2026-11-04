@@ -511,6 +511,49 @@ pub fn message_loop_events(mut update: impl FnMut() -> Result<()>) -> Result<()>
     }
 }
 
+/// Vsync work exists only during an active finite transition; GetMessage blocks otherwise.
+pub fn message_loop_motion(mut update: impl FnMut() -> Result<bool>) -> Result<()> {
+    let mut active = false;
+    loop {
+        let mut message = MSG::default();
+        if !active {
+            let status = unsafe { GetMessageW(&mut message, None, 0, 0) }.0;
+            if status == -1 {
+                return Err(Error::from_thread());
+            }
+            if status == 0 {
+                return Ok(());
+            }
+            if message.message == WM_HOTKEY && message.wParam.0 == QUIT_ID as usize {
+                return Ok(());
+            }
+            unsafe {
+                let _ = TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+            if message.message == tracking::TRACK_WAKE {
+                active = update()?;
+            }
+        } else {
+            unsafe {
+                windows::Win32::Graphics::Dwm::DwmFlush()?;
+            }
+            while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
+                if message.message == WM_QUIT
+                    || (message.message == WM_HOTKEY && message.wParam.0 == QUIT_ID as usize)
+                {
+                    return Ok(());
+                }
+                unsafe {
+                    let _ = TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+            }
+            active = update()?;
+        }
+    }
+}
+
 pub type NativeError = windows::core::Error;
 pub fn native_error(message: String) -> NativeError {
     NativeError::new(E_FAIL, message)

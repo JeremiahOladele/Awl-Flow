@@ -12,7 +12,7 @@ function reference() {
   function element() { return {style:{},append(){},addEventListener(){},querySelector(){return element();},getContext(){return {createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)};}};}}; }
   const sandbox = {Math, document:{getElementById:element,createElement:element}, requestAnimationFrame(){}, Event:function(){}};
   vm.createContext(sandbox);
-  vm.runInContext(script + `\n globalThis.referenceAdapter = { configure(c) { T.t=c.thickness; S.cor=c.inner_corner_radius; S.fil=c.end_fillet; G.splice(0,G.length,...c.gaps.map(g=>({c:g.center_pct,w:g.width_pct}))); secs.splice(0,secs.length); Object.assign(win,{x0:1000000,y0:1000000,x1:1000010,y1:1000010}); }, frame, fld, borderIntervals, sd, smin };`, sandbox);
+  vm.runInContext(script + `\n globalThis.referenceAdapter = { configure(c) { T.t=c.thickness; S.cor=c.inner_corner_radius; S.fil=c.end_fillet; G.splice(0,G.length,...c.gaps.map(g=>({c:g.center_pct,w:g.width_pct}))); secs.splice(0,secs.length); Object.assign(win,{x0:1000000,y0:1000000,x1:1000010,y1:1000010}); }, configureSections(items, windowRect, merge=40) { S.mer=merge; secs.splice(0,secs.length,...items.map(s=>({p:s.p,d:s.depth,de:s.current_depth??s.depth,l:s.label||s.id,ox:0,oy:0,drag:0,back:0,g:[0,0]}))); if(windowRect) Object.assign(win,windowRect); }, sectionDepths(){return secs.map(s=>pushDepth(s))}, frame, fld, borderIntervals, sd, smin };`, sandbox);
   return {api:sandbox.referenceAdapter,sha256};
 }
 function crc32(buffer) { let c=0xffffffff; for(const b of buffer){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0; }

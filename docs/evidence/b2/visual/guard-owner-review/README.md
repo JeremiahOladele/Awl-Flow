@@ -1,5 +1,7 @@
 # Separate reference-plus-guard review
 
+Current owner disposition (2026-11-04): **B2 DONE with accepted limits**. Four reviewed 96-DPI cases are (b) comparator artifacts; seven other numeric results remain open. Original FAIL metrics and thresholds are unchanged. [Classification and hairline counts](../OWNER_DISPOSITION.md). Earlier review wording below is historical.
+
 All15 original failed results remain unchanged in raster2x-final and owner-review. These images use the explicitly approved geometry deviation with the original8x8 coverage and unchanged product limits. No convergence certification or renderer replacement. See labels for old-production/new-production policy detail rows.
 
 | Case | Original | Reference plus guard | Remaining failed gates |

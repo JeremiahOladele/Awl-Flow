@@ -1,11 +1,12 @@
 # Awl progress
 
-Updated: 2026-10-21. Owner accepted **B1 DONE** after approximately10physical first-click trials into unfocused Notepad, including rounded corners, with no lost clicks/keystrokes; border clicks did not reach underlying apps. Owner accepts recorded mixed-DPI/video limits. **B2 only authorized and IN PROGRESS**; stop/report after B2. B3 onward unauthorized.
+Updated: 2026-11-04. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS: scope reconciliation only, awaiting the referenced later process/scope message.** No B3 feature implementation or optional corner polish. Historical status entries below remain dated evidence.
+
 
 
 ## Current B2 closeout — 2026-10-21
 
-**B2 IN PROGRESS — bounded work complete, stopped for owner review of open visual results. B3 remains NOT STARTED and unauthorized.** [Final report](B2_REPORT.md).
+**B2 DONE — owner accepted four comparator artifacts and the remaining numeric limits.** [Disposition and hairline counts](evidence/b2/visual/OWNER_DISPOSITION.md). B3 scope reconciliation started; no product code. [Final report](B2_REPORT.md).
 
 - DONE implementation/scoped verification: hooks before startup enumeration; stable lifecycle order; real retreat/max removal/fullscreen yield; taskbar switch without settings/work-area mutation. Existing owner snap/desktop/first-click and real exclusive fixture recovery are accepted only within recorded scopes.
 - DONE bounded guard correction: C1suppression of only the straight-span screen-fillet contribution. Existing rounded bite/radius18/configurable margin, overlap subtraction order and maximized square policy remain. No new renderer or ordinary raw-rectangle cuts; arbitrary transparency/custom masks are not tracked. This explicitly documented D058deviation supersedes the unadopted D057rectangle proposal.
@@ -37,7 +38,8 @@ The remaining chronology below is historical evidence and may describe gates lat
 | Video / idle ETW / motion A/B / topology / WPE / blur | NOT STARTED | No new successful video/ETW; future B4/carried gates. Optional blur remains optional. |
 | Taskbar retreat / work-area / fullscreen | IN PROGRESS — owner closeout review | Implemented/tested in B2 with scoped fullscreen and real taskbar A/B evidence. No settings/reservation mutation. See current B2 closeout below. |
 | B2 | IN PROGRESS | Owner authorized event-driven tracking/retreat/fullscreen/taskbar and scripted scenarios; six roles required. No multiple rendered HWNDs; WPF Awl untouched. |
-| B3 onward | NOT STARTED | Unauthorized. |
+| B3 | IN PROGRESS | Scope reconciliation only; referenced later limits requested. See B3_SCOPE.md. |
+| B4 onward | NOT STARTED | Unauthorized. |
 
 ## B1 five-role report
 

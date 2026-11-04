@@ -1,6 +1,7 @@
 # Awl architecture
 
-Updated: 2026-10-21. B1 accepted DONE; B2 only authorized, closeout ready for owner review with open visual results. D026 remains the baseline with the explicit D058 straight-edge guard deviation. B3 onward require separate authorization. Historical1a remains accepted with partial evidence.
+Updated: 2026-11-04. B2 accepted DONE with documented limits (D062). B3 authorized; scope reconciliation started under D063 before product implementation. Historical authorization wording below is superseded by these decisions.
+
 
 ## 1. Constraints and scope
 

@@ -1,6 +1,24 @@
 # B2 closeout report
 
-Date: 2026-10-21. **Ready for owner review; B2 remains IN PROGRESS until the open visual results are accepted. B3 has not started and is unauthorized.** This closes the requested bounded implementation/testing work and stops further B2 experimentation.
+Date: 2026-11-04. **B2 DONE by owner acceptance with the limits below.** B3 is authorized subject to the owner’s referenced scope/process limits; their later message is being retrieved before implementation. No optional hairline polish is authorized.
+
+## Owner disposition — 2026-11-04
+
+B2 accepted DONE with the limits in B2_REPORT.md. The four cases below are classified **(b) comparator artifacts** by owner visual review: both reference and production retain the same sub-pixel corner hairline with roughly a one-pixel offset; near-empty-mask IoU is not meaningful for that judgment. The unwanted long straight rims are gone. Automated FAIL results, metrics and thresholds remain unchanged. This disposition is acceptance, not a numeric PASS.
+
+Corner hairline counts use alpha > 0 and 8-connected components wholly within a 32×32 physical-pixel screen-corner square. They count the complete disconnected corner components, not every painted pixel in the image. The JSON also retains all other components (including intended borders and non-corner hairlines), bounding boxes and source hashes. Alpha is on the 0–255 scale.
+
+| Case | Reference pixels / maximum alpha | Production pixels / maximum alpha |
+|---|---:|---:|
+| two-half-monitor-windows-96 | 188 / 219 | 197 / 243 |
+| workarea-plus-taskbar-96 | 178 / 219 | 185 / 243 |
+| taskbar-bottom-96 | 84 / 219 | 85 / 239 |
+| workarea-normal-bounds-96 | 94 / 219 | 100 / 243 |
+
+[Reproducible component accounting](evidence/b2/visual/hairline-audit.json). No new rendering or polish was performed. Maximized-corner visibility is optional owner follow-up, not a B2 gate.
+
+Seven other numeric failures remain open and accepted as limits of B2: overlap-stable-order-120, overlap-reversed-creation-120, two-half-monitor-windows-120/144, workarea-plus-taskbar-120/144, and custom-margin-radius-96. The stored results contain six at 120/144 DPI plus custom-margin-radius-96; the latter is not silently reclassified as one of the four reviewed artifacts. Their existing crop links and failing metrics remain visible.
+
 
 ## Implemented and verified
 
@@ -72,11 +90,11 @@ Definitive **300-second marked idle ETW with positive controls is deferred to B4
 | Role | Verdict | Scope / open issues |
 | --- | --- | --- |
 | Geometry | PASS for bounded tested scope | Original parity plus separately labeled guard parity, all-edge/corner/C1/order/cache tests. No custom alpha masks. |
-| Visual | PASS for straight-rim removal/corner preservation; OPEN numeric acceptance | Original15FAIL retained; separate12/23PASS,11FAIL, including two topology failures. Owner review required. |
+| Visual | PASS for straight-rim removal/corner preservation; accepted numeric limits | Original15FAIL retained; separate12/23PASS,11FAIL, including two topology failures. Owner accepted limits; see disposition above. |
 | Input | PASS for observed native scenarios; LIMITED first-click evidence | Taskbar GPU/region A/B,23painted-pixel matrices and real guarded edge typing. Helper activation assists focus; owner's earlier unaided manual report is separate. |
 | Window tracking | PASS for source/recorded scenarios; LIMITED universal fullscreen | Startup ordering, lifecycle/overflow tests, real move/resize/max/min/restore/close and controlled Explorer restart; owner snap/desktop report. Tested DXGI fixture recovery only. |
 | Performance-idle | MEASURED / ETW DEFERRED | Active guard deltas and span storage disclosed.44.52/19.54MiB measured;64MiB proposed, no target PASS. No refresh-rate/GPU/definitive idle claim. |
-| Adversarial | PASS for disclosed change and no threshold gaming; acceptance OPEN | Reviewed guard, adapter/wrapper, exact old/new hashes, unchanged thresholds/crops, all15failures/23results, cost and scope limits. Eleven failures are not waived. |
+| Adversarial | PASS for disclosed change and no threshold gaming; owner accepted limits | Reviewed guard, adapter/wrapper, exact old/new hashes, unchanged thresholds/crops, all15failures/23results, cost and scope limits. Numeric FAILs retained; owner accepted the documented limits. |
 
 [Independent role audit](evidence/b2/CLOSEOUT_ROLE_AUDIT.md), [geometry review](evidence/b2/subagents/closeout-geometry-guard-review.md), [visual/privacy review](evidence/b2/visual/OWNER_TRIAGE.md).
 
@@ -85,8 +103,8 @@ Definitive **300-second marked idle ETW with positive controls is deferred to B4
 - Owner reports snap/unsnap, virtual-desktop out/back, and first-click near the retreated corner with typing/recovery all worked. These are owner-reported passes, not agent-scripted/video evidence. The helper's earlier snap rejection remains an injection limitation.
 - Dedicated DXGI fixture verified actual exclusive state, overlay suppression/restoration and retained foreground. Universal exclusive-mode-only notification delivery is not established; no polling fallback was added.
 - Simultaneous mixed-DPI, multi-monitor transfer and video remain unavailable on this single1600x900monitor; earlier sequential125% evidence is not simultaneous mixed DPI.
-- Eleven numeric visual failures remain OPEN; protected rounded-corner remnants are retained as requested. Review both image indexes before accepting B2. Do not infer a geometry failure solely from a binary mask, or waive a real discrepancy solely because a global metric passes.
+- Eleven numeric visual failures remain recorded (four owner-classified artifacts and seven open numeric results); protected rounded-corner remnants are retained as requested. Review both image indexes before accepting B2. Do not infer a geometry failure solely from a binary mask, or waive a real discrepancy solely because a global metric passes.
 - Arbitrary per-pixel transparency and custom corner masks are not tracked. Radius18/margin remain tunable in the single config.
 - Region installation/presentation are not atomic; exhaustive topology-history/stress and display-refresh motion are not certified. B4 ETW and performance work are deferred, not passed.
 
-**Stop here for owner review. B3 and later phases remain NOT STARTED and unauthorized.**
+**B2 accepted DONE. B3 scope reconciliation has begun; no B3 product code yet. B4 and later implementation remain unauthorized.**

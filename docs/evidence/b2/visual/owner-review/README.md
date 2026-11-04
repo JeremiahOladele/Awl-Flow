@@ -1,5 +1,7 @@
 # All 15 original 2x visual failures
 
+Current owner disposition (2026-11-04): **B2 DONE with accepted limits**. Four reviewed 96-DPI cases are (b) comparator artifacts; seven other numeric results remain open. Original FAIL metrics and thresholds are unchanged. [Classification and hairline counts](../OWNER_DISPOSITION.md). Earlier review wording below is historical.
+
 Every result remains FAIL against its unchanged numeric gate. Images use the saved original 8x8 reference and validated 2x production bytes on the same background. No new oracle, alpha amplification, reference substitution or threshold change. All failing crops are included; global/topology failures also show rim samples. Full metrics and source images remain in raster2x-final.
 
 ## custom-margin-radius-96

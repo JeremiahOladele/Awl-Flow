@@ -1,5 +1,7 @@
 # B2 closeout role audit
 
+Current owner disposition (2026-11-04): **B2 DONE with accepted limits**. Four reviewed 96-DPI cases are (b) comparator artifacts; seven other numeric results remain open. Original FAIL metrics and thresholds are unchanged. [Classification and hairline counts](visual/OWNER_DISPOSITION.md). Earlier review wording below is historical.
+
 Date: 2026-10-19; final evidence follow-up 2026-10-21. Independent bounded source/evidence review; no product changes, GUI operation, fresh expensive matrix or convergence run by this reviewer. B2 remains subject to the owner's final review. B3 is unauthorized. The six-role matrix below reflects the October 21 evidence; dated sections preserve earlier review limits.
 
 The owner's closeout direction supersedes earlier evidence demands: stop convergence certification and analytic/exact-half work; preserve every product threshold; restore the manually tested 2x renderer; defer marked 300-second idle ETW with positive controls to B4. The accepted 127 versus 128 exact-half result is a measurement limit only. It does not excuse larger alpha errors, visible rims or all 15 old failures.

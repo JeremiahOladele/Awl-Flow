@@ -1,5 +1,7 @@
 # B2 owner closeout: original 2x visual failures
 
+Current owner disposition (2026-11-04): **B2 DONE with accepted limits**. Four reviewed 96-DPI cases are (b) comparator artifacts; seven other numeric results remain open. Original FAIL metrics and thresholds are unchanged. [Classification and hairline counts](OWNER_DISPOSITION.md). Earlier review wording below is historical.
+
 Status: OPEN for owner visual review. This is a triage of the preserved original 8x8 reference versus the committed, manually validated 2x renderer. It does not rerender the reference or replace any result. All 15 remain recorded FAIL. No convergence, new supersampling, or analytic A8 work was run for this report.
 
 ## Numeric contract retained

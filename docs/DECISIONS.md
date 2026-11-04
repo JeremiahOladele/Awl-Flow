@@ -1,6 +1,7 @@
 # Awl decisions
 
-Updated: 2026-10-13. Current owner direction: B1 owner accepted DONE; D011 lifted for B2 only. B3 onward await authorization. Historical 1a accepted; phases 2 onward unauthorized. Decisions do not imply tested functionality.
+Updated: 2026-11-04. B2 owner accepted DONE with limits under D062. B3 authorized; scope reconciliation started under D063. Historical checkpoint restrictions below are superseded only to that extent.
+
 
 | ID | Status | Decision / rationale |
 | --- | --- | --- |
@@ -115,3 +116,10 @@ B0 D031 source-absence finding is historical and resolved by D033, not retroacti
 | D059 | AUDITABLE COMPARISONS; NUMERIC FAILURES RETAINED | Original84case2x result stays69PASS/15FAIL with original reference/metrics on disk and all15zoomed side-by-side images. Separate clearly labeled reference-plus-guard uses unchanged8x8 coverage and every original threshold/crop:23cases=12PASS/11FAIL; all8regression controls PASS, four of the old15cases PASS and eleven still FAIL. Two guarded96DPI cases retain topology failures. They remain OPEN for owner review, not silently accepted as measurement artifacts. No converged136case run occurred. |
 | D060 | MEASURED GUARD COST; NO MEMORY/FPS PASS | Five alternating release measurements at960x540: fresh contour medians normal116.878→120.219ms, taskbar105.169→107.586ms, overlap119.541→125.549ms. Span storage192/384/192bytes respectively, including96bytes of Vec headers; allocator/field alignment overhead and total process memory are separate. No added GPU resources;2x scratch/chain sizes unchanged. These loaded active-time observations do not establish refresh-rate behavior. Core process44.52MiBWS/19.54MiBprivate remains a measured earlier observation;64MiBWS is proposed, not passed. |
 | D061 | B2 CLOSEOUT READY FOR OWNER REVIEW | Guard tests cover normal/maximized/taskbartrue-false/overlap/stable order/monitor edge and corner, configured margin/radius, square max corners, C1cap joins and cache invalidation.47enabled Rust tests and strict Clippy PASS; original and separate guard goldens retain1e-9 parity. Native real-taskbar D2D pixels/input A/B PASS and23exports/1,586,512painted pixels have zero base-region clipping. New real helper input passes under the recorded guarded binary, including a normal window at DWMx0 and clickx1 followed by typing; activation assistance is disclosed. Prior owner snap/virtual-desktop/unaided first-click and scoped DXGI recovery remain accepted as limited evidence. ETW is deferred to owner B4 capture. Eleven visual numeric failures remain open; do not mark B2 DONE until owner review. B3 onward remain unauthorized. |
+
+## Owner acceptance and B3 handoff — 2026-11-04
+
+| Decision | Status | Record |
+|---|---|---|
+| D062 | OWNER ACCEPTED B2 DONE | Four reviewed 96-DPI cases classified (b) comparator artifacts: same sub-pixel corner hairline with approximately one-pixel offset; near-empty-mask IoU not meaningful for owner visual judgment. Original FAIL metrics/thresholds remain. Component counts/max alpha and hashes recorded in visual/OWNER_DISPOSITION.md and hairline-audit.json. Seven other numeric failures retained as open accepted limits; actual DPI list includes custom-margin-radius-96. All B2_REPORT limits remain. Optional maximized-corner polish awaits explicit request. |
+| D063 | B3 AUTHORIZED; SCOPE RECONCILIATION STARTED | Owner requests B3 under previously supplied scope/process limits. B0 contract supplies sections/content clipping/hit regions/window push-back, six independent test/report roles and checkpoint stop. Referenced later limits are not present in available conversation/files, so request that message before product implementation. B4 onward remain unauthorized. |

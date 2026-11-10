@@ -1,6 +1,6 @@
 # Awl progress
 
-Updated: 2026-11-04. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE: the owner-authorized CPU optimization sequence completed, but its frozen performance gate failed.** CPU optimization stopped; test-only GPU feasibility is measured but not adopted. B4 onward unauthorized.
+Updated: 2026-11-10. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE.** CPU optimization stopped at frozen timing gate (D067); B3-GPU prototype stopped at frozen device-loss gate (D070). Narrow recovery fix and fresh round authorized under D071. B4 onward unauthorized.
 
 
 
@@ -203,3 +203,9 @@ Owner supplied missing limits. Labels ONLY supersede earlier real-content restri
 The live CPU gate failed: combined16-update work-wall median10.320ms/p99696.040ms; restore-only median492.721ms/p99696.040ms, four updates rather than roughly nine at60Hz. CPU optimization stopped. Two B2 retreat events on the same path cost70.291/94.645ms. Native conservative-region coverage passes818,270 painted pixels with zero misses and exact settle restoration; no physical motion-click PASS is inferred. Test-only Intel UHD bounded-strip kernel feasibility measured2.946/3.359ms GPU median/p99 for2x2 coverage and0.965/1.033ms for one-distance analytic coverage, with explicit missing end-to-end/parity/input scope. Production GPU rendering is not adopted or authorized.
 
 Still OPEN: frozen performance gate, physical clicks during conservative motion, B3 snap/virtual-desktop/Explorer-restart lifecycle matrix, end-to-end GPU architecture approval/proof if pursued, and definitive idle ETW deferred to owner B4. Full details: [B3 report](B3_REPORT.md) and [performance record](B3_PERFORMANCE.md).
+
+### B3-GPU bounded prototype stop — 2026-11-05
+
+**IN PROGRESS / NOT DONE.** The authorized single pixel-shader prototype passes the scoped CPU/GPU field sample gate (48cases/1,534,158samples; max0.000066412physicalpx, p990.000061035px, zero sign failures) and8/8 existing original-script comparisons with unchanged thresholds. Production shader+D2D label GPU observations are3.394/4.319ms median/p99 at1600x900 strips,5.468/6.745ms at2560x1440 and8.220/10.461ms at3840x2160. Native conservative-region and label/final-clip tests pass their bounded scopes; strict all-target Clippy and enabled tests pass.
+
+The frozen device-loss gate **FAILED**. Injected `DXGI_ERROR_DEVICE_REMOVED` was detected and selected CPU recovery, but replacement DirectComposition content on the existing overlay HWND failed with `DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED`. The process exited and the dedicated fixture closed. Per the owner rule, no rescue change or further live measurement followed. >=100-update maximize/restore and drag CPU gates, per-chain pacing,150ms completion, marked idle, final process/GPU memory, snap/desktop/Explorer matrix and physical motion click are **NOT RUN**. Complete scope and evidence: [B3_GPU_REPORT.md](B3_GPU_REPORT.md). B4 remains unauthorized.

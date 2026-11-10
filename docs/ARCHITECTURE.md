@@ -309,7 +309,7 @@ Rollback preserves package pins and restores a schema-compatible config snapshot
 
 ## 11. Phased roadmap and evidence gates
 
-1a remains DONE under owner-accepted partial evidence. B0 is APPROVED. B1 is IN PROGRESS with code/test evidence and manual input/review issues tracked in PROGRESS. B2–B4 NOT STARTED/unauthorized; later phases remain unauthorized.
+1a remains DONE under owner-accepted partial evidence. B0 is APPROVED. B1 is DONE by owner acceptance (D041). B2 is accepted DONE with documented limits (D062). B3 is IN PROGRESS / NOT DONE (D067, D070). B4 onward and later phases remain unauthorized.
 
 | Checkpoint | Deliverable | Verifiable gate and relevant independent roles |
 | --- | --- | --- |
@@ -343,7 +343,7 @@ Performance results must specify wallpaper type, monitors/resolutions, enabled s
 
 ## 12. Current review boundary
 
-B1 is accepted DONE; B2 alone is currently authorized and IN PROGRESS. B3 onward remain unauthorized. D026 is approved; runtime/manual evidence and unproven risks remain explicit in section4A and PROGRESS. D014/D016/D018 are superseded/amended in DECISIONS, old 1b work-area/helper plan removed. No multiple rendered HWNDs, taskbar settings changes, new native plugins or later-phase feature code are authorized. Reports/evidence: [PROGRESS.md](PROGRESS.md), [TESTING.md](TESTING.md).
+B1 is accepted DONE (D041); B2 is accepted DONE with documented limits (D062). B3 is IN PROGRESS / NOT DONE. B4 onward and later phases remain unauthorized. D026 is approved; runtime/manual evidence and unproven risks remain explicit in section4A and PROGRESS. D014/D016/D018 are superseded/amended in DECISIONS, old 1b work-area/helper plan removed. No multiple rendered HWNDs, taskbar settings changes, new native plugins or later-phase feature code are authorized. Reports/evidence: [PROGRESS.md](PROGRESS.md), [TESTING.md](TESTING.md).
 
 ### B1 measured geometry and visual protocol
 
@@ -379,7 +379,7 @@ Production remains the manually tested2x strip raster. Experimental16x/A8/refere
 
 Record44.52MiB working set and19.54MiB private as measured results. Proposed single-monitor steady core-shell working-set target:64MiB; no target PASS. Additional monitor/panel/provider costs remain to be measured separately. Definitive300-second idle ETW with positive controls is deferred to B4 and owner capture. B2's short process sample and unchanged submission counters remain scoped evidence only.
 
-D057's broad raw-rectangle proposal was not adopted. D058 below is the owner-approved bounded deviation. Original failed results remain exposed; none is relabeled. B3 remains unauthorized.
+D057's broad raw-rectangle proposal was not adopted. D058 below is the owner-approved bounded deviation. Original failed results remain exposed; none is relabeled. B2 is accepted DONE with limits (D062); B3 is IN PROGRESS; B4 remains unauthorized.
 
 
 ### Approved straight-edge rim guard — D058

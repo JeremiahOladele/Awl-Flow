@@ -1,7 +1,7 @@
 //! Native lifetime/input-region boundary. Called only on the UI thread.
 pub mod tracking;
 use awl_core::{BorderField, FrameGeometry, Rect};
-use std::sync::Mutex;
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 static CAPTURED: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
 pub fn captured_clicks() -> Vec<(i32, i32)> {
     CAPTURED.lock().map(|v| v.clone()).unwrap_or_default()
@@ -265,6 +265,14 @@ impl Overlay {
         std::mem::forget(copy);
         Ok((build, install.elapsed().as_micros()))
     }
+    pub fn install_prepared_region(&self, region: Region) -> Result<u128> {
+        let install = std::time::Instant::now();
+        if unsafe { SetWindowRgn(self.hwnd, Some(region.0), false) } == 0 {
+            return Err(Error::from_thread());
+        }
+        std::mem::forget(region);
+        Ok(install.elapsed().as_micros())
+    }
     pub fn hide(&self) {
         unsafe {
             let _ = ShowWindow(self.hwnd, SW_HIDE);
@@ -336,6 +344,9 @@ impl Drop for Overlay {
 
 /// Owned native input region built from the exact shared contour polygons.
 pub struct Region(HRGN);
+// GDI regions are process-wide objects. The worker transfers unique ownership to
+// the UI thread; the handle is never accessed concurrently.
+unsafe impl Send for Region {}
 impl Region {
     pub fn for_frame(frame: &FrameGeometry) -> Result<Self> {
         let mut points = Vec::new();
@@ -469,6 +480,55 @@ impl Region {
         }
         Ok(expanded)
     }
+    pub fn for_frame_simplified(
+        frame: &FrameGeometry,
+        tolerance: f64,
+    ) -> Result<(Self, usize, usize, bool)> {
+        if !tolerance.is_finite() || !(0. ..=0.25).contains(&tolerance) {
+            return Err(Error::new(
+                E_INVALIDARG,
+                "invalid region simplification tolerance",
+            ));
+        }
+        let original_vertices = frame.vertex_count;
+        let mut used_fallback = false;
+        let polygons = frame
+            .polygons
+            .iter()
+            .map(|ring| match simplify_closed_ring(ring, tolerance) {
+                Some(value) => value,
+                None => {
+                    used_fallback = true;
+                    ring.clone()
+                }
+            })
+            .collect::<Vec<_>>();
+        let simplified_vertices = polygons.iter().map(Vec::len).sum();
+        let simplified = FrameGeometry {
+            outer: frame.outer,
+            strips: frame.strips.clone(),
+            polygons,
+            contour_micros: frame.contour_micros,
+            vertex_count: simplified_vertices,
+            labels: Vec::new(),
+        };
+        Ok((
+            Self::for_frame(&simplified)?,
+            original_vertices,
+            simplified_vertices,
+            used_fallback,
+        ))
+    }
+    pub fn subtract_rects(&mut self, excluded: &[Rect]) -> Result<()> {
+        for r in excluded {
+            let cut = Region::new(unsafe { CreateRectRgn(r.x, r.y, r.right(), r.bottom()) })?;
+            if unsafe { CombineRgn(Some(self.0), Some(self.0), Some(cut.0), RGN_DIFF) } == RGN_ERROR
+            {
+                return Err(Error::from_thread());
+            }
+        }
+        Ok(())
+    }
     pub fn contains(&self, x: i32, y: i32) -> bool {
         unsafe { PtInRegion(self.0, x, y) }.as_bool()
     }
@@ -485,6 +545,292 @@ impl Drop for Region {
     fn drop(&mut self) {
         unsafe {
             let _ = DeleteObject(self.0.into());
+        }
+    }
+}
+
+fn point_segment_distance(p: awl_core::Point, a: awl_core::Point, b: awl_core::Point) -> f64 {
+    let dx = b.x - a.x;
+    let dy = b.y - a.y;
+    let length = dx * dx + dy * dy;
+    let t = if length == 0. {
+        0.
+    } else {
+        (((p.x - a.x) * dx + (p.y - a.y) * dy) / length).clamp(0., 1.)
+    };
+    (p.x - a.x - t * dx).hypot(p.y - a.y - t * dy)
+}
+fn rdp_open(points: &[awl_core::Point], tolerance: f64) -> Vec<awl_core::Point> {
+    if points.len() <= 2 {
+        return points.to_vec();
+    }
+    let mut farthest = (0usize, 0f64);
+    for (index, point) in points[1..points.len() - 1].iter().enumerate() {
+        let distance = point_segment_distance(*point, points[0], points[points.len() - 1]);
+        if distance > farthest.1 {
+            farthest = (index + 1, distance);
+        }
+    }
+    if farthest.1 <= tolerance {
+        return vec![points[0], points[points.len() - 1]];
+    }
+    let mut left = rdp_open(&points[..=farthest.0], tolerance);
+    let right = rdp_open(&points[farthest.0..], tolerance);
+    left.pop();
+    left.extend(right);
+    left
+}
+fn signed_area(points: &[awl_core::Point]) -> f64 {
+    (0..points.len())
+        .map(|i| {
+            let a = points[i];
+            let b = points[(i + 1) % points.len()];
+            a.x * b.y - b.x * a.y
+        })
+        .sum::<f64>()
+        / 2.
+}
+fn cross(a: awl_core::Point, b: awl_core::Point, c: awl_core::Point) -> f64 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+fn ring_is_simple(points: &[awl_core::Point]) -> bool {
+    if points.len() > 2048 {
+        return false;
+    }
+    for i in 0..points.len() {
+        let a = points[i];
+        let b = points[(i + 1) % points.len()];
+        for j in i + 1..points.len() {
+            if j == i || j == (i + 1) % points.len() || (j + 1) % points.len() == i {
+                continue;
+            }
+            let c = points[j];
+            let d = points[(j + 1) % points.len()];
+            if cross(a, b, c) * cross(a, b, d) <= 0. && cross(c, d, a) * cross(c, d, b) <= 0. {
+                return false;
+            }
+        }
+    }
+    true
+}
+fn simplify_closed_ring(
+    points: &[awl_core::Point],
+    tolerance: f64,
+) -> Option<Vec<awl_core::Point>> {
+    if points.len() < 4 || tolerance == 0. {
+        return Some(points.to_vec());
+    }
+    let anchor = points[0];
+    let split = points
+        .iter()
+        .enumerate()
+        .skip(1)
+        .max_by(|(_, a), (_, b)| {
+            ((a.x - anchor.x).powi(2) + (a.y - anchor.y).powi(2))
+                .total_cmp(&((b.x - anchor.x).powi(2) + (b.y - anchor.y).powi(2)))
+        })?
+        .0;
+    if split == 0 || split + 1 >= points.len() {
+        return None;
+    }
+    let mut first = rdp_open(&points[..=split], tolerance);
+    let mut second_chain = points[split..].to_vec();
+    second_chain.push(points[0]);
+    let second = rdp_open(&second_chain, tolerance);
+    first.pop();
+    first.extend(second);
+    if first.last() == first.first() {
+        first.pop();
+    }
+    first.dedup();
+    let original_area = signed_area(points);
+    let simplified_area = signed_area(&first);
+    let max_error = points
+        .iter()
+        .map(|point| {
+            (0..first.len())
+                .map(|i| point_segment_distance(*point, first[i], first[(i + 1) % first.len()]))
+                .fold(f64::INFINITY, f64::min)
+        })
+        .fold(0f64, f64::max);
+    if first.len() < 3
+        || original_area.signum() != simplified_area.signum()
+        || simplified_area.abs() < 0.25
+        || max_error > tolerance + 1e-9
+        || !ring_is_simple(&first)
+    {
+        None
+    } else {
+        Some(first)
+    }
+}
+
+pub const EXACT_REGION_READY_MESSAGE: u32 = WM_APP + 17;
+
+struct ExactRegionRequest {
+    monitor: usize,
+    generation: u64,
+    outer: Rect,
+    dpi: u32,
+    field: BorderField,
+    excluded: Vec<Rect>,
+}
+pub struct PreparedRegion {
+    pub monitor: usize,
+    pub generation: u64,
+    pub region: Region,
+    pub contour_micros: u128,
+    pub build_micros: u128,
+    pub original_vertices: usize,
+    pub simplified_vertices: usize,
+    pub simplification_fallback: bool,
+}
+pub struct ExactRegionFailure {
+    pub monitor: usize,
+    pub generation: u64,
+    pub message: String,
+}
+pub enum ExactRegionCompletion {
+    Ready(PreparedRegion),
+    Failed(ExactRegionFailure),
+}
+#[derive(Default)]
+struct ExactRegionState {
+    pending: Option<ExactRegionRequest>,
+    shutdown: bool,
+    wake_hwnd: isize,
+}
+pub struct ExactRegionWorker {
+    state: Arc<(Mutex<ExactRegionState>, Condvar)>,
+    receiver: mpsc::Receiver<ExactRegionCompletion>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+impl ExactRegionWorker {
+    pub fn new(wake_hwnd: HWND) -> Self {
+        let state = Arc::new((
+            Mutex::new(ExactRegionState {
+                pending: None,
+                shutdown: false,
+                wake_hwnd: wake_hwnd.0 as isize,
+            }),
+            Condvar::new(),
+        ));
+        let worker_state = state.clone();
+        let (sender, receiver) = mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            loop {
+                let request = {
+                    let (lock, condition) = &*worker_state;
+                    let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
+                    while state.pending.is_none() && !state.shutdown {
+                        state = condition.wait(state).unwrap_or_else(|p| p.into_inner());
+                    }
+                    if state.shutdown {
+                        return;
+                    }
+                    state.pending.take().expect("pending exact-region request")
+                };
+                let started = std::time::Instant::now();
+                let result = FrameGeometry::from_field(request.outer, request.dpi, &request.field)
+                    .map_err(str::to_owned)
+                    .and_then(|frame| {
+                        let contour_micros = frame.contour_micros;
+                        Region::for_frame_simplified(&frame, 0.25)
+                            .map_err(|error| error.to_string())
+                            .and_then(|(mut region, original, simplified, fallback)| {
+                                region
+                                    .subtract_rects(&request.excluded)
+                                    .map_err(|error| error.to_string())?;
+                                Ok(PreparedRegion {
+                                    monitor: request.monitor,
+                                    generation: request.generation,
+                                    region,
+                                    contour_micros,
+                                    build_micros: started.elapsed().as_micros(),
+                                    original_vertices: original,
+                                    simplified_vertices: simplified,
+                                    simplification_fallback: fallback,
+                                })
+                            })
+                    });
+                let newer_pending = {
+                    let (lock, _) = &*worker_state;
+                    lock.lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .pending
+                        .as_ref()
+                        .is_some_and(|pending| pending.generation > request.generation)
+                };
+                if newer_pending {
+                    continue;
+                }
+                let completion = match result {
+                    Ok(value) => ExactRegionCompletion::Ready(value),
+                    Err(message) => ExactRegionCompletion::Failed(ExactRegionFailure {
+                        monitor: request.monitor,
+                        generation: request.generation,
+                        message,
+                    }),
+                };
+                if sender.send(completion).is_err() {
+                    return;
+                }
+                let wake = {
+                    let (lock, _) = &*worker_state;
+                    lock.lock().unwrap_or_else(|p| p.into_inner()).wake_hwnd
+                };
+                unsafe {
+                    let _ = PostMessageW(
+                        Some(HWND(wake as *mut std::ffi::c_void)),
+                        EXACT_REGION_READY_MESSAGE,
+                        WPARAM(0),
+                        LPARAM(0),
+                    );
+                }
+            }
+        });
+        Self {
+            state,
+            receiver,
+            thread: Some(thread),
+        }
+    }
+    pub fn set_wake_hwnd(&self, wake_hwnd: HWND) {
+        let (lock, _) = &*self.state;
+        lock.lock().unwrap_or_else(|p| p.into_inner()).wake_hwnd = wake_hwnd.0 as isize;
+    }
+    pub fn submit(
+        &self,
+        monitor: usize,
+        generation: u64,
+        outer: Rect,
+        dpi: u32,
+        field: BorderField,
+        excluded: Vec<Rect>,
+    ) {
+        let (lock, condition) = &*self.state;
+        let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
+        state.pending = Some(ExactRegionRequest {
+            monitor,
+            generation,
+            outer,
+            dpi,
+            field,
+            excluded,
+        });
+        condition.notify_one();
+    }
+    pub fn try_recv(&self) -> Option<ExactRegionCompletion> {
+        self.receiver.try_recv().ok()
+    }
+}
+impl Drop for ExactRegionWorker {
+    fn drop(&mut self) {
+        let (lock, condition) = &*self.state;
+        lock.lock().unwrap_or_else(|p| p.into_inner()).shutdown = true;
+        condition.notify_one();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
         }
     }
 }
@@ -529,7 +875,8 @@ pub fn message_loop_events(mut update: impl FnMut() -> Result<()>) -> Result<()>
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        if message.message == tracking::TRACK_WAKE {
+        if message.message == tracking::TRACK_WAKE || message.message == EXACT_REGION_READY_MESSAGE
+        {
             update()?;
         }
     }
@@ -555,7 +902,9 @@ pub fn message_loop_motion(mut update: impl FnMut() -> Result<bool>) -> Result<(
                 let _ = TranslateMessage(&message);
                 DispatchMessageW(&message);
             }
-            if message.message == tracking::TRACK_WAKE {
+            if message.message == tracking::TRACK_WAKE
+                || message.message == EXACT_REGION_READY_MESSAGE
+            {
                 active = update()?;
             }
         } else {
@@ -619,4 +968,14 @@ pub fn process_cpu_100ns() -> Result<u64> {
     }
     let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
     Ok(ticks(kernel) + ticks(user))
+}
+
+/// Diagnostic process handle counter; returns current total open handle count.
+pub fn process_handle_count() -> u32 {
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessHandleCount};
+    let mut count = 0u32;
+    unsafe {
+        let _ = GetProcessHandleCount(GetCurrentProcess(), &mut count);
+    }
+    count
 }

@@ -199,6 +199,14 @@ impl Hooks {
             .map(|mut q| q.take())
             .unwrap_or((Vec::new(), true))
     }
+    pub fn update_target(&mut self, new_target: HWND) {
+        unsafe {
+            let _ = DeregisterShellHookWindow(self.target);
+            let _ = RegisterShellHookWindow(new_target);
+        }
+        TARGET.store(new_target.0 as usize, Ordering::SeqCst);
+        self.target = new_target;
+    }
 }
 impl Drop for Hooks {
     fn drop(&mut self) {
@@ -267,6 +275,7 @@ pub struct Tracker {
     taskbar_pid: Option<u32>,
     created: HashSet<usize>,
     pending_destroy: HashSet<usize>,
+    active_moves: HashSet<usize>,
     pub unavailable: Vec<String>,
     desktop_manager: Option<IVirtualDesktopManager>,
 }
@@ -290,6 +299,7 @@ impl Tracker {
             taskbar_pid: None,
             created: HashSet::new(),
             pending_destroy: HashSet::new(),
+            active_moves: HashSet::new(),
             unavailable: vec![capability],
             desktop_manager,
         }
@@ -322,6 +332,7 @@ impl Tracker {
         } else {
             self.pending_destroy.remove(&hwnd);
             self.created.remove(&hwnd);
+            self.active_moves.remove(&hwnd);
             if self.records.remove(&hwnd).is_some_and(|w| w.taskbar) {
                 self.taskbar_pid = None;
             }
@@ -371,6 +382,7 @@ impl Tracker {
             self.taskbar_pid = None;
             self.created.clear();
             self.pending_destroy.clear();
+            self.active_moves.clear();
         }
         self.enumerations += 1;
         unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> BOOL {
@@ -387,6 +399,7 @@ impl Tracker {
         self.records.retain(|h, _| present.contains(h));
         self.created.retain(|h| present.contains(h));
         self.pending_destroy.retain(|h| present.contains(h));
+        self.active_moves.retain(|h| present.contains(h));
         for hwnd in handles {
             if let Some(window) = self.resolve(hwnd) {
                 self.observe(window)?;
@@ -416,6 +429,11 @@ impl Tracker {
             if e.hwnd == 0 {
                 continue;
             }
+            if e.event == EVENT_SYSTEM_MOVESIZESTART {
+                self.active_moves.insert(e.hwnd);
+            } else if e.event == EVENT_SYSTEM_MOVESIZEEND {
+                self.active_moves.remove(&e.hwnd);
+            }
             let hwnd = HWND(e.hwnd as *mut _);
             if e.event == EVENT_OBJECT_DESTROY {
                 let still_alive = unsafe { IsWindow(Some(hwnd)) }.as_bool();
@@ -442,6 +460,7 @@ impl Tracker {
                 self.records.remove(&e.hwnd);
                 self.created.remove(&e.hwnd);
                 self.pending_destroy.remove(&e.hwnd);
+                self.active_moves.remove(&e.hwnd);
             }
         }
         if explorer_restart {
@@ -461,6 +480,9 @@ impl Tracker {
             notes.push("known-window-eligibility-refresh=true enumeration=false".into());
         }
         Ok(notes)
+    }
+    pub fn move_size_active(&self) -> bool {
+        !self.active_moves.is_empty()
     }
     pub fn influences(
         &self,

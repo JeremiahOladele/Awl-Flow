@@ -1,6 +1,9 @@
 //! Small strip swap chains, one visual root/target per monitor. UI-thread only.
-use awl_core::{FrameGeometry, Point, Rect};
+mod gpu;
+use awl_core::{FrameGeometry, Point, Rect, ShaderField, ShaderLabel};
+use gpu::{GpuPipeline, ShaderOutput};
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use windows::{
     Win32::{
         Foundation::*,
@@ -17,8 +20,12 @@ use windows::{
 };
 use windows_numerics::{Matrix3x2, Vector2};
 
+static INJECTED_LOSS_REMAINING: AtomicU32 = AtomicU32::new(0);
+static INJECTED_LOSS_INITIALIZED: AtomicBool = AtomicBool::new(false);
+
 pub struct Renderer {
     d3d: ID3D11Device,
+    d3d_context: ID3D11DeviceContext,
     d2d: ID2D1DeviceContext,
     factory: ID2D1Factory1,
     text_factory: IDWriteFactory,
@@ -27,37 +34,92 @@ pub struct Renderer {
     raster_scratch: RefCell<Option<(u32, u32, ID2D1Bitmap1)>>,
     label_paths: RefCell<Vec<(Vec<Vec<Point>>, ID2D1PathGeometry1)>>,
     text_formats: RefCell<Vec<(u32, IDWriteTextFormat)>>,
+    gpu: Option<GpuPipeline>,
+    gpu_failure: Option<String>,
     pub presents: u64,
     pub commits: u64,
     pub last_path_ns: u128,
     pub last_draw_ns: u128,
     pub last_present_wait_ns: u128,
+    pub last_gpu_ns: Option<u128>,
+    pub last_frame_statistics: Vec<Option<DXGI_FRAME_STATISTICS_MEDIA>>,
 }
 
+struct LabelSurface {
+    _texture: ID3D11Texture2D,
+    bitmap: ID2D1Bitmap1,
+    view: ID3D11ShaderResourceView,
+}
+struct StripScene {
+    chain: IDXGISwapChain1,
+    _visual: IDCompositionVisual,
+    band: Rect,
+    label: Option<LabelSurface>,
+}
 pub struct FrameScene {
     _target: IDCompositionTarget,
     _root: IDCompositionVisual,
-    _strips: Vec<(IDXGISwapChain1, IDCompositionVisual)>,
+    _strips: Vec<StripScene>,
     pub pixel_buffer_bytes: u64,
+    pub label_texture_bytes: u64,
+}
+pub struct GpuBenchmark {
+    pub samples_ns: Vec<u128>,
+    pub target_bytes: u64,
+    pub label_bytes: u64,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct VideoMemorySnapshot {
+    pub local_usage: u64,
+    pub local_budget: u64,
+    pub nonlocal_usage: u64,
+    pub nonlocal_budget: u64,
 }
 
 impl Renderer {
     pub fn new() -> Result<Self> {
+        Self::new_mode(true)
+    }
+    pub fn new_cpu() -> Result<Self> {
+        Self::new_mode(false)
+    }
+    fn new_mode(enable_gpu: bool) -> Result<Self> {
         // SAFETY: all graphics calls stay on initialized UI thread, with COM RAII lifetimes.
         unsafe {
             let mut device = None;
-            D3D11CreateDevice(
-                None,
-                D3D_DRIVER_TYPE_HARDWARE,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                None,
-            )?;
+            let mut context = None;
+            let debug_requested = std::env::var_os("AWL_D3D_DEBUG").is_some();
+            let mut created = false;
+            if debug_requested {
+                created = D3D11CreateDevice(
+                    None,
+                    D3D_DRIVER_TYPE_HARDWARE,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_DEBUG,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                )
+                .is_ok();
+            }
+            if !created {
+                D3D11CreateDevice(
+                    None,
+                    D3D_DRIVER_TYPE_HARDWARE,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                )?;
+            }
             let d3d = device.ok_or_else(|| Error::new(E_FAIL, "D3D11 device absent"))?;
+            let d3d_context =
+                context.ok_or_else(|| Error::new(E_FAIL, "D3D11 immediate context absent"))?;
             let dxgi: IDXGIDevice = d3d.cast()?;
             let dxgi_factory: IDXGIFactory2 = dxgi.GetAdapter()?.GetParent()?;
             let factory: ID2D1Factory1 =
@@ -66,8 +128,20 @@ impl Renderer {
                 .CreateDevice(&dxgi)?
                 .CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
             let composition = DCompositionCreateDevice(&dxgi)?;
+            let forced_unavailable = std::env::var_os("AWL_TEST_SHADER_UNAVAILABLE").is_some();
+            let (gpu, gpu_failure) = if enable_gpu && !forced_unavailable {
+                match GpuPipeline::new(&d3d, d3d_context.clone()) {
+                    Ok(value) => (Some(value), None),
+                    Err(error) => (None, Some(error.to_string())),
+                }
+            } else if forced_unavailable {
+                (None, Some("injected unavailable shader feature".into()))
+            } else {
+                (None, Some("CPU mode explicitly selected".into()))
+            };
             Ok(Self {
                 d3d,
+                d3d_context,
                 d2d,
                 factory,
                 text_factory: DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?,
@@ -76,15 +150,97 @@ impl Renderer {
                 raster_scratch: RefCell::new(None),
                 label_paths: RefCell::new(Vec::new()),
                 text_formats: RefCell::new(Vec::new()),
+                gpu,
+                gpu_failure,
                 presents: 0,
                 commits: 0,
                 last_path_ns: 0,
                 last_draw_ns: 0,
                 last_present_wait_ns: 0,
+                last_gpu_ns: None,
+                last_frame_statistics: Vec::new(),
+            })
+        }
+    }
+    pub fn gpu_active(&self) -> bool {
+        self.gpu.is_some()
+    }
+    pub fn gpu_failure(&self) -> Option<&str> {
+        self.gpu_failure.as_deref()
+    }
+    pub fn is_device_loss(error: &Error) -> bool {
+        matches!(
+            error.code(),
+            DXGI_ERROR_DEVICE_REMOVED | DXGI_ERROR_DEVICE_RESET | DXGI_ERROR_DEVICE_HUNG
+        ) || error.code() == D2DERR_RECREATE_TARGET
+    }
+    pub fn video_memory_snapshot(&self) -> Result<VideoMemorySnapshot> {
+        unsafe {
+            let dxgi: IDXGIDevice = self.d3d.cast()?;
+            let adapter: IDXGIAdapter3 = dxgi.GetAdapter()?.cast()?;
+            let mut local = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            let mut nonlocal = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut local)?;
+            adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &mut nonlocal)?;
+            Ok(VideoMemorySnapshot {
+                local_usage: local.CurrentUsage,
+                local_budget: local.Budget,
+                nonlocal_usage: nonlocal.CurrentUsage,
+                nonlocal_budget: nonlocal.Budget,
             })
         }
     }
 
+    pub fn release_scene(&self, mut scene: FrameScene) {
+        unsafe {
+            self.d2d.SetTarget(None);
+            self.d3d_context.ClearState();
+            self.d3d_context.Flush();
+            for strip in &mut scene._strips {
+                strip.label = None;
+                let _ = strip._visual.SetContent(None);
+            }
+            let _ = scene._root.RemoveAllVisuals();
+            let _ = scene._target.SetRoot(None);
+            let _ = self.composition.Commit();
+            let _ = self.composition.WaitForCommitCompletion();
+            scene._strips.clear();
+        }
+    }
+
+    pub fn purge_caches(&self) {
+        self.raster_scratch.borrow_mut().take();
+        self.label_paths.borrow_mut().clear();
+        self.text_formats.borrow_mut().clear();
+    }
+
+    pub fn report_live_objects(&self) {
+        if let Ok(debug) = self.d3d.cast::<ID3D11Debug>() {
+            unsafe {
+                let _ = debug.ReportLiveDeviceObjects(D3D11_RLDO_DETAIL);
+            }
+        }
+    }
+
+    pub fn set_injected_device_loss_trials(count: u32) {
+        INJECTED_LOSS_INITIALIZED.store(true, Ordering::Relaxed);
+        INJECTED_LOSS_REMAINING.store(count, Ordering::Relaxed);
+    }
+}
+
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        unsafe {
+            self.purge_caches();
+            self.d2d.SetTarget(None);
+            self.d3d_context.ClearState();
+            self.d3d_context.Flush();
+            self.gpu = None;
+        }
+    }
+}
+
+impl Renderer {
     pub fn attach(
         &mut self,
         hwnd: HWND,
@@ -147,7 +303,12 @@ impl Renderer {
                 visual.SetOffsetY2(band.y as f32)?;
                 visual.SetContent(&chain)?;
                 root.AddVisual(&visual, true, None)?;
-                strips.push((chain, visual));
+                strips.push(StripScene {
+                    chain,
+                    _visual: visual,
+                    band: *band,
+                    label: None,
+                });
             }
             self.composition.Commit()?;
             self.commits += 1;
@@ -157,6 +318,7 @@ impl Renderer {
                 _root: root,
                 _strips: strips,
                 pixel_buffer_bytes: frame.buffer_bytes(),
+                label_texture_bytes: 0,
             })
         }
     }
@@ -181,8 +343,8 @@ impl Renderer {
                 },
                 None,
             )?;
-            for ((chain, _), band) in scene._strips.iter().zip(&frame.strips) {
-                let surface: IDXGISurface = chain.GetBuffer(0)?;
+            for (strip, band) in scene._strips.iter().zip(&frame.strips) {
+                let surface: IDXGISurface = strip.chain.GetBuffer(0)?;
                 let properties = D2D1_BITMAP_PROPERTIES1 {
                     pixelFormat: D2D1_PIXEL_FORMAT {
                         format: DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -198,7 +360,8 @@ impl Renderer {
                     .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?;
                 self.draw_band(&bitmap, band, &path, &brush, &frame.labels)?;
                 let present = std::time::Instant::now();
-                chain
+                strip
+                    .chain
                     .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
                     .ok()?;
                 wait += present.elapsed().as_nanos();
@@ -217,12 +380,489 @@ impl Renderer {
             .saturating_sub(wait + self.last_path_ns);
         Ok(())
     }
+    pub fn attach_field(
+        &mut self,
+        hwnd: HWND,
+        frame: &FrameGeometry,
+        field: &ShaderField,
+        rgba: [f32; 4],
+    ) -> Result<FrameScene> {
+        if self.gpu.is_none() {
+            return self.attach(hwnd, frame, rgba);
+        }
+        unsafe {
+            let target = self.composition.CreateTargetForHwnd(hwnd, true)?;
+            let root = self.composition.CreateVisual()?;
+            target.SetRoot(&root)?;
+            let mut strips = Vec::new();
+            let mut label_texture_bytes = 0u64;
+            self.gpu.as_ref().unwrap().begin_timing();
+            for band in frame.strips.iter().filter(|r| r.width > 0 && r.height > 0) {
+                let desc = DXGI_SWAP_CHAIN_DESC1 {
+                    Width: band.width as u32,
+                    Height: band.height as u32,
+                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
+                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                    BufferCount: 2,
+                    Scaling: DXGI_SCALING_STRETCH,
+                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                    AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+                    ..Default::default()
+                };
+                let chain = self
+                    .dxgi_factory
+                    .CreateSwapChainForComposition(&self.d3d, &desc, None)?;
+                let label = self.create_label_surface(*band)?;
+                self.draw_shader_labels(&label.bitmap, *band, field)?;
+                let target_texture: ID3D11Texture2D = chain.GetBuffer(0)?;
+                self.gpu.as_ref().unwrap().draw(
+                    &self.d3d,
+                    &target_texture,
+                    &label.view,
+                    field,
+                    *band,
+                    ShaderOutput::Color(rgba),
+                )?;
+                chain
+                    .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
+                    .ok()?;
+                self.presents += 1;
+                let visual = self.composition.CreateVisual()?;
+                visual.SetOffsetX2(band.x as f32)?;
+                visual.SetOffsetY2(band.y as f32)?;
+                visual.SetContent(&chain)?;
+                root.AddVisual(&visual, true, None)?;
+                label_texture_bytes += band.width as u64 * band.height as u64 * 4;
+                strips.push(StripScene {
+                    chain,
+                    _visual: visual,
+                    band: *band,
+                    label: Some(label),
+                });
+            }
+            self.gpu.as_ref().unwrap().end_timing();
+            self.composition.Commit()?;
+            self.commits += 1;
+            self.composition.WaitForCommitCompletion()?;
+            self.last_gpu_ns = self.gpu.as_ref().and_then(|gpu| gpu.read_timing());
+            Ok(FrameScene {
+                _target: target,
+                _root: root,
+                _strips: strips,
+                pixel_buffer_bytes: frame.buffer_bytes(),
+                label_texture_bytes,
+            })
+        }
+    }
+    pub fn redraw_field(
+        &mut self,
+        scene: &FrameScene,
+        field: &ShaderField,
+        rgba: [f32; 4],
+    ) -> Result<()> {
+        if self.gpu.is_none() {
+            return Err(Error::new(
+                E_NOTIMPL,
+                "pixel shader unavailable; CPU frame required",
+            ));
+        }
+        if !INJECTED_LOSS_INITIALIZED.swap(true, Ordering::Relaxed) {
+            if let Ok(val) = std::env::var("AWL_TEST_DEVICE_LOSS_TRIALS") {
+                if let Ok(count) = val.parse::<u32>() {
+                    INJECTED_LOSS_REMAINING.store(count, Ordering::Relaxed);
+                }
+            } else if std::env::var_os("AWL_TEST_DEVICE_LOSS_ONCE").is_some() {
+                INJECTED_LOSS_REMAINING.store(1, Ordering::Relaxed);
+            }
+        }
+        let should_inject = INJECTED_LOSS_REMAINING
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| {
+                if n > 0 { Some(n - 1) } else { None }
+            })
+            .is_ok();
+        if should_inject {
+            return Err(Error::from(DXGI_ERROR_DEVICE_REMOVED));
+        }
+        let total = std::time::Instant::now();
+        let mut wait = 0u128;
+        self.last_frame_statistics.clear();
+        unsafe {
+            self.gpu.as_ref().unwrap().begin_timing();
+            for strip in &scene._strips {
+                let label = strip
+                    .label
+                    .as_ref()
+                    .ok_or_else(|| Error::new(E_FAIL, "GPU label surface absent"))?;
+                self.draw_shader_labels(&label.bitmap, strip.band, field)?;
+                let target: ID3D11Texture2D = strip.chain.GetBuffer(0)?;
+                self.gpu.as_ref().unwrap().draw(
+                    &self.d3d,
+                    &target,
+                    &label.view,
+                    field,
+                    strip.band,
+                    ShaderOutput::Color(rgba),
+                )?;
+                let present = std::time::Instant::now();
+                strip
+                    .chain
+                    .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
+                    .ok()?;
+                wait += present.elapsed().as_nanos();
+                self.presents += 1;
+                let stats = strip
+                    .chain
+                    .cast::<IDXGISwapChainMedia>()
+                    .ok()
+                    .and_then(|media| {
+                        let mut stats = DXGI_FRAME_STATISTICS_MEDIA::default();
+                        media
+                            .GetFrameStatisticsMedia(&mut stats)
+                            .ok()
+                            .map(|_| stats)
+                    });
+                self.last_frame_statistics.push(stats);
+            }
+            self.gpu.as_ref().unwrap().end_timing();
+            self.composition.Commit()?;
+            self.commits += 1;
+            let commit = std::time::Instant::now();
+            self.composition.WaitForCommitCompletion()?;
+            wait += commit.elapsed().as_nanos();
+            self.last_gpu_ns = self.gpu.as_ref().and_then(|gpu| gpu.read_timing());
+        }
+        self.last_path_ns = 0;
+        self.last_present_wait_ns = wait;
+        self.last_draw_ns = total.elapsed().as_nanos().saturating_sub(wait);
+        Ok(())
+    }
+    fn create_label_surface(&self, band: Rect) -> Result<LabelSurface> {
+        unsafe {
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: band.width as u32,
+                Height: band.height as u32,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_DEFAULT,
+                BindFlags: (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32,
+                ..Default::default()
+            };
+            let mut texture = None;
+            self.d3d.CreateTexture2D(&desc, None, Some(&mut texture))?;
+            let texture = texture.ok_or_else(|| Error::new(E_FAIL, "label texture absent"))?;
+            let surface: IDXGISurface = texture.cast()?;
+            let bitmap = self.d2d.CreateBitmapFromDxgiSurface(
+                &surface,
+                Some(&D2D1_BITMAP_PROPERTIES1 {
+                    pixelFormat: D2D1_PIXEL_FORMAT {
+                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                    },
+                    dpiX: 96.,
+                    dpiY: 96.,
+                    bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                    ..Default::default()
+                }),
+            )?;
+            let mut view = None;
+            self.d3d
+                .CreateShaderResourceView(&texture, None, Some(&mut view))?;
+            Ok(LabelSurface {
+                _texture: texture,
+                bitmap,
+                view: view.ok_or_else(|| Error::new(E_FAIL, "label view absent"))?,
+            })
+        }
+    }
+    fn draw_shader_labels(
+        &self,
+        target: &ID2D1Bitmap1,
+        band: Rect,
+        field: &ShaderField,
+    ) -> Result<()> {
+        unsafe {
+            self.d2d.SetTarget(target);
+            self.d2d.SetDpi(96., 96.);
+            self.d2d.SetTransform(&Matrix3x2 {
+                M11: 1.,
+                M12: 0.,
+                M21: 0.,
+                M22: 1.,
+                M31: -band.x as f32,
+                M32: -band.y as f32,
+            });
+            self.d2d.BeginDraw();
+            self.d2d.Clear(Some(&D2D1_COLOR_F {
+                r: 0.,
+                g: 0.,
+                b: 0.,
+                a: 0.,
+            }));
+            let white = self.d2d.CreateSolidColorBrush(
+                &D2D1_COLOR_F {
+                    r: 0.9,
+                    g: 0.94,
+                    b: 0.96,
+                    a: 1.,
+                },
+                None,
+            )?;
+            for label in &field.labels {
+                self.draw_shader_label(label, field, &white)?;
+            }
+            self.d2d.EndDraw(None, None)?;
+            self.d2d.SetTarget(None);
+            Ok(())
+        }
+    }
+    unsafe fn draw_shader_label(
+        &self,
+        label: &ShaderLabel,
+        field: &ShaderField,
+        brush: &ID2D1SolidColorBrush,
+    ) -> Result<()> {
+        unsafe {
+            let scale = field.dpi as f32 / 96.;
+            let b = label.section_bounds;
+            let rounded = D2D1_ROUNDED_RECT {
+                rect: D2D_RECT_F {
+                    left: field.outer.x as f32 + (b[0] - b[2]) * scale,
+                    top: field.outer.y as f32 + (b[1] - b[3]) * scale,
+                    right: field.outer.x as f32 + (b[0] + b[2]) * scale,
+                    bottom: field.outer.y as f32 + (b[1] + b[3]) * scale,
+                },
+                radiusX: label.section_radius * scale,
+                radiusY: label.section_radius * scale,
+            };
+            let clip = self.factory.CreateRoundedRectangleGeometry(&rounded)?;
+            let mut mask = D2D1_LAYER_PARAMETERS1 {
+                contentBounds: rounded.rect,
+                geometricMask: std::mem::ManuallyDrop::new(Some(clip.cast()?)),
+                maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                maskTransform: Matrix3x2::identity(),
+                opacity: 1.,
+                ..Default::default()
+            };
+            self.d2d.PushLayer(&mask, None);
+            std::mem::ManuallyDrop::drop(&mut mask.geometricMask);
+            let mut formats = self.text_formats.borrow_mut();
+            let key = label.font_size_physical.to_bits();
+            let format = if let Some((_, value)) = formats.iter().find(|(size, _)| *size == key) {
+                value.clone()
+            } else {
+                let value = self.text_factory.CreateTextFormat(
+                    w!("Segoe UI"),
+                    None,
+                    DWRITE_FONT_WEIGHT_NORMAL,
+                    DWRITE_FONT_STYLE_NORMAL,
+                    DWRITE_FONT_STRETCH_NORMAL,
+                    label.font_size_physical,
+                    w!("en-US"),
+                )?;
+                if formats.len() >= 32 {
+                    formats.remove(0);
+                }
+                formats.push((key, value.clone()));
+                value
+            };
+            drop(formats);
+            let text = label.text.encode_utf16().collect::<Vec<_>>();
+            self.d2d.DrawText(
+                &text,
+                &format,
+                &D2D_RECT_F {
+                    left: label.bounds_physical[0],
+                    top: label.bounds_physical[1],
+                    right: label.bounds_physical[2],
+                    bottom: label.bounds_physical[3],
+                },
+                brush,
+                D2D1_DRAW_TEXT_OPTIONS_NONE,
+                DWRITE_MEASURING_MODE_NATURAL,
+            );
+            self.d2d.PopLayer();
+            Ok(())
+        }
+    }
     pub fn raster_scratch_bytes(&self) -> u64 {
         self.raster_scratch
             .borrow()
             .as_ref()
             .map(|(w, h, _)| *w as u64 * *h as u64 * 4)
             .unwrap_or(0)
+    }
+    /// Test-only readback of the production pixel shader's signed field for one bounded strip.
+    pub fn sample_shader_distance(&self, field: &ShaderField, band: Rect) -> Result<Vec<f32>> {
+        let gpu = self
+            .gpu
+            .as_ref()
+            .ok_or_else(|| Error::new(E_NOTIMPL, "pixel shader unavailable"))?;
+        unsafe {
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: band.width as u32,
+                Height: band.height as u32,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_R32_FLOAT,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_DEFAULT,
+                BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+                ..Default::default()
+            };
+            let mut target = None;
+            self.d3d.CreateTexture2D(&desc, None, Some(&mut target))?;
+            let target = target.ok_or_else(|| Error::new(E_FAIL, "distance target absent"))?;
+            let dummy_desc = D3D11_TEXTURE2D_DESC {
+                Width: 1,
+                Height: 1,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_DEFAULT,
+                BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+                ..Default::default()
+            };
+            let mut dummy = None;
+            self.d3d
+                .CreateTexture2D(&dummy_desc, None, Some(&mut dummy))?;
+            let dummy = dummy.ok_or_else(|| Error::new(E_FAIL, "dummy label absent"))?;
+            let mut view = None;
+            self.d3d
+                .CreateShaderResourceView(&dummy, None, Some(&mut view))?;
+            gpu.draw(
+                &self.d3d,
+                &target,
+                &view.ok_or_else(|| Error::new(E_FAIL, "dummy view absent"))?,
+                field,
+                band,
+                ShaderOutput::Distance,
+            )?;
+            let mut staging_desc = desc;
+            staging_desc.Usage = D3D11_USAGE_STAGING;
+            staging_desc.BindFlags = 0;
+            staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+            let mut staging = None;
+            self.d3d
+                .CreateTexture2D(&staging_desc, None, Some(&mut staging))?;
+            let staging = staging.ok_or_else(|| Error::new(E_FAIL, "distance staging absent"))?;
+            self.d3d_context.CopyResource(&staging, &target);
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            self.d3d_context
+                .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+            let mut result = Vec::with_capacity(band.width as usize * band.height as usize);
+            for y in 0..band.height as usize {
+                let row = std::slice::from_raw_parts(
+                    (mapped.pData as *const u8).add(y * mapped.RowPitch as usize) as *const f32,
+                    band.width as usize,
+                );
+                result.extend_from_slice(row);
+            }
+            self.d3d_context.Unmap(&staging, 0);
+            Ok(result)
+        }
+    }
+    /// Test-only production pixel-shader timing over caller-supplied bounded strips.
+    pub fn benchmark_shader_gpu(
+        &self,
+        field: &ShaderField,
+        bands: &[Rect],
+        warmup: usize,
+        measured: usize,
+    ) -> Result<GpuBenchmark> {
+        let gpu = self
+            .gpu
+            .as_ref()
+            .ok_or_else(|| Error::new(E_NOTIMPL, "pixel shader unavailable"))?;
+        unsafe {
+            let mut resources = Vec::new();
+            for band in bands {
+                let desc = D3D11_TEXTURE2D_DESC {
+                    Width: band.width as u32,
+                    Height: band.height as u32,
+                    MipLevels: 1,
+                    ArraySize: 1,
+                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+                    ..Default::default()
+                };
+                let mut target = None;
+                self.d3d.CreateTexture2D(&desc, None, Some(&mut target))?;
+                resources.push((
+                    *band,
+                    target.ok_or_else(|| Error::new(E_FAIL, "benchmark target absent"))?,
+                    self.create_label_surface(*band)?,
+                ));
+            }
+            let last = resources
+                .last()
+                .ok_or_else(|| Error::new(E_INVALIDARG, "no benchmark strips"))?;
+            let mut staging_desc = D3D11_TEXTURE2D_DESC::default();
+            last.1.GetDesc(&mut staging_desc);
+            staging_desc.Usage = D3D11_USAGE_STAGING;
+            staging_desc.BindFlags = 0;
+            staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+            let mut staging = None;
+            self.d3d
+                .CreateTexture2D(&staging_desc, None, Some(&mut staging))?;
+            let staging = staging.ok_or_else(|| Error::new(E_FAIL, "benchmark staging absent"))?;
+            let mut samples = Vec::new();
+            for iteration in 0..warmup + measured {
+                gpu.begin_timing();
+                for (band, target, label) in &resources {
+                    self.draw_shader_labels(&label.bitmap, *band, field)?;
+                    gpu.draw(
+                        &self.d3d,
+                        target,
+                        &label.view,
+                        field,
+                        *band,
+                        ShaderOutput::Color([0.094, 0.145, 0.176, 1.]),
+                    )?;
+                }
+                gpu.end_timing();
+                self.d3d_context.CopyResource(&staging, &last.1);
+                let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+                self.d3d_context
+                    .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+                self.d3d_context.Unmap(&staging, 0);
+                let elapsed = gpu
+                    .read_timing()
+                    .ok_or_else(|| Error::new(E_FAIL, "invalid/disjoint GPU timestamp"))?;
+                if iteration >= warmup {
+                    samples.push(elapsed);
+                }
+            }
+            let bytes = bands
+                .iter()
+                .map(|band| band.width as u64 * band.height as u64 * 4)
+                .sum();
+            Ok(GpuBenchmark {
+                samples_ns: samples,
+                target_bytes: bytes,
+                label_bytes: bytes,
+            })
+        }
     }
     /// All live and diagnostic paths use the same bounded 2x coverage resolve.
     /// Vertical strips transpose into landscape storage, avoiding a monitor-sized scratch.
@@ -434,6 +1074,80 @@ impl Renderer {
             sink.Close()?;
             Ok(path)
         }
+    }
+    /// Diagnostic export of the production pixel shader into the same bounded strips.
+    pub fn export_shader_frame(
+        &self,
+        frame: &FrameGeometry,
+        field: &ShaderField,
+        rgba: [f32; 4],
+        output: &std::path::Path,
+    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
+        use std::io::{Seek, SeekFrom, Write};
+        let gpu = self.gpu.as_ref().ok_or("pixel shader unavailable")?;
+        let mut file = std::fs::File::create(output)?;
+        file.set_len(frame.outer.width as u64 * frame.outer.height as u64 * 4)?;
+        unsafe {
+            for band in &frame.strips {
+                let desc = D3D11_TEXTURE2D_DESC {
+                    Width: band.width as u32,
+                    Height: band.height as u32,
+                    MipLevels: 1,
+                    ArraySize: 1,
+                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC {
+                        Count: 1,
+                        Quality: 0,
+                    },
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+                    ..Default::default()
+                };
+                let mut target = None;
+                self.d3d.CreateTexture2D(&desc, None, Some(&mut target))?;
+                let target = target.ok_or("shader export target absent")?;
+                let label = self.create_label_surface(*band)?;
+                self.draw_shader_labels(&label.bitmap, *band, field)?;
+                gpu.draw(
+                    &self.d3d,
+                    &target,
+                    &label.view,
+                    field,
+                    *band,
+                    ShaderOutput::Color(rgba),
+                )?;
+                let mut staging_desc = desc;
+                staging_desc.Usage = D3D11_USAGE_STAGING;
+                staging_desc.BindFlags = 0;
+                staging_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+                let mut staging = None;
+                self.d3d
+                    .CreateTexture2D(&staging_desc, None, Some(&mut staging))?;
+                let staging = staging.ok_or("shader export staging absent")?;
+                self.d3d_context.CopyResource(&staging, &target);
+                let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+                self.d3d_context
+                    .Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+                let write = (|| -> std::io::Result<()> {
+                    for y in 0..band.height {
+                        let row = std::slice::from_raw_parts(
+                            (mapped.pData as *const u8).add(y as usize * mapped.RowPitch as usize),
+                            band.width as usize * 4,
+                        );
+                        let offset = ((y + band.y - frame.outer.y) as u64
+                            * frame.outer.width as u64
+                            + (band.x - frame.outer.x) as u64)
+                            * 4;
+                        file.seek(SeekFrom::Start(offset))?;
+                        file.write_all(row)?;
+                    }
+                    Ok(())
+                })();
+                self.d3d_context.Unmap(&staging, 0);
+                write?;
+            }
+        }
+        Ok(())
     }
     /// Diagnostic export: actual D2D path rasterization into the same bounded strips.
     /// No full-monitor GPU texture; rows assemble directly into a raw BGRA evidence file.

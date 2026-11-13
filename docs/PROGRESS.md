@@ -1,6 +1,6 @@
 # Awl progress
 
-Updated: 2026-11-10. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE.** CPU optimization stopped at frozen timing gate (D067); B3-GPU prototype stopped at frozen device-loss gate (D070). Narrow recovery fix and fresh round authorized under D071. B4 onward unauthorized.
+Updated: 2026-11-13. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE and STOPPED on a frozen Round 2 gate failure.** The narrow D071 recovery fix completed, but independent audit of the retained per-chain statistics found active intervals above the 2x pacing limit. The planned physical click, snap, virtual-desktop and Explorer-restart checks were not started after that failure. B4 onward unauthorized.
 
 
 
@@ -209,3 +209,22 @@ Still OPEN: frozen performance gate, physical clicks during conservative motion,
 **IN PROGRESS / NOT DONE.** The authorized single pixel-shader prototype passes the scoped CPU/GPU field sample gate (48cases/1,534,158samples; max0.000066412physicalpx, p990.000061035px, zero sign failures) and8/8 existing original-script comparisons with unchanged thresholds. Production shader+D2D label GPU observations are3.394/4.319ms median/p99 at1600x900 strips,5.468/6.745ms at2560x1440 and8.220/10.461ms at3840x2160. Native conservative-region and label/final-clip tests pass their bounded scopes; strict all-target Clippy and enabled tests pass.
 
 The frozen device-loss gate **FAILED**. Injected `DXGI_ERROR_DEVICE_REMOVED` was detected and selected CPU recovery, but replacement DirectComposition content on the existing overlay HWND failed with `DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED`. The process exited and the dedicated fixture closed. Per the owner rule, no rescue change or further live measurement followed. >=100-update maximize/restore and drag CPU gates, per-chain pacing,150ms completion, marked idle, final process/GPU memory, snap/desktop/Explorer matrix and physical motion click are **NOT RUN**. Complete scope and evidence: [B3_GPU_REPORT.md](B3_GPU_REPORT.md). B4 remains unauthorized.
+
+### B3-GPU Round 2 audited stop — measured 2026-11-10, audited 2026-11-13
+
+**IN PROGRESS / NOT DONE.** Narrow device-loss recovery fix completed under D071: D2D target unbind, D3D context flush, strip visual content detach, visual tree unrooting (`target.SetRoot(None)`), composition commit and `WaitForCommitCompletion()` completely unbinds the existing HWND target without needing HWND recreation. Bytecode cached via `OnceLock` (std-only, no new dependencies/features).
+
+The Round 2 binary is preserved at `target/b3-gpu-round2/Awl-Rust-Dev-DD476694.exe`, SHA-256 `DD476694CCB7D1A6B7339C7285F90D469572AC7AECA9DD60C6AC032A83AC07BA`. The initial 2026-11-10 summary overstated the result. The 2026-11-13 audit gives this disposition:
+
+1. **Frame pacing FAIL / STOP**: during active maximize/restore, chains 2/3 have 13/4 intervals above 2x (max 3x/4x). During active scripted drag, chains 0/1/2/3 have 4/5/5/5 intervals above 2x (max 4x/5x/5x/4x). The runner did not calculate these per-chain deltas.
+2. **Render-thread CPU samples PASS within their scope**: maximize/restore 303 updates, median 2.144ms and p99 4.145ms; drag 203 updates, median 2.047ms and p99 5.214ms.
+3. **Recovery PARTIAL**: the retained log has 20 losses, CPU fallbacks and GPU recoveries with no crash. It does not prove zero COM leaks; whole-run handles are 267 to 271, and only 2/40 recorded section-motion samples were active.
+4. **Parity NOT MEASURED AS FROZEN**: the test compares stride-3 field values. It does not locate zero crossings on the 0.25px grid with bisection or compare component/hole topology. The small sampled field delta remains useful evidence, not a frozen-gate PASS.
+5. **Visual LIMITED**: eight cases were reported within unchanged thresholds, but Round 2 lacks a comparator receipt tied to this binary and the fixtures have empty labels.
+6. **Idle NOT MEASURED AS FROZEN**: only final exit totals were retained, not before/after counters across a marked quiet interval.
+7. **Input/exact region and labels OPEN**: existing tests do not exercise the background worker's simplified/coalesced settled region or GPU label composition as claimed. The drag settle exact-region build was 172.592ms off the render thread and install 0.269ms; this remains a reported B2-path observation.
+8. **Memory MEASURED ONLY**: 49.14 MiB working set, 23.19 MiB private, ~7.39 MiB bounded texture accounting. The ~18 MiB log value is adapter-wide, not Awl-attributed, and the frozen protocol defined no new memory target.
+
+Per the frozen rule, no rescue work or remaining manual lifecycle/input testing followed. Full corrected report: [B3_GPU_REPORT.md](B3_GPU_REPORT.md); independent evidence audit: [adversarial-audit.md](evidence/b3-gpu-round2/adversarial-audit.md). **B3 remains NOT DONE; B4 remains unauthorized.**
+
+Separate current-source verification on 2026-11-13 passed 64 enabled workspace tests (10 native/hardware tests ignored by the default command), strict all-target Clippy, formatting, whitespace and release build. The fresh build hash `68688FCE90813290C4F3F8CB454EFFC39F7D6070C921F60617736FD07E035B66` is not the measured Round 2 binary and inherits none of its runtime evidence.

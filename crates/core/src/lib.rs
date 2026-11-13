@@ -133,6 +133,49 @@ pub struct WindowSpec {
     pub smoothing: f64,
     pub corner_radius: f64,
 }
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShaderSection {
+    pub bounds: [f32; 4],
+    pub radius: f32,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShaderGuard {
+    pub edge: u32,
+    pub start: f32,
+    pub end: f32,
+    pub taper: f32,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShaderLabel {
+    pub text: String,
+    pub font_size_physical: f32,
+    pub bounds_physical: [f32; 4],
+    pub section_bounds: [f32; 4],
+    pub section_radius: f32,
+}
+/// Immutable, bounded shader input copied from the production CPU field.
+/// Coordinates are monitor-local DIPs except `outer` and label physical bounds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShaderField {
+    pub outer: Rect,
+    pub dpi: u32,
+    pub width: f32,
+    pub height: f32,
+    pub boxes: Vec<[f32; 4]>,
+    pub windows: Vec<[f32; 4]>,
+    pub sections: Vec<ShaderSection>,
+    pub opaque: Vec<[f32; 4]>,
+    pub guards: Vec<ShaderGuard>,
+    pub legacy: Option<[f32; 4]>,
+    pub border_radius: f32,
+    pub inner_blend: f32,
+    pub window_radius: f32,
+    pub window_smoothing: f32,
+    pub section_merge: f32,
+    pub fillet_cap: f32,
+    pub covered: bool,
+    pub labels: Vec<ShaderLabel>,
+}
 impl Default for WindowSpec {
     fn default() -> Self {
         Self {
@@ -142,7 +185,7 @@ impl Default for WindowSpec {
         }
     }
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct BorderField {
     pub width: f64,
     pub height: f64,
@@ -160,7 +203,7 @@ pub struct BorderField {
     straight_edge_guard: bool,
     guard_spans: [Vec<FilletGuardSpan>; 4],
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct FilletGuardSpan {
     start: f64,
     end: f64,
@@ -527,6 +570,80 @@ impl BorderField {
     }
     pub fn fillet_cap(&self) -> f64 {
         self.spec.end_fillet.min(self.spec.thickness - 1.).max(0.)
+    }
+    pub fn shader_snapshot(&self, outer: Rect, dpi: u32) -> Result<ShaderField, &'static str> {
+        if dpi == 0 {
+            return Err("invalid shader DPI");
+        }
+        let scale = dpi as f64 / 96.;
+        if (self.width * scale - outer.width as f64).abs() > 0.01
+            || (self.height * scale - outer.height as f64).abs() > 0.01
+        {
+            return Err("shader field extent differs from monitor");
+        }
+        let f4 = |v: [f64; 4]| v.map(|x| x as f32);
+        let sections = self
+            .sections
+            .iter()
+            .map(|section| ShaderSection {
+                bounds: f4(section.bounds(self.width, self.height, 40.)),
+                radius: section.corner_radius as f32,
+            })
+            .collect::<Vec<_>>();
+        let mut guards = Vec::new();
+        for (edge, spans) in self.guard_spans.iter().enumerate() {
+            for span in spans {
+                guards.push(ShaderGuard {
+                    edge: edge as u32,
+                    start: span.start as f32,
+                    end: span.end as f32,
+                    taper: span.taper as f32,
+                });
+            }
+        }
+        let labels = self
+            .sections
+            .iter()
+            .map(|section| {
+                let b = section.bounds(self.width, self.height, 0.);
+                ShaderLabel {
+                    text: section.label.clone(),
+                    font_size_physical: 18. * scale as f32,
+                    bounds_physical: [
+                        (outer.x as f64 + (b[0] - b[2]) * scale) as f32,
+                        (outer.y as f64 + (b[1] - b[3]) * scale) as f32,
+                        (outer.x as f64 + (b[0] + b[2]) * scale) as f32,
+                        (outer.y as f64 + (b[1] + b[3]) * scale) as f32,
+                    ],
+                    section_bounds: f4(section.bounds(self.width, self.height, 40.)),
+                    section_radius: section.corner_radius as f32,
+                }
+            })
+            .collect();
+        Ok(ShaderField {
+            outer,
+            dpi,
+            width: self.width as f32,
+            height: self.height as f32,
+            boxes: self.boxes.iter().copied().map(f4).collect(),
+            windows: self.windows.iter().copied().map(f4).collect(),
+            sections,
+            opaque: self
+                .opaque
+                .iter()
+                .map(|w| [w.x0 as f32, w.y0 as f32, w.x1 as f32, w.y1 as f32])
+                .collect(),
+            guards,
+            legacy: self.legacy_box.map(f4),
+            border_radius: self.spec.border_box_corner_radius as f32,
+            inner_blend: self.spec.inner_corner_radius as f32,
+            window_radius: self.window_spec.corner_radius as f32,
+            window_smoothing: self.window_spec.smoothing as f32,
+            section_merge: self.section_merge as f32,
+            fillet_cap: self.fillet_cap() as f32,
+            covered: self.covered,
+            labels,
+        })
     }
     /// Raw reference field (not monitor clipping). Distant reference window has no effect.
     pub fn sample(&self, x: f64, y: f64) -> f64 {

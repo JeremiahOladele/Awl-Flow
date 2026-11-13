@@ -190,3 +190,17 @@ $exitMax = Get-Content $logMaxRestore | Select-String "exit presents=(\d+) commi
 Write-Host "Scenario 1 $exitMax"
 $exitDrag = Get-Content $logDrag | Select-String "exit presents=(\d+) commits=(\d+)"
 Write-Host "Scenario 2 $exitDrag"
+
+# The frozen pacing gate is computed from the retained per-chain statistics,
+# never inferred from prose.  Keep both JSON receipts even when either fails.
+$pacingTool = Join-Path $PSScriptRoot "analyze-b3-pacing.ps1"
+$maxPacing = "$logDir/pacing-maximize-restore.json"
+$dragPacing = "$logDir/pacing-scripted-drag.json"
+& $pacingTool -Log $logMaxRestore -Output $maxPacing
+$maxPacingExit = $LASTEXITCODE
+& $pacingTool -Log $logDrag -Output $dragPacing
+$dragPacingExit = $LASTEXITCODE
+Write-Host "Pacing receipts: $maxPacing (exit $maxPacingExit), $dragPacing (exit $dragPacingExit)"
+if ($maxPacingExit -ne 0 -or $dragPacingExit -ne 0) {
+    throw "Frozen per-chain pacing gate failed; see pacing JSON receipts."
+}

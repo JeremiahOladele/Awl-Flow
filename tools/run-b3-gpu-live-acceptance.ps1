@@ -7,6 +7,7 @@
 
 param(
     [string]$LogDirectory = "docs/evidence/b3-gpu-round2",
+    [int]$MaxRestoreCycles = 12,
     # Round 3's owner-authorized untraced comparison reports distributions but
     # does not reinterpret the frozen traced pacing gate.
     [switch]$SkipPacingGate
@@ -60,9 +61,10 @@ Write-Host "Starting Awl-Rust-Dev (GPU mode)..."
 $awlProc = Start-Process -FilePath ".\target\release\Awl-Rust-Dev.exe" -ArgumentList "--config config/b3-sections.toml --log $logMaxRestore" -PassThru
 Start-Sleep -Milliseconds 1200
 
-# Perform 12 maximize/restore cycles (each cycle produces ~10-15 animation steps)
-Write-Host "Running 12 maximize/restore cycles..."
-for ($cycle = 0; $cycle -lt 12; $cycle++) {
+# Perform configurable maximize/restore cycles. The Round 3 untraced
+# comparison asks for enough cycles to retain at least 200 observed updates.
+Write-Host "Running $MaxRestoreCycles maximize/restore cycles..."
+for ($cycle = 0; $cycle -lt $MaxRestoreCycles; $cycle++) {
     [NativeMethods]::ShowWindow($fixtureHwnd, 3) | Out-Null # SW_MAXIMIZE
     Start-Sleep -Milliseconds 400
     [NativeMethods]::ShowWindow($fixtureHwnd, 9) | Out-Null # SW_RESTORE

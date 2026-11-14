@@ -699,6 +699,10 @@ struct ExactRegionState {
     pending: Option<ExactRegionRequest>,
     shutdown: bool,
     wake_hwnd: isize,
+    /// The worker is deliberately capped at one thread. During visible motion it
+    /// yields CPU time to the UI/render thread; exact latest-only work still
+    /// completes after settling.
+    lower_priority: bool,
 }
 pub struct ExactRegionWorker {
     state: Arc<(Mutex<ExactRegionState>, Condvar)>,
@@ -712,14 +716,16 @@ impl ExactRegionWorker {
                 pending: None,
                 shutdown: false,
                 wake_hwnd: wake_hwnd.0 as isize,
+                lower_priority: false,
             }),
             Condvar::new(),
         ));
         let worker_state = state.clone();
         let (sender, receiver) = mpsc::channel();
         let thread = std::thread::spawn(move || {
+            let mut lowered = false;
             loop {
-                let request = {
+                let (request, lower_priority) = {
                     let (lock, condition) = &*worker_state;
                     let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
                     while state.pending.is_none() && !state.shutdown {
@@ -728,8 +734,25 @@ impl ExactRegionWorker {
                     if state.shutdown {
                         return;
                     }
-                    state.pending.take().expect("pending exact-region request")
+                    (
+                        state.pending.take().expect("pending exact-region request"),
+                        state.lower_priority,
+                    )
                 };
+                if lower_priority != lowered {
+                    unsafe {
+                        let priority = if lower_priority {
+                            windows::Win32::System::Threading::THREAD_PRIORITY_BELOW_NORMAL
+                        } else {
+                            windows::Win32::System::Threading::THREAD_PRIORITY_NORMAL
+                        };
+                        let _ = windows::Win32::System::Threading::SetThreadPriority(
+                            windows::Win32::System::Threading::GetCurrentThread(),
+                            priority,
+                        );
+                    }
+                    lowered = lower_priority;
+                }
                 let started = std::time::Instant::now();
                 let result = FrameGeometry::from_field(request.outer, request.dpi, &request.field)
                     .map_err(str::to_owned)
@@ -798,6 +821,17 @@ impl ExactRegionWorker {
     pub fn set_wake_hwnd(&self, wake_hwnd: HWND) {
         let (lock, _) = &*self.state;
         lock.lock().unwrap_or_else(|p| p.into_inner()).wake_hwnd = wake_hwnd.0 as isize;
+    }
+    /// There is one worker (therefore always <= the approved two-thread cap).
+    /// This only changes OS scheduling priority; it never changes field math,
+    /// latest-only coalescing, or the exact settled region.
+    pub fn set_motion_active(&self, active: bool) {
+        let (lock, condition) = &*self.state;
+        let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
+        if state.lower_priority != active {
+            state.lower_priority = active;
+            condition.notify_one();
+        }
     }
     pub fn submit(
         &self,

@@ -533,6 +533,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let mut rebuilt_tiles = 0usize;
                 let mut profile = None;
                 if renderer.gpu_active() {
+                    // One exact-region worker stays below normal priority while
+                    // either finite section motion or an interactive window drag
+                    // is active. It returns to normal at settle.
+                    exact_regions.set_motion_active(section_moving || tracker.move_size_active());
                     if !region_conservative[i] {
                         (build, install) =
                             overlays[i].apply_motion_region(&motion_regions[i], &opaque)?;

@@ -312,7 +312,6 @@ impl Renderer {
             }
             self.composition.Commit()?;
             self.commits += 1;
-            self.composition.WaitForCommitCompletion()?;
             Ok(FrameScene {
                 _target: target,
                 _root: root,
@@ -369,9 +368,6 @@ impl Renderer {
             }
             self.composition.Commit()?;
             self.commits += 1;
-            let commit_wait = std::time::Instant::now();
-            self.composition.WaitForCommitCompletion()?;
-            wait += commit_wait.elapsed().as_nanos();
         }
         self.last_present_wait_ns = wait;
         self.last_draw_ns = total
@@ -447,7 +443,6 @@ impl Renderer {
             self.gpu.as_ref().unwrap().end_timing();
             self.composition.Commit()?;
             self.commits += 1;
-            self.composition.WaitForCommitCompletion()?;
             self.last_gpu_ns = self.gpu.as_ref().and_then(|gpu| gpu.read_timing());
             Ok(FrameScene {
                 _target: target,
@@ -530,9 +525,6 @@ impl Renderer {
             self.gpu.as_ref().unwrap().end_timing();
             self.composition.Commit()?;
             self.commits += 1;
-            let commit = std::time::Instant::now();
-            self.composition.WaitForCommitCompletion()?;
-            wait += commit.elapsed().as_nanos();
             self.last_gpu_ns = self.gpu.as_ref().and_then(|gpu| gpu.read_timing());
         }
         self.last_path_ns = 0;

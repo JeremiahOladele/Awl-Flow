@@ -1,6 +1,6 @@
 # Awl progress
 
-Updated: 2026-11-13. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE and STOPPED on a frozen Round 2 gate failure.** The narrow D071 recovery fix completed, but independent audit of the retained per-chain statistics found active intervals above the 2x pacing limit. The planned physical click, snap, virtual-desktop and Explorer-restart checks were not started after that failure. B4 onward unauthorized.
+Updated: 2026-11-14. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE with a frozen Round 2 pacing failure.** The narrow D071 recovery fix completed, but independent audit of the retained per-chain statistics found active intervals above the 2x pacing limit. The owner subsequently reported PASS for physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart on binary `DD476694`; these were not agent-scripted checks. B4 onward unauthorized.
 
 
 
@@ -225,6 +225,6 @@ The Round 2 binary is preserved at `target/b3-gpu-round2/Awl-Rust-Dev-DD476694.e
 7. **Input/exact region and labels OPEN**: existing tests do not exercise the background worker's simplified/coalesced settled region or GPU label composition as claimed. The drag settle exact-region build was 172.592ms off the render thread and install 0.269ms; this remains a reported B2-path observation.
 8. **Memory MEASURED ONLY**: 49.14 MiB working set, 23.19 MiB private, ~7.39 MiB bounded texture accounting. The ~18 MiB log value is adapter-wide, not Awl-attributed, and the frozen protocol defined no new memory target.
 
-Per the frozen rule, no rescue work or remaining manual lifecycle/input testing followed. Full corrected report: [B3_GPU_REPORT.md](B3_GPU_REPORT.md); independent evidence audit: [adversarial-audit.md](evidence/b3-gpu-round2/adversarial-audit.md). **B3 remains NOT DONE; B4 remains unauthorized.**
+Per the frozen rule, no rescue work followed. The owner subsequently reported PASS for physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart on binary `DD476694`; that evidence is owner-reported only, not agent-scripted, and no push-back smoothness/hitching observation was supplied. Full corrected report: [B3_GPU_REPORT.md](B3_GPU_REPORT.md); independent evidence audit: [adversarial-audit.md](evidence/b3-gpu-round2/adversarial-audit.md). **B3 remains NOT DONE; B4 remains unauthorized.**
 
 Separate current-source verification on 2026-11-13 passed 64 enabled workspace tests (10 native/hardware tests ignored by the default command), strict all-target Clippy, formatting, whitespace and release build. The fresh build hash `68688FCE90813290C4F3F8CB454EFFC39F7D6070C921F60617736FD07E035B66` is not the measured Round 2 binary and inherits none of its runtime evidence.

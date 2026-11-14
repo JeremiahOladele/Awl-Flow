@@ -23,7 +23,7 @@ The initial 2026-11-10 summary incorrectly said that all automated gates passed.
 | **Settled Idle** | 0 additional presents/commits over a marked settled interval | Runner retained final totals only; it did not take before/after counter snapshots | **NOT MEASURED AS SPECIFIED** |
 | **Settled Memory Footprint** | Report working set/private bytes/texture and GPU memory; no new target | Working set 49.14 MiB and private 23.19 MiB were reported; bounded texture accounting ~7.39 MiB; logged GPU usage is adapter-wide | **MEASURED / ATTRIBUTION LIMITED** |
 | **GPU Timestamp Scalability** | Production shader + D2D labels at 1600x900, 2560x1440, 3840x2160 | 1600x900: 3.42ms; 2560x1440: 4.46ms; 3840x2160: 8.20ms (covered: 0.62ms) | **MEASURED** |
-| **Owner Manual Lifecycle & Input** | Snap/unsnap, virtual-desktop switch, Explorer restart, physical click during motion | Not run after audited frozen-gate failure | **NOT RUN — STOP RULE** |
+| **Owner Manual Lifecycle & Input** | Snap/unsnap, virtual-desktop switch, Explorer restart, physical click during motion | Owner reported all four cases worked on binary `DD476694`; this was not agent-scripted or video-recorded | **OWNER-REPORTED PASS** |
 
 ---
 
@@ -130,6 +130,6 @@ These values are reported observations. The frozen protocol defined no new memor
 
 ## 6. Stop disposition
 
-The measured binary is preserved as `target/b3-gpu-round2/Awl-Rust-Dev-DD476694.exe` with SHA-256 `DD476694CCB7D1A6B7339C7285F90D469572AC7AECA9DD60C6AC032A83AC07BA`. The physical click-during-motion, snap/unsnap, virtual-desktop and Explorer-restart checks remain **NOT RUN** because the frozen pacing gate failed. B3 is not DONE and B4 remains unauthorized.
+The measured binary is preserved as `target/b3-gpu-round2/Awl-Rust-Dev-DD476694.exe` with SHA-256 `DD476694CCB7D1A6B7339C7285F90D469572AC7AECA9DD60C6AC032A83AC07BA`. The owner subsequently reported that physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart all worked. This is owner-reported evidence only: no agent-scripted capture or video is claimed. No separate observation about push-back smoothness or hitching was supplied, so none is claimed. The frozen pacing failure remains open. B3 is not DONE and B4 remains unauthorized.
 
 Current source health was checked separately on 2026-11-13: 64 enabled workspace tests passed (10 native/hardware tests ignored by the default command), strict all-target Clippy passed, formatting and whitespace checks passed, and the release build succeeded. That fresh build has SHA-256 `68688FCE90813290C4F3F8CB454EFFC39F7D6070C921F60617736FD07E035B66`; it is preserved separately and does not inherit the Round 2 runtime measurements.

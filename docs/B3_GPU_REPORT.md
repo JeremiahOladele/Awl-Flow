@@ -19,8 +19,9 @@ on the owner's untraced machine. Full receipt and limits:
 [Round 3 pacing-trace review](evidence/b3-gpu-round3/PACING_TRACE_REVIEW.md).
 
 Round 3's other requested protocol tools/results are not claimed complete:
-the failed first frozen gate stops the authorized measurement round. B3 is
-**IN PROGRESS / NOT DONE**; B4 remains unauthorized.
+the failed first frozen gate stopped the authorized measurement round. The
+later bounded D076 closeout below records B3 as **CLOSED NOT DONE**; B4
+remains unauthorized.
 
 ## D076 bounded post-trace change and B3 closeout — 2026-11-14
 

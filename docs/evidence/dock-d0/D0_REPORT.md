@@ -2,6 +2,21 @@
 
 Status: **D0a IN PROGRESS (owner-requested corrections); D0b IN PROGRESS — no D1 authorization implied.**
 
+### Blocker receipt — WIC crate feature
+
+Attempting the required native WIC implementation produced:
+
+```
+error[E0432]: unresolved import `windows::Win32::Graphics::Imaging`
+note: item configured out behind feature `Win32_Graphics_Imaging`
+```
+
+The workspace's existing `windows` feature list does not include
+`Win32_Graphics_Imaging`. Per the owner rule requiring approval before a new
+crate feature, D0 cannot produce the required WIC PNG/composites until the
+owner authorizes adding that existing `windows` crate feature. No dependency
+would be added. The source was restored to buildable state after this probe.
+
 ## Current progress / exact next step
 
 The first D0a extraction evidence is retained, but its PNG, empirical

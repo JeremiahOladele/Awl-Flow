@@ -1,6 +1,17 @@
 # D0 dock spike report
 
-Status: **D0a DONE; D0b IN PROGRESS — no D1 authorization implied.**
+Status: **D0a IN PROGRESS (owner-requested corrections); D0b IN PROGRESS — no D1 authorization implied.**
+
+## Current progress / exact next step
+
+The first D0a extraction evidence is retained, but its PNG, empirical
+premultiplication/composite, and live-window identity requirements remain
+open. Next: extend `crates/platform/examples/dock_d0_icons.rs` using native
+WIC PNG encoding, test every extracted BGRA pixel for `B,G,R <= A`, emit dark
+and light composites, and query public live fixture/classic/packaged HWNDs via
+`SHGetPropertyStoreForWindow` and process `GetApplicationUserModelId` without
+logging titles. Then add the purpose-built D0b no-activate overlay/fixture and
+run only its harmless windows. No D1 product code is permitted.
 
 ## D0a icon extraction — DONE
 

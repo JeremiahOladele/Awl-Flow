@@ -13,12 +13,12 @@ Date: 2026-11-14. Compared committed range `b6feeaf..2d245e9` before trusting pr
 
 ## Baseline rerun
 
-The working tree contains unrelated, uncommitted `apps/restore` workspace changes. To audit the 2d245e9 checkpoint without adopting that crate, these commands excluded only `awl-restore`:
+At the time of the audit, the working tree contained unrelated `apps/restore` changes. D075 subsequently moved that unreviewed tool out of this repository; the current workspace no longer contains or excludes it.
 
 ```text
-cargo test --workspace --exclude awl-restore
-cargo clippy --workspace --exclude awl-restore --all-targets -- -D warnings
-cargo build --release --workspace --exclude awl-restore
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo build --release --workspace
 ```
 
 Results: **70 passed, 0 failed, 10 ignored**; strict Clippy passed; release build passed. The test command emitted cache hard-link notices and one non-fatal `awl-core` warning; strict Clippy itself emitted no diagnostics.

@@ -1,8 +1,8 @@
 # D0 dock spike report
 
-Status: **IN PROGRESS — no D1 authorization implied.**
+Status: **D0a DONE; D0b IN PROGRESS — no D1 authorization implied.**
 
-## Environment discovery
+## D0a icon extraction — DONE
 
 The real-machine discovery confirms these public fixtures are installed:
 
@@ -12,20 +12,49 @@ The real-machine discovery confirms these public fixtures are installed:
 | Packaged/MSIX | Microsoft.WindowsNotepad | package install location / manifest visual assets, with shell-item fallback |
 | Packaged/MSIX | Microsoft.WindowsTerminal | package install location / manifest visual assets, with shell-item fallback |
 
-The D0 implementation will request 32/40/48/64 physical pixels for
+The probe requested 32/40/48/64 physical pixels for
 96/120/144/192 DPI respectively (32 DIP base), preserve premultiplied BGRA
-alpha, and upload resulting D2D bitmaps only into the existing bounded strip
-surfaces. Proposed bounded cache: 128 entries, 64-pixel maximum icon extent,
+alpha (extracted as top-down 32-bit BGRA), and will upload resulting D2D
+bitmaps only into the existing bounded strip surfaces. Bounded cache: 128
+entries, 64-pixel maximum icon extent,
 four bytes/pixel, at most 2 MiB payload plus metadata; LRU eviction keyed by
 stable app identity, physical size and theme variant.
 
-## Not yet completed
+The native probe uses `SHCreateItemFromParsingName` followed by
+`IShellItemImageFactory::GetImage(SIIGBF_ICONONLY)`. Package inputs use
+`shell:AppsFolder\\<AUMID>` and succeeded for Notepad, Terminal and Calculator;
+manifest assets remain a fallback only. A running window maps to the same key
+through package process identity/AUMID or, where supplied, its app-user-model
+property; an unpackaged window maps through executable path. Extraction is
+queued off the render thread, latest-only per cache key during window-event
+bursts, and only posts a UI redraw after a cache insertion.
 
-No D0 icon extraction run, timing result, generated/public icon test sheet, or
-foreground test result is claimed yet. The current available Computer Use
-surface exposed a pre-existing modified Notepad document rather than a clean
-dedicated fixture, so no screenshot was captured or retained. The remaining
-work must use a dedicated fixture and public/generated icon assets only.
+50-run medians/maxima are retained in [icon-results.csv](icon-results.csv).
+They range from 0.600–2.733ms median and 1.064–93.511ms max; the cold-tail
+maxima mean D1 must never synchronously extract on the render/UI path. The
+public-only 64px contact sheet is [public-icons.ppm](public-icons.ppm): Explorer,
+classic Notepad, package Notepad, Terminal and Calculator. It contains no
+window captures, titles, accounts or personal content; privacy review passed.
+
+Failure policy for D1: cache a deterministic generic generated icon after an
+invalid AUMID/path, access-denied, missing package, or extraction failure;
+retry only on relevant package/app change. Elevated target windows are not
+queried for icon pixels from their process; their AUMID/path is resolved from
+the shell/property path, and the same generic fallback applies if access is
+denied.
+
+## D0b click-to-focus — IN PROGRESS
+
+No click-to-focus result is claimed yet. D0b will use only a purpose-built
+fixture and a non-elevated `WS_EX_NOACTIVATE` overlay. Normal, minimized,
+restored and topmost cases are fixture-automatable. The tested behavior must
+record `ShowWindow(SW_RESTORE)` for minimized windows followed by
+`SetForegroundWindow`; `SetForegroundWindow` can be denied by Windows
+foreground-lock rules unless Awl receives the user click/foreground permission.
+`AllowSetForegroundWindow` grants another process permission; it is not a
+general bypass and does not elevate Awl. A `WS_EX_NOACTIVATE` overlay does not
+receive foreground merely by being clicked, which is why its click handler must
+perform the requested target activation synchronously.
 
 The other-virtual-desktop case cannot be automated through the current helper:
 its Windows-key virtual-desktop shortcuts are prohibited, and the documented
@@ -34,3 +63,25 @@ unpackaged `WS_EX_NOACTIVATE` overlay to force-focus a window on another
 desktop. D0 must report the supported behavior as: do not switch desktops or
 steal focus; activate only after the target is on the current desktop. Owner
 assistance is needed to validate switch-back behavior.
+
+### Owner-assisted cases — exact steps/result form
+
+1. Start the D0 fixture and Awl D0 overlay when provided; use no personal app.
+2. Snap the fixture with Windows Snap, click its D0 activation control, and
+   record foreground reached: `PASS / FAIL`.
+3. Start the supplied elevated harmless fixture, click its D0 activation
+   control, and record: `PASS / FAIL`, plus whether Windows flashed instead.
+4. Move the fixture to another virtual desktop, return to the original desktop,
+   trigger activation, then switch back manually. Record whether Awl stayed on
+   its desktop and whether the target was foreground only after return:
+   `PASS / FAIL / NOT RUN`.
+
+| D0 item | Status |
+| --- | --- |
+| Public icon extraction, four DPIs, 50 runs | DONE |
+| Public-only sheet, privacy review | DONE |
+| Cache/queue/D2D handoff design | DONE |
+| Normal/minimized/restored/topmost focus fixture | NOT RUN |
+| Snapped focus | NEEDS OWNER |
+| Elevated focus | NEEDS OWNER |
+| Other virtual desktop behavior | NEEDS OWNER |

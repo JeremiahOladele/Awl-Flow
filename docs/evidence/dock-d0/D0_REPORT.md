@@ -2,6 +2,13 @@
 
 Status: **D0a IN PROGRESS (owner-requested corrections); D0b IN PROGRESS — no D1 authorization implied.**
 
+**Alpha finding:** the D0 WIC sheet audit found **517** real shell-extracted
+BGRA pixels with a colour channel greater than alpha. The standalone sheet
+premultiplied those pixels and verified **0** violations afterward. D1 must
+always premultiply shell-extracted icon pixels before D2D upload. Correct
+public-only outputs are `public-icons.png`, `public-icons-dark.png`, and
+`public-icons-light.png`; the old PPM is superseded and must be removed.
+
 ### Blocker receipt — WIC crate feature
 
 Attempting the required native WIC implementation produced:

@@ -8,6 +8,7 @@
 param(
     [string]$LogDirectory = "docs/evidence/b3-gpu-round2",
     [int]$MaxRestoreCycles = 12,
+    [int]$DragSteps = 200,
     # Round 3's owner-authorized untraced comparison reports distributions but
     # does not reinterpret the frozen traced pacing gate.
     [switch]$SkipPacingGate
@@ -105,9 +106,9 @@ Write-Host "Starting Awl-Rust-Dev (GPU mode)..."
 $awlProc = Start-Process -FilePath ".\target\release\Awl-Rust-Dev.exe" -ArgumentList "--config config/b3-sections.toml --log $logDrag" -PassThru
 Start-Sleep -Milliseconds 1200
 
-# Perform 200 smooth drag steps across top border
-Write-Host "Exercising 200 smooth drag steps across top border..."
-for ($step = 0; $step -lt 200; $step++) {
+# Perform configurable smooth drag steps across top border.
+Write-Host "Exercising $DragSteps smooth drag steps across top border..."
+for ($step = 0; $step -lt $DragSteps; $step++) {
     $x = 120 + ($step * 3)
     $y = 12
     [NativeMethods]::SetWindowPos($fixtureHwnd, [IntPtr]::Zero, $x, $y, 800, 500, 0x0014) | Out-Null

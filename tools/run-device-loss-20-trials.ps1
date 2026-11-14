@@ -1,3 +1,7 @@
+param(
+    [string]$LogPath = "docs/evidence/b3-gpu-round2/device-loss-20-trials.log"
+)
+
 # Automated test for Gate 3: 20 consecutive injected device loss trials during active motion
 $ErrorActionPreference = "Stop"
 
@@ -15,7 +19,6 @@ Write-Host "Ensuring clean state..."
 & .\target\release\examples\b2_window_fixture.exe --quit 2>$null
 Start-Sleep -Milliseconds 500
 
-$logPath = "docs/evidence/b3-gpu-round2/device-loss-20-trials.log"
 if (Test-Path $logPath) { Remove-Item $logPath }
 
 Write-Host "Starting dedicated test fixture..."

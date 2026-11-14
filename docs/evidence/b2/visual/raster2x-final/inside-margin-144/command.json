@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\jerem\\Desktop\\Awl-Rust\\target\\b2-raster2x\\Awl-Rust-Dev.exe",
+  "argv": [
+    "--export",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\raster2x-final\\inside-margin-144\\native.bgra",
+    "--config",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\inside-margin.toml",
+    "--window-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\inside-margin.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\inside-margin.opaque.json",
+    "--width",
+    "1440",
+    "--height",
+    "810",
+    "--dpi",
+    "144",
+    "--log",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\raster2x-final\\inside-margin-144\\export.log"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\jerem\\Desktop\\Awl-Rust\\target\\b2-visual-tiled\\Awl-Rust-Dev.exe",
+  "argv": [
+    "--export",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\tiled\\gap-plus-window-120\\native.bgra",
+    "--config",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\gap-plus-window.toml",
+    "--window-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\gap-plus-window.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\gap-plus-window.opaque.json",
+    "--width",
+    "1200",
+    "--height",
+    "675",
+    "--dpi",
+    "120",
+    "--log",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\tiled\\gap-plus-window-120\\export.log"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\jerem\\Desktop\\Awl-Rust\\target\\b2-visual-tiled\\Awl-Rust-Dev.exe",
+  "argv": [
+    "--export",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\tiled\\bottom-right-corner-120\\native.bgra",
+    "--config",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\bottom-right-corner.toml",
+    "--window-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\bottom-right-corner.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\bottom-right-corner.opaque.json",
+    "--width",
+    "1200",
+    "--height",
+    "675",
+    "--dpi",
+    "120",
+    "--log",
+    "C:\\Users\\jerem\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\tiled\\bottom-right-corner-120\\export.log"
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "fixture": "right-bite",
+  "dpi": 144,
+  "width": 1440,
+  "height": 810,
+  "source_sha256": "907bf05a720165bb1fbaab2b9415a43778599aa91662b857337f6b0b38781a24",
+  "reference": "8x8 physical-pixel supersampling of original-script window math plus explicitly tagged full-cover/opaque exclusion policy; opaque tint; no labels",
+  "native": "production D2D raw premultiplied BGRA readback",
+  "contour_comparison": "Actual production polygon segments vs original-script zero contours on independent0.25physicalpixel grid with field bisection; viewport/tile clips excluded. Thresholds unchanged.",
+  "iou": 0.9998968487286606,
+  "disputed_pixels": 16,
+  "disputed_farther_than_one_pixel": 0,
+  "far_disputes": [],
+  "alpha_mae": 0.0037011316872427986,
+  "boundary_alpha_mae": 0.5277506112469438,
+  "contour_max_px": 0.018621150202170558,
+  "contour_p99_px": 0.005885869517508899,
+  "thresholds": {
+    "iou": 0.995,
+    "alpha_mae": 2,
+    "boundary_alpha_mae": 16,
+    "contour_max_px": 0.5,
+    "contour_p99_px": 0.25,
+    "far_disputed": 0
+  },
+  "worst_contour": {
+    "distance": 0.018621150202170558,
+    "point": [
+      1405.5000004768372,
+      625.5
+    ]
+  },
+  "pass": true,
+  "alpha50_vs_pixel_sampled_field": {
+    "max_px": 0.5126984186588288,
+    "p99_px": 0.11195970358668712,
+    "worst": {
+      "distance": 0.5126984186588288,
+      "point": [
+        1439.5,
+        598.2333333273729
+      ]
+    },
+    "note": "Diagnostic coverage statistic, not a geometric-zero contour distance"
+  },
+  "native_geometry_segments": 3926,
+  "reference_geometry_segments": 15698,
+  "native_topology": {
+    "foreground_components_8connected": 1,
+    "interior_holes_4connected": 0
+  },
+  "reference_topology": {
+    "foreground_components_8connected": 1,
+    "interior_holes_4connected": 0
+  },
+  "topology_pass": true,
+  "full_cover_suppressed": false,
+  "opaque_exclusion_policy": false,
+  "crops": [
+    {
+      "name": "top-left",
+      "x": 0,
+      "y": 0,
+      "width": 108,
+      "height": 108,
+      "alpha_mae": 0.06498628257887518,
+      "boundary_alpha_mae": 2.7364620938628157,
+      "iou": 0.9994444444444445,
+      "disputed_pixels": 4,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.008223352643884844,
+      "contour_p99_px": 0.006719741847953921
+    },
+    {
+      "name": "top-right",
+      "x": 1332,
+      "y": 0,
+      "width": 108,
+      "height": 108,
+      "alpha_mae": 0.051354595336076815,
+      "boundary_alpha_mae": 2.1624548736462095,
+      "iou": 0.999722145040289,
+      "disputed_pixels": 2,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.008223352643862234,
+      "contour_p99_px": 0.00671974184798035
+    },
+    {
+      "name": "bottom-right",
+      "x": 1332,
+      "y": 702,
+      "width": 108,
+      "height": 108,
+      "alpha_mae": 0.06198559670781893,
+      "boundary_alpha_mae": 2.6101083032490973,
+      "iou": 0.9995831017231795,
+      "disputed_pixels": 3,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.00822335264387982,
+      "contour_p99_px": 0.006719741847974299
+    },
+    {
+      "name": "bottom-left",
+      "x": 0,
+      "y": 702,
+      "width": 108,
+      "height": 108,
+      "alpha_mae": 0.05864197530864197,
+      "boundary_alpha_mae": 2.4693140794223827,
+      "iou": 0.999722145040289,
+      "disputed_pixels": 2,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.00822335264390243,
+      "contour_p99_px": 0.0067197418479478235
+    },
+    {
+      "name": "window-0-top-left",
+      "x": 1221,
+      "y": 186,
+      "width": 108,
+      "height": 108,
+      "alpha_mae": 0,
+      "boundary_alpha_mae": 0,
+      "iou": 1,
+      "disputed_pixels": 0,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0,
+      "contour_p99_px": 0
+    },
+    {
+      "name": "window-0-top-right",
+      "x": 1332,
+      "y": 186,
+      "width": 108,
+      "height": 108,
+      "alpha_mae": 0.0637002743484225,
+      "boundary_alpha_mae": 3.0450819672131146,
+      "iou": 0.9985559566787003,
+      "disputed_pixels": 2,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.018621150202150456,
+      "contour_p99_px": 0.014576239528089376
+    },
+    {
+      "name": "window-0-bottom-right",
+      "x": 1332,
+      "y": 546,
+      "width": 108,
+      "height": 108,
+      "alpha_mae": 0.06944444444444445,
+      "boundary_alpha_mae": 3.319672131147541,
+      "iou": 0.9978308026030369,
+      "disputed_pixels": 3,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.018621150202170558,
+      "contour_p99_px": 0.014576239528076988
+    },
+    {
+      "name": "window-0-bottom-left",
+      "x": 1221,
+      "y": 546,
+      "width": 108,
+      "height": 108,
+      "alpha_mae": 0,
+      "boundary_alpha_mae": 0,
+      "iou": 1,
+      "disputed_pixels": 0,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0,
+      "contour_p99_px": 0
+    }
+  ],
+  "crop_alpha_thresholds_pass": true
+}

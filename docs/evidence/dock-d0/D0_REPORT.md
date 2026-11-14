@@ -111,3 +111,11 @@ assistance is needed to validate switch-back behavior.
 | Snapped focus | NEEDS OWNER |
 | Elevated focus | NEEDS OWNER |
 | Other virtual desktop behavior | NEEDS OWNER |
+
+### Frozen gates for the correction run
+
+The public contact sheets must decode as 320 by 64 images with five horizontal
+64-pixel cells in probe order. The alpha sheet must retain transparency, and
+the dark and light composites must be opaque. Check every returned pixel in
+all 50 samples per fixture and DPI for B, G and R <= A. Record raw violations
+and require zero violations after any necessary premultiplication.

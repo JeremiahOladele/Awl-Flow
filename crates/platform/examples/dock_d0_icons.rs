@@ -10,7 +10,7 @@ use windows::{
         },
         UI::Shell::{IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF_ICONONLY},
     },
-    core::{Interface, PCWSTR},
+    core::PCWSTR,
 };
 
 struct Item {
@@ -120,11 +120,57 @@ fn main() -> Result<(), String> {
         ),
     )
     .map_err(|e| e.to_string())?;
-    // Public icon contact sheet: 5 64x64 cells, binary PPM generated from BGRA.
-    let mut ppm = format!("P6\n{} {}\n255\n", 64 * items.len(), 64).into_bytes();
-    for p in sheet.chunks_exact(4) {
-        ppm.extend([p[2], p[1], p[0]]);
+    for (suffix, background) in [("", None), ("-dark", Some(32)), ("-light", Some(240))] {
+        let mut pixels = Vec::with_capacity(sheet.len());
+        for y in 0..64 {
+            for icon in sheet.chunks_exact(64 * 64 * 4) {
+                for pixel in icon[y * 256..(y + 1) * 256].chunks_exact(4) {
+                    let alpha = u32::from(pixel[3]);
+                    for &value in &pixel[..3] {
+                        let value = u32::from(value);
+                        let result = match background {
+                            Some(bg) => (value + (bg * (255 - alpha) + 127) / 255).min(255),
+                            None if alpha == 0 => 0,
+                            None => ((value * 255 + alpha / 2) / alpha).min(255),
+                        };
+                        pixels.push(result as u8);
+                    }
+                    pixels.push(if background.is_some() { 255 } else { pixel[3] });
+                }
+            }
+        }
+        save_png(
+            &format!("docs/evidence/dock-d0/public-icons{suffix}.png"),
+            &pixels,
+        )
+        .map_err(|e| format!("{e:?}"))?;
     }
-    fs::write("docs/evidence/dock-d0/public-icons.ppm", ppm).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+fn save_png(path: &str, pixels: &[u8]) -> windows::core::Result<()> {
+    use windows::Win32::{
+        Graphics::Imaging::*,
+        System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+    };
+    unsafe {
+        let factory: IWICImagingFactory =
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let stream = factory.CreateStream()?;
+        let path = wide(path);
+        stream.InitializeFromFilename(PCWSTR(path.as_ptr()), 0x4000_0000)?;
+        let encoder = factory.CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())?;
+        encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
+        let mut frame = None;
+        encoder.CreateNewFrame(&mut frame, std::ptr::null_mut())?;
+        let frame = frame.expect("WIC PNG frame");
+        frame.Initialize(None)?;
+        frame.SetSize(320, 64)?;
+        let mut format = GUID_WICPixelFormat32bppBGRA;
+        frame.SetPixelFormat(&mut format)?;
+        assert_eq!(format, GUID_WICPixelFormat32bppBGRA);
+        frame.WritePixels(64, 320 * 4, pixels)?;
+        frame.Commit()?;
+        encoder.Commit()
+    }
 }

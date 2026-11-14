@@ -252,10 +252,6 @@ pub struct TrackedWindow {
     pub borderless: bool,
 }
 impl TrackedWindow {
-    fn taskbar_collapsed(&self) -> bool {
-        self.taskbar
-            && self.bounds.width.min(self.bounds.height) <= COLLAPSED_TASKBAR_MAX_THICKNESS_PX
-    }
     pub fn eligible(&self, yield_to_taskbar: bool) -> bool {
         self.visible
             && !self.minimized
@@ -263,7 +259,7 @@ impl TrackedWindow {
             && self.bounds.width > 0
             && self.bounds.height > 0
             && if self.taskbar {
-                yield_to_taskbar && !self.taskbar_collapsed()
+                yield_to_taskbar
             } else {
                 !self.tool && !self.shell
             }
@@ -505,6 +501,7 @@ impl Tracker {
             .values()
             .filter(|w| {
                 w.eligible(yield_to_taskbar)
+                    && !(w.taskbar && taskbar_collapsed_on_monitor(w.bounds, monitor))
                     && w.bounds.right().saturating_add(pad) > monitor.x
                     && w.bounds.bottom().saturating_add(pad) > monitor.y
                     && w.bounds.x.saturating_sub(pad) < monitor.right()
@@ -560,6 +557,17 @@ impl Tracker {
             })
             .collect()
     }
+}
+fn taskbar_collapsed_on_monitor(bounds: Rect, monitor: Rect) -> bool {
+    let left = bounds.x.max(monitor.x);
+    let top = bounds.y.max(monitor.y);
+    let right = bounds.right().min(monitor.right());
+    let bottom = bounds.bottom().min(monitor.bottom());
+    let visible_width = right.saturating_sub(left);
+    let visible_height = bottom.saturating_sub(top);
+    visible_width > 0
+        && visible_height > 0
+        && visible_width.min(visible_height) <= COLLAPSED_TASKBAR_MAX_THICKNESS_PX
 }
 fn query(hwnd: HWND) -> Result<Option<TrackedWindow>> {
     unsafe {

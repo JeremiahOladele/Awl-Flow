@@ -123,7 +123,9 @@ fn collapsed_auto_hidden_taskbar_never_carves_but_revealed_taskbar_obeys_policy(
         x: 0,
         y: 898,
         width: 1600,
-        height: 2,
+        // Explorer's raw collapsed window may remain 48px high beyond the
+        // monitor edge; only its 2px intersection is actually visible.
+        height: 48,
     };
     tracker.observe(taskbar.clone()).unwrap();
     assert!(tracker.influences(monitor, 96, true, 14.).is_empty());

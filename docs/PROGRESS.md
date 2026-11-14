@@ -2,6 +2,10 @@
 
 Updated: 2026-11-14. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE with a frozen Round 2 pacing failure.** The narrow D071 recovery fix completed, but independent audit of the retained per-chain statistics found active intervals above the 2x pacing limit. The owner subsequently reported PASS for physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart on binary `DD476694`; these were not agent-scripted checks. B4 onward unauthorized.
 
+### D075 auto-hide taskbar correction — 2026-11-14
+
+**DONE as a separate bug fix; B3 remains IN PROGRESS.** The real auto-hidden Explorer taskbar reports an off-screen raw rectangle (`0,898,1600×48`) while only 2px intersects the monitor. Treating raw height as visible caused the full-width bottom bite after margin expansion. Production now excludes a taskbar whose monitor-visible thin dimension is <=8px; it continues to react through existing location-change events only. The pure test covers hidden/revealed and `yield_to_taskbar=true/false`; live read-only snapshots show collapsed final bites `true=0/false=0`, then revealed (`0,852,1600×48`) final bites `true=1/false=0`. No taskbar setting, registry, polling, work-area, or display change was made. Commits `c4807d4` and `1498c7c`.
+
 
 
 ## Current B2 closeout — 2026-10-21

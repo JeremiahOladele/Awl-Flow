@@ -450,6 +450,22 @@ fn native_taskbar_policy_snapshot() {
             w.eligible(true),
             w.eligible(false)
         );
+        let monitor = awl_platform::monitors()
+            .unwrap()
+            .into_iter()
+            .find(|m| {
+                w.bounds.x < m.bounds.right()
+                    && w.bounds.right() > m.bounds.x
+                    && w.bounds.y < m.bounds.bottom()
+                    && w.bounds.bottom() > m.bounds.y
+            })
+            .expect("taskbar overlaps a monitor")
+            .bounds;
+        println!(
+            "taskbar final_bites yield_true={} yield_false={}",
+            tracker.influences(monitor, 96, true, 14.).len(),
+            tracker.influences(monitor, 96, false, 14.).len()
+        );
         assert!(!w.eligible(false));
         assert_eq!(w.eligible(true), w.visible && !w.minimized && !w.cloaked);
     }

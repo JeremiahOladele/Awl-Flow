@@ -18,6 +18,9 @@ use windows::{
 };
 
 pub const TRACK_WAKE: u32 = WM_APP + 41;
+/// Explorer leaves an auto-hidden taskbar as a thin edge window.  It must not
+/// become a margin-inflated bite; a revealed/normal taskbar is materially wider.
+const COLLAPSED_TASKBAR_MAX_THICKNESS_PX: i32 = 8;
 static WAKE_PENDING: AtomicBool = AtomicBool::new(false);
 static TARGET: AtomicUsize = AtomicUsize::new(0);
 static SHELL_MESSAGE: AtomicU32 = AtomicU32::new(0);
@@ -249,6 +252,10 @@ pub struct TrackedWindow {
     pub borderless: bool,
 }
 impl TrackedWindow {
+    fn taskbar_collapsed(&self) -> bool {
+        self.taskbar
+            && self.bounds.width.min(self.bounds.height) <= COLLAPSED_TASKBAR_MAX_THICKNESS_PX
+    }
     pub fn eligible(&self, yield_to_taskbar: bool) -> bool {
         self.visible
             && !self.minimized
@@ -256,7 +263,7 @@ impl TrackedWindow {
             && self.bounds.width > 0
             && self.bounds.height > 0
             && if self.taskbar {
-                yield_to_taskbar
+                yield_to_taskbar && !self.taskbar_collapsed()
             } else {
                 !self.tool && !self.shell
             }

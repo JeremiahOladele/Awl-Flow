@@ -107,6 +107,41 @@ fn taskbar_exception_and_every_visibility_exclusion_are_explicit() {
 }
 
 #[test]
+fn collapsed_auto_hidden_taskbar_never_carves_but_revealed_taskbar_obeys_policy() {
+    let monitor = Rect {
+        x: 0,
+        y: 0,
+        width: 1600,
+        height: 900,
+    };
+    let mut tracker = Tracker::new();
+    let mut taskbar = window(30);
+    taskbar.taskbar = true;
+    taskbar.tool = true;
+    taskbar.shell = true;
+    taskbar.bounds = Rect {
+        x: 0,
+        y: 898,
+        width: 1600,
+        height: 2,
+    };
+    tracker.observe(taskbar.clone()).unwrap();
+    assert!(tracker.influences(monitor, 96, true, 14.).is_empty());
+    assert!(tracker.influences(monitor, 96, false, 14.).is_empty());
+
+    // EVENT_OBJECT_LOCATIONCHANGE refreshes the same record when Explorer reveals it.
+    taskbar.bounds = Rect {
+        x: 0,
+        y: 852,
+        width: 1600,
+        height: 48,
+    };
+    tracker.observe(taskbar).unwrap();
+    assert_eq!(tracker.influences(monitor, 96, true, 14.).len(), 1);
+    assert!(tracker.influences(monitor, 96, false, 14.).is_empty());
+}
+
+#[test]
 fn influence_order_dpi_conversion_and_monitor_exclusion_use_real_snapshot() {
     let mut tracker = Tracker::new();
     let monitor = Rect {

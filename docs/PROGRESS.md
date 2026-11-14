@@ -1,6 +1,6 @@
 # Awl progress
 
-Updated: 2026-11-14. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE with a frozen Round 2 pacing failure.** The narrow D071 recovery fix completed, but independent audit of the retained per-chain statistics found active intervals above the 2x pacing limit. The owner subsequently reported PASS for physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart on binary `DD476694`; these were not agent-scripted checks. B4 onward unauthorized.
+Updated: 2026-11-14. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE with frozen Round 2 and Round 3 pacing failures.** The owner-completed elevated Round 3 trace has 435 active updates; the committed per-chain analyzer finds 289/271/254/247 intervals above 2x on chains 0–3. PresentMon corroborates mean 72.54–73.11ms per-chain spacing. Direct timing supports render-thread/presentation-path delay rather than GPU saturation; no post-failure fix was made. [Trace receipt](evidence/b3-gpu-round3/PACING_TRACE_REVIEW.md). The owner subsequently reported PASS for physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart on binary `DD476694`; these were not agent-scripted checks. B4 onward unauthorized.
 
 ### D075 auto-hide taskbar correction — 2026-11-14
 

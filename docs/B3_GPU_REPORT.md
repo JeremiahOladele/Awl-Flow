@@ -1,4 +1,22 @@
-# B3-GPU Report — Round 2 Stop Report
+# B3-GPU Report — Round 2 and Round 3 Stop Report
+
+## Round 3 elevated pacing trace — 2026-11-14
+
+**FAIL / STOP.** The owner completed an elevated trace with official
+PresentMon 2.6.0. The committed active-segment analyzer records 435 active
+updates and fails all four composition chains: chains 0–3 have respectively
+289/271/254/247 active intervals above the frozen 2x limit, with maxima of
+78/77/95/91 refresh steps. PresentMon independently records mean present
+spacing of 72.54–73.11 ms per chain (maxima 1,260.59–2,297.38 ms), while GPU
+time is comparatively low (means 1.63–4.77 ms). The direct evidence points to
+render-thread/presentation-path delay; exact-region work is expensive at
+settle but is not established as the cause of the repeated active-motion
+failure. No post-failure fix was made. Full receipt and limits:
+[Round 3 pacing-trace review](evidence/b3-gpu-round3/PACING_TRACE_REVIEW.md).
+
+Round 3's other requested protocol tools/results are not claimed complete:
+the failed first frozen gate stops the authorized measurement round. B3 is
+**IN PROGRESS / NOT DONE**; B4 remains unauthorized.
 
 Date: 2026-11-10; independently audited 2026-11-13. **B3 remains IN PROGRESS / NOT DONE. Round 2 failed the frozen frame-pacing gate, so the pending manual checks were not started.**
 Under decision [D071](DECISIONS.md), the owner authorized option (a): a narrow device-loss recovery fix, then one fresh measurement round on the new binary. B4 onward remains strictly unauthorized.

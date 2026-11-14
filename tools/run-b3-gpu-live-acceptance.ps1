@@ -5,6 +5,13 @@
 # 4. Settled idle: 0 additional presents/commits
 # 5. Process memory (working set, private bytes) and texture bytes
 
+param(
+    [string]$LogDirectory = "docs/evidence/b3-gpu-round2",
+    # Round 3's owner-authorized untraced comparison reports distributions but
+    # does not reinterpret the frozen traced pacing gate.
+    [switch]$SkipPacingGate
+)
+
 $ErrorActionPreference = "Stop"
 
 Add-Type @"
@@ -34,7 +41,7 @@ Write-Host "=== B3-GPU Live Acceptance Test Suite ==="
 & .\target\release\examples\b2_window_fixture.exe --quit 2>$null
 Start-Sleep -Milliseconds 600
 
-$logDir = "docs/evidence/b3-gpu-round2"
+$logDir = $LogDirectory
 if (!(Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
 
 # ============================================================================
@@ -196,11 +203,15 @@ Write-Host "Scenario 2 $exitDrag"
 $pacingTool = Join-Path $PSScriptRoot "analyze-b3-pacing.ps1"
 $maxPacing = "$logDir/pacing-maximize-restore.json"
 $dragPacing = "$logDir/pacing-scripted-drag.json"
-& $pacingTool -Log $logMaxRestore -Output $maxPacing
-$maxPacingExit = $LASTEXITCODE
-& $pacingTool -Log $logDrag -Output $dragPacing
-$dragPacingExit = $LASTEXITCODE
-Write-Host "Pacing receipts: $maxPacing (exit $maxPacingExit), $dragPacing (exit $dragPacingExit)"
-if ($maxPacingExit -ne 0 -or $dragPacingExit -ne 0) {
-    throw "Frozen per-chain pacing gate failed; see pacing JSON receipts."
+if ($SkipPacingGate) {
+    Write-Host "Pacing gate intentionally not evaluated: this is the owner-authorized untraced before/after distribution comparison."
+} else {
+    & $pacingTool -Log $logMaxRestore -Output $maxPacing
+    $maxPacingExit = $LASTEXITCODE
+    & $pacingTool -Log $logDrag -Output $dragPacing
+    $dragPacingExit = $LASTEXITCODE
+    Write-Host "Pacing receipts: $maxPacing (exit $maxPacingExit), $dragPacing (exit $dragPacingExit)"
+    if ($maxPacingExit -ne 0 -or $dragPacingExit -ne 0) {
+        throw "Frozen per-chain pacing gate failed; see pacing JSON receipts."
+    }
 }

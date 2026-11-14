@@ -1,6 +1,6 @@
 # Awl progress
 
-Updated: 2026-11-14. **B2 DONE by owner acceptance with documented limits. B3 IN PROGRESS / NOT DONE with frozen Round 2 and Round 3 pacing failures.** The owner-completed elevated Round 3 trace has 435 active updates; the committed per-chain analyzer finds 289/271/254/247 intervals above 2x on chains 0–3. PresentMon corroborates mean 72.54–73.11ms per-chain spacing. Direct timing supports render-thread/presentation-path delay rather than GPU saturation; no post-failure fix was made. [Trace receipt](evidence/b3-gpu-round3/PACING_TRACE_REVIEW.md). The owner subsequently reported PASS for physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart on binary `DD476694`; these were not agent-scripted checks. B4 onward unauthorized.
+Updated: 2026-11-14. **B2 DONE by owner acceptance with documented limits. B3 CLOSED NOT DONE under D073/D076.** The frozen Round 3 WPR + PresentMon trace has 435 active updates and 289/271/254/247 above-2x chain intervals. WPR/PresentMon observer overhead on this Intel iGPU is likely but unproven; the analyzer's refresh-counter deltas also reflect event cadence, so the result does not alone prove a presentation stall untraced. D076's bounded no-wait/single-commit/lower-priority-worker change was compared untraced without a new pacing-gate claim and did not improve every distribution. Owner observation: normal use smooth, occasional fast-drag hitch. [Trace and closeout](B3_GPU_REPORT.md). B4 remains deferred and unauthorized.
 
 ### D075 auto-hide taskbar correction — 2026-11-14
 

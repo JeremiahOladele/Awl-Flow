@@ -37,10 +37,22 @@ full capture includes the prescribed final quiet period, so these PresentMon
 counts are corroboration rather than a replacement for the active-segment
 DXGI gate.
 
-## Diagnosis bounded by the collected data
+## Measurement limits and diagnosis bounded by the collected data
 
-The measured primary cause is render-thread / presentation-path delay, not
-GPU saturation:
+This failing run had WPR ETW tracing and PresentMon active simultaneously on
+an Intel integrated GPU. Retained untraced Round 2 logs have `total_us`
+medians around 14–17 ms, versus 28.959 ms in this trace. Observer overhead is
+therefore likely, but unproven: the data cannot separate tracing overhead from
+an on-machine pacing problem.
+
+The active-segment DXGI analyzer counts refresh-counter deltas between Awl
+updates. Consequently it reflects event/update cadence too (the scripted drag
+posts moves every 25 ms), not just presentation cadence. The values are a
+valid result of the frozen traced protocol, but do not by themselves prove a
+presentation stall on the owner's untraced desktop.
+
+The data are consistent with render-thread / presentation-path delay rather
+than GPU saturation:
 
 - Awl's 456 update `total_us` values have median 28.959 ms, p95 42.768 ms,
   p99 48.869 ms, and maximum 63.342 ms. 449/456 exceed 16 ms.
@@ -63,7 +75,7 @@ GPU saturation:
   scheduling/compositor attribution receipt. Therefore no DWM/compositor or
   OS scheduling contribution is claimed beyond the direct timing evidence.
 
-No presentation-order, worker-priority, label-rendering, field, strip-layout,
-or renderer change was made after this result. Such a change would require a
-new owner direction because the frozen gate failed and the authorized one
-measurement round is exhausted.
+The owner later authorized one bounded corrective change set, measured without
+WPR or PresentMon and explicitly not interpreted against this frozen pacing
+gate. Its results are retained in `untraced-comparison.json` and summarized in
+the B3 closeout report.

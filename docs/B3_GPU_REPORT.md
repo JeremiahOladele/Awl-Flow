@@ -8,15 +8,58 @@ updates and fails all four composition chains: chains 0–3 have respectively
 289/271/254/247 active intervals above the frozen 2x limit, with maxima of
 78/77/95/91 refresh steps. PresentMon independently records mean present
 spacing of 72.54–73.11 ms per chain (maxima 1,260.59–2,297.38 ms), while GPU
-time is comparatively low (means 1.63–4.77 ms). The direct evidence points to
+time is comparatively low (means 1.63–4.77 ms). This is consistent with
 render-thread/presentation-path delay; exact-region work is expensive at
 settle but is not established as the cause of the repeated active-motion
-failure. No post-failure fix was made. Full receipt and limits:
+failure. The run used WPR ETW and PresentMon simultaneously on an Intel iGPU;
+observer overhead is likely but unproven. The analyzer measures refresh deltas
+between Awl updates and therefore also reflects event cadence, including the
+25ms scripted-drag cadence; it does not by itself prove a presentation stall
+on the owner's untraced machine. Full receipt and limits:
 [Round 3 pacing-trace review](evidence/b3-gpu-round3/PACING_TRACE_REVIEW.md).
 
 Round 3's other requested protocol tools/results are not claimed complete:
 the failed first frozen gate stops the authorized measurement round. B3 is
 **IN PROGRESS / NOT DONE**; B4 remains unauthorized.
+
+## D076 bounded post-trace change and B3 closeout — 2026-11-14
+
+The owner authorized one small change set, explicitly **not a new pacing
+measurement round** and with no new frozen gates. It removes
+`WaitForCommitCompletion` from normal attach/redraw updates (it remains in
+device-loss release), presents all four chains before one `Commit`, and keeps
+the existing one-thread exact-region worker below normal priority during
+section/window motion. The worker is already capped at one thread (within the
+owner's maximum of two), retains latest-only coalescing, and returns to normal
+priority for exact settled regions. Field math, strip layout, labels, HWND
+count, dependencies, and all frozen thresholds are unchanged.
+
+Required regressions: the native motion-region test passed (one ignored
+hardware test, 0 misses), and a quick device-loss run logged 20 losses, 20 CPU
+fallbacks, and 20 recoveries. This is a quick recovery check, not a renewed
+claim that all losses occurred under >=90% active motion.
+
+The same live harness was run without WPR or PresentMon. It is a comparison of
+Awl's own distributions only; it makes no pass/fail statement about the old
+traced pacing gate. All samples are at least 200 per scenario.
+
+| Scenario | Run | `total_us` n / p50 / p99 / max (ms) | `work` n / p50 / p99 / max (ms) |
+| --- | --- | --- | --- |
+| Maximize/restore | retained pre-change | 303 / 16.560 / 19.070 / 22.920 | 303 / 2.140 / 4.140 / 5.050 |
+| Maximize/restore | post-change | 1,002 / 15.510 / 35.060 / 200.120 | 1,002 / 3.330 / 6.220 / 9.030 |
+| Scripted drag | retained pre-change | 203 / 14.250 / 27.380 / 48.140 | 203 / 2.050 / 5.210 / 13.860 |
+| Scripted drag | post-change | 208 / 19.150 / 40.140 / 43.810 | 208 / 3.310 / 4.960 / 6.320 |
+
+The comparison does not show an across-the-board improvement: maximize/restore
+median `total_us` is slightly lower but its tail is worse, and drag median and
+p99 `total_us` are worse. The owner is the visual judge of the occasional
+fast-drag hitch.
+
+**B3 is closed NOT DONE under D073/D076.** Known issues: the frozen pacing
+gate failed under WPR + PresentMon tracing; the owner observes an occasional
+fast-window-drag hitch despite normal use looking smooth; B4 is deferred and
+unauthorized; the 300-second idle ETW capture remains deferred to B4. No B4
+implementation was started.
 
 Date: 2026-11-10; independently audited 2026-11-13. **B3 remains IN PROGRESS / NOT DONE. Round 2 failed the frozen frame-pacing gate, so the pending manual checks were not started.**
 Under decision [D071](DECISIONS.md), the owner authorized option (a): a narrow device-loss recovery fix, then one fresh measurement round on the new binary. B4 onward remains strictly unauthorized.

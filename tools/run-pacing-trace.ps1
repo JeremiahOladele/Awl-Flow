@@ -9,7 +9,13 @@ if (-not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdent
 }
 if (!(Test-Path -LiteralPath $PresentMon)) { throw "PresentMon not found: $PresentMon" }
 
-$presentMonHelp = & $PresentMon --help 2>&1 | Out-String
+$savedErrorAction = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$presentMonHelp = (& $PresentMon --help 2>&1 | Out-String)
+$presentMonHelpExit = $LASTEXITCODE
+$ErrorActionPreference = $savedErrorAction
+# PresentMon 2.6 prints its help text then exits 1; its supported options,
+# rather than that conventional help exit code, determine suitability.
 if ($presentMonHelp -notmatch '--process_id' -or $presentMonHelp -notmatch '--output_file') {
     throw 'PresentMon must be the Console executable with --process_id and --output_file support; PresentMonService.exe is not a capture client.'
 }

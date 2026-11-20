@@ -9,3 +9,10 @@ yield_to_taskbar = true
 
 [theme]
 frame_color = "#18252d"
+
+[dock]
+edge = "bottom"
+from_pct = 35
+to_pct = 65
+depth = 76
+corner_radius = 20

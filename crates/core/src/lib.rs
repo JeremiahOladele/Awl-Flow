@@ -147,6 +147,7 @@ pub struct ShaderGuard {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShaderLabel {
+    pub dock_horizontal: Option<bool>,
     pub text: String,
     pub font_size_physical: f32,
     pub bounds_physical: [f32; 4],
@@ -196,6 +197,7 @@ pub struct BorderField {
     sections: Vec<Section>,
     section_merge: f64,
     section_nominal: Vec<f64>,
+    free_sections: Vec<Option<[f64; 4]>>,
     windows: Vec<[f64; 4]>,
     window_spec: WindowSpec,
     covered: bool,
@@ -386,6 +388,7 @@ impl BorderField {
             sections: Vec::new(),
             section_merge: 40.,
             section_nominal: Vec::new(),
+            free_sections: Vec::new(),
             windows: Vec::new(),
             window_spec: WindowSpec::default(),
             covered: false,
@@ -436,10 +439,40 @@ impl BorderField {
             }
         }
         self.section_nominal = sections.iter().map(|s| s.depth).collect();
+        self.free_sections = vec![None; sections.len()];
         self.sections = sections;
         self.section_merge = merge;
         Ok(self)
     }
+    /// Position and size in monitor-local DIPs. Moving a section replaces
+    /// its attached operand while preserving its label and union order.
+    pub fn with_free_section(
+        mut self,
+        index: usize,
+        center: [f64; 2],
+        size: [f64; 2],
+    ) -> Result<Self, &'static str> {
+        if index >= self.sections.len()
+            || !center[0].is_finite()
+            || !(0. ..=self.width).contains(&center[0])
+            || !center[1].is_finite()
+            || !(0. ..=self.height).contains(&center[1])
+            || !size[0].is_finite()
+            || !(2. ..=self.width).contains(&size[0])
+            || !size[1].is_finite()
+            || !(2. ..=self.height).contains(&size[1])
+        {
+            return Err("invalid free section position or size");
+        }
+        self.free_sections[index] = Some([center[0], center[1], size[0] / 2., size[1] / 2.]);
+        Ok(self)
+    }
+
+    fn section_bounds(&self, index: usize, outward: f64) -> [f64; 4] {
+        self.free_sections[index]
+            .unwrap_or_else(|| self.sections[index].bounds(self.width, self.height, outward))
+    }
+
     pub fn with_section_depths(mut self, depths: &[f64]) -> Result<Self, &'static str> {
         if depths.len() != self.sections.len()
             || depths
@@ -571,6 +604,15 @@ impl BorderField {
     pub fn fillet_cap(&self) -> f64 {
         self.spec.end_fillet.min(self.spec.thickness - 1.).max(0.)
     }
+    pub fn dock_contains(&self, x: f64, y: f64) -> bool {
+        self.sample(x, y) < 0.
+            && self.sections.iter().enumerate().any(|(index, section)| {
+                section.id == "dock"
+                    && section.label.is_empty()
+                    && rounded_box(x, y, self.section_bounds(index, 0.), section.corner_radius) < 0.
+            })
+    }
+
     pub fn shader_snapshot(&self, outer: Rect, dpi: u32) -> Result<ShaderField, &'static str> {
         if dpi == 0 {
             return Err("invalid shader DPI");
@@ -585,8 +627,9 @@ impl BorderField {
         let sections = self
             .sections
             .iter()
-            .map(|section| ShaderSection {
-                bounds: f4(section.bounds(self.width, self.height, 40.)),
+            .enumerate()
+            .map(|(index, section)| ShaderSection {
+                bounds: f4(self.section_bounds(index, 40.)),
                 radius: section.corner_radius as f32,
             })
             .collect::<Vec<_>>();
@@ -604,18 +647,36 @@ impl BorderField {
         let labels = self
             .sections
             .iter()
-            .map(|section| {
-                let b = section.bounds(self.width, self.height, 0.);
+            .enumerate()
+            .map(|(index, section)| {
+                let b = self.section_bounds(index, 0.);
+                let dock_horizontal = (section.id == "dock" && section.label.is_empty())
+                    .then_some(matches!(section.edge, Edge::Top | Edge::Bottom));
+                let mut bounds = [
+                    (b[0] - b[2]) * scale,
+                    (b[1] - b[3]) * scale,
+                    (b[0] + b[2]) * scale,
+                    (b[1] + b[3]) * scale,
+                ];
+                if dock_horizontal.is_some() {
+                    bounds = [
+                        bounds[0].floor().max(0.),
+                        bounds[1].floor().max(0.),
+                        bounds[2].ceil().min(outer.width as f64),
+                        bounds[3].ceil().min(outer.height as f64),
+                    ];
+                }
                 ShaderLabel {
+                    dock_horizontal,
                     text: section.label.clone(),
                     font_size_physical: 18. * scale as f32,
                     bounds_physical: [
-                        (outer.x as f64 + (b[0] - b[2]) * scale) as f32,
-                        (outer.y as f64 + (b[1] - b[3]) * scale) as f32,
-                        (outer.x as f64 + (b[0] + b[2]) * scale) as f32,
-                        (outer.y as f64 + (b[1] + b[3]) * scale) as f32,
+                        (outer.x as f64 + bounds[0]) as f32,
+                        (outer.y as f64 + bounds[1]) as f32,
+                        (outer.x as f64 + bounds[2]) as f32,
+                        (outer.y as f64 + bounds[3]) as f32,
                     ],
-                    section_bounds: f4(section.bounds(self.width, self.height, 40.)),
+                    section_bounds: f4(self.section_bounds(index, 40.)),
                     section_radius: section.corner_radius as f32,
                 }
             })
@@ -675,15 +736,10 @@ impl BorderField {
             .legacy_box
             .map(|b| smooth_min(db, rounded_box(x, y, b, 20.), 40.))
             .unwrap_or(db);
-        for section in &self.sections {
+        for (index, section) in self.sections.iter().enumerate() {
             union = smooth_min(
                 union,
-                rounded_box(
-                    x,
-                    y,
-                    section.bounds(self.width, self.height, 40.),
-                    section.corner_radius,
-                ),
+                rounded_box(x, y, self.section_bounds(index, 40.), section.corner_radius),
                 self.section_merge,
             );
         }
@@ -755,6 +811,7 @@ impl BorderField {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct SectionLabel {
+    pub dock_horizontal: Option<bool>,
     pub text: String,
     pub font_size: f32,
     pub bounds: [f64; 4],
@@ -825,7 +882,7 @@ impl FrameGeometry {
         if d[0] + d[2] >= outer.height || d[1] + d[3] >= outer.width {
             return Err("bounded border bands consume opening");
         }
-        let strips = vec![
+        let mut strips = vec![
             Rect {
                 x: outer.x,
                 y: outer.y,
@@ -851,6 +908,54 @@ impl FrameGeometry {
                 height: outer.height - d[0] - d[2],
             },
         ];
+        // Cover free operands in the opening without drawing overlapping
+        // chains. Bounds include conservative support of the ordered blends.
+        let padding = field.sections.len() as f64 * field.section_merge + 3.;
+        let opening = [
+            outer.x + d[3],
+            outer.y + d[0],
+            outer.right() - d[1],
+            outer.bottom() - d[2],
+        ];
+        for &[cx, cy, hx, hy] in field.free_sections.iter().flatten() {
+            let mut pending = vec![[
+                (outer.x + ((cx - hx - padding) * scale).floor() as i32).max(opening[0]),
+                (outer.y + ((cy - hy - padding) * scale).floor() as i32).max(opening[1]),
+                (outer.x + ((cx + hx + padding) * scale).ceil() as i32).min(opening[2]),
+                (outer.y + ((cy + hy + padding) * scale).ceil() as i32).min(opening[3]),
+            ]];
+            for existing in strips.iter().skip(4) {
+                let mut uncovered = Vec::new();
+                for [l, t, r, b] in pending {
+                    let x0 = l.max(existing.x);
+                    let y0 = t.max(existing.y);
+                    let x1 = r.min(existing.right());
+                    let y1 = b.min(existing.bottom());
+                    if x0 < x1 && y0 < y1 {
+                        uncovered.extend([
+                            [l, t, r, y0],
+                            [l, y1, r, b],
+                            [l, y0, x0, y1],
+                            [x1, y0, r, y1],
+                        ]);
+                    } else {
+                        uncovered.push([l, t, r, b]);
+                    }
+                }
+                pending = uncovered
+                    .into_iter()
+                    .filter(|[l, t, r, b]| l < r && t < b)
+                    .collect();
+            }
+            strips.extend(pending.into_iter().filter_map(|[l, t, r, b]| {
+                (l < r && t < b).then_some(Rect {
+                    x: l,
+                    y: t,
+                    width: r - l,
+                    height: b - t,
+                })
+            }));
+        }
         let bytes: u64 = strips
             .iter()
             .map(|r| r.width as u64 * r.height as u64 * 8)
@@ -930,8 +1035,8 @@ impl FrameGeometry {
             // N*k is deliberately conservative, including transitive overlap chains.
             let section_padding =
                 field.sections.len() as f64 * field.section_merge + field.fillet_cap() + 3.;
-            for section in &field.sections {
-                let b = section.bounds(field.width, field.height, 40.);
+            for (index, section) in field.sections.iter().enumerate() {
+                let b = field.section_bounds(index, 40.);
                 if intersects(
                     b[0] - b[2] - section_padding,
                     b[1] - b[3] - section_padding,
@@ -1040,7 +1145,7 @@ impl FrameGeometry {
         let mut labels = Vec::new();
         cache.labels.retain(|i, _| *i < field.sections.len());
         for (index, section) in field.sections.iter().enumerate() {
-            let b = section.bounds(field.width, field.height, 0.);
+            let b = field.section_bounds(index, 0.);
             let x0 = ((b[0] - b[2]) * scale).floor().max(0.) as i32;
             let y0 = ((b[1] - b[3]) * scale).floor().max(0.) as i32;
             let x1 = ((b[0] + b[2]) * scale).ceil().min(outer.width as f64) as i32;
@@ -1056,6 +1161,11 @@ impl FrameGeometry {
             };
             let mut label_key = vec![u64::from(field.covered), section.corner_radius.to_bits()];
             label_key.extend(b.map(f64::to_bits));
+            label_key.push(if section.id == "dock" {
+                section.edge as u64 + 1
+            } else {
+                0
+            });
             label_key.extend(section.label.bytes().map(u64::from));
             label_key.push(u64::MAX);
             // Inside its own section the smooth union is <= that operand, so
@@ -1086,6 +1196,8 @@ impl FrameGeometry {
                 }
             }
             let label = SectionLabel {
+                dock_horizontal: (section.id == "dock" && section.label.is_empty())
+                    .then_some(matches!(section.edge, Edge::Top | Edge::Bottom)),
                 text: section.label.clone(),
                 font_size: 18. * scale as f32,
                 bounds: [

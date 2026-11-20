@@ -9,6 +9,7 @@ pub struct Config {
     pub gaps: Vec<Gap>,
     pub migration: Option<String>,
     pub sections: Vec<SectionInput>,
+    pub dock_pins: Vec<DockPin>,
     legacy_bar: Option<(Edge, f64)>,
 }
 #[derive(Debug, Deserialize)]
@@ -18,6 +19,7 @@ pub struct Frame {
     pub inner_corner_radius: f64,
     pub end_fillet: f64,
     pub merge_blend_radius: f64,
+    pub detach_distance: f64,
     pub snap_back_distance: f64,
     pub border_box_corner_radius: f64,
     pub window_margin: f64,
@@ -35,6 +37,7 @@ impl Default for Frame {
             inner_corner_radius: 28.,
             end_fillet: 20.,
             merge_blend_radius: 40.,
+            detach_distance: 0.,
             snap_back_distance: 90.,
             border_box_corner_radius: 14.,
             window_margin: 14.,
@@ -142,6 +145,77 @@ impl SectionInput {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+#[serde(untagged)]
+enum DockPinInput {
+    Exe { exe: String },
+    Packaged { aumid: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DockPin {
+    Exe(String),
+    Packaged(String),
+}
+
+impl DockPin {
+    fn validate(input: DockPinInput) -> Result<Self, &'static str> {
+        match input {
+            DockPinInput::Exe { exe }
+                if !exe.contains('\0')
+                    && Path::new(&exe).is_absolute()
+                    && Path::new(&exe)
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) =>
+            {
+                Ok(Self::Exe(exe))
+            }
+            DockPinInput::Packaged { aumid }
+                if aumid.split_once('!').is_some_and(|(family, app)| {
+                    !family.is_empty()
+                        && !app.is_empty()
+                        && family
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+                        && app
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+                }) =>
+            {
+                Ok(Self::Packaged(aumid))
+            }
+            _ => Err("dock pin requires an absolute .exe path or a package-family!app AUMID"),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DockInput {
+    #[serde(default, rename = "pin")]
+    pins: Vec<DockPinInput>,
+    edge: String,
+    from_pct: f64,
+    to_pct: f64,
+    depth: f64,
+    #[serde(default = "section_radius")]
+    corner_radius: f64,
+}
+impl From<DockInput> for SectionInput {
+    fn from(dock: DockInput) -> Self {
+        Self {
+            id: "dock".into(),
+            coordinate_space: "edge".into(),
+            edge: Some(dock.edge),
+            from_pct: dock.from_pct,
+            to_pct: dock.to_pct,
+            depth: dock.depth,
+            corner_radius: dock.corner_radius,
+            label: String::new(),
+        }
+    }
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct V2 {
     schema_version: u32,
     #[serde(default)]
@@ -152,6 +226,7 @@ struct V2 {
     gaps: Vec<GapInput>,
     #[serde(default, rename = "section")]
     sections: Vec<SectionInput>,
+    dock: Option<DockInput>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -229,6 +304,7 @@ impl Config {
                     theme: old.theme,
                     gaps: Vec::new(),
                     sections: Vec::new(),
+                    dock_pins: Vec::new(),
                     legacy_bar: Some((edge, depth)),
                     migration: Some(format!(
                         "schema1 -> schema2: thickness/radius preserved, {edge:?} full-edge geometric extension depth={depth}; section merge40/radius20 retained; smooth-union outline differs from1a; input file unchanged"
@@ -236,11 +312,29 @@ impl Config {
                 }
             }
             2 => {
-                let parsed: V2 = value.try_into()?;
+                let mut parsed: V2 = value.try_into()?;
                 if parsed.schema_version != 2 {
                     return Err("invalid schema version".into());
                 }
+                let mut dock_pins = Vec::new();
+                if let Some(mut dock) = parsed.dock.take() {
+                    if dock.pins.len() > 128 {
+                        return Err("dock supports at most 128 pins".into());
+                    }
+                    for pin in std::mem::take(&mut dock.pins) {
+                        let pin = DockPin::validate(pin)?;
+                        if dock_pins.contains(&pin) {
+                            return Err("duplicate dock pin".into());
+                        }
+                        dock_pins.push(pin);
+                    }
+                    if dock.depth <= parsed.frame.border_thickness {
+                        return Err("dock depth must exceed the border thickness".into());
+                    }
+                    parsed.sections.push(dock.into());
+                }
                 Self {
+                    dock_pins,
                     sections: parsed.sections,
                     frame: parsed.frame,
                     theme: parsed.theme,
@@ -270,6 +364,7 @@ impl Config {
             ("inner_corner_radius", f.inner_corner_radius),
             ("end_fillet", f.end_fillet),
             ("merge_blend_radius", f.merge_blend_radius),
+            ("detach_distance", f.detach_distance),
             ("snap_back_distance", f.snap_back_distance),
             ("border_box_corner_radius", f.border_box_corner_radius),
             ("window_margin", f.window_margin),

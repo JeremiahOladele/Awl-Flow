@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+mod dock;
+
 use awl_config::Config;
 use awl_core::{BorderField, ContourCache, FrameGeometry, Rect, WindowBite, WindowSpec};
 use awl_platform::{Apartment, Overlay, QuitHotkey};
@@ -13,6 +15,7 @@ struct Options {
     log: PathBuf,
     diagnose: bool,
     quit: bool,
+    quit_pid: Option<u32>,
     export: Option<PathBuf>,
     gpu_export: bool,
     width: i32,
@@ -29,6 +32,7 @@ fn options() -> Result<Options, Box<dyn Error>> {
             .join("Awl-Rust-Dev/logs/b2.log"),
         diagnose: false,
         quit: false,
+        quit_pid: None,
         export: None,
         gpu_export: false,
         width: 960,
@@ -43,6 +47,10 @@ fn options() -> Result<Options, Box<dyn Error>> {
             "--log" => result.log = args.next().ok_or("--log needs a path")?.into(),
             "--diagnose" => result.diagnose = true,
             "--quit" => result.quit = true,
+            "--quit-pid" => {
+                result.quit = true;
+                result.quit_pid = Some(args.next().ok_or("--quit-pid needs a PID")?.parse()?);
+            }
             "--export" => {
                 result.export = Some(args.next().ok_or("--export needs raw BGRA path")?.into())
             }
@@ -70,6 +78,13 @@ fn options() -> Result<Options, Box<dyn Error>> {
     Ok(result)
 }
 
+fn startup<T>(
+    call: &str,
+    result: Result<T, awl_platform::NativeError>,
+) -> Result<T, Box<dyn Error>> {
+    result.map_err(|error| format!("startup call={call} error={error}").into())
+}
+
 fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let config = Config::load(options.config.as_deref())?;
     writeln!(
@@ -78,7 +93,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         std::process::id(),
         options.config
     )?;
-    let _apartment = Apartment::new()?;
+    let _apartment = startup("Apartment::new()", Apartment::new())?;
     if let Some(path) = &options.export {
         let scale = options.dpi as f64 / 96.;
         let field = BorderField::new(
@@ -109,7 +124,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         y1: w["y1"].as_f64().ok_or("y1 missing")?,
                     })
                 })
-                .collect::<Result<Vec<_>, _>>()?;
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("startup call=Overlay::new error={error}"))?;
             field
                 .with_windows(
                     windows,
@@ -142,7 +158,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         y1: w["y1"].as_f64().ok_or("y1 missing")?,
                     })
                 })
-                .collect::<Result<Vec<_>, _>>()?;
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| format!("startup call=Overlay::new error={error}"))?;
             field.without_rects(rects)?
         } else {
             field
@@ -157,7 +174,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             options.dpi,
             &field,
         )?;
-        let renderer = Renderer::new()?;
+        let renderer = startup("Renderer::new()", Renderer::new())?;
         if options.gpu_export {
             let snapshot = field.shader_snapshot(frame.outer, options.dpi)?;
             renderer.export_shader_frame(&frame, &snapshot, config.color()?, path)?;
@@ -217,9 +234,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         )?;
         return Ok(());
     }
-    awl_platform::register_class()?;
-    let _hotkey = QuitHotkey::new()?;
-    let monitors = awl_platform::monitors()?;
+    startup(
+        "awl_platform::register_class()",
+        awl_platform::register_class(),
+    )?;
+    let _hotkey = startup("QuitHotkey::new()", QuitHotkey::new())?;
+    let monitors = startup("awl_platform::monitors()", awl_platform::monitors())?;
     writeln!(
         log,
         "monitors={} no_taskbar_mutation=true reservation=false topology_hot_reload=false",
@@ -229,13 +249,23 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut overlays = monitors
         .into_iter()
         .map(Overlay::new)
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut hooks = awl_platform::tracking::Hooks::subscribe(overlays[0].hwnd)?;
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("startup call=Overlay::new error={error}"))?;
+    let mut hooks = startup(
+        "awl_platform::tracking::Hooks::subscribe(overlays[0].hwnd)",
+        awl_platform::tracking::Hooks::subscribe(overlays[0].hwnd),
+    )?;
     let mut tracker = awl_platform::tracking::Tracker::new();
-    tracker.enumerate(false)?;
-    awl_platform::reconcile_startup_messages()?;
+    startup("tracker.enumerate(false)", tracker.enumerate(false))?;
+    startup(
+        "awl_platform::reconcile_startup_messages()",
+        awl_platform::reconcile_startup_messages(),
+    )?;
     let (startup_events, startup_lost) = hooks.take();
-    for note in tracker.update(&startup_events, startup_lost)? {
+    for note in startup(
+        "tracker.update(&startup_events, startup_lost)",
+        tracker.update(&startup_events, startup_lost),
+    )? {
         writeln!(log, "startup {note}")?;
     }
     writeln!(
@@ -248,6 +278,25 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         smoothing: config.frame.window_smoothing,
         corner_radius: config.frame.window_corner_radius,
     };
+    let mut dock = if config
+        .sections
+        .iter()
+        .any(|s| s.id == "dock" && s.label.is_empty())
+    {
+        let dpi = overlays.iter().map(|o| o.dpi).max().unwrap_or(96);
+        Some(dock::RunningDock::new(
+            awl_platform::dock::Icons::new()?,
+            dpi,
+            config.color()?,
+            config.dock_pins.clone(),
+        ))
+    } else {
+        None
+    };
+    if let Some(dock) = &mut dock {
+        dock.refresh(&tracker);
+        renderer.dock_icons = dock.icons();
+    }
     let section_reach = config.sections.iter().map(|s| s.depth).fold(0f64, f64::max)
         + config.frame.section_push_margin
         + config.frame.merge_blend_radius;
@@ -268,6 +317,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut motion_regions = Vec::new();
     let mut region_conservative = Vec::new();
     let mut fields = Vec::new();
+    let mut dock_layouts = Vec::new();
     let mut exact_generation = 0u64;
     let mut exact_requested = vec![0u64; overlays.len()];
     let exact_regions = awl_platform::ExactRegionWorker::new(overlays[0].hwnd);
@@ -332,6 +382,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         caches.push(cache);
         let (build, install) = overlay.apply_region_excluding(&frame, &opaque)?;
         let snapshot = field.shader_snapshot(b, overlay.dpi)?;
+        dock_layouts.push(dock::layout(&snapshot, renderer.dock_icons.len()));
         let scene = if fullscreen {
             None
         } else if renderer.gpu_active() {
@@ -392,16 +443,36 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut generation = 0u64;
     if !options.diagnose {
         awl_platform::message_loop_motion(|| {
+            for (hwnd, x, y) in awl_platform::take_dock_clicks() {
+                let Some(index) = overlays
+                    .iter()
+                    .position(|overlay| overlay.hwnd.0 as usize == hwnd)
+                else {
+                    continue;
+                };
+                let scale = f64::from(overlays[index].dpi) / 96.;
+                if !signatures[index].2
+                    && fields[index]
+                        .dock_contains((f64::from(x) + 0.5) / scale, (f64::from(y) + 0.5) / scale)
+                    && let Some(dock) = &dock
+                    && let Some(slot) = dock_layouts[index]
+                        .as_ref()
+                        .and_then(|layout| layout.slot_at(x as f32 + 0.5, y as f32 + 0.5))
+                    && let Some(accepted) = dock.click(slot, &tracker)
+                {
+                    let _ = writeln!(log, "dock_click slot={slot} accepted={accepted}");
+                }
+            }
             let (events, lost) = hooks.take();
             let mut completion_activity = false;
             while let Some(completion) = exact_regions.try_recv() {
                 completion_activity = true;
                 match completion {
                     awl_platform::ExactRegionCompletion::Ready(prepared) => {
-                        if exact_requested.get(prepared.monitor) == Some(&prepared.generation)
-                            && !motion_active
-                            && !tracker.move_size_active()
-                        {
+                        if prepared.is_current(
+                            &exact_requested,
+                            motion_active || tracker.move_size_active(),
+                        ) {
                             let monitor = prepared.monitor;
                             let generation = prepared.generation;
                             let contour_micros = prepared.contour_micros;
@@ -437,7 +508,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     }
                 }
             }
-            if events.is_empty() && !lost && !motion_active && !completion_activity {
+            let icons_ready = dock.as_ref().is_some_and(|dock| dock.has_completion());
+            if events.is_empty() && !lost && !motion_active && !completion_activity && !icons_ready
+            {
                 return Ok(false);
             }
             let dt = if motion_active {
@@ -452,6 +525,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             }
             for note in tracker.unavailable.drain(..) {
                 let _ = writeln!(log, "{note}");
+            }
+            let dock_changed = dock.as_mut().is_some_and(|dock| dock.refresh(&tracker));
+            if dock_changed {
+                renderer.dock_icons = dock.as_ref().unwrap().icons();
             }
             for i in 0..overlays.len() {
                 let scale = overlays[i].dpi as f64 / 96.;
@@ -481,7 +558,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     section_moving |= *depth != target;
                 }
                 motion_active |= section_moving;
-                if signatures[i] == (windows.clone(), opaque.clone(), fullscreen)
+                if !dock_changed
+                    && signatures[i] == (windows.clone(), opaque.clone(), fullscreen)
                     && old_depths == section_depths[i]
                     && !region_conservative[i]
                 {
@@ -527,6 +605,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 .map_err(|e| windows_error(e.into()))?;
                 let color = config.color().map_err(|e| windows_error(e.to_string()))?;
                 fields[i] = field.clone();
+                if dock.is_some() {
+                    let snapshot = field
+                        .shader_snapshot(b, overlays[i].dpi)
+                        .map_err(|e| windows_error(e.into()))?;
+                    dock_layouts[i] = dock::layout(&snapshot, renderer.dock_icons.len());
+                }
                 let mut build = 0u128;
                 let mut install = 0u128;
                 let mut contour_micros = 0u128;
@@ -587,6 +671,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         // 2. CPU fallback during the loss window
                         let cpu_renderer = Renderer::new_cpu()?;
                         let old_renderer = std::mem::replace(&mut renderer, cpu_renderer);
+                        renderer.dock_icons = dock
+                            .as_ref()
+                            .map_or_else(Vec::new, dock::RunningDock::icons);
                         drop(old_renderer);
                         let handles_intermediate = awl_platform::process_handle_count();
 
@@ -653,6 +740,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 renderer.purge_caches();
                                 let old_cpu = std::mem::replace(&mut renderer, gpu_renderer);
                                 drop(old_cpu);
+                                renderer.dock_icons = dock
+                                    .as_ref()
+                                    .map_or_else(Vec::new, dock::RunningDock::icons);
 
                                 let mut gpu_scenes = Vec::with_capacity(overlays.len());
                                 for j in 0..overlays.len() {
@@ -744,7 +834,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     profile = profiling.then(awl_core::profile_finish);
                     contour_micros = frame.contour_micros;
                     rebuilt_tiles = caches[i].rebuilt_tiles;
-                    if frame.polygons == frames[i].polygons
+                    if !dock_changed
+                        && frame.polygons == frames[i].polygons
                         && frame.labels == frames[i].labels
                         && opaque == signatures[i].1
                         && !signatures[i].2
@@ -860,7 +951,7 @@ fn main() {
         }
     };
     if options.quit {
-        if let Err(error) = awl_platform::request_shutdown() {
+        if let Err(error) = awl_platform::request_shutdown_for(options.quit_pid) {
             eprintln!("shutdown: {error}");
             std::process::exit(1);
         }

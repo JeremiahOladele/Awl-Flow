@@ -23,7 +23,68 @@ use windows_numerics::{Matrix3x2, Vector2};
 static INJECTED_LOSS_REMAINING: AtomicU32 = AtomicU32::new(0);
 static INJECTED_LOSS_INITIALIZED: AtomicBool = AtomicBool::new(false);
 
+pub struct DockIcon {
+    pub pixels: std::sync::Arc<[u8]>,
+    pub size: u32,
+    pub active: bool,
+    pub running: bool,
+}
+
+pub struct DockLayout {
+    horizontal: bool,
+    start: f32,
+    cross_center: f32,
+    pitch: f32,
+    icon: f32,
+    count: usize,
+}
+
+impl DockLayout {
+    pub fn new(
+        [left, top, right, bottom]: [f32; 4],
+        horizontal: bool,
+        scale: f32,
+        total: usize,
+    ) -> Option<Self> {
+        let (along_start, cross_start, along, cross) = if horizontal {
+            (left, top, right - left, bottom - top)
+        } else {
+            (top, left, bottom - top, right - left)
+        };
+        let icon = (32. * scale).min(cross - 12. * scale);
+        let pitch = 42. * scale;
+        let count = total.min((along / pitch) as usize);
+        (icon >= 8. * scale && count > 0).then_some(Self {
+            horizontal,
+            start: along_start + (along - count as f32 * pitch) / 2.,
+            cross_center: cross_start + (cross - 5. * scale) / 2.,
+            pitch,
+            icon,
+            count,
+        })
+    }
+
+    fn center(&self, index: usize) -> (f32, f32) {
+        let along = self.start + (index as f32 + 0.5) * self.pitch;
+        if self.horizontal {
+            (along, self.cross_center)
+        } else {
+            (self.cross_center, along)
+        }
+    }
+
+    pub fn slot_at(&self, x: f32, y: f32) -> Option<usize> {
+        let (along, cross) = if self.horizontal { (x, y) } else { (y, x) };
+        let index = (along - self.start) / self.pitch;
+        (index >= 0.
+            && index < self.count as f32
+            && (cross - self.cross_center).abs() <= self.pitch / 2.)
+            .then_some(index as usize)
+    }
+}
+
 pub struct Renderer {
+    pub dock_icons: Vec<DockIcon>,
     d3d: ID3D11Device,
     d3d_context: ID3D11DeviceContext,
     d2d: ID2D1DeviceContext,
@@ -158,6 +219,7 @@ impl Renderer {
                 last_draw_ns: 0,
                 last_present_wait_ns: 0,
                 last_gpu_ns: None,
+                dock_icons: Vec::new(),
                 last_frame_statistics: Vec::new(),
             })
         }
@@ -646,6 +708,11 @@ impl Renderer {
             };
             self.d2d.PushLayer(&mask, None);
             std::mem::ManuallyDrop::drop(&mut mask.geometricMask);
+            if let Some(horizontal) = label.dock_horizontal {
+                let result = self.draw_dock(label.bounds_physical, horizontal, scale, brush);
+                self.d2d.PopLayer();
+                return result;
+            }
             let mut formats = self.text_formats.borrow_mut();
             let key = label.font_size_physical.to_bits();
             let format = if let Some((_, value)) = formats.iter().find(|(size, _)| *size == key) {
@@ -684,6 +751,81 @@ impl Renderer {
             self.d2d.PopLayer();
             Ok(())
         }
+    }
+    fn draw_dock(
+        &self,
+        bounds: [f32; 4],
+        horizontal: bool,
+        scale: f32,
+        brush: &ID2D1SolidColorBrush,
+    ) -> Result<()> {
+        let Some(layout) = DockLayout::new(bounds, horizontal, scale, self.dock_icons.len()) else {
+            return Ok(());
+        };
+        let icon = layout.icon;
+        for (index, entry) in self.dock_icons.iter().take(layout.count).enumerate() {
+            if !(1..=64).contains(&entry.size)
+                || entry.pixels.len() != (entry.size * entry.size * 4) as usize
+            {
+                return Err(Error::new(E_INVALIDARG, "invalid dock bitmap"));
+            }
+            let (x, y) = layout.center(index);
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+                },
+                dpiX: 96.,
+                dpiY: 96.,
+                ..Default::default()
+            };
+            unsafe {
+                let bitmap = self.d2d.CreateBitmap(
+                    D2D_SIZE_U {
+                        width: entry.size,
+                        height: entry.size,
+                    },
+                    Some(entry.pixels.as_ptr().cast()),
+                    4 * entry.size,
+                    &props,
+                )?;
+                let rect = D2D_RECT_F {
+                    left: x - icon / 2.,
+                    top: y - icon / 2.,
+                    right: x + icon / 2.,
+                    bottom: y + icon / 2.,
+                };
+                self.d2d.DrawBitmap(
+                    &bitmap,
+                    Some(&rect),
+                    1.,
+                    D2D1_INTERPOLATION_MODE_LINEAR,
+                    None,
+                    None,
+                );
+                if !entry.running {
+                    continue;
+                }
+                let half = if entry.active { 9. } else { 2. } * scale;
+                let mark = if horizontal {
+                    D2D_RECT_F {
+                        left: x - half,
+                        right: x + half,
+                        top: rect.bottom + scale,
+                        bottom: rect.bottom + 3. * scale,
+                    }
+                } else {
+                    D2D_RECT_F {
+                        left: rect.right + scale,
+                        right: rect.right + 3. * scale,
+                        top: y - half,
+                        bottom: y + half,
+                    }
+                };
+                self.d2d.FillRectangle(&mark, brush);
+            }
+        }
+        Ok(())
     }
     pub fn raster_scratch_bytes(&self) -> u64 {
         self.raster_scratch
@@ -991,6 +1133,17 @@ impl Renderer {
                 };
                 self.d2d.PushLayer(&mask, None);
                 std::mem::ManuallyDrop::drop(&mut mask.geometricMask);
+                if let Some(horizontal) = label.dock_horizontal {
+                    let result = self.draw_dock(
+                        label.bounds.map(|v| v as f32),
+                        horizontal,
+                        label.font_size / 18.,
+                        &white,
+                    );
+                    self.d2d.PopLayer();
+                    result?;
+                    continue;
+                }
                 self.d2d.DrawText(
                     &text,
                     &format,

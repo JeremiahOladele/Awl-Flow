@@ -232,3 +232,47 @@ The Round 2 binary is preserved at `target/b3-gpu-round2/Awl-Rust-Dev-DD476694.e
 Per the frozen rule, no rescue work followed. The owner subsequently reported PASS for physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart on binary `DD476694`; that evidence is owner-reported only, not agent-scripted, and no push-back smoothness/hitching observation was supplied. Full corrected report: [B3_GPU_REPORT.md](B3_GPU_REPORT.md); independent evidence audit: [adversarial-audit.md](evidence/b3-gpu-round2/adversarial-audit.md). **B3 remains NOT DONE; B4 remains unauthorized.**
 
 Separate current-source verification on 2026-11-13 passed 64 enabled workspace tests (10 native/hardware tests ignored by the default command), strict all-target Clippy, formatting, whitespace and release build. The fresh build hash `68688FCE90813290C4F3F8CB454EFFC39F7D6070C921F60617736FD07E035B66` is not the measured Round 2 binary and inherits none of its runtime evidence.
+ 
+## D0 test tooling - 2026-11-14
+
+D0 remains open. The public WIC sheet alpha audit reported 517 raw violations and zero after correction. Live Winver identity resolved by executable path. Calculator AppsFolder lookup succeeded, but activation-manager COM creation returned 0x80070005. In the posted-click overlay run, normal and minimized targets gained foreground. Restored and topmost targets were denied and emitted shell flash notifications. The owner subsequently reported PASS for all seven physical-click cases (normal, minimized, restored, topmost, snapped, elevated and virtual desktop). Packaged-window identity and the all-samples alpha check remain open. See [D0 report](evidence/dock-d0/D0_REPORT.md).
+
+## D1a dock section - 2026-11-14
+
+Implemented under D079-D1. Strict configuration, bottom/left native offscreen pixels, shared contour hit tests, simulated taskbar retreat/recovery and enabled workspace tests passed. Live Explorer reveal, physical input and owner visual review remain open. Stopped at D1a. See [D1a report](D1A_REPORT.md).
+
+## D1b running dock entries
+
+Implemented tracker-driven running entries and foreground markers, with one
+background classic-icon worker, bounded LRU and generic fallback. Enabled
+workspace tests and scoped native extraction and CPU/GPU readback passed.
+Live lifecycle and visual review remain open. See [D1b report](D1B_REPORT.md).
+
+## D1c dock interactions - 2026-11-14
+
+Partial implementation. Strict TOML pins and dock slot actions are in place.
+Outside-dock cross-process pass-through is blocked by the current Win32
+window-region design. The full frame remains visible and can still capture
+clicks outside the dock. Physical product checks remain open. See
+[D1c report](D1C_REPORT.md). Stopped at D1c.
+
+## D1d packaged identity - 2026-11-14
+
+Owner confirmed direct Calculator process AUMID and Winver executable identity.
+The worker now resolves hosted CoreWindow process AUMIDs with frame property
+and generic fallbacks. Scoped unit tests and workspace build check passed.
+Live hosted cases and final D1d gates remain open. See [D1d report](D1D_REPORT.md).
+
+## Pre-B4 verification - 2026-11-15
+
+One-monitor native exact-region test passed (31,902 painted pixels and zero
+misses). Marked idle counters could not be measured because live startup
+returned 0x80070005. Git staging was blocked by index.lock permissions.
+B4 is authorized under D080-B4 and remains pending the idle check.
+See [pre-B4 report](PRE_B4_REPORT.md).
+
+## B4a geometry - 2026-11-18
+
+Under D080-B4, free section geometry and strict frame settings are implemented.
+See [B4a report](B4A_REPORT.md). B4b is the next slice. The owner will run
+[the dock checks](D1_OWNER_CHECKS.md) and tools/run-idle-check.ps1.

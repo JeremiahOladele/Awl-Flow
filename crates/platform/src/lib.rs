@@ -1,7 +1,19 @@
 //! Native lifetime/input-region boundary. Called only on the UI thread.
+pub mod dock;
+mod dock_property;
 pub mod tracking;
 use awl_core::{BorderField, FrameGeometry, Rect};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
+type DockClick = (usize, i32, i32);
+static DOCK_CLICKS: Mutex<Vec<DockClick>> = Mutex::new(Vec::new());
+
+pub fn take_dock_clicks() -> Vec<DockClick> {
+    DOCK_CLICKS
+        .lock()
+        .map(|mut clicks| std::mem::take(&mut *clicks))
+        .unwrap_or_default()
+}
+
 static CAPTURED: Mutex<Vec<(i32, i32)>> = Mutex::new(Vec::new());
 pub fn captured_clicks() -> Vec<(i32, i32)> {
     CAPTURED.lock().map(|v| v.clone()).unwrap_or_default()
@@ -129,6 +141,18 @@ unsafe extern "system" fn window_proc(
             }
             LRESULT(0)
         }
+        WM_LBUTTONUP => {
+            if let Ok(mut clicks) = DOCK_CLICKS.lock()
+                && clicks.len() < 128
+            {
+                clicks.push((
+                    hwnd.0 as usize,
+                    (lparam.0 as u16 as i16) as i32,
+                    ((lparam.0 >> 16) as u16 as i16) as i32,
+                ));
+            }
+            LRESULT(0)
+        }
         WM_PAINT => {
             let mut paint = PAINTSTRUCT::default();
             unsafe {
@@ -165,7 +189,20 @@ pub fn register_class() -> Result<()> {
 
 /// Requests graceful shutdown only of the exact Awl overlay class (no simulated input).
 pub fn request_shutdown() -> Result<()> {
-    let hwnd = unsafe { FindWindowW(CLASS, None)? };
+    request_shutdown_for(None)
+}
+
+pub fn request_shutdown_for(pid: Option<u32>) -> Result<()> {
+    let mut previous = None;
+    let hwnd = loop {
+        let hwnd = unsafe { FindWindowExW(None, previous, CLASS, None)? };
+        let mut owner = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut owner)) };
+        if pid.is_none_or(|pid| pid == owner) {
+            break hwnd;
+        }
+        previous = Some(hwnd);
+    };
     unsafe {
         PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
     }
@@ -685,6 +722,11 @@ pub struct PreparedRegion {
     pub simplified_vertices: usize,
     pub simplification_fallback: bool,
 }
+impl PreparedRegion {
+    pub fn is_current(&self, requested: &[u64], moving: bool) -> bool {
+        !moving && requested.get(self.monitor) == Some(&self.generation)
+    }
+}
 pub struct ExactRegionFailure {
     pub monitor: usize,
     pub generation: u64,
@@ -909,7 +951,9 @@ pub fn message_loop_events(mut update: impl FnMut() -> Result<()>) -> Result<()>
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
         }
-        if message.message == tracking::TRACK_WAKE || message.message == EXACT_REGION_READY_MESSAGE
+        if message.message == tracking::TRACK_WAKE
+            || message.message == dock::READY
+            || message.message == EXACT_REGION_READY_MESSAGE
         {
             update()?;
         }
@@ -937,7 +981,9 @@ pub fn message_loop_motion(mut update: impl FnMut() -> Result<bool>) -> Result<(
                 DispatchMessageW(&message);
             }
             if message.message == tracking::TRACK_WAKE
+                || message.message == dock::READY
                 || message.message == EXACT_REGION_READY_MESSAGE
+                || message.message == WM_LBUTTONUP
             {
                 active = update()?;
             }

@@ -1,0 +1,8 @@
+2026-11-14T19:45:41.3558877+01:00 physical click session
+normal = PASS
+minimized = PASS
+restored = PASS
+topmost = PASS
+snapped = PASS
+elevated = PASS
+virtual-desktop = PASS

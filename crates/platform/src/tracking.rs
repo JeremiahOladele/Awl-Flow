@@ -159,7 +159,8 @@ impl Hooks {
         }
         SHELL_MESSAGE.store(msg, Ordering::Relaxed);
         if !unsafe { RegisterShellHookWindow(target) }.as_bool() {
-            return Err(Error::from_thread());
+            let error = Error::from_thread();
+            return Err(Error::new(error.code(), "RegisterShellHookWindow"));
         }
         for event in [
             EVENT_OBJECT_CREATE,
@@ -189,7 +190,11 @@ impl Hooks {
                 )
             };
             if hook.0.is_null() {
-                return Err(Error::from_thread());
+                let error = Error::from_thread();
+                return Err(Error::new(
+                    error.code(),
+                    format!("SetWinEventHook event={event}"),
+                ));
             }
             result.hooks.push(hook);
         }
@@ -348,6 +353,20 @@ impl Tracker {
             self.records.remove(&hwnd);
         }
     }
+    pub fn current_dock_window(&self, expected: &TrackedWindow) -> Option<TrackedWindow> {
+        let hwnd = HWND(expected.hwnd as *mut _);
+        let current = query(hwnd).ok().flatten()?;
+        let on_desktop = unsafe {
+            self.desktop_manager
+                .as_ref()?
+                .IsWindowOnCurrentVirtualDesktop(hwnd)
+        }
+        .ok()?
+        .as_bool();
+        (on_desktop && current.identity == expected.identity && crate::dock::running(&current))
+            .then_some(current)
+    }
+
     fn resolve(&mut self, hwnd: HWND) -> Option<TrackedWindow> {
         match query(hwnd) {
             Ok(Some(mut w)) => {

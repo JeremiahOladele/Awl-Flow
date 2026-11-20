@@ -1,6 +1,6 @@
 # Taskbar / dock plan — D077
 
-Status: **D0 ONLY AUTHORIZED. D1 requires a separate owner review.**
+Status: **D1 authorized in slices under D079-D1. Stop after each slice.**
 
 ## D0 — icon and foreground-activation spike
 

@@ -1,0 +1,28 @@
+schema_version = 2
+home_dock = true
+clock_enabled = true
+hide_taskbar = true
+
+[frame]
+border_thickness = 39
+border_left_thickness = 46.8
+border_top_thickness = 12
+border_right_thickness = 12
+border_bottom_thickness = 12
+inner_corner_radius = 28
+end_fillet = 20
+border_box_corner_radius = 14
+yield_to_taskbar = true
+
+[theme]
+wallpaper = true
+frame_color = "#080808"
+frame_underlay = true
+
+
+[theme.wallpaper_blur]
+enabled = true
+tint_opacity = 0.9
+blur_radius = 20.0
+saturation = 1.1
+grain = 0.002

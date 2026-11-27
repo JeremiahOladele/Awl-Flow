@@ -4,6 +4,7 @@ use serde_json::Value;
 
 fn spec(v: &Value) -> BorderSpec {
     BorderSpec {
+        edge_thickness: None,
         thickness: v["thickness"].as_f64().unwrap(),
         inner_corner_radius: v["inner_corner_radius"].as_f64().unwrap(),
         end_fillet: v["end_fillet"].as_f64().unwrap(),
@@ -22,6 +23,7 @@ fn spec(v: &Value) -> BorderSpec {
 }
 fn base() -> BorderSpec {
     BorderSpec {
+        edge_thickness: None,
         thickness: 26.0,
         inner_corner_radius: 28.0,
         end_fillet: 20.0,

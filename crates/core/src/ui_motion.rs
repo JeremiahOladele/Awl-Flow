@@ -1,0 +1,360 @@
+//! Finite, interruptible eased UI motion; callers stop scheduling at settle.
+// Hover tuning: timing bounds settle, gain/cap control visible elongation.
+pub const HOVER_LEAD_SECONDS: f64 = 0.08;
+pub const HOVER_TRAIL_SECONDS: f64 = 0.18;
+pub const HOVER_STRETCH_GAIN: f32 = 1.6;
+pub const HOVER_STRETCH_CAP_DIP: f32 = 48.;
+#[derive(Clone, Copy, Debug)]
+pub struct Ease {
+    pub value: f32,
+    from: f32,
+    target: f32,
+    elapsed: f64,
+    duration: f64,
+}
+impl Ease {
+    pub fn new(value: f32, duration: f64) -> Self {
+        Self {
+            value,
+            from: value,
+            target: value,
+            elapsed: duration,
+            duration,
+        }
+    }
+    pub fn target(&mut self, target: f32) {
+        if self.target != target {
+            self.from = self.value;
+            self.target = target;
+            self.elapsed = 0.;
+        }
+    }
+    pub fn advance(&mut self, dt: f64) -> bool {
+        if self.value == self.target {
+            return false;
+        }
+        self.elapsed = (self.elapsed + dt.max(0.)).min(self.duration);
+        let t = (self.elapsed / self.duration) as f32;
+        let eased = 1. - (1. - t).powi(3);
+        self.value = if self.elapsed >= self.duration {
+            self.target
+        } else {
+            self.from + (self.target - self.from) * eased
+        };
+        self.active()
+    }
+    pub fn active(&self) -> bool {
+        self.value != self.target
+    }
+}
+#[derive(Default)]
+pub struct DockMotion {
+    tabs: [Option<TabMotion>; 6],
+    power: Option<Ease>,
+    initialized: bool,
+    hover_rect: Option<[Ease; 4]>,
+    hover_alpha: Option<Ease>,
+    dock_shift: Option<Ease>,
+    power_open: Option<Ease>,
+    panel_open: Option<Ease>,
+    actions: Option<[[Ease; 4]; 3]>,
+    status: Option<[[Ease; 4]; 3]>,
+    clock: Option<[Ease; 4]>,
+}
+struct TabMotion {
+    height: Ease,
+    selection: Ease,
+    hover: Ease,
+    items: std::collections::BTreeMap<usize, Ease>,
+    growth: std::collections::BTreeMap<usize, Ease>,
+    previous: Option<crate::home_dock::Tab>,
+}
+impl DockMotion {
+    pub fn update(
+        &mut self,
+        mut target: crate::home_dock::Layout,
+        dt: f64,
+    ) -> (crate::home_dock::Layout, bool) {
+        use crate::home_dock::Category;
+        let fitted = target.clone();
+        let s = target.scale;
+        let shift = self.dock_shift.get_or_insert_with(|| Ease::new(0., 0.2));
+        shift.target(target.dock_shift);
+        let mut active = shift.advance(dt);
+        target.dock_shift = shift.value;
+        target.outer[1] += shift.value - fitted.dock_shift;
+        let mut y = target.outer[1] + target.spacing.start * s;
+        let mut views = Vec::new();
+        for category in Category::ALL {
+            let candidate = target.tabs.iter().find(|t| t.category == category).cloned();
+            let present = candidate.is_some();
+            let Some(mut view) = candidate.or_else(|| {
+                self.tabs[category.index()]
+                    .as_ref()
+                    .and_then(|m| m.previous.clone())
+            }) else {
+                continue;
+            };
+            let wanted = if present {
+                view.bounds[3] - view.bounds[1]
+            } else {
+                0.
+            };
+            let expanded = present && view.selection > 0.5;
+            let motion = self.tabs[category.index()].get_or_insert_with(|| TabMotion {
+                height: Ease::new(if self.initialized { 0. } else { wanted }, 0.20),
+                selection: Ease::new(if self.initialized { 0. } else { view.selection }, 0.20),
+                hover: Ease::new(0., 0.12),
+                items: Default::default(),
+                growth: Default::default(),
+                previous: None,
+            });
+            motion.height.target(wanted);
+            let height_active = motion.height.advance(dt);
+            motion
+                .selection
+                .target(if present { view.selection } else { 0. });
+            motion.hover.target(if present { view.hover } else { 0. });
+            active |= height_active | motion.selection.advance(dt) | motion.hover.advance(dt);
+            view.selection = motion.selection.value;
+            view.hover = motion.hover.value;
+            if view.items.is_empty() && height_active && present {
+                if let Some(old) = &motion.previous {
+                    view.items = old.items.clone();
+                    view.slots = old.slots.clone();
+                    view.first = old.first;
+                    view.navigation = old.navigation;
+                    view.item_hover = vec![0.; view.slots.len()];
+                    // Filter stale category rows if a window disappeared or its identity resolved.
+                    let keep: Vec<_> = view
+                        .slots
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, slot)| {
+                            target
+                                .categories
+                                .get(**slot)
+                                .is_some_and(|c| category == Category::Home || *c == category)
+                        })
+                        .map(|(i, _)| i)
+                        .collect();
+                    view.items = keep.iter().map(|i| view.items[*i]).collect();
+                    view.slots = keep.iter().map(|i| view.slots[*i]).collect();
+                    view.item_hover = vec![0.; view.slots.len()];
+                    let offset = view.bounds[1] - old.bounds[1];
+                    for r in &mut view.items {
+                        r[1] += offset;
+                        r[3] += offset;
+                    }
+                    if let Some(r) = &mut view.navigation {
+                        r[1] += offset;
+                        r[3] += offset;
+                    }
+                }
+            }
+            if !present {
+                view.items.clear();
+                view.slots.clear();
+                view.item_hover.clear();
+                view.navigation = None;
+            }
+            motion.items.retain(|slot, _| view.slots.contains(slot));
+            for (slot, hover) in view.slots.iter().zip(&mut view.item_hover) {
+                let e = motion
+                    .items
+                    .entry(*slot)
+                    .or_insert_with(|| Ease::new(0., 0.12));
+                e.target(*hover);
+                active |= e.advance(dt);
+                *hover = e.value;
+            }
+            let shift = y - view.bounds[1];
+            for r in std::iter::once(&mut view.header)
+                .chain(view.items.iter_mut())
+                .chain(view.navigation.iter_mut())
+            {
+                r[1] += shift;
+                r[3] += shift;
+            }
+            view.bounds[1] = y;
+            view.bounds[3] = y + motion.height.value;
+            motion.growth.retain(|slot, _| view.slots.contains(slot));
+            view.item_scale.clear();
+            for (slot, row) in view.slots.iter().zip(&view.items) {
+                let grow = motion
+                    .growth
+                    .entry(*slot)
+                    .or_insert_with(|| Ease::new(0., 0.18));
+                grow.target(if expanded && row[1] < view.bounds[3] - 6. * s {
+                    1.
+                } else {
+                    0.
+                });
+                active |= grow.advance(dt);
+                view.item_scale.push(grow.value);
+            }
+            if motion.height.value > 0. {
+                // Gap also eases in/out when a category becomes visible/empty.
+                y = view.bounds[3]
+                    + target.spacing.gap
+                        * s
+                        * (motion.height.value / (view.header[2] - view.header[0])).min(1.);
+                motion.previous = Some(view.clone());
+                views.push(view);
+            } else if !present {
+                motion.previous = None;
+            }
+        }
+        let power = self.power.get_or_insert_with(|| Ease::new(0., 0.12));
+        power.target(target.power_hover);
+        active |= power.advance(dt);
+        target.power_hover = power.value;
+        target.tabs = views;
+        target.outer[3] = y;
+        let open = self.power_open.get_or_insert_with(|| Ease::new(0., 0.2));
+        open.target(if target.power_open { 1. } else { 0. });
+        active |= open.advance(dt);
+        target.power_progress = open.value;
+        let panel = self.panel_open.get_or_insert_with(|| Ease::new(0., 0.2));
+        panel.target(if target.power_open && target.power_fallback {
+            1.
+        } else {
+            0.
+        });
+        active |= panel.advance(dt);
+        target.panel_progress = panel.value;
+        let actions = self
+            .actions
+            .get_or_insert_with(|| [target.power.map(|v| Ease::new(v, 0.2)); 3]);
+        for (rect, dest) in actions.iter_mut().zip(&mut target.power_actions) {
+            let desired = if target.power_open {
+                *dest
+            } else {
+                target.power
+            };
+            for (e, v) in rect.iter_mut().zip(desired) {
+                e.target(v);
+                active |= e.advance(dt);
+            }
+            *dest = rect.map(|e| e.value);
+        }
+        if let Some(destinations) = &mut target.status {
+            let status = self
+                .status
+                .get_or_insert_with(|| destinations.map(|r| r.map(|v| Ease::new(v, 0.2))));
+            for (rect, dest) in status.iter_mut().zip(destinations) {
+                for (e, v) in rect.iter_mut().zip(*dest) {
+                    e.target(v);
+                    active |= e.advance(dt);
+                }
+                *dest = rect.map(|e| e.value);
+            }
+        }
+        if let Some(destination) = &mut target.clock {
+            let clock = self
+                .clock
+                .get_or_insert_with(|| destination.map(|v| Ease::new(v, 0.2)));
+            for (e, v) in clock.iter_mut().zip(*destination) {
+                e.target(v);
+                active |= e.advance(dt);
+            }
+            *destination = clock.map(|e| e.value);
+        } else {
+            self.clock = None;
+        }
+        let destination = target.hover_rect().map(crate::home_dock::circle_rect);
+        let alpha = self.hover_alpha.get_or_insert_with(|| Ease::new(0., 0.12));
+        if let Some(rect) = destination {
+            if self.hover_rect.is_none() || alpha.value == 0. {
+                self.hover_rect = Some(rect.map(|v| Ease::new(v, 0.16)));
+            }
+            for (e, v) in self.hover_rect.as_mut().unwrap().iter_mut().zip(rect) {
+                e.target(v);
+            }
+            let edges = self.hover_rect.as_mut().unwrap();
+            let down = (rect[1] + rect[3]) > (edges[1].value + edges[3].value);
+            // Leading edge arrives first; the trailing edge catches up finitely.
+            edges[1].duration = if down {
+                HOVER_TRAIL_SECONDS
+            } else {
+                HOVER_LEAD_SECONDS
+            };
+            edges[3].duration = if down {
+                HOVER_LEAD_SECONDS
+            } else {
+                HOVER_TRAIL_SECONDS
+            };
+        }
+        alpha.target(if destination.is_some() { 1. } else { 0. });
+        active |= alpha.advance(dt);
+        if let Some(rect) = &mut self.hover_rect {
+            for e in rect.iter_mut() {
+                active |= e.advance(dt);
+            }
+            let mut displayed = rect.map(|e| e.value);
+            // Unequal edge velocities produce the travelling extension. Amplify
+            // its amplitude, without extending either easing deadline. Purely
+            // derived from current edges, so retargeting at dt=0 is continuous.
+            let width = displayed[2] - displayed[0];
+            let extension = (displayed[3] - displayed[1] - width).max(0.);
+            let amplified = (extension * HOVER_STRETCH_GAIN).min(HOVER_STRETCH_CAP_DIP * s);
+            let extra = (amplified - extension) / 2.;
+            displayed[1] -= extra;
+            displayed[3] += extra;
+            target.hover_mark = (alpha.value > 0.).then_some(crate::home_dock::HoverMark {
+                rect: displayed,
+                opacity: alpha.value,
+            });
+        }
+        if !active {
+            // Finite endpoint is the fitted oracle, including power shift and
+            // subpixel coordinates; decoration retains its settled hover mark.
+            let mark = target.hover_mark;
+            target = fitted;
+            target.hover_mark = mark;
+        }
+        target.sync_aliases();
+        self.initialized = true;
+        (target, active)
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn finite_ease_and_reversal_are_continuous() {
+        let mut e = Ease::new(0., 0.2);
+        e.target(100.);
+        assert_eq!(e.value, 0.);
+        e.advance(0.05);
+        let mid = e.value;
+        assert!(mid > 0. && mid < 100.);
+        e.target(0.);
+        assert_eq!(e.value, mid);
+        e.advance(0.2);
+        assert_eq!(e.value, 0.);
+        assert!(!e.advance(1.));
+    }
+    #[test]
+    fn dock_height_animates_and_keeps_closing_items_until_clipped() {
+        let mut m = DockMotion::default();
+        let mut s = crate::home_dock::State::default();
+        let (a, _) = m.update(s.layout(39., 900., 1., 5).unwrap(), 0.);
+        s.expanded = true;
+        let (b, active) = m.update(s.layout(39., 900., 1., 5).unwrap(), 0.);
+        assert_eq!(a.outer, b.outer);
+        assert_eq!(b.selection, 0.);
+        assert!(active);
+        let (c, _) = m.update(s.layout(39., 900., 1., 5).unwrap(), 0.1);
+        assert!(c.outer[3] > a.outer[3] && c.outer[3] < 264.);
+        assert!(c.selection > 0. && c.selection < 1.);
+        m.update(s.layout(39., 900., 1., 5).unwrap(), 0.2);
+        s.expanded = false;
+        let (d, active) = m.update(s.layout(39., 900., 1., 5).unwrap(), 0.);
+        assert!(active && !d.items.is_empty());
+        assert_eq!(d.selection, 1.);
+        let (e, active) = m.update(s.layout(39., 900., 1., 5).unwrap(), 0.2);
+        assert!(!active && e.items.is_empty());
+        assert_eq!(e.selection, 0.);
+    }
+}

@@ -2,8 +2,14 @@
 use awl_core::{BorderSpec, Edge, Gap, Section};
 use serde::Deserialize;
 use std::{error::Error, io::Read, path::Path};
+fn clock_default() -> bool {
+    true
+}
 #[derive(Debug)]
 pub struct Config {
+    pub clock_enabled: bool,
+    pub home_dock: bool,
+    pub hide_taskbar: bool,
     pub frame: Frame,
     pub theme: Theme,
     pub gaps: Vec<Gap>,
@@ -16,6 +22,10 @@ pub struct Config {
 #[serde(default, deny_unknown_fields)]
 pub struct Frame {
     pub border_thickness: f64,
+    pub border_top_thickness: Option<f64>,
+    pub border_right_thickness: Option<f64>,
+    pub border_bottom_thickness: Option<f64>,
+    pub border_left_thickness: Option<f64>,
     pub inner_corner_radius: f64,
     pub end_fillet: f64,
     pub merge_blend_radius: f64,
@@ -34,10 +44,14 @@ impl Default for Frame {
     fn default() -> Self {
         Self {
             border_thickness: 26.,
+            border_top_thickness: None,
+            border_right_thickness: None,
+            border_bottom_thickness: None,
+            border_left_thickness: None,
             inner_corner_radius: 28.,
             end_fillet: 20.,
             merge_blend_radius: 40.,
-            detach_distance: 0.,
+            detach_distance: 6.,
             snap_back_distance: 90.,
             border_box_corner_radius: 14.,
             window_margin: 14.,
@@ -53,12 +67,41 @@ impl Default for Frame {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Theme {
+    #[serde(default)]
+    pub wallpaper_blur: WallpaperBlur,
+    #[serde(default)]
+    pub wallpaper: bool,
     pub frame_color: String,
+    #[serde(default)]
+    pub frame_underlay: bool,
 }
 impl Default for Theme {
     fn default() -> Self {
         Self {
-            frame_color: "#18252d".into(),
+            wallpaper_blur: WallpaperBlur::default(),
+            wallpaper: false,
+            frame_color: "#080808".into(),
+            frame_underlay: true,
+        }
+    }
+}
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct WallpaperBlur {
+    pub enabled: bool,
+    pub tint_opacity: f32,
+    pub blur_radius: f32,
+    pub saturation: f32,
+    pub grain: f32,
+}
+impl Default for WallpaperBlur {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            tint_opacity: 0.9,
+            blur_radius: 20.,
+            saturation: 1.1,
+            grain: 0.002,
         }
     }
 }
@@ -217,6 +260,12 @@ impl From<DockInput> for SectionInput {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct V2 {
+    #[serde(default = "clock_default")]
+    clock_enabled: bool,
+    #[serde(default)]
+    home_dock: bool,
+    #[serde(default)]
+    hide_taskbar: bool,
     schema_version: u32,
     #[serde(default)]
     frame: Frame,
@@ -300,6 +349,9 @@ impl Config {
                 };
                 let depth = old.frame.bar_thickness;
                 Self {
+                    home_dock: false,
+                    clock_enabled: false,
+                    hide_taskbar: false,
                     frame,
                     theme: old.theme,
                     gaps: Vec::new(),
@@ -315,6 +367,18 @@ impl Config {
                 let mut parsed: V2 = value.try_into()?;
                 if parsed.schema_version != 2 {
                     return Err("invalid schema version".into());
+                }
+                if parsed.home_dock && parsed.dock.is_some() {
+                    return Err("home_dock and legacy dock section are mutually exclusive".into());
+                }
+                if parsed.home_dock
+                    && parsed
+                        .frame
+                        .border_left_thickness
+                        .unwrap_or(parsed.frame.border_thickness)
+                        < 28.
+                {
+                    return Err("Home dock requires a left border at least 28 DIPs wide".into());
                 }
                 let mut dock_pins = Vec::new();
                 if let Some(mut dock) = parsed.dock.take() {
@@ -334,6 +398,9 @@ impl Config {
                     parsed.sections.push(dock.into());
                 }
                 Self {
+                    home_dock: parsed.home_dock,
+                    clock_enabled: parsed.clock_enabled,
+                    hide_taskbar: parsed.hide_taskbar,
                     dock_pins,
                     sections: parsed.sections,
                     frame: parsed.frame,
@@ -352,6 +419,17 @@ impl Config {
             }
             _ => return Err("unsupported schema_version".into()),
         };
+        let blur = &result.theme.wallpaper_blur;
+        for (v, max) in [
+            (blur.tint_opacity, 1.),
+            (blur.blur_radius, 128.),
+            (blur.saturation, 2.),
+            (blur.grain, 0.05),
+        ] {
+            if !v.is_finite() || v < 0. || v > max {
+                return Err("invalid wallpaper_blur setting".into());
+            }
+        }
         let f = &result.frame;
         if !f.border_thickness.is_finite()
             || (f.border_thickness <= 1. && result.legacy_bar.is_none())
@@ -359,6 +437,19 @@ impl Config {
             || f.border_thickness > 256.
         {
             return Err("border_thickness must be finite, >1 and <=256 DIPs".into());
+        }
+        for value in [
+            f.border_top_thickness,
+            f.border_right_thickness,
+            f.border_bottom_thickness,
+            f.border_left_thickness,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if !value.is_finite() || value <= 1. || value > 256. {
+                return Err("per-edge thickness must be finite, >1 and <=256 DIPs".into());
+            }
         }
         for (name, v) in [
             ("inner_corner_radius", f.inner_corner_radius),
@@ -431,6 +522,18 @@ impl Config {
     pub fn border_spec(&self, width: f64, height: f64) -> Result<BorderSpec, Box<dyn Error>> {
         let spec = BorderSpec {
             thickness: self.frame.border_thickness,
+            edge_thickness: {
+                let overrides = [
+                    self.frame.border_top_thickness,
+                    self.frame.border_right_thickness,
+                    self.frame.border_bottom_thickness,
+                    self.frame.border_left_thickness,
+                ];
+                overrides
+                    .iter()
+                    .any(Option::is_some)
+                    .then(|| overrides.map(|v| v.unwrap_or(self.frame.border_thickness)))
+            },
             inner_corner_radius: self.frame.inner_corner_radius,
             end_fillet: self.frame.end_fillet,
             border_box_corner_radius: self.frame.border_box_corner_radius,

@@ -18,6 +18,17 @@ use windows::{
 
 pub const READY: u32 = WM_APP + 43;
 pub const LIMIT: usize = 128;
+/// Windows Shell display name, read only on demand; never written to logs.
+pub fn display_name(path: &str) -> Option<String> {
+    unsafe {
+        let path: Vec<_> = path.encode_utf16().chain([0]).collect();
+        let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None).ok()?;
+        let name = item.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?;
+        let text = name.to_string().ok();
+        CoTaskMemFree(Some(name.0.cast()));
+        text.filter(|s| !s.is_empty())
+    }
+}
 pub type Pixels = Arc<[u8]>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
@@ -222,6 +233,12 @@ pub fn is_exe(window: &TrackedWindow, exe: &str) -> bool {
 pub fn packaged_path(aumid: &str) -> String {
     format!(r"shell:AppsFolder\{aumid}")
 }
+pub fn matches_window_aumid(window: usize, id: &str) -> bool {
+    window_aumid(HWND(window as *mut _))
+        .ok()
+        .flatten()
+        .is_some_and(|value| value.eq_ignore_ascii_case(id))
+}
 
 fn pid(hwnd: HWND) -> u32 {
     let mut pid = 0;
@@ -371,6 +388,32 @@ fn window_icon_path(request: &Request, shell_available: bool) -> Option<String> 
     (pid(hwnd) == request.pid).then_some(result).flatten()
 }
 fn extract(path: &str, size: u32) -> Option<Pixels> {
+    extract_item(path, size).or_else(|| {
+        if !path.to_ascii_lowercase().ends_with(".lnk") {
+            return None;
+        }
+        // A link is still the launch target. Resolve only its artwork here;
+        // some shell link items do not expose IShellItemImageFactory.
+        unsafe {
+            use windows::core::Interface;
+            let link: IShellLinkW =
+                CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+            let persist: IPersistFile = link.cast().ok()?;
+            let name: Vec<_> = path.encode_utf16().chain([0]).collect();
+            persist.Load(PCWSTR(name.as_ptr()), STGM_READ).ok()?;
+            if let Some(id) = crate::dock_property::object_aumid(&link.cast().ok()?)
+                .ok()
+                .flatten()
+            {
+                if let Some(icon) = extract_item(&packaged_path(&id), size) {
+                    return Some(icon);
+                }
+            }
+            extract_item(&crate::taskbar_pins::link_target(&link)?, size)
+        }
+    })
+}
+fn extract_item(path: &str, size: u32) -> Option<Pixels> {
     unsafe {
         let path: Vec<_> = path.encode_utf16().chain([0]).collect();
         let factory: IShellItemImageFactory =
@@ -470,6 +513,44 @@ pub fn generic(size: u32, theme: u32) -> Pixels {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "native synthetic shortcut artwork only; no launch or personal pins"]
+    fn synthetic_shortcut_resolves_app_artwork() {
+        use windows::core::{Interface, w};
+        let _apartment = crate::Apartment::new().unwrap();
+        let folder = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/dock-polish-icons");
+        std::fs::create_dir_all(&folder).unwrap();
+        let exe =
+            std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("explorer.exe");
+        let dest = folder.join("Awl synthetic artwork.lnk");
+        let wide = |p: &std::path::Path| {
+            p.to_string_lossy()
+                .encode_utf16()
+                .chain([0])
+                .collect::<Vec<_>>()
+        };
+        unsafe {
+            let link: IShellLinkW =
+                CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
+            link.SetPath(PCWSTR(wide(&exe).as_ptr())).unwrap();
+            link.SetArguments(w!("--synthetic-no-launch")).unwrap();
+            let persist: IPersistFile = link.cast().unwrap();
+            persist.Save(PCWSTR(wide(&dest).as_ptr()), true).unwrap();
+        }
+        for size in [16, 32, 48, 64] {
+            let pixels = extract(&dest.to_string_lossy(), size).expect("shortcut artwork");
+            assert_ne!(pixels, generic(size, 0));
+            assert!(pixels.chunks_exact(4).any(|p| p[3] > 0));
+            assert!(
+                pixels
+                    .chunks_exact(4)
+                    .all(|p| p[..3].iter().all(|v| *v <= p[3]))
+            );
+        }
+        println!("synthetic_shortcut_artwork=pass sizes=16,32,48,64 launch_executed=false");
+    }
 
     #[test]
     #[ignore = "native shell extraction from a public executable"]

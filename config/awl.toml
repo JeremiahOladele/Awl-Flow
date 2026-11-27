@@ -1,18 +1,21 @@
 schema_version = 2
+home_dock = true
+clock_enabled = true
+hide_taskbar = true
 
 [frame]
-border_thickness = 26
+border_thickness = 39
+border_left_thickness = 46.8
+border_top_thickness = 12
+border_right_thickness = 12
+border_bottom_thickness = 12
 inner_corner_radius = 28
 end_fillet = 20
 border_box_corner_radius = 14
 yield_to_taskbar = true
 
 [theme]
-frame_color = "#18252d"
+wallpaper = true
+frame_color = "#080808"
+frame_underlay = true
 
-[dock]
-edge = "bottom"
-from_pct = 35
-to_pct = 65
-depth = 76
-corner_radius = 20

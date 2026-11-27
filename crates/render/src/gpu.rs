@@ -20,11 +20,13 @@ const MAX_GUARDS: usize = 1024;
 const HLSL: &str = r#"
 cbuffer Field : register(b0) {
  float4 screen; float4 band; float4 tint; uint4 counts0; uint4 counts1;
- float4 params0; float4 params1; float4 legacy;
+ float4 params0; float4 params1; float4 legacy; float4 oldTint; float4 wipe; float4 revealShape; float4 wallpaper;
  float4 boxes[256]; float4 windows[256]; float4 sections[32]; float4 sectionMeta[32];
  float4 opaqueRects[256]; float4 guards[1024];
 };
 Texture2D<float4> labelTexture : register(t0);
+Texture2D<float4> oldLabelTexture : register(t1);
+Texture2D<float4> wallpaperTexture : register(t2);
 SamplerState labelSampler : register(s0);
 float sdBox(float2 p,float4 b,float r) {
  float2 q=abs(p-b.xy)-b.zw+r;
@@ -74,6 +76,27 @@ VSOut vsMain(uint id:SV_VertexID) {
  float2 p=id==0?float2(-1,-1):(id==1?float2(-1,3):float2(3,-1));
  VSOut o;o.position=float4(p,0,1);return o;
 }
+float shapeCoverage(float2 p,float progress) {
+ if(progress<=0)return 0;if(progress>=1)return 1;
+ float eased=progress*progress*(3-2*progress);
+ uint sides=(uint)revealShape.x;
+ float radius=length(screen.xy)*0.5/cos(3.14159265359/sides)*1.04*eased;
+ float2 samplePoint=p-screen.xy*0.5;
+ float nearest=1e30;bool inside=true;
+ for(uint i=0;i<sides;i++) {
+  float a=revealShape.y+6.28318530718*i/sides;
+  float b=revealShape.y+6.28318530718*((i+1)%sides)/sides;
+  float2 start=float2(cos(a),sin(a))*radius;
+  float2 end=float2(cos(b),sin(b))*radius;
+  float2 edge=end-start;float2 v=samplePoint-start;
+  if(edge.x*v.y-edge.y*v.x<0)inside=false;
+  float t=saturate(dot(v,edge)/max(dot(edge,edge),1e-12));
+  float2 delta=v-edge*t;nearest=min(nearest,dot(delta,delta));
+ }
+ float distance=sqrt(nearest)*(inside?-1:1)-radius*0.12;
+ float feather=max(min(screen.x,screen.y)*0.012,1/params1.z);
+ return smoothstep(0,1,saturate(0.5-distance/feather));
+}
 float4 psMain(VSOut input):SV_TARGET {
  float2 local=input.position.xy;
  float2 p=(band.xy+local)/params1.z;
@@ -81,9 +104,41 @@ float4 psMain(VSOut input):SV_TARGET {
  float d=orderedField(p);
  float gradient=max(length(float2(ddx(d),ddy(d))),1e-4);
  float coverage=saturate(0.5-d/gradient);
- float4 base=float4(tint.rgb*tint.a,tint.a)*coverage;
+ float4 paint=tint; float amount=1;
+ if(wipe.y>0) {
+  float2 center=screen.xy*0.5;
+  float2 q=(p-center)/center;
+  float2 e=center+(p-center)/max(max(abs(q.x),abs(q.y)),1e-6);
+  float distance;
+  if(abs(q.x)>abs(q.y))distance=screen.x*0.5+screen.y-e.y;
+  else if(q.y>=0)distance=abs(e.x-center.x);
+  else distance=screen.x*0.5+screen.y+min(e.x,screen.x-e.x);
+    float feather=wipe.z;
+  float front=wipe.x*(1+feather)-feather*0.5;
+  amount=wipe.x<=0?0:(wipe.x>=1?1:smoothstep(0,1,(front+feather*0.5-distance/(screen.x+screen.y))/feather));
+  if(revealShape.x>=3)amount=shapeCoverage(p,wipe.x);
+  paint=lerp(oldTint,tint,amount);
+ }
+ float4 base=float4(paint.rgb*paint.a,paint.a)*coverage;
+ if(wallpaper.x>0) {
+  float3 background=wallpaperTexture.Sample(labelSampler,p/screen.xy).rgb;
+  float luminance=dot(background,float3(0.2126,0.7152,0.0722));
+  background=saturate(lerp(luminance.xxx,background,wallpaper.y));
+  float grain=(frac(sin(dot(floor(p*params1.z),float2(12.9898,78.233)))*43758.5453)-0.5)*wallpaper.z;
+  base=float4(saturate(lerp(background,paint.rgb,paint.a)+grain),1)*coverage;
+ }
+ // Paint-only translation of the same shared field. Existing 2px fringe
+ // contains the 1.5px underlay; no geometry or hit threshold is changed.
+ if(params1.w>0) {
+  float shadowDistance=orderedField(p-float2(0,1.5/params1.z));
+  float shadowGradient=max(length(float2(ddx(shadowDistance),ddy(shadowDistance))),1e-4);
+  float shadowAlpha=saturate(0.5-shadowDistance/shadowGradient)*params1.w;
+  base+=float4(shadowAlpha,shadowAlpha,shadowAlpha,shadowAlpha)*(1-base.a);
+ }
  float2 uv=local/band.zw;
- float4 label=labelTexture.Sample(labelSampler,uv)*coverage;
+ float4 label=labelTexture.Sample(labelSampler,uv);
+ if(wipe.y>0)label=lerp(oldLabelTexture.Sample(labelSampler,uv),label,amount);
+ label*=coverage;
  return label+base*(1-label.a);
 }
 float4 psDistance(VSOut input):SV_TARGET {
@@ -103,6 +158,10 @@ struct Constants {
     params0: [f32; 4],
     params1: [f32; 4],
     legacy: [f32; 4],
+    old_tint: [f32; 4],
+    wipe: [f32; 4],
+    reveal_shape: [f32; 4],
+    wallpaper: [f32; 4],
     boxes: [[f32; 4]; MAX_BOXES],
     windows: [[f32; 4]; MAX_WINDOWS],
     sections: [[f32; 4]; MAX_SECTIONS],
@@ -129,6 +188,14 @@ pub(crate) struct GpuPipeline {
 }
 pub(crate) enum ShaderOutput {
     Color([f32; 4]),
+    ColorUnderlay([f32; 4]),
+    Wipe(
+        [f32; 4],
+        [f32; 4],
+        f32,
+        bool,
+        Option<awl_core::wallpaper_reveal::Shape>,
+    ),
     Distance,
 }
 
@@ -355,16 +422,39 @@ impl GpuPipeline {
         device: &ID3D11Device,
         target: &ID3D11Texture2D,
         label: &ID3D11ShaderResourceView,
+        old_label: Option<&ID3D11ShaderResourceView>,
+        wallpaper: Option<&super::wallpaper_blur::WallpaperImport>,
         field: &ShaderField,
         band: Rect,
         output: ShaderOutput,
     ) -> Result<()> {
         unsafe {
+            let underlay = matches!(
+                &output,
+                ShaderOutput::ColorUnderlay(_) | ShaderOutput::Wipe(_, _, _, true, _)
+            );
+            let transition = match &output {
+                ShaderOutput::Wipe(_, old, progress, _, shape) => Some((*old, *progress, *shape)),
+                _ => None,
+            };
             let (color, distance_only) = match output {
-                ShaderOutput::Color(color) => (color, false),
+                ShaderOutput::Color(color)
+                | ShaderOutput::ColorUnderlay(color)
+                | ShaderOutput::Wipe(color, _, _, _, _) => (color, false),
                 ShaderOutput::Distance => ([0.; 4], true),
             };
-            let constants = Self::constants(field, band, color)?;
+            let mut constants = Self::constants(field, band, color)?;
+            if let Some(wallpaper) = wallpaper.filter(|_| !distance_only) {
+                constants.wallpaper = wallpaper.settings;
+            }
+            if let Some((old, progress, shape)) = transition {
+                constants.old_tint = old;
+                constants.wipe = [progress, 1., awl_core::theme::WIPE_FEATHER, 0.];
+                if let Some(shape) = shape {
+                    constants.reveal_shape = [shape.sides as f32, shape.rotation, 0., 0.];
+                }
+            }
+            constants.params1[3] = if underlay { 0.14 } else { 0. };
             self.context.UpdateSubresource(
                 &self.constants,
                 0,
@@ -397,12 +487,19 @@ impl GpuPipeline {
             );
             self.context
                 .PSSetConstantBuffers(0, Some(&[Some(self.constants.clone())]));
-            self.context
-                .PSSetShaderResources(0, Some(&[Some(label.clone())]));
+            self.context.PSSetShaderResources(
+                0,
+                Some(&[
+                    Some(label.clone()),
+                    Some(old_label.unwrap_or(label).clone()),
+                    wallpaper.map(|v| v.view.clone()),
+                ]),
+            );
             self.context
                 .PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             self.context.Draw(3, 0);
-            self.context.PSSetShaderResources(0, Some(&[None]));
+            self.context
+                .PSSetShaderResources(0, Some(&[None, None, None]));
             Ok(())
         }
     }

@@ -113,7 +113,7 @@ fn dock_pins_require_one_strict_target() {
 #[test]
 fn detach_settings_are_strict_and_preserve_existing_defaults() {
     let defaults = Config::parse(DOCK).unwrap().frame;
-    assert_eq!(defaults.detach_distance, 0.);
+    assert_eq!(defaults.detach_distance, 6.);
     assert_eq!(defaults.snap_back_distance, 90.);
     assert_eq!(defaults.merge_blend_radius, 40.);
     for key in [

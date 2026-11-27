@@ -1,4 +1,11 @@
 //! One monitor-local distance field; bounded contours feed both D2D and Win32 regions.
+pub mod app_categories;
+pub mod auto_hide;
+pub mod drag;
+pub mod hold;
+pub mod home_dock;
+pub mod system_status;
+pub mod ui_motion;
 use std::collections::{HashMap, HashSet};
 
 /// Diagnostic-only nested timings. Disabled unless the caller explicitly enables them.
@@ -51,6 +58,8 @@ pub struct Gap {
 #[derive(Clone, Debug)]
 pub struct BorderSpec {
     pub thickness: f64,
+    /// Optional clockwise top/right/bottom/left widths; None preserves uniform geometry.
+    pub edge_thickness: Option<[f64; 4]>,
     pub inner_corner_radius: f64,
     pub end_fillet: f64,
     pub border_box_corner_radius: f64,
@@ -62,6 +71,7 @@ impl Default for BorderSpec {
     fn default() -> Self {
         Self {
             thickness: 26.,
+            edge_thickness: None,
             inner_corner_radius: 28.,
             end_fillet: 20.,
             border_box_corner_radius: 14.,
@@ -147,6 +157,7 @@ pub struct ShaderGuard {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShaderLabel {
+    pub detail: bool,
     pub dock_horizontal: Option<bool>,
     pub text: String,
     pub font_size_physical: f32,
@@ -251,6 +262,15 @@ impl BorderField {
         {
             return Err("invalid border thickness/opening");
         }
+        let widths = spec.edge_thickness.unwrap_or([spec.thickness; 4]);
+        if widths
+            .iter()
+            .any(|t| !t.is_finite() || *t < 1. || *t > 256.)
+            || widths[1] + widths[3] >= width
+            || widths[0] + widths[2] >= height
+        {
+            return Err("invalid per-edge thickness/opening");
+        }
         for v in [
             spec.inner_corner_radius,
             spec.end_fillet,
@@ -260,7 +280,9 @@ impl BorderField {
                 return Err("invalid radius/fillet");
             }
         }
-        if spec.border_box_corner_radius > (spec.thickness + 60.) / 2. {
+        if spec.border_box_corner_radius
+            > (widths.iter().copied().fold(spec.thickness, f64::min) + 60.) / 2.
+        {
             return Err("border box radius exceeds nominal depth half-extent");
         }
         if spec.gaps.len() > 64 {
@@ -339,7 +361,7 @@ impl BorderField {
                     let u0 = to_u(a);
                     let u1 = to_u(b);
                     let (l, h) = (u0.min(u1), u0.max(u1));
-                    let t = spec.thickness;
+                    let t = widths[e];
                     let rect = match e {
                         0 => [l, -60., h, t],
                         1 => [width - t, l, width + 60., h],
@@ -454,9 +476,9 @@ impl BorderField {
     ) -> Result<Self, &'static str> {
         if index >= self.sections.len()
             || !center[0].is_finite()
-            || !(0. ..=self.width).contains(&center[0])
+            || !(-self.width..=2. * self.width).contains(&center[0])
             || !center[1].is_finite()
-            || !(0. ..=self.height).contains(&center[1])
+            || !(-self.height..=2. * self.height).contains(&center[1])
             || !size[0].is_finite()
             || !(2. ..=self.width).contains(&size[0])
             || !size[1].is_finite()
@@ -469,8 +491,30 @@ impl BorderField {
     }
 
     fn section_bounds(&self, index: usize, outward: f64) -> [f64; 4] {
-        self.free_sections[index]
-            .unwrap_or_else(|| self.sections[index].bounds(self.width, self.height, outward))
+        let mut bounds = self.free_sections[index]
+            .unwrap_or_else(|| self.sections[index].bounds(self.width, self.height, outward));
+        if self.sections[index].id == quick_controls::ID && self.free_sections[index].is_none() {
+            // A zero-depth shape still contributes to the smooth union. Retract
+            // this runtime right-edge section beyond its blend support at rest.
+            let progress = self.sections[index].depth / self.section_nominal[index].max(1.);
+            bounds[0] +=
+                (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
+        }
+        bounds
+    }
+    fn detail_text_bounds(&self, index: usize) -> [f64; 4] {
+        let b = self.section_bounds(index, 0.);
+        let left = if self.free_sections[index].is_some() {
+            b[0] - b[2] + 10.
+        } else {
+            self.spec.edge_thickness.unwrap_or([self.spec.thickness; 4])[3] + 10.
+        };
+        [
+            left,
+            b[1] - b[3],
+            (b[0] + b[2] - 10.).max(left),
+            b[1] + b[3],
+        ]
     }
 
     pub fn with_section_depths(mut self, depths: &[f64]) -> Result<Self, &'static str> {
@@ -602,8 +646,77 @@ impl BorderField {
         &self.intervals
     }
     pub fn fillet_cap(&self) -> f64 {
-        self.spec.end_fillet.min(self.spec.thickness - 1.).max(0.)
+        let min_width = self
+            .spec
+            .edge_thickness
+            .unwrap_or([self.spec.thickness; 4])
+            .into_iter()
+            .fold(f64::INFINITY, f64::min);
+        self.spec.end_fillet.min(min_width - 1.).max(0.)
     }
+    /// Fixed allocation extents for composition, independent of clipping
+    /// against the edge strips. The original contour geometry stays intact.
+    pub fn motion_frame(
+        &self,
+        outer: Rect,
+        dpi: u32,
+        attached_strips: &[Rect],
+    ) -> Result<FrameGeometry, &'static str> {
+        self.surface_frame(
+            FrameGeometry {
+                outer,
+                strips: attached_strips.iter().take(4).copied().collect(),
+                polygons: Vec::new(),
+                labels: Vec::new(),
+                contour_micros: 0,
+                vertex_count: 0,
+            },
+            dpi,
+        )
+    }
+
+    pub fn surface_frame(
+        &self,
+        mut frame: FrameGeometry,
+        dpi: u32,
+    ) -> Result<FrameGeometry, &'static str> {
+        let scale = f64::from(dpi) / 96.;
+        let padding = self.section_merge + 3.;
+        frame.strips.truncate(4);
+        for &[cx, cy, hx, hy] in self.free_sections.iter().flatten() {
+            frame.strips.push(Rect {
+                x: frame.outer.x + ((cx - hx - padding) * scale).floor() as i32,
+                y: frame.outer.y + ((cy - hy - padding) * scale).floor() as i32,
+                width: ((2. * hx + 2. * padding) * scale).ceil() as i32 + 1,
+                height: ((2. * hy + 2. * padding) * scale).ceil() as i32 + 1,
+            });
+        }
+        if frame.buffer_bytes() > 64 * 1024 * 1024 {
+            return Err("chain buffer budget exceeded");
+        }
+        Ok(frame)
+    }
+
+    pub fn section_at(&self, x: f64, y: f64, fringe: f64) -> Option<(usize, drag::FreeSection)> {
+        if self.sample(x, y) > fringe {
+            return None;
+        }
+        self.sections
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(index, section)| {
+                let bounds = self.section_bounds(index, 0.);
+                (rounded_box(x, y, bounds, section.corner_radius) <= fringe).then_some((
+                    index,
+                    drag::FreeSection {
+                        center: [bounds[0], bounds[1]],
+                        size: [bounds[2] * 2., bounds[3] * 2.],
+                    },
+                ))
+            })
+    }
+
     pub fn dock_contains(&self, x: f64, y: f64) -> bool {
         self.sample(x, y) < 0.
             && self.sections.iter().enumerate().any(|(index, section)| {
@@ -666,10 +779,18 @@ impl BorderField {
                         bounds[3].ceil().min(outer.height as f64),
                     ];
                 }
+                if section.id == "__awl_hover" {
+                    bounds = self.detail_text_bounds(index).map(|v| v * scale);
+                }
                 ShaderLabel {
+                    detail: section.id == "__awl_hover",
                     dock_horizontal,
                     text: section.label.clone(),
-                    font_size_physical: 18. * scale as f32,
+                    font_size_physical: if section.id == "__awl_hover" {
+                        14.
+                    } else {
+                        18.
+                    } * scale as f32,
                     bounds_physical: [
                         (outer.x as f64 + bounds[0]) as f32,
                         (outer.y as f64 + bounds[1]) as f32,
@@ -781,11 +902,13 @@ impl BorderField {
         Some(1. + self.fillet_cap() * slope / 4.)
     }
     fn band_depths(&self) -> [f64; 4] {
-        let base = self.spec.thickness
-            + self.spec.inner_corner_radius / 4.
-            + self.spec.border_box_corner_radius
-            + 3.;
-        let mut depths = [base; 4]; // clockwise: top,right,bottom,left
+        let mut depths = self
+            .spec
+            .edge_thickness
+            .unwrap_or([self.spec.thickness; 4])
+            .map(|t| {
+                t + self.spec.inner_corner_radius / 4. + self.spec.border_box_corner_radius + 3.
+            });
         if let Some((edge, depth)) = self.spec.legacy_bar {
             let index = match edge {
                 Edge::Top => 0,
@@ -811,6 +934,7 @@ impl BorderField {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct SectionLabel {
+    pub detail: bool,
     pub dock_horizontal: Option<bool>,
     pub text: String,
     pub font_size: f32,
@@ -910,7 +1034,7 @@ impl FrameGeometry {
         ];
         // Cover free operands in the opening without drawing overlapping
         // chains. Bounds include conservative support of the ordered blends.
-        let padding = field.sections.len() as f64 * field.section_merge + 3.;
+        let padding = field.section_merge + 3.;
         let opening = [
             outer.x + d[3],
             outer.y + d[0],
@@ -1024,6 +1148,14 @@ impl FrameGeometry {
                 field.window_spec.smoothing.to_bits(),
                 field.window_spec.corner_radius.to_bits(),
             ];
+
+            key.extend(
+                field
+                    .spec
+                    .edge_thickness
+                    .unwrap_or([field.spec.thickness; 4])
+                    .map(f64::to_bits),
+            );
             for b in &field.boxes {
                 key.extend(b.iter().map(|v| v.to_bits()));
             }
@@ -1160,6 +1292,7 @@ impl FrameGeometry {
                 height: y1 - y0,
             };
             let mut label_key = vec![u64::from(field.covered), section.corner_radius.to_bits()];
+            label_key.push(u64::from(section.id == "__awl_hover"));
             label_key.extend(b.map(f64::to_bits));
             label_key.push(if section.id == "dock" {
                 section.edge as u64 + 1
@@ -1181,31 +1314,58 @@ impl FrameGeometry {
                 continue;
             }
             let mut clip = contours(rect, field.lipschitz_bound(), |x, y| {
+                let outside = (rect.x as f64 - x)
+                    .max(rect.y as f64 - y)
+                    .max(x - rect.right() as f64)
+                    .max(y - rect.bottom() as f64);
                 let x = x / scale;
                 let y = y / scale;
                 let d = field
                     .sample(x, y)
                     .max(rounded_box(x, y, b, section.corner_radius))
                     * scale;
-                (d, d < 0.)
+                if field.free_sections[index].is_some() {
+                    (d.max(outside), d < 0. && outside <= 0.)
+                } else {
+                    (d, d < 0.)
+                }
             })?;
             for poly in &mut clip {
                 for point in poly {
+                    if field.free_sections[index].is_some() {
+                        point.x = point.x.clamp(x0 as f64, x1 as f64);
+                        point.y = point.y.clamp(y0 as f64, y1 as f64);
+                    }
                     point.x += outer.x as f64;
                     point.y += outer.y as f64;
                 }
             }
             let label = SectionLabel {
+                detail: section.id == "__awl_hover",
                 dock_horizontal: (section.id == "dock" && section.label.is_empty())
                     .then_some(matches!(section.edge, Edge::Top | Edge::Bottom)),
                 text: section.label.clone(),
-                font_size: 18. * scale as f32,
-                bounds: [
-                    (x0 + outer.x) as f64,
-                    (y0 + outer.y) as f64,
-                    (x1 + outer.x) as f64,
-                    (y1 + outer.y) as f64,
-                ],
+                font_size: if section.id == "__awl_hover" {
+                    14.
+                } else {
+                    18.
+                } * scale as f32,
+                bounds: if section.id == "__awl_hover" {
+                    let r = field.detail_text_bounds(index);
+                    [
+                        r[0] * scale + outer.x as f64,
+                        r[1] * scale + outer.y as f64,
+                        r[2] * scale + outer.x as f64,
+                        r[3] * scale + outer.y as f64,
+                    ]
+                } else {
+                    [
+                        (x0 + outer.x) as f64,
+                        (y0 + outer.y) as f64,
+                        (x1 + outer.x) as f64,
+                        (y1 + outer.y) as f64,
+                    ]
+                },
                 clip,
             };
             cache.labels.insert(index, (label_key, label.clone()));
@@ -1426,3 +1586,12 @@ fn contours(
     }
     Ok(output)
 }
+
+pub mod background;
+
+pub mod theme;
+
+pub mod quick_controls;
+pub mod refresh;
+pub mod wallpaper_blur;
+pub mod wallpaper_reveal;

@@ -4,6 +4,7 @@ use serde_json::Value;
 
 fn make(c: &Value) -> BorderField {
     let spec = BorderSpec {
+        edge_thickness: None,
         thickness: c["thickness"].as_f64().unwrap(),
         inner_corner_radius: c["inner_corner_radius"].as_f64().unwrap(),
         end_fillet: c["end_fillet"].as_f64().unwrap(),

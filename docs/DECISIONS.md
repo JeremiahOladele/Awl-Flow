@@ -15,25 +15,25 @@ Updated: 2026-11-13. B2 owner accepted DONE with limits under D062. B3 remains I
 | D008 | DEFERRED | Declarative extensions only now. Native isolated host proposal retained as future research after core shell works; no native host/ABI scaffolding authorized. Wasm remains excluded. |
 | D009 | ACCEPTED FINDING — v1 scope revised | Universal external palette subscription remains unproven. V1 allows surface open, system settings-change message and manual refresh. Phase 1 tests whether Wallpaper Engine emits notifications; absence is not a failure. No universal live-adaptation gate or idle polling. |
 | D010 | APPROVED | Signed Alpha/Beta/Release channels with SemVer prereleases, side-by-side staging and rollback using the same exe as helper. |
-| D011 | LIFTED — B1 only | Historical 1a accepted. Owner supersedes unstarted 1b–1d with B0–B4: B0 confirmed; implement B1 then STOP/report; B2–B4 require fresh confirmation. Phases 2 onward unauthorized. Input failure stops immediately; no multiple rendered HWNDs without approval. |
+| D011 | LIFTED — B1 only | Historical 1 a accepted. Owner supersedes unstarted 1 b–1 d with B0–B4: B0 confirmed; implement B1 then STOP/report; B2–B4 require fresh confirmation. Phases 2 onward unauthorized. Input failure stops immediately; no multiple rendered HWNDs without approval. |
 | D012 | AMENDED — owner border direction | One procedural full loop per monitor, gaps/short concave end fillets, sections, polynomial union/bites and crisp detach; explicit global/edge anchors. No default work-area insets. Fullscreen yield retained. Approved HTML and owner direction supersede conflicting BORDER_SYSTEM text. |
 | D013 | SUPERSEDED comparison — B4 measurements pending | Old rounded-clip/spring comparison replaced by A bounded physical-resolution coverage raster versus B marching-squares/D2D contour with shared region; optionalC GPU if needed. B is proposed first candidate, no measured selection. Motion-scoped vsync/no idle work and visible playing visualizer exception retained. |
 | D014 | AMENDED — B0; untested new contours | Region-driven cross-process input retained, sourced from the blended field/contour with <=2 physical-pixel AA fringe. Complete SetWindowRgn cost/visual synchronization must be measured. NO default appbar/helper reservation; optional future reservation separately reviewed. Layered/HTTRANSPARENT caveats retained; multiple rendered HWNDs require approval. |
 | D015 | REQUIRED SCOPE — NOT IMPLEMENTED | Phase 6 includes notifications/history, Wi-Fi/Bluetooth/volume/brightness/battery, media, dashboard tabs, `>` launcher, tray host and widgets/visualizer with individual feasibility/evidence. |
 | D016 | OWNER DECIDED — B2 test pending | No taskbar settings changes, forced auto-hide, ABM_SETSTATE, private registry or Explorer termination. No Awl reservation by default; existing Explorer work area remains OS-controlled. Test native taskbar/Start/tray reachability and report edge collision; Owner chooses taskbar rectangle as eligible retreat window; frame.yield_to_taskbar defaulttrue, opt-outfalse. B1 parses it; B2 implements/tests it. No taskbar settings changes. Prior supported auto-hide/restore research is historical only. |
 | D017 | REQUIRED EVIDENCE | TESTING.md supplies reproducible video/PresentMon/CPU/GPU/memory/ETW steps and responsibility split. Runtime geometry probes are supporting evidence, not a substitute for real human input/video at mixed DPI. |
-| D018 | HISTORICAL 1a accepted; B1 field now implemented (D034) | 1a shaped HWND/styles/four strip chains and shared rounded-hole polygon validated at 100/125% under accepted partial evidence (D023). That polygon cannot implement new gaps/bites/necks; replace with field-derived contours in B1–B4 after confirmation. Keep one HWND/bounded chains; no new runtime success inferred. Historical B0 source deletion was resolved by D033 before B1 changes. |
-| D019 | CHECKPOINT SCOPE | Create only working crates in 1a; broader UI/config/package/plugin/service crates wait for their authorized phase. Initial TOML frame/theme subset is genuine and static; no schema/hot-reload stubs. Operational diagnostic flags/logs and external evidence scripts are test instrumentation. |
+| D018 | HISTORICAL 1 a accepted; B1 field now implemented (D034) | 1 a shaped HWND/styles/four strip chains and shared rounded-hole polygon validated at 100/125% under accepted partial evidence (D023). That polygon cannot implement new gaps/bites/necks; replace with field-derived contours in B1–B4 after confirmation. Keep one HWND/bounded chains; no new runtime success inferred. Historical B0 source deletion was resolved by D033 before B1 changes. |
+| D019 | CHECKPOINT SCOPE | Create only working crates in 1 a; broader UI/config/package/plugin/service crates wait for their authorized phase. Initial TOML frame/theme subset is genuine and static; no schema/hot-reload stubs. Operational diagnostic flags/logs and external evidence scripts are test instrumentation. |
 | D020 | ACCEPTED — user test adjustment | User explicitly authorized computer-use testing and accepted partial single-monitor evidence. Simultaneous mixed-DPI is UNAVAILABLE; 100% pass recorded separately. Stop for user to set 120%, then repeat at reported actual DPI. Sequential scale tests do not prove mixed-monitor transfers; no display-setting changes by agent. |
-| D021 | IMPLEMENTED — diagnostic improvement | Historical 1a default log at LOCALAPPDATA/Awl/logs/phase1a.log; new development identity supersedes it under D027; create explicit log parent folders. Toolwindow omission from sky's window list is recorded as a selection limitation, not an inferred startup failure. |
+| D021 | IMPLEMENTED — diagnostic improvement | Historical 1 a default log at LOCALAPPDATA/Awl/logs/phase1a.log; new development identity supersedes it under D027; create explicit log parent folders. Toolwindow omission from sky's window list is recorded as a selection limitation, not an inferred startup failure. |
 | D022 | ACCEPTED — scale correction | User selected 125% rather than previously planned 120%. Second sequential run must use actual reported DPI; runtime confirms DPI 120 (125%) with 10/40/30-pixel frame/bar/radius. No simultaneous mixed-DPI claim. |
-| D023 | EVIDENCE RECORDED — checkpoint stop | 1a completed under user's accepted partial-evidence adjustment: actual 100% and 125% single-monitor passes with retained retry caveats. Simultaneous mixed-DPI/video helper gaps are UNAVAILABLE; full original hardware gate not claimed. No multiple rendered HWNDs or code change for 125% repeat. Stop/report before 1b. |
+| D023 | EVIDENCE RECORDED — checkpoint stop | 1 a completed under user's accepted partial-evidence adjustment: actual 100% and 125% single-monitor passes with retained retry caveats. Simultaneous mixed-DPI/video helper gaps are UNAVAILABLE; full original hardware gate not claimed. No multiple rendered HWNDs or code change for 125% repeat. Stop/report before 1 b. |
 
 ## Review history
 
 2026-10-12, initial proposal committed as `6dc6726`: D005–D008 and D010 were proposals; D009 was unresolved research; D011 required docs-only work. User subsequently approved D005/D006/D007/D010, deferred D008, accepted D009 with v1 refresh triggers, and requested the frame/motion/material/provider amendments above. This revision supersedes the compositor-only animation and mandatory-acrylic Phase 1 gates. D011's lifting remains conditional on the next user confirmation; later phases remain unauthorized.
 
-2026-10-12, subsequent confirmation: user approved revision `f14e1c8`, lifted D011 for Phase 1 only, specified checkpoints and required taskbar research/testing instructions before code. The conditional boundary above is now satisfied for 1a; later phases remain unauthorized.
+2026-10-12, subsequent confirmation: user approved revision `f14e1c8`, lifted D011 for Phase 1 only, specified checkpoints and required taskbar research/testing instructions before code. The conditional boundary above is now satisfied for 1 a; later phases remain unauthorized.
 
 Evidence and sources: [ARCHITECTURE.md](ARCHITECTURE.md). Future entries must record date, changed choice, reason, approval where required, and affected gates. Never overwrite decision history to imply a proposal was previously accepted.
 
@@ -41,14 +41,14 @@ Evidence and sources: [ARCHITECTURE.md](ARCHITECTURE.md). Future entries must re
 
 | ID | Status | Decision / evidence |
 | --- | --- | --- |
-| D024 | APPROVED BEHAVIOR, NOT IMPLEMENTED | Uniform full-loop 26-DIP border, gaps crossing corners with capped short end fillet, rounded sections/content clips, polynomial smooth union, all eligible real-window smooth bites, attached-only depth push and crisp drag detach/remerge/reference eased snap. Exact contracts in ARCHITECTURE section 4A. No spring or elastic threshold. |
+| D024 | APPROVED BEHAVIOR, NOT IMPLEMENTED | Uniform full-loop 26-DIP border, gaps crossing corners with capped short end fillet, rounded sections/content clips, polynomial smooth union, all eligible real-window smooth bites, attached-only depth push and crisp drag detach/remerge/reference eased snap. Exact contracts in ARCHITECTURE section 4 A. No spring or elastic threshold. |
 | D025 | OWNER REQUIRED | No reservation by default; optional future mode. Shell hooks+SetWinEventHook and DWM extended frame bounds; ignore own/invisible/cloaked/minimized/tool/desktop/shell windows. No idle polling; unchanged/irrelevant events cause no geometry work. B2 must prove tracking, full maximize retreat and fullscreen yield. |
-| D026 | APPROVED — user B0 review | Explicit perimeter vs edge coordinate_space; samples use global percentages. Reject corner-crossing sections rather than reference truncation. Preserve radius28 as smooth-union coefficient and window radius18; multiple-window subtraction in stable creation order, push minimum clearance, all eligible windows even occluded. Reference field ordering retained; small spans not silently dropped. Numeric/resource caps and schema2/read-only schema1 migration approved. B1 implements fixed legacy edge-extension geometry using section merge40/radius20; no content or interactive B3 sections. |
+| D026 | APPROVED — user B0 review | Explicit perimeter vs edge coordinate_space; samples use global percentages. Reject corner-crossing sections rather than reference truncation. Preserve radius 28 as smooth-union coefficient and window radius 18; multiple-window subtraction in stable creation order, push minimum clearance, all eligible windows even occluded. Reference field ordering retained; small spans not silently dropped. Numeric/resource caps and schema 2/read-only schema 1 migration approved. B1 implements fixed legacy edge-extension geometry using section merge 40/radius 20; no content or interactive B3 sections. |
 | D027 | OWNER REQUIRED — implementation pending | Development Awl-Rust-Dev.exe and LOCALAPPDATA/Awl-Rust-Dev config/log/data/cache, unique HWND/IPC/quit identity. Existing WPF Awl remains untouched. Only final production is Awl.exe. |
 | D028 | OWNER REQUIRED — six roles | Independent geometry-parity, visual-regression, input-click-through, window-tracking, performance-idle and adversarial-reviewer reports under docs/evidence/subagents. B0 reports are test-plan reviews, not runtime PASS. Three independent agents available plus root; each performed two named role passes sequentially. Relevant role PASS or explicit owner acceptance of issues required for each checkpoint DONE. |
-| D029 | REQUIRED EVIDENCE; pending | B4 A/B physical-resolution coverage/contours comparison, per-chain/grouped display intervals, missed refresh, contour/build/install cost, CPU/GPU/private/WS/texture bounds and 300s marked idle ETW with positive controls. No selection based on compile or screenshots. |
-| D030 | B0 REFERENCE INSPECTION LIMIT | Complete HTML/script read; supplied reference copied byte-for-byte (SHA907BF05A720165BB1FBAAB2B9415A43778599AA91662B857337F6B0B38781A24). Browser tool rejected file: URL by security policy; no workaround or visual/browser test. Labels/fake Notepad are reference fixtures, not product evidence. |
-| D031 | WORKSPACE EVIDENCE LIMIT | At B0, Cargo/source/tools deletions pre-existed that checkpoint and were preserved; D033 later restored them. Competing BORDER_SYSTEM implementation/tests claims unverified; current build NOT APPLICABLE because Cargo.toml absent. 1a remains accepted historical evidence, not proof of B-series runtime. |
+| D029 | REQUIRED EVIDENCE; pending | B4A/B physical-resolution coverage/contours comparison, per-chain/grouped display intervals, missed refresh, contour/build/install cost, CPU/GPU/private/WS/texture bounds and 300 s marked idle ETW with positive controls. No selection based on compile or screenshots. |
+| D030 | B0 REFERENCE INSPECTION LIMIT | Complete HTML/script read; supplied reference copied byte-for-byte (SHA 907BF05A720165BB1FBAAB2B9415A43778599AA91662B857337F6B0B38781A24). Browser tool rejected file: URL by security policy; no workaround or visual/browser test. Labels/fake Notepad are reference fixtures, not product evidence. |
+| D031 | WORKSPACE EVIDENCE LIMIT | At B0, Cargo/source/tools deletions pre-existed that checkpoint and were preserved; D033 later restored them. Competing BORDER_SYSTEM implementation/tests claims unverified; current build NOT APPLICABLE because Cargo.toml absent. 1 a remains accepted historical evidence, not proof of B-series runtime. |
 
 Conflict resolution: D014's helper reservation is removed from the default/gates; D016's optional auto-hide trial is withdrawn from current scope, taskbar handling remains open; D018's analytic hole is historical and replaced by field-generated geometry after approval. D013/D007 spring descriptions are superseded for this interaction. No owner-approved behavior is re-opened; D026 makes missing reference semantics reviewable before coding.
 
@@ -58,64 +58,64 @@ Infeasibility not established, but topology-changing contours/region coherence, 
 
 | ID | Status | Decision / evidence |
 | --- | --- | --- |
-| D032 | OWNER AUTHORIZATION | B0 approved; B1 only. Stop/report after B1; B2–B4 and phases2+ unauthorized. Owner will supply unaided first-click test result; do not manufacture it from helper activation. |
-| D033 | RESTORED AND VERIFIED | Accepted source restored from33934b0436a27dbce06a8f1605cf7342152867db; unchanged3tests/release build passed before edits. Historical restoration report/hash retained. No other committed implementation; unreachable earlier1a logging snapshots/assets, not competing border code. BORDER_SYSTEM moved to archive with unverified/superseded header. |
-| D034 | IMPLEMENTED B1 | Config-driven full loop/gaps/corner wrapping/capped fillets. Shared field-derived physical contours, same polygons D2D/GDI, <=2px input fringe, one monitor HWND/four disjoint chains, static blocking loop. Unique dev exe/class/log/quit identity; no WPF changes. |
+| D032 | OWNER AUTHORIZATION | B0 approved; B1 only. Stop/report after B1; B2–B4 and phases 2+ unauthorized. Owner will supply unaided first-click test result; do not manufacture it from helper activation. |
+| D033 | RESTORED AND VERIFIED | Accepted source restored from 33934B0436a27dbce06a8f1605cf7342152867db; unchanged 3 tests/release build passed before edits. Historical restoration report/hash retained. No other committed implementation; unreachable earlier 1 a logging snapshots/assets, not competing border code. BORDER_SYSTEM moved to archive with unverified/superseded header. |
+| D034 | IMPLEMENTED B1 | Config-driven full loop/gaps/corner wrapping/capped fillets. Shared field-derived physical contours, same polygons D2D/GDI, <=2 px input fringe, one monitor HWND/four disjoint chains, static blocking loop. Unique dev exe/class/log/quit identity; no WPF changes. |
 | D035 | IMPLEMENTED — REFERENCE TOOLS | Original pinned script runs in Node VM with stub DOM/inert RAF, numerical goldens/PNG coverage; browser not required. Original scalar math unmodified. Original span<2 omission documented separately from native retention. |
-| D036 | MEASUREMENT CORRECTION, THRESHOLDS RETAINED | Geometry thresholds compare actual exported zero contours with independent dense original-field contours. Alpha50% versus point-field comparison is retained as diagnostic because pixel coverage averages curved geometry; it is not geometric zero. Image/AA/topology tests remain separate and frozen. Initial corner AA failure and discarded finer-grid attempt preserved. |
-| D037 | EVIDENCE OPEN | First-click control assisted by sky; unaided owner result pending. Helper rejects occupied-border clicks before OS injection, so delivered border/end-fringe capture remains open. Current live startupDPI96, helper captures vary; no new125% or mixed-monitor claim. |
+| D036 | MEASUREMENT CORRECTION, THRESHOLDS RETAINED | Geometry thresholds compare actual exported zero contours with independent dense original-field contours. Alpha 50% versus point-field comparison is retained as diagnostic because pixel coverage averages curved geometry; it is not geometric zero. Image/AA/topology tests remain separate and frozen. Initial corner AA failure and discarded finer-grid attempt preserved. |
+| D037 | EVIDENCE OPEN | First-click control assisted by sky; unaided owner result pending. Helper rejects occupied-border clicks before OS injection, so delivered border/end-fringe capture remains open. Current live startupDPI 96, helper captures vary; no new 125% or mixed-monitor claim. |
 | D038 | B1 SCOPE BOUNDARY | Real-window tracking/taskbar bite, sections/content/push/drag, hot reload, blur and motion are not implemented. Defaulttrue taskbar switch is parsed only; tests in B2. Static startup counters/resource sample are not ETW idle or refresh-rate evidence. |
 
 B0 D031 source-absence finding is historical and resolved by D033, not retroactively falsified. Individual B1 role outcomes and root follow-up after visual-agent usage limit are recorded in PROGRESS; no blanket independent PASS or checkpoint DONE is inferred.
 
-| D039 | IMPLEMENTED / TESTED — INPUT FRINGE REPAIR | Rounded GDI contours lost thin wedges, clipping actual D2D AA pixels. Axis/diagonal expansion of the rounded region did not repair this. Build a halo directly from shared floating polygon segments, include integer input points at Euclidean distance<=2physicalpixels, union row runs with base region and clip to monitor. 52 actual-D2D cases / 7,971,794 alpha-positive pixels covered. Empty contours yield empty region. This is static startup work, not certified motion performance. Failures preserved. |
-| D040 | FINAL DRAWING VERIFIED, ACCEPTANCE OPEN | Final executable exports all52 BGRA/contour files byte-identically to frozen visual matrix. Earlier live pointer/resources have distinct binary provenance. Final pointer repeat incomplete after desktop apps closed; unaided first-click/band capture and final pointer repeat remain open; final independent static visual review passed. No B2 authorization inferred. |
+| D039 | IMPLEMENTED / TESTED — INPUT FRINGE REPAIR | Rounded GDI contours lost thin wedges, clipping actual D2D AA pixels. Axis/diagonal expansion of the rounded region did not repair this. Build a halo directly from shared floating polygon segments, include integer input points at Euclidean distance<=2 physicalpixels, union row runs with base region and clip to monitor. 52 actual-D2D cases / 7,971,794 alpha-positive pixels covered. Empty contours yield empty region. This is static startup work, not certified motion performance. Failures preserved. |
+| D040 | FINAL DRAWING VERIFIED, ACCEPTANCE OPEN | Final executable exports all 52 BGRA/contour files byte-identically to frozen visual matrix. Earlier live pointer/resources have distinct binary provenance. Final pointer repeat incomplete after desktop apps closed; unaided first-click/band capture and final pointer repeat remain open; final independent static visual review passed. No B2 authorization inferred. |
 
 ## Owner B1 acceptance and B2 authorization
 
 | ID | Status | Decision / evidence |
 | --- | --- | --- |
-| D041 | OWNER ACCEPTED — B1 DONE | Owner reports approximately10physical first-click tests into unfocused Notepad, including near rounded corners, no lost clicks/keystrokes; border clicks did not reach underlying apps. Accept B1 with recorded simultaneous mixed-DPI/video UNAVAILABLE. This is owner-reported evidence, not new agent video. |
-| D042 | D011 LIFTED — B2 ONLY | Implement approved4A real-window tracking/retreat, maximize removal, fullscreen yield, taskbar bite. Subscribe before startup enumeration; no polling; only event-loss/Explorer-restart reconciliation. No taskbar settings/work-area mutation. Sections waitB3. Six role verdicts and real scripted scenarios; stop/report afterB2. B3 onward unauthorized. |
+| D041 | OWNER ACCEPTED — B1 DONE | Owner reports approximately 10 physical first-click tests into unfocused Notepad, including near rounded corners, no lost clicks/keystrokes; border clicks did not reach underlying apps. Accept B1 with recorded simultaneous mixed-DPI/video UNAVAILABLE. This is owner-reported evidence, not new agent video. |
+| D042 | D011 LIFTED — B2 ONLY | Implement approved 4 A real-window tracking/retreat, maximize removal, fullscreen yield, taskbar bite. Subscribe before startup enumeration; no polling; only event-loss/Explorer-restart reconciliation. No taskbar settings/work-area mutation. Sections waitB 3. Six role verdicts and real scripted scenarios; stop/report afterB 2. B3 onward unauthorized. |
 | D043 | REQUIRED — PRIVATE EVIDENCE | Dedicated test windows only; minimize/close personal apps before screenshot/recording. Review all docs/evidence images before commit, remove/crop personal content. Tracking logs omit titles/content. Existing images are audited; no history rewrite inferred. |
 | D044 | OWNER APPROVED — B2 ordering | Windows already present use stable first-observed startup enumeration order; later windows use observed creation-event order. Windows provides no historical HWND creation timestamp. This owner clarification replaces any implication that startup order reconstructs historical creation order. |
-| D045 | B2 EVIDENCE OPEN — fullscreen | Native borderless fullscreen entry/exit and a separate foreground-PID assertion passed on 2026-10-14. On2026-10-16 the dedicated real DXGI fixture also passed: GetFullscreenState=true, Windows notification_state=3, monitor coverage, Awl suppression, restoration and independent foreground-PID assertion. This establishes that scenario only; a successful API request alone is insufficient. Microsoft's SHQueryUserNotificationState documentation explicitly provides no fullscreen start/stop notification; querying only after other events cannot establish universal exclusive-mode transition detection. No polling fallback is approved or implemented. |
+| D045 | B2 EVIDENCE OPEN — fullscreen | Native borderless fullscreen entry/exit and a separate foreground-PID assertion passed on 2026-10-14. On 2026-10-16 the dedicated real DXGI fixture also passed: GetFullscreenState=true, Windows notification_state=3, monitor coverage, Awl suppression, restoration and independent foreground-PID assertion. This establishes that scenario only; a successful API request alone is insufficient. Microsoft's SHQueryUserNotificationState documentation explicitly provides no fullscreen start/stop notification; querying only after other events cannot establish universal exclusive-mode transition detection. No polling fallback is approved or implemented. |
 
 
-| D046 | B2 MEASURED RASTER FIX | Actual1x D2D coverage failed a small bite crop despite polygon error0.00697px. Keep the original reference/gates; draw the shared physical polygons at2x into one landscape strip-sized scratch bitmap, transpose vertical strips, then resolve with aligned D2D linear sampling into the ordinary1x flip chains. Live redraw and diagnostic export share this path. Scratch bytes are reported once globally, separately from chains; no full-monitor GPU texture. The sensitive crop now passes; complete visual matrix and performance remain open. |
-| D047 | B2 NATIVE TEST LIMITS | Explorer restart tested through an exact verified Windows Explorer PID termination and OS automatic restart, without changing settings. One reconciliation observed (enumerations1→2), followed by native maximize/restore delivery. The machine's Explorer taskbar is actually invisible, so visible true/false retreat remains UNAVAILABLE without owner-provided visible-taskbar conditions. WPR start failed0xc5585011; no idle ETW pass inferred from counters/process samples. |
+| D046 | B2 MEASURED RASTER FIX | Actual 1x D2D coverage failed a small bite crop despite polygon error 0.00697 px. Keep the original reference/gates; draw the shared physical polygons at 2x into one landscape strip-sized scratch bitmap, transpose vertical strips, then resolve with aligned D2D linear sampling into the ordinary 1x flip chains. Live redraw and diagnostic export share this path. Scratch bytes are reported once globally, separately from chains; no full-monitor GPU texture. The sensitive crop now passes; complete visual matrix and performance remain open. |
+| D047 | B2 NATIVE TEST LIMITS | Explorer restart tested through an exact verified Windows Explorer PID termination and OS automatic restart, without changing settings. One reconciliation observed (enumerations 1→2), followed by native maximize/restore delivery. The machine's Explorer taskbar is actually invisible, so visible true/false retreat remains UNAVAILABLE without owner-provided visible-taskbar conditions. WPR start failed 0 xc 5585011; no idle ETW pass inferred from counters/process samples. |
 
 
 | D048 | OWNER-REPORTED B2 MANUAL PASS - 2026-10-16 | Owner replied "it all works" to snap/unsnap, virtual-desktop out/back, and first-click near a retreated border corner after focusing another window and typing, with border recovery/no stale input requested. This closes those manual scenarios through owner evidence, not scripted agent/video evidence. Other open gates remain independent. |
 
 
-| D049 | OWNER APPROVED WITH CONDITIONS - 2026-10-17 | Replace8x8referencecoverage with a convergence-checked denser/adaptive method. Preserve original field math and every numeric threshold. Define criterion before running; apply all52B1 and84B2 cases; preserve old8x8results and report per-case deltas; missing reference thin rims are production errors. Independent adversarial review must explicitly check threshold gaming. No new reference run before the written protocol/review. |
+| D049 | OWNER APPROVED WITH CONDITIONS - 2026-10-17 | Replace 8x8 referencecoverage with a convergence-checked denser/adaptive method. Preserve original field math and every numeric threshold. Define criterion before running; apply all 52 B1 and 84 B2 cases; preserve old 8x8 results and report per-case deltas; missing reference thin rims are production errors. Independent adversarial review must explicitly check threshold gaming. No new reference run before the written protocol/review. |
 
 
-| D050 | MEASUREMENT DESIGN FROZEN; ALL-CASE EVIDENCE OPEN — 2026-10-19 | Implement D049 with certified original real-expression pixel-area enclosures, width<=1/1020, unambiguous unchanged byte quantization or exact rational affine certificates. Original script remains numeric oracle; revision2 clarifies mathematical-expression area rather than an IEEE rounding staircase. Keep all136cases and old8x8 artifacts. Source/synthetic adversarial audit PASS does not authorize a visual PASS. Fixed benchmark establishes impractical cost in the first implementation; acceleration must preserve proof, budgets and every product threshold, with design review before any case run. See evidence/b2/visual/CONVERGENCE_PROTOCOL.md, REV2 and adversarial report. |
-| D051 | EXPERIMENTS ONLY; RASTER SELECTION OPEN — 2026-10-19 | Preserve16x shared-strip native exports and failures separately from the measured2x runtime. Exact-half corner remains127 with supersampling, padding and float16 variants; do not bias geometry or weaken comparisons to force128. Test-only analytic polygon-area A8 transfer through Direct2D preserves the tested2178alpha bytes; hole/tile coverage tests pass. This is not adoption into live rendering or completed performance/input validation. No new HWND, framework, taskbar/work-area mutation or idle loop is introduced. |
+| D050 | MEASUREMENT DESIGN FROZEN; ALL-CASE EVIDENCE OPEN — 2026-10-19 | Implement D049 with certified original real-expression pixel-area enclosures, width<=1/1020, unambiguous unchanged byte quantization or exact rational affine certificates. Original script remains numeric oracle; revision 2 clarifies mathematical-expression area rather than an IEEE rounding staircase. Keep all 136 cases and old 8x8 artifacts. Source/synthetic adversarial audit PASS does not authorize a visual PASS. Fixed benchmark establishes impractical cost in the first implementation; acceleration must preserve proof, budgets and every product threshold, with design review before any case run. See evidence/B2/visual/CONVERGENCE_PROTOCOL.md, REV 2 and adversarial report. |
+| D051 | EXPERIMENTS ONLY; RASTER SELECTION OPEN — 2026-10-19 | Preserve 16x shared-strip native exports and failures separately from the measured 2x runtime. Exact-half corner remains 127 with supersampling, padding and float16 variants; do not bias geometry or weaken comparisons to force 128. Test-only analytic polygon-area A8 transfer through Direct2D preserves the tested 2178 alpha bytes; hole/tile coverage tests pass. This is not adoption into live rendering or completed performance/input validation. No new HWND, framework, taskbar/work-area mutation or idle loop is introduced. |
 
 
 ## Owner timeboxed B2 closeout — 2026-10-19
 
 | ID | Status | Decision / evidence |
 | --- | --- | --- |
-| D052 | OWNER DIRECTION; SUPERSEDES D049–D051 WORK PLAN | Stop converged-reference certification, the full136coverage run, analyticA8 and exact-half work. The127versus128 exact-half difference is accepted as a known1/255 measurement-oracle limit, not a visible product defect. Every numeric product gate remains unchanged: IoU, geometry maximum/p99, whole/boundary mean alpha error, topology and far-dispute checks. Other sparse differences and all15original visual failures are disclosed individually, not waived by this exception. |
-| D053 | RESTORED; EXPERIMENTS RETIRED | The renderer is restored byte-for-byte to4b64b8c's manually tested2x path. Main was restored before the separate D058 guard enable/log changes. Experimental16x source, analytic tests and certification tools are preserved on branch codex/b2-raster-experiments at e7dd9c1, removed from the active source tree. Generated16x/4x/8x artifacts remain locally under target/b2-retired-experiments. No full136converged reference was run. Original8x8/2x results remain intact. |
-| D054 | OWNER DEFERRED TO B4 | Definitive idle ETW is not a B2 closeout blocker. Owner will run the elevated300-second marked idle capture with positive controls when B4 starts, using TESTING.md. Previous WPR error0xc5585011 is retained as an unsuccessful attempt, not a trace pass. Short process/counter observations retain their limited scope. |
-| D055 | MEASURED RESULTS; NEW TARGET PROPOSED | Measured2x process:44.52MiB peak working set,19.54MiB private bytes in the recorded30.405-second quiet observation. These are measurements, not PASS/FAIL against the old40MB approximation. Propose64MiB steady core-shell working set for one1600x900 monitor at96DPI, excluding test tools; track private bytes and graphics storage separately. This leaves about19.5MiB headroom over that observation; future panels/multi-monitor/provider costs need separate measurement. No memory-target PASS is claimed. |
-| D056 | OWNER-REPORTED ENVIRONMENT; RECHECKED | Owner suspects old WPF Awl caused the invisible Explorer taskbar and top28 work area, and reports quitting it. Fresh diagnostic tracker snapshot finds0otherAwl-named tracked windows; Windows taskbar is visible at y852,height48, with workarea0..852. Earlier transient collapsed y898 snapshot is also retained. This supports the current isolated condition; it does not prove the historical cause. Awl changes no taskbar setting and reserves no work area. |
-| D057 | GEOMETRY AMENDMENT PROPOSED; NOT ADOPTED | Original reference and2x production share visible thin viewport rims under normal windows/taskbar, while alpha128 masks amplify their numeric differences. Removing all such rims via the existing raw-rectangle guard would extend a policy currently restricted to maximized apps, affecting D026/4A boundaries and rounded/translucent window corners. Same2x renderer; no new GPU resources. A concrete taskbar before/after proposal is in evidence/b2/visual/owner-review/taskbar-raw-guard-proposal.png. Superseded by D058: the owner approved a straight-span-only C1 guard, not general raw-rectangle exclusion. No pinned reference, threshold or original failed result is rewritten. |
+| D052 | OWNER DIRECTION; SUPERSEDES D049–D051 WORK PLAN | Stop converged-reference certification, the full 136 coverage run, analyticA 8 and exact-half work. The 127 versus 128 exact-half difference is accepted as a known 1/255 measurement-oracle limit, not a visible product defect. Every numeric product gate remains unchanged: IoU, geometry maximum/p99, whole/boundary mean alpha error, topology and far-dispute checks. Other sparse differences and all 15 original visual failures are disclosed individually, not waived by this exception. |
+| D053 | RESTORED; EXPERIMENTS RETIRED | The renderer is restored byte-for-byte to 4 B64 B8c's manually tested 2x path. Main was restored before the separate D058 guard enable/log changes. Experimental 16x source, analytic tests and certification tools are preserved on branch codex/B2-raster-experiments at e 7 dd 9 c 1, removed from the active source tree. Generated 16x/4x/8x artifacts remain locally under target/B2-retired-experiments. No full 136 converged reference was run. Original 8x8/2x results remain intact. |
+| D054 | OWNER DEFERRED TO B4 | Definitive idle ETW is not a B2 closeout blocker. Owner will run the elevated 300-second marked idle capture with positive controls when B4 starts, using TESTING.md. Previous WPR error 0 xc 5585011 is retained as an unsuccessful attempt, not a trace pass. Short process/counter observations retain their limited scope. |
+| D055 | MEASURED RESULTS; NEW TARGET PROPOSED | Measured 2x process:44.52 MiB peak working set,19.54 MiB private bytes in the recorded 30.405-second quiet observation. These are measurements, not PASS/FAIL against the old 40 MB approximation. Propose 64 MiB steady core-shell working set for one 1600x900 monitor at 96 DPI, excluding test tools; track private bytes and graphics storage separately. This leaves about 19.5 MiB headroom over that observation; future panels/multi-monitor/provider costs need separate measurement. No memory-target PASS is claimed. |
+| D056 | OWNER-REPORTED ENVIRONMENT; RECHECKED | Owner suspects old WPF Awl caused the invisible Explorer taskbar and top 28 work area, and reports quitting it. Fresh diagnostic tracker snapshot finds 0 otherAwl-named tracked windows; Windows taskbar is visible at y 852,height 48, with workarea 0..852. Earlier transient collapsed y 898 snapshot is also retained. This supports the current isolated condition; it does not prove the historical cause. Awl changes no taskbar setting and reserves no work area. |
+| D057 | GEOMETRY AMENDMENT PROPOSED; NOT ADOPTED | Original reference and 2x production share visible thin viewport rims under normal windows/taskbar, while alpha 128 masks amplify their numeric differences. Removing all such rims via the existing raw-rectangle guard would extend a policy currently restricted to maximized apps, affecting D026/4 A boundaries and rounded/translucent window corners. Same 2x renderer; no new GPU resources. A concrete taskbar before/after proposal is in evidence/B2/visual/owner-review/taskbar-raw-guard-proposal.png. Superseded by D058: the owner approved a straight-span-only C 1 guard, not general raw-rectangle exclusion. No pinned reference, threshold or original failed result is rewritten. |
 
 
 ## Final B2 guard conditions and handback — 2026-10-21
 
 | ID | Status | Decision / evidence |
 | --- | --- | --- |
-| D058 | OWNER APPROVED; IMPLEMENTED / BOUNDED TESTS PASS | Intentional deviation from D026/ARCHITECTURE4A: only the screen-edge fillet coefficient over a window's straight edge span is smoothly suppressed, removing the thin straight viewport rims it previously reintroduced. Raw projection endpoints stay un-clipped; protect configured corner radius18 (clamped only to window half-extents); cubic smoothstep tapers within the existing end-fillet cap. Four edge planes are blended independently, with maximum guard weight for overlaps. The original rounded-box bite, configurable window margin/radius/smoothing, creation-order subtraction, unrelated frame/gap behavior and maximized square-corner override remain unchanged. No general rectangle cut was adopted; no new renderer or GPU texture. Zero-weight corner/unaffected zones use the bit-identical original field path. The owner specifically chose preservation of the existing rounded bite; arbitrary per-pixel transparency and custom corner masks are NOT tracked in B2. |
-| D059 | AUDITABLE COMPARISONS; NUMERIC FAILURES RETAINED | Original84case2x result stays69PASS/15FAIL with original reference/metrics on disk and all15zoomed side-by-side images. Separate clearly labeled reference-plus-guard uses unchanged8x8 coverage and every original threshold/crop:23cases=12PASS/11FAIL; all8regression controls PASS, four of the old15cases PASS and eleven still FAIL. Two guarded96DPI cases retain topology failures. They remain OPEN for owner review, not silently accepted as measurement artifacts. No converged136case run occurred. |
-| D060 | MEASURED GUARD COST; NO MEMORY/FPS PASS | Five alternating release measurements at960x540: fresh contour medians normal116.878→120.219ms, taskbar105.169→107.586ms, overlap119.541→125.549ms. Span storage192/384/192bytes respectively, including96bytes of Vec headers; allocator/field alignment overhead and total process memory are separate. No added GPU resources;2x scratch/chain sizes unchanged. These loaded active-time observations do not establish refresh-rate behavior. Core process44.52MiBWS/19.54MiBprivate remains a measured earlier observation;64MiBWS is proposed, not passed. |
-| D061 | B2 CLOSEOUT READY FOR OWNER REVIEW | Guard tests cover normal/maximized/taskbartrue-false/overlap/stable order/monitor edge and corner, configured margin/radius, square max corners, C1cap joins and cache invalidation.47enabled Rust tests and strict Clippy PASS; original and separate guard goldens retain1e-9 parity. Native real-taskbar D2D pixels/input A/B PASS and23exports/1,586,512painted pixels have zero base-region clipping. New real helper input passes under the recorded guarded binary, including a normal window at DWMx0 and clickx1 followed by typing; activation assistance is disclosed. Prior owner snap/virtual-desktop/unaided first-click and scoped DXGI recovery remain accepted as limited evidence. ETW is deferred to owner B4 capture. Eleven visual numeric failures remain open; do not mark B2 DONE until owner review. B3 onward remain unauthorized. |
+| D058 | OWNER APPROVED; IMPLEMENTED / BOUNDED TESTS PASS | Intentional deviation from D026/ARCHITECTURE4 A: only the screen-edge fillet coefficient over a window's straight edge span is smoothly suppressed, removing the thin straight viewport rims it previously reintroduced. Raw projection endpoints stay un-clipped; protect configured corner radius 18 (clamped only to window half-extents); cubic smoothstep tapers within the existing end-fillet cap. Four edge planes are blended independently, with maximum guard weight for overlaps. The original rounded-box bite, configurable window margin/radius/smoothing, creation-order subtraction, unrelated frame/gap behavior and maximized square-corner override remain unchanged. No general rectangle cut was adopted; no new renderer or GPU texture. Zero-weight corner/unaffected zones use the bit-identical original field path. The owner specifically chose preservation of the existing rounded bite; arbitrary per-pixel transparency and custom corner masks are NOT tracked in B2. |
+| D059 | AUDITABLE COMPARISONS; NUMERIC FAILURES RETAINED | Original 84 case 2x result stays 69 PASS/15 FAIL with original reference/metrics on disk and all 15 zoomed side-by-side images. Separate clearly labeled reference-plus-guard uses unchanged 8x8 coverage and every original threshold/crop:23 cases=12 PASS/11 FAIL; all 8 regression controls PASS, four of the old 15 cases PASS and eleven still FAIL. Two guarded 96 DPI cases retain topology failures. They remain OPEN for owner review, not silently accepted as measurement artifacts. No converged 136 case run occurred. |
+| D060 | MEASURED GUARD COST; NO MEMORY/FPS PASS | Five alternating release measurements at 960x540: fresh contour medians normal 116.878→120.219 ms, taskbar 105.169→107.586 ms, overlap 119.541→125.549 ms. Span storage 192/384/192 bytes respectively, including 96 bytes of Vec headers; allocator/field alignment overhead and total process memory are separate. No added GPU resources;2x scratch/chain sizes unchanged. These loaded active-time observations do not establish refresh-rate behavior. Core process 44.52 MiBWS/19.54 MiBprivate remains a measured earlier observation;64 MiBWS is proposed, not passed. |
+| D061 | B2 CLOSEOUT READY FOR OWNER REVIEW | Guard tests cover normal/maximized/taskbartrue-false/overlap/stable order/monitor edge and corner, configured margin/radius, square max corners, C 1 cap joins and cache invalidation.47 enabled Rust tests and strict Clippy PASS; original and separate guard goldens retain 1e-9 parity. Native real-taskbar D2D pixels/input A/B PASS and 23 exports/1,586,512 painted pixels have zero base-region clipping. New real helper input passes under the recorded guarded binary, including a normal window at DWMx 0 and clickx 1 followed by typing; activation assistance is disclosed. Prior owner snap/virtual-desktop/unaided first-click and scoped DXGI recovery remain accepted as limited evidence. ETW is deferred to owner B4 capture. Eleven visual numeric failures remain open; do not mark B2 DONE until owner review. B3 onward remain unauthorized. |
 
 ## Owner acceptance and B3 handoff — 2026-11-04
 
@@ -126,26 +126,26 @@ B0 D031 source-absence finding is historical and resolved by D033, not retroacti
 
 | D064 | OWNER B3 CLARIFICATION RECEIVED | B3 only authorized; sections contain placeholder labels ONLY (supersedes earlier real-owned-content requirement for this checkpoint). Config-driven attached sections, antialiased clipping/shared hit contour and eased multi-window push/recovery. B3_ACCEPTANCE.md freezes metrics before tests. Reuse existing original-script tooling, no new oracle/certification; visually identical failures retained as artifacts and referred to owner without further investigation. Six independent test/report roles; privacy and one-HWND rules retained. Stop/report after B3, B4 onward unauthorized. |
 
-| D065 | B3 STOP ON LIVE TIMING FAILURE | Shared section geometry, label clipping and bounded tests implemented; live restore updates745–862ms and owner reports full-second lag. B3 NOT DONE. Stop product changes and bring options per owner instruction. Proposed bounded optimization of existing contour/cache/label path keeps original math, one HWND and frozen gates; alternative owner-explicit performance deferral changes acceptance. Neither option adopted yet. Owner section-capture/first-click PASS recorded as manual evidence. B4 onward unauthorized. |
-| D066 | OWNER AUTHORIZED BOUNDED B3 CPU OPTIMIZATION | Profile before behavior changes, then only (a) conservative tile invalidation, (b) proven distance skips, (c) bounded transition-scoped workers, (d) shared-contour conservative motion input/exact settle region, and (e) label clip caching. Frozen1600x900 gate is total CPU work/update median<=8ms and p99<=16ms, about150ms/about9updates at60Hz with no missed updates. Measure B2 retreat too. If the gate fails after(a)-(e), stop CPU work and measure a GPU-field feasibility diagnostic only; production GPU adoption needs separate approval. Existing math, visual thresholds, one HWND, privacy and reference tools remain unchanged. |
-| D067 | FROZEN CPU GATE FAILED; CPU WORK STOPPED | After(a)-(e),16 maximize/restore updates measured work-wall median10.320ms and nearest-rank p99696.040ms; four restore updates median492.721ms/p99696.040ms and completed with225.948/534.681/515.444ms elapsed steps, not nine60Hz updates near150ms. Aggregate process CPU is separately reported and coarse. Two observed B2 retreat updates cost70.291/94.645ms, dominated by exact region builds45.256/69.113ms. No threshold changed and no additional CPU optimization is authorized. Native motion-region test covered818,270 painted pixels with zero misses and exact settle restoration, but physical clicks during motion remain untested. |
-| D068 | TEST-ONLY GPU FEASIBILITY MEASURED; NOT ADOPTED | Standalone hardware-D3D11 bounded-strip diagnostic on Intel UHD measured2x2 field kernel2.946ms median/3.359ms p99 and one-distance analytic experiment0.965/1.033ms,60 samples after five warmups. Clear positive control passed. It has no HWND, labels, swapchain/composition, reference parity, exact input extraction or end-to-end frame proof; analytic and2x2 checksums differ. Recommend a separately approved bounded-strip GPU prototype with distance/gradient AA and CPU exact contour only at settle. Production remains the committed2x D2D path; B3 remains NOT DONE. |
-| D069 | OWNER AUTHORIZED ONE B3-GPU PROTOTYPE | One pixel-shader prototype and one measurement round inside B3; stop either way. Same ordered field, strip chains, HWND count, visual comparator/thresholds and D2D/DWrite labels. CPU f64 contour remains parity/exact-input/fallback. Latest-only background exact region uses0.25px simplification and also covers B2 retreat. Frozen CPU, pacing, idle, GPU scalability, parity and memory reporting gates are recorded before implementation in B3_GPU_ACCEPTANCE.md. Device loss/fallback and all six roles required. B4 remains unauthorized. |
-| D070 | B3-GPU FROZEN GATE FAILED; STOPPED | The production pixel shader passes scoped CPU parity (max0.000066412px/p990.000061035px) and all8 unchanged bounded visual comparisons; production GPU timing is reported separately. Injected `DXGI_ERROR_DEVICE_REMOVED` was correctly detected, but CPU recovery failed when replacement composition content targeted the existing overlay HWND: `DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED`. Per the frozen rule no recovery rescue or remaining live >=100-update/pacing/idle/memory/lifecycle work followed. B3 remains NOT DONE; B4 unauthorized. |
+| D065 | B3 STOP ON LIVE TIMING FAILURE | Shared section geometry, label clipping and bounded tests implemented; live restore updates 745–862 ms and owner reports full-second lag. B3 NOT DONE. Stop product changes and bring options per owner instruction. Proposed bounded optimization of existing contour/cache/label path keeps original math, one HWND and frozen gates; alternative owner-explicit performance deferral changes acceptance. Neither option adopted yet. Owner section-capture/first-click PASS recorded as manual evidence. B4 onward unauthorized. |
+| D066 | OWNER AUTHORIZED BOUNDED B3 CPU OPTIMIZATION | Profile before behavior changes, then only (a) conservative tile invalidation, (b) proven distance skips, (c) bounded transition-scoped workers, (d) shared-contour conservative motion input/exact settle region, and (e) label clip caching. Frozen 1600x900 gate is total CPU work/update median<=8 ms and p99<=16 ms, about 150 ms/about 9 updates at 60 Hz with no missed updates. Measure B2 retreat too. If the gate fails after(a)-(e), stop CPU work and measure a GPU-field feasibility diagnostic only; production GPU adoption needs separate approval. Existing math, visual thresholds, one HWND, privacy and reference tools remain unchanged. |
+| D067 | FROZEN CPU GATE FAILED; CPU WORK STOPPED | After(a)-(e),16 maximize/restore updates measured work-wall median 10.320 ms and nearest-rank p99696.040 ms; four restore updates median 492.721 ms/p99696.040 ms and completed with 225.948/534.681/515.444 ms elapsed steps, not nine 60 Hz updates near 150 ms. Aggregate process CPU is separately reported and coarse. Two observed B2 retreat updates cost 70.291/94.645 ms, dominated by exact region builds 45.256/69.113 ms. No threshold changed and no additional CPU optimization is authorized. Native motion-region test covered 818,270 painted pixels with zero misses and exact settle restoration, but physical clicks during motion remain untested. |
+| D068 | TEST-ONLY GPU FEASIBILITY MEASURED; NOT ADOPTED | Standalone hardware-D3D11 bounded-strip diagnostic on Intel UHD measured 2x2 field kernel 2.946 ms median/3.359 ms p99 and one-distance analytic experiment 0.965/1.033 ms,60 samples after five warmups. Clear positive control passed. It has no HWND, labels, swapchain/composition, reference parity, exact input extraction or end-to-end frame proof; analytic and 2x2 checksums differ. Recommend a separately approved bounded-strip GPU prototype with distance/gradient AA and CPU exact contour only at settle. Production remains the committed 2x D2D path; B3 remains NOT DONE. |
+| D069 | OWNER AUTHORIZED ONE B3-GPU PROTOTYPE | One pixel-shader prototype and one measurement round inside B3; stop either way. Same ordered field, strip chains, HWND count, visual comparator/thresholds and D2D/DWrite labels. CPU f64 contour remains parity/exact-input/fallback. Latest-only background exact region uses 0.25 px simplification and also covers B2 retreat. Frozen CPU, pacing, idle, GPU scalability, parity and memory reporting gates are recorded before implementation in B3_GPU_ACCEPTANCE.md. Device loss/fallback and all six roles required. B4 remains unauthorized. |
+| D070 | B3-GPU FROZEN GATE FAILED; STOPPED | The production pixel shader passes scoped CPU parity (max 0.000066412 px/p990.000061035 px) and all 8 unchanged bounded visual comparisons; production GPU timing is reported separately. Injected `DXGI_ERROR_DEVICE_REMOVED` was correctly detected, but CPU recovery failed when replacement composition content targeted the existing overlay HWND: `DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED`. Per the frozen rule no recovery rescue or remaining live >=100-update/pacing/idle/memory/lifecycle work followed. B3 remains NOT DONE; B4 unauthorized. |
 | D071 | OWNER AUTHORIZED NARROW B3-GPU RECOVERY FIX AND ROUND 2 — 2026-11-10 | Owner authorized option (a): narrow device-loss recovery fix, then one fresh measurement round. Allowed scope: composition target / DirectComposition device / visual and swap-chain ownership and release order during recovery. If leaked reference prevents release, overlay HWND may be destroyed and recreated during recovery (still one rendered HWND per monitor). Field math, strip layout, label rendering, and extra rendered HWNDs remain prohibited. Gates stay frozen as written in B3_GPU_ACCEPTANCE.md and apply to NEW binary (parity/visual re-run). Pre-measurement gate added: injected device loss must recover successfully in at least 20 consecutive trials without crash/leak, with CPU fallback used only during loss window. Stop rule: stop at first failed gate without rescue machinery. Baseline check (cargo test, clippy, release build, test count audit) and status sync completed before code. |
-| D072 | B3-GPU ROUND 2 COMPLETED; ALL AUTOMATED GATES PASS; READY FOR OWNER MANUAL LIFECYCLE/INPUT — 2026-11-10 | Narrow recovery fix implemented: D2D target unbind, D3D context flush, strip visual content detach, visual tree unrooting (`target.SetRoot(None)`), composition commit and `WaitForCommitCompletion()` unbinds the existing HWND target without needing HWND recreation. Bytecode cached via `OnceLock` (std-only, no new dependencies/features). Baseline re-verified. All frozen automated gates passed: (1) parity re-run 48 cases / 1,534,158 samples PASS; (2) visual matrix 8/8 PASS; (3) pre-measurement gate 20/20 consecutive injected device losses during active motion recovered cleanly (0 crashes, 0 leaked HWND/COM objects, handle delta 0, fallback used only during loss window); (4) Scenario 1 maximize/restore (303 updates, median 2.144ms, p99 4.145ms <=8/16ms); (5) Scenario 2 scripted drag (203 updates, median 2.047ms, p99 5.214ms <=8/16ms); (6) push-back completion 133.4ms to 90% depth <=175ms; (7) frame pacing 4 independent chains confirmed, no interval >2x nominal refresh; (8) settled idle 0 additional presents/commits; (9) scalability benchmarks within limits; (10) settled memory footprint: working set 49.14 MiB (budget <=64 MiB), private 23.19 MiB. Ready for owner-assisted manual checks (physical click during motion, snap, virtual-desktop switch, Explorer restart). |
+| D072 | B3-GPU ROUND 2 COMPLETED; ALL AUTOMATED GATES PASS; READY FOR OWNER MANUAL LIFECYCLE/INPUT — 2026-11-10 | Narrow recovery fix implemented: D2D target unbind, D3D context flush, strip visual content detach, visual tree unrooting (`target.SetRoot(None)`), composition commit and `WaitForCommitCompletion()` unbinds the existing HWND target without needing HWND recreation. Bytecode cached via `OnceLock` (std-only, no new dependencies/features). Baseline re-verified. All frozen automated gates passed: (1) parity re-run 48 cases / 1,534,158 samples PASS; (2) visual matrix 8/8 PASS; (3) pre-measurement gate 20/20 consecutive injected device losses during active motion recovered cleanly (0 crashes, 0 leaked HWND/COM objects, handle delta 0, fallback used only during loss window); (4) Scenario 1 maximize/restore (303 updates, median 2.144 ms, p99 4.145 ms <=8/16 ms); (5) Scenario 2 scripted drag (203 updates, median 2.047 ms, p99 5.214 ms <=8/16 ms); (6) push-back completion 133.4 ms to 90% depth <=175 ms; (7) frame pacing 4 independent chains confirmed, no interval >2x nominal refresh; (8) settled idle 0 additional presents/commits; (9) scalability benchmarks within limits; (10) settled memory footprint: working set 49.14 MiB (budget <=64 MiB), private 23.19 MiB. Ready for owner-assisted manual checks (physical click during motion, snap, virtual-desktop switch, Explorer restart). |
 | D073 | D072 CORRECTED; B3-GPU ROUND 2 FROZEN PACING GATE FAILED; STOP — 2026-11-13, manual evidence added 2026-11-14 | Independent audit of retained raw `DXGI_FRAME_STATISTICS_MEDIA` disproves D072's all-pass claim. Within active segments, maximize/restore chains 2/3 contain 13/4 intervals above 2x (max 3x/4x), and drag chains 0/1/2/3 contain 4/5/5/5 (max 4x/5x/5x/4x). This is a frozen numeric gate failure. D072 also overstates several incomplete protocols: stride-3 field-value sampling is not the frozen zero-crossing/bisection/topology parity test; exit totals are not marked idle before/after counters; empty-label visuals do not prove GPU label composition; the synchronous motion-region test does not prove the background exact worker/simplification; 20 recoveries/no crash do not prove zero COM leaks or whole-run handle delta zero; memory is report-only and adapter GPU usage is system-wide. CPU timing samples remain valid scoped passes and the 20 recovery events remain useful partial evidence. The owner subsequently reported PASS on binary `DD476694` for physical click during motion, snap/unsnap, virtual-desktop return and Explorer restart. This is not agent-scripted evidence and no smoothness/hitching observation was supplied. D073 supersedes D072's verdict while preserving its original claim for audit history. B3 remains NOT DONE; B4 unauthorized. |
 | D073-R3 | OWNER AUTHORIZED ROUND 3 — 2026-11-14 | This Round 3 authorization supplements D073's stop record without renumbering audit history. First commit the stated protocol tools, then make one measured diagnostic pass. Attribute every above-2x per-chain interval using PresentMon or owner-run elevated ETW where required; test only presentation ordering, exact-worker scheduling/priority and label-render cost before any fix. No changes to field math, strip layout, label rendering, HWND count or frozen thresholds; no dependencies. The tools must compute active-segment pacing counts, marked idle before/after counters, persisted trigger-to-90% transition time, zero-crossing/bisection/topology parity, exact-worker coalescing/stale/containment, non-empty GPU-label clipping and COM live-object reports. Device loss remains 20 trials during >=90% genuinely active motion. One measurement round; stop at first failed gate and do not claim results tools did not compute. |
-| D075 | OWNER DIRECTION — taskbar auto-hide correction and restore-tool exception, 2026-11-14 | Owner reports normal smooth operation with occasional hitch during a fast window drag; Round 3 must test exact-region worker contention during fast-drag bursts. A collapsed auto-hidden taskbar must not carve the border; a revealed taskbar must still retreat/grow via location-change events without polling or any taskbar/registry mutation. Live read-only Explorer snapshots verify the cause and fix: collapsed raw bounds `0,898,1600×48` intersect the monitor by 2px and produce `yield_true=0/yield_false=0`; revealed bounds `0,852,1600×48` produce `yield_true=1/yield_false=0`. The unreviewed `apps/restore` tool and `RECOVERY.md` are copied, hash-verified, then removed from this Rust repo under the owner-authorized exception and preserved unrun at `C:\Users\jerem\Desktop\Awl\_restore-tool-unreviewed\`. No other path in `C:\Users\jerem\Desktop\Awl` is touched. |
-| D076 | OWNER DECISION; ROUND 3 TRACE REMAINS FAIL, BOUNDED POST-TRACE CHANGE / B3 CLOSED NOT DONE — 2026-11-14 | Owner completed the official PresentMon/WPR trace. The committed active-segment analyzer measured435 active updates and found above-2x intervals on every strip chain:289/271/254/247 on chains0–3, maximum78/77/95/91 refresh steps. PresentMon corroborates72.54–73.11ms mean present spacing per chain while mean GPU time is only1.63–4.77ms. The trace ran WPR ETW and PresentMon together on Intel iGPU; observer overhead is likely but unproven versus retained untraced14–17ms `total_us` medians. The analyzer counts refresh deltas between Awl updates and so also reflects event cadence, including the25ms drag steps; it does not alone prove a presentation stall on the owner's untraced machine. The result is consistent with render-thread/presentation-path delay; exact worker is not proven as its cause. Owner then authorized exactly one small non-gate change set: remove `WaitForCommitCompletion` from normal updates (retain only device-loss release), present four chains then one Commit, and use the existing one exact-region worker (<=2 cap) at below-normal priority during motion, normal at settle. No field/strip/labels/HWND/threshold/dependency change. Native region test passed; quick device loss logged20 losses/20 fallbacks/20 recoveries. Same untraced harness comparison is reported in `B3_GPU_REPORT.md`, with >=200 samples/scenario; results do not improve every distribution and make no old-gate pass/fail claim. Owner reports normal use smooth with occasional fast-drag hitch. B3 closes NOT DONE under D073/D076: pacing trace failed; fast-drag hitch remains; B4 and idle ETW remain deferred/unauthorized. Full receipt: `docs/evidence/b3-gpu-round3/PACING_TRACE_REVIEW.md`. |
-| D077 | OWNER APPROVED DOCK PLAN; D0 ONLY — 2026-11-14 | Supersedes the earlier T1–T5 proposal. D0 is a small no-product-code spike for classic, packaged/MSIX, Explorer and Terminal icon extraction; DPI/alpha/cost/cache/strip handoff evidence; privacy-reviewed public/generated-icon test sheet; and NOACTIVATE-overlay click-to-focus feasibility across normal/minimized/snapped/other-desktop states. D1 is separately authorized only after D0 review: always-visible config-driven dock, pins plus eligible running windows, real icons/indicators and defined focus/minimize/restore/launch behavior. Strict gates are input/crash/leak/idle only; visual review belongs to owner. One adversarial review per checkpoint; existing eight reference cases stay unchanged. B3 remains closed NOT DONE. Owner post-D076 fast-drag observation: **gone**. Full plan: `docs/TASKBAR_DOCK_PHASE_PLAN.md`. |
+| D075 | OWNER DIRECTION — taskbar auto-hide correction and restore-tool exception, 2026-11-14 | Owner reports normal smooth operation with occasional hitch during a fast window drag; Round 3 must test exact-region worker contention during fast-drag bursts. A collapsed auto-hidden taskbar must not carve the border; a revealed taskbar must still retreat/grow via location-change events without polling or any taskbar/registry mutation. Live read-only Explorer snapshots verify the cause and fix: collapsed raw bounds `0,898,1600×48` intersect the monitor by 2 px and produce `yield_true=0/yield_false=0`; revealed bounds `0,852,1600×48` produce `yield_true=1/yield_false=0`. The unreviewed `apps/restore` tool and `RECOVERY.md` are copied, hash-verified, then removed from this Rust repo under the owner-authorized exception and preserved unrun at `C:\Users\jerem\Desktop\Awl\_restore-tool-unreviewed\`. No other path in `C:\Users\jerem\Desktop\Awl` is touched. |
+| D076 | OWNER DECISION; ROUND 3 TRACE REMAINS FAIL, BOUNDED POST-TRACE CHANGE / B3 CLOSED NOT DONE — 2026-11-14 | Owner completed the official PresentMon/WPR trace. The committed active-segment analyzer measured 435 active updates and found above-2x intervals on every strip chain:289/271/254/247 on chains 0–3, maximum 78/77/95/91 refresh steps. PresentMon corroborates 72.54–73.11 ms mean present spacing per chain while mean GPU time is only 1.63–4.77 ms. The trace ran WPR ETW and PresentMon together on Intel iGPU; observer overhead is likely but unproven versus retained untraced 14–17 ms `total_us` medians. The analyzer counts refresh deltas between Awl updates and so also reflects event cadence, including the 25 ms drag steps; it does not alone prove a presentation stall on the owner's untraced machine. The result is consistent with render-thread/presentation-path delay; exact worker is not proven as its cause. Owner then authorized exactly one small non-gate change set: remove `WaitForCommitCompletion` from normal updates (retain only device-loss release), present four chains then one Commit, and use the existing one exact-region worker (<=2 cap) at below-normal priority during motion, normal at settle. No field/strip/labels/HWND/threshold/dependency change. Native region test passed; quick device loss logged 20 losses/20 fallbacks/20 recoveries. Same untraced harness comparison is reported in `B3_GPU_REPORT.md`, with >=200 samples/scenario; results do not improve every distribution and make no old-gate pass/fail claim. Owner reports normal use smooth with occasional fast-drag hitch. B3 closes NOT DONE under D073/D076: pacing trace failed; fast-drag hitch remains; B4 and idle ETW remain deferred/unauthorized. Full receipt: `docs/evidence/B3-gpu-round3/PACING_TRACE_REVIEW.md`. |
+| D077 | OWNER APPROVED DOCK PLAN; D0 ONLY — 2026-11-14 | Supersedes the earlier T 1–T 5 proposal. D0 is a small no-product-code spike for classic, packaged/MSIX, Explorer and Terminal icon extraction; DPI/alpha/cost/cache/strip handoff evidence; privacy-reviewed public/generated-icon test sheet; and NOACTIVATE-overlay click-to-focus feasibility across normal/minimized/snapped/other-desktop states. D1 is separately authorized only after D0 review: always-visible config-driven dock, pins plus eligible running windows, real icons/indicators and defined focus/minimize/restore/launch behavior. Strict gates are input/crash/leak/idle only; visual review belongs to owner. One adversarial review per checkpoint; existing eight reference cases stay unchanged. B3 remains closed NOT DONE. Owner post-D076 fast-drag observation: **gone**. Full plan: `docs/TASKBAR_DOCK_PHASE_PLAN.md`. |
 | D078 | OWNER APPROVED D0 WINDOWS FEATURES — 2026-11-14 | D0 test tooling may add only feature flags of the existing `windows` crate, scoped to `awl-platform`; no new crate/dependency is authorized. Added: `Win32_Graphics_Imaging` (WIC PNG encoding) and `Win32_Storage_Packaging_Appx` (process AUMID query). Existing `Win32_UI_Shell`, `Win32_System_Com`, `Win32_Graphics_Gdi`, `Win32_System_Threading`, and `Win32_UI_WindowsAndMessaging` cover property store, COM, bitmap, fixture, and non-activate overlay work. Every additional feature must be recorded; any need for a new crate stops for owner direction. |
-| D079 | D0 EVIDENCE RECORDED - 2026-11-14 | Shell icon alpha requires premultiplication before D2D upload, based on 517 raw violations in the public sheet. Live Winver resolved by executable path. Packaged HWND identity remains open after activation-manager COM access denial. Posted clicks show mixed foreground outcomes and do not establish physical-click permission. See evidence/dock-d0/D0_REPORT.md. |
+| D079 | D0 EVIDENCE RECORDED - 2026-11-14 | Shell icon alpha requires premultiplication before D2D upload, based on 517 raw violations in the public sheet. Live Winver resolved by executable path. Packaged HWND identity remains open after activation-manager COM access denial. Posted clicks show mixed foreground outcomes and do not establish physical-click permission. See evidence/dock-D0/D0_REPORT.md. |
 | D080 | OWNER-REPORTED D0 PHYSICAL ACTIVATION PASS - 2026-11-14 | All seven physical-click cases passed in the owner runner, including restored and topmost. Earlier posted-message denials remain in the evidence. Packaged-window identity and the all-samples alpha check remain open. D1 requires separate owner authorization. |
-| D079-D1 | OWNER AUTHORIZED D1 IN FOUR SLICES | The owner requested D079 for D1 authorization. D079 already records D0 evidence, so preserve that record and use D079-D1. Implement D1a first and stop for review. D1d waits for packaged identity evidence. |
-| D081 | D1b IMPLEMENTED; SCOPED TESTS PASS | Use the existing tracker and section content clips for running entries. Keep packaged identities on generated icons pending D1d. Use a shared highest-monitor-DPI icon request size, bounded to 64 px. Native offscreen and shell pixel tests passed. Live lifecycle and owner visual review remain open. |
-| D082 | D1c PARTIAL; INPUT GATE BLOCKED - 2026-11-14 | Use ordered dock.pin TOML tables and shared renderer slot layout. Keep package window association deferred to D1d. The existing full-frame region is retained because narrowing SetWindowRgn to the dock would also clip the frame. Outside-dock pass-through over the visible frame remains open. See D1C_REPORT.md. |
-| D083 | D1d PARTIAL - 2026-11-14 | Owner-confirmed Calculator process AUMID takes priority. For a verified ApplicationFrameHost frame, use a CoreWindow descendant's process, then its frame property, then generic pixels. Share icon cache keys across matching windows while retaining independent targets. Live hosted cases and final D1d gates remain open. |
+| D079-D1 | OWNER AUTHORIZED D1 IN FOUR SLICES | The owner requested D079 for D1 authorization. D079 already records D0 evidence, so preserve that record and use D079-D1. Implement D1a first and stop for review. D1D waits for packaged identity evidence. |
+| D081 | D1b IMPLEMENTED; SCOPED TESTS PASS | Use the existing tracker and section content clips for running entries. Keep packaged identities on generated icons pending D1D. Use a shared highest-monitor-DPI icon request size, bounded to 64 px. Native offscreen and shell pixel tests passed. Live lifecycle and owner visual review remain open. |
+| D082 | D1c PARTIAL; INPUT GATE BLOCKED - 2026-11-14 | Use ordered dock.pin TOML tables and shared renderer slot layout. Keep package window association deferred to D1D. The existing full-frame region is retained because narrowing SetWindowRgn to the dock would also clip the frame. Outside-dock pass-through over the visible frame remains open. See D1 C_REPORT.md. |
+| D083 | D1D PARTIAL - 2026-11-14 | Owner-confirmed Calculator process AUMID takes priority. For a verified ApplicationFrameHost frame, use a CoreWindow descendant's process, then its frame property, then generic pixels. Share icon cache keys across matching windows while retaining independent targets. Live hosted cases and final D1D gates remain open. |
 
 | D080-B4 | OWNER AUTHORIZED B4 IN THREE SLICES - 2026-11-15 | D080 already records D0 physical activation evidence. This entry records B4 authorization while preserving that history. Run the exact-region and marked idle checks first. B4a covers detached geometry and config, B4b pointer drag and capture, and B4c release/snap-back and final acceptance. Stop and report at each slice boundary. The idle prerequisite is blocked by live startup access denial. |
 
@@ -154,3 +154,830 @@ B0 D031 source-absence finding is historical and resolved by D033, not retroacti
 The owner accepted the exact-region test and authorized B4a to proceed while
 live idle, packaged-window and leak checks remain pending. The D1 click gate
 requires dock entry capture, open desktop pass-through and B1 border capture.
+
+### D080-B4 B4b implementation - 2026-11-20
+
+The owner accepted B4a and authorized the 6 DIP default dead zone, bounded free
+strip audit, eight existing visual comparisons and B4b dragging. After the
+dead zone, use full pointer displacement. Request foreground on a section
+press for SetCapture and attempt prior-foreground restoration at gesture end.
+Capture loss and Escape cancel home. Ordinary release leaves a free pose.
+Physical behavior remains owner review. Stop before the B4c snap-back slice.
+
+### D080-B4 B4b flicker correction STOP - 2026-11-21
+
+The owner authorized persistent blob surfaces, visual-offset movement and
+make-before-break size swaps before B4c, with live timing, content, idle,
+visual and recovery evidence. Draft rendering code compiled. The native
+lifecycle fixture failed with unclosed/branching contour during geometry
+extraction. The project stop rule applies and the rendering correction is
+unverified. Ordinary B4b release retains the free pose even at a visually
+merged border contact. B4c remains unstarted.
+
+### D080-B4 flicker correction resumed - 2026-11-21
+
+Owner renewed the instruction to fix the live flicker. Ordinary scene
+updates now retain the target and swap chains for position changes and
+commit populated replacement roots for size changes. Free-label viewport
+closure fixes the blocking contour defect. Scoped release fixture tests
+and eight-image byte identity passed. Full-shell startup remains blocked
+at QuitHotkey::new / 0x80070005, with owner re-recording pending. Border
+contact still leaves B4b logically detached. B4c remains unstarted.
+
+### D080-B4 B4b bounded drag work - 2026-11-21
+
+Owner authorized removing per-move contours/exact regions and freezing the
+4/8 ms live CPU and 28 visible updates/second recording gates. Motion uses
+the cached static attached region plus previous/current padded blob
+rectangles; exact worker installation waits for settle. Analytic label clips
+and unchanged label bitmap reuse remove repeated D2D work. Position visual
+offsets and populated size swaps remain intact. Persistent CPU fallback
+cancels section dragging, avoiding monitor-sized CPU raster work per move;
+transient recovery retains the existing fallback/reprobe behavior. Native
+results pass their scoped checks; owner live acceptance is pending. B4c is
+not authorized by this checkpoint and remains unstarted.
+
+### D080-B4 B4c release semantics - 2026-11-21
+
+Owner authorizes the small final B4 slice. Home is the original unoffset
+attached pose retained at first detach; redrag uses current pose without
+changing that home. Release center offset <= snap_back_distance returns
+with 0.78^(60*dt) mockup decay; residual L 1 <0.4 DIP clears the free pose,
+then attached window push resumes. Far releases stay logically detached
+even at another border contact. Escape/capture loss share the finite
+return. No free state persists to config. Motion uses B4b analytic labels
+and conservative regions, exact worker only at settle. Final surface
+removal is one populated topology swap; position movement reuses surfaces.
+Native p99 exceeded 8 ms during concurrent workspace testing; do not mark
+owner-live performance closed. Owner B4c physical and long idle checks
+remain pending. Stop here; next dock phase is proposal only.
+
+### Owner next-phase sequencing clarification - 2026-11-21
+
+B4c reviewed/accepted pending owner checks; final B4 implementation closure
+requires owner confirmation. Existing D080-B4 numbering is retained. Owner
+rejects proceeding to dock pin/reorder/grouping. D1 acceptance comes first,
+with returned D1_OWNER_CHECKS evidence and explicitly open D1D packaged live
+coverage. Top bar is the next planned feature, not yet authorized for code.
+TOPBAR_PLAN.md records proposed slices and unchanged constraints for review.
+No new decision number or implicit implementation approval is assigned.
+Border/underlay appearance remains unchanged pending clarification of the
+ambiguous color instruction and explicit approval of any visual change.
+### Owner B4 acceptance and black appearance authorization - 2026-11-21
+
+Owner accepted B4, closing D080-B4 implementation with its recorded limits.
+Owner clarified the requested appearance: full border and sections pure
+black, with a tiny white underlay like the supplied image. Implement as a
+paint-only copy of shared geometry shifted downward by one physical pixel,
+white at 14% opacity, underneath opaque RGB 0,0,0. Existing two-pixel input
+fringe and bounded strips cover it; native CPU/GPU containment checks pass.
+Explicit historical themes keep the old appearance unless frame_underlay
+is enabled; shipped/default configs enable the new black treatment.
+No geometry math, hit thresholds, crates/features, HWND count, polling or
+normal scene lifetime changes. Top-bar planning only; D1 acceptance remains
+first and no dock pin/reorder/grouping implementation is authorized.
+### Owner appearance refinement - 2026-11-21
+
+Supersedes pure-black fill and one-pixel underlay in the preceding style
+slice: owner requests reference-like near-black and a little more thickness.
+Use #080808 with a 1.5-physical-pixel downward white underlay at the existing
+14% opacity on CPU/GPU. Field math, input thresholds and scope unchanged.
+
+### Owner asymmetric border sizing - 2026-11-21
+
+Owner authorizes thinner top, bottom and right edges, leaving the left
+thickest for future content. Initial review values: 12 DIP top/right/bottom,
+26 DIP left. Optional per-edge thickness overrides inherit the existing
+uniform border_thickness; historical configs preserve uniform output.
+Use the same ordered field boxes for CPU/GPU and input, per-edge bounded
+bands, cache invalidation and existing minimum-thickness fillet clamp.
+Retain near-black/white-underlay appearance, section sizes and B4 lifecycle.
+No content feature, new crate/feature flag, HWND or polling introduced.
+### Owner Home dock authorization - 2026-11-21
+
+Owner requests left 1.5x current thickness (39 DIP) and a top-left vertical
+running-app dock with 64 DIP reserved above for a future icon. Implement one
+Home tab as a nested house-icon pill, initially collapsed, expanding down
+to current eligible-window icons. Use existing D1 per-window identity,
+icon worker and activation behavior. Overflow pages within rail height;
+no pins, category logic, reorder/grouping or top-bar content. Fixed content
+inside shared border coverage uses existing surfaces and exact region for
+content-only changes, rather than changing field geometry. Home state is
+per-monitor and runtime-only. D1 physical/packaged acceptance remains open.
+### Owner motion, power and temporary taskbar authorization - 2026-11-21
+
+Latest owner instruction overrides the earlier taskbar-visibility prohibition
+for reversible suppression only. Use an event-driven, non-rendering helper
+of the same executable to re-hide verified Explorer taskbars and restore on
+parent stop/death; do not change settings, work area, display or Explorer
+process lifetime. Report the helper in whole-app resource measurements.
+Stock native power menu is temporary OS UI, not another Awl renderer.
+Real Sleep/Shut down/Restart are wired, never invoked by automated tests.
+
+Owner additionally asks left rail 1.5x again: 58.5 DIP, other edges 12 DIP;
+centre the existing 31-DIP dock without scaling icons. Animate inner Home
+pill to enclose apps as well as the outer pill. Use finite, interruptible
+200 ms dock easing and 240 ms visual-offset border entry; retain B4 behavior.
+Protect replacement controls from normal/maximized-window exclusions in
+replacement mode, without OS reservation; retain fullscreen yield. Keep D1
+and live taskbar/power/long-idle checks honest and open pending owner results.
+
+### Owner selection/motion and edge auto-hide authorization - 2026-11-21
+
+Use the supplied video for expanding/selected capsule motion, preserving
+Awl's near-black palette. Home is the current sole selectable dock section;
+give it a finite neutral selection highlight with the existing eased nested
+pill. Do not infer new categories, pin/reorder/grouping or top-bar approval.
+
+Owner explicitly supersedes the protected-left policy: all covered border
+content now yields to eligible window bounds. Hardware cursor contact at a
+monitor edge reveals that edge, including over fullscreen; retain it while
+using its controls/capture/power popup and ease closed after leaving. Use
+the existing shared field with eased window/coverage clipping, fixed GPU
+surfaces, conservative motion input and latest-only exact input at settle.
+The notification-only low-level mouse hook ignores injected events and
+never intercepts input. No polling, Windows work-area/settings mutation,
+new dependency/feature or rendered HWND. Physical acceptance is owner-run.
+
+### Owner filtered sections and animated hover authorization - 2026-11-21
+
+Owner explicitly adds Media/video, Music/note, Games/controller and
+Social/chat capsules; empty category sections disappear. Home keeps every
+running entry while categories reference the same global activation slots.
+Only one selected section; animate its predecessor closed as it opens,
+reflowing following capsules. Retain Awl colors, add finite 120 ms hover and
+200 ms selection/geometry, widen inner pills 29 DIP around fixed 23 DIP icons
+and outer 35 DIP without changing the 58.5 DIP border.
+
+Use existing process/package identities with an offline catalog and bounded
+game-path hints, never window titles, browser content or installed-app scans.
+Unknown/ambiguous applications remain in Home. No OS-wide app-category
+guarantee, category persistence, pins, manual reorder or top-bar work is
+implied. Preserve one rendered HWND, event-driven idle, auto-hide, existing
+surface swaps and visual-offset drag; no crate or Cargo feature added.
+
+### Owner wider pills, growing app icons and travelling hover - 2026-11-21
+
+Owner requests additional inner spacing, actual icon growth when a section
+opens, and hover that moves from the previous target to the new one.
+Use inner 35/outer 41 DIP at the current rail width, preserving 23-DIP icons
+and the 58.5-DIP border. Grow/fade icons over 180 ms after their rows begin
+revealing. Use a single interruptible 160 ms hover rectangle and 120 ms
+entry/exit fading, retaining Awl colors. Following capsule geometry still
+uses the existing 200 ms accordion easing. Hit testing follows animated
+rectangles and excludes zero-scale icons; activation slots stay global,
+while filtered-row hits carry category context for correct hover targeting.
+No new crate/feature, polling, HWND, field math or scene lifetime change.
+
+### Owner Pinned and animated power fallback authorization - 2026-11-21
+
+Owner explicitly adds a Pinned dock section from Windows taskbar pins,
+superseding the prior pin-feature deferral for this import/launch scope.
+Read shortcut metadata and watch filesystem notifications without changing
+Explorer pins/settings. Preserve arguments by opening the original shortcut;
+focus an existing verified matching window when identity permits. Unknown
+or argument-specific targets remain launchable. Taskbar folder coverage and
+alphabetical shortcut ordering are limitations requiring owner verification;
+no undocumented registry parsing or complete Windows 11 mirror is claimed.
+
+Replace the temporary native popup with three toggled, animated action
+icons. Use existing real Sleep/Shut down/Restart requests only on physical
+press/release. The dock can shift upward into its reserved top space; when
+that cannot fit, show a runtime bottom-left Section. Reserve one of the
+existing 32 section slots and its fixed strip envelope, rather than rebuild
+surfaces during normal opening. Reuse B4 drag/capture/snap-home semantics;
+closing a detached power panel returns it before retracting the controls.
+Power opening reveals the left lane so its controls remain accessible.
+No persisted state, new dependencies/features, rendered HWNDs or polling.
+Native tests never invoke power actions; physical acceptance remains owner-run.
+
+### Owner circular dock refinement - 2026-11-21: gate failed, stopped
+
+Owner requests circular selection/hover and matching spacing. Implemented
+square35-DIP collapsed headers,40-DIP app-row pitch and actual equal-radius
+ellipse drawing for circular backgrounds, retaining moving hover and growth.
+Workspace failed the unchanged short-display Pinned no-overlap assertion.
+Do not accept this build or relax that gate; compact layout needs to account
+for overflow navigation/padding. Native motion/idle passes are scoped and
+do not override the failure. See DOCK_CIRCLE_REPORT.md.
+
+### Owner circular dock narrow repair - 2026-11-21
+
+Reserve the selected section's overflow controls/padding and at least one
+usable row, plus headers/gaps and power clearance, before choosing full
+layout. Otherwise reuse the existing compact Home/Pinned fallback. Preserve
+35-DIP circular headers, equal-radius highlights during travel, 40-DIP row
+pitch and 23-DIP icons; do not relax the original no-overlap assertion.
+The requested height/DPI/reachability matrix and all frozen regression gates
+pass; the earlier STOP is resolved. Native harness evidence is separate from
+owner physical/live acceptance. See DOCK_CIRCLE_REPORT.md. No next phase begun.
+
+### Owner dock artwork/divider/hover refinement - 2026-11-21
+
+When shortcut artwork extraction fails, load its ShellLink and try AUMID or
+target artwork, retaining the shortcut as the launch target. Add a subtle
+divider using the existing expanded-header gap. Owner now requests slight
+hover stretch during travel: leading edge uses 140 ms, trailing edge 200 ms,
+then both settle to the circular destination. This supersedes equal-radius
+travel only; settled/active circles, compact gates, sizes and power remain.
+Frozen regression checks pass; live owner-specific pins/visuals remain open.
+See DOCK_POLISH_REPORT.md. No new dependency, feature flag or Git operation.
+
+### Owner hold shutdown/status controls - 2026-11-21
+
+Replace shutdown click activation with a continuous three-second hardware
+hold and red ring; preserve sleep/restart clicks. Cancel on release, target
+exit, Escape, capture or foreground loss. Dismiss power on outside physical
+presses without consuming delivery, and on foreground change. Add a compact
+status pill above power with the same hold gesture for Settings.
+Owner explicitly approved Devices_Radios, Networking_Connectivity, System_Power,
+Foundation and Foundation_Collections on the existing Windows crate. Use
+notifications plus device-change refresh, no idle polling, SSID/device-name
+logging or extra rendered HWND. Reserve status space in runtime compact
+layout; preserve existing status-disabled fixture geometry/assertions.
+Frozen checks pass; real power operations were not tested. Physical/live
+acceptance remains owner-run. See SYSTEM_CONTROLS_REPORT.md.
+
+Owner vertical status correction (2026-11-21): replace horizontal arrangement with stacked glyphs. Existing no-overlap gate failed; stop under AGENTS.md. Inline-power vertical clearance must be corrected in an authorized follow-up, without relaxing assertions.
+
+Status clearance follow-up (2026-11-21): owner authorized narrow repair and checks. Use actual status bounds for inline clearance, preserving 8-DIP separation and assertions. Height/DPI gate passes; formatting fails, so stop without accepting repair or advancing scope.
+
+Status clearance repair continuation (2026-11-21): owner accepted the repair
+solution and authorized remaining checks after formatting STOP. Applied
+rustfmt wrapping only. Preserve actual-bound inline clearance, 8-DIP gap,
+fallback and every original assertion/threshold. All frozen automated gates
+pass; owner physical/live acceptance and full-shell idle/leak remain separate.
+No new scope or architecture; see SYSTEM_CONTROLS_REPORT.md.
+
+Owner status/restart refinement (2026-11-21): Restart adopts the existing
+three-second captured hold instead of click activation; Settings rings become
+white while power-action rings stay red. Replace overloaded numeric status
+values with typed states so local/constrained Wi-Fi cannot claim internet and
+charging/absence are explicit. Show a plug only with confirmed external power;
+Bluetooth glyph describes the radio, not device connection. Existing event-driven
+worker and subscriptions retained, including power-supply notifications and
+teardown; no new dependencies/features/architecture. All frozen automated gates
+pass; physical/live acceptance remains separate. See STATUS_ICONS_REPORT.md.
+
+Owner hover detail slice (2026-11-21): implement one 500-ms dwell detail per
+monitor with shared section geometry and existing B4 dragging; one-shot native
+wake preserves idle scheduling. App display names and connected SSID are UI
+only, with synthetic evidence and unavailable fallbacks. Stronger hover stretch
+used 100-ms lead/280-ms tail. Existing settle assertion failed at 260 ms; stop
+without relaxing it. Slice unaccepted; a narrow follow-up must preserve the
+existing settle window. Details and evidence: HOVER_DETAILS_REPORT.md.
+
+Owner narrow hover repair and freeze (2026-11-21): preserve existing section
+settle assertion; bound leading/trailing hover to 80/180 ms and amplify the
+instantaneous velocity-derived extension (gain 1.6, cap 48 DIP), rather than
+lengthening the tail. Constants documented in ui_motion.rs and hover report.
+All final frozen gates pass, including 121 workspace tests, native growth/drag/
+zero idle, 20 recoveries, 8 identical legacy exports and a fresh offline release.
+Production scene counters measured at requested physical resolutions/DPIs;
+24 MiB per monitor proposed only, no reserve/design change or enforcement.
+One synthetic review image and consolidated OWNER_VERIFICATION.md prepared;
+trace accepts explicit exe/config, syntax only validated. Git read-only.
+FEATURE FREEZE now applies: no new features until owner verification finishes
+and the owner authorizes next scope. Full-shell/D1 live gates remain separate.
+
+Owner text refinement (2026-11-21): within feature freeze, owner explicitly
+requests vertically centred hover-detail text, section width fitted to text and
+no .exe suffix on displayed app names. Use DirectWrite glyph metrics rather than
+character counts; retain existing fixed reserve with pixel-fitted ellipsis,
+10-DIP body padding and CPU/GPU detail styling. Trim only terminal .exe without
+changing identity/launch paths. All refinement gates pass (122 tests, native
+fit/growth/drag/idle, 20 recoveries, eight identical legacy images, format and
+fresh release). Feature freeze remains until owner verification/authorization.
+See HOVER_DETAILS_REPORT.md and updated OWNER_VERIFICATION.md.
+
+Owner dwell timing adjustment (2026-11-21): reduce detail delay to 0.2 seconds
+through DWELL_SECONDS; preserve growth/hover/action-hold timing. Update boundary
+fixtures and owner checklist. Targeted timing and native idle checks, formatting
+and offline release pass. Feature freeze remains; no new feature scope.
+
+Owner clock/status slice (2026-11-21): enlarge status controls to dock scale and
+add reference-style local date/time above them. Use existing HWND with one-shot
+minute-boundary timer and time/settings notifications, no new dependencies or
+features. Responsive clock hidden below 560 DIP to retain app reachability.
+Existing separation gate failed because short-layout spacing and motion reflow
+spacing disagree. Stop; do not weaken assertions. No accepted clock/status
+release, further gates incomplete. Pending root-HWND timer-rebind review and
+clock-aware idle interpretation remain owner-visible. See CLOCK_STATUS_REPORT.md.
+
+Owner idle decision (2026-11-22): explicitly authorize clock-aware full-shell
+idle acceptance. Run two 300-second intervals: clock disabled remains strict
+zero presents/commits; clock enabled permits only exclusive minute-boundary
+updates, bounded by boundaries crossed times the measured per-update P/C cost.
+Calibrate before the interval, account for every output delta, reject mixed,
+duplicate, wrong-cost and unaccounted updates. Print both verdicts. No relaxation
+of strict run or existing geometry/assertion gates. Add clock_enabled config and
+rebind clock timer on replacement recovery HWNDs. Feature freeze resumes after
+this authorized repair. Details: CLOCK_STATUS_REPORT.md.
+
+## Owner-authorized visual/hold adjustment - 2026-11-22
+Reduced status glyph scale 2.3 -> 1.9 (pill geometry unchanged), clock weekday/am-pm
+13 -> 12 DIP, day 22 -> 20 DIP, hour/minute 24 -> 21 DIP. Clock divider now
+0.6 opacity / 1 DIP instead of the faint rim / 0.65 DIP. System holds (status
+and power actions) now activate at one second; cancellation and fire-once test
+updated and passed. Format check passed. Release receipt:
+target/system-scale-release.log. This does not resolve the earlier native
+category gate failure; full slice acceptance remains blocked. No real system
+control action was exercised. Files: crates/render/src/home.rs,
+crates/core/src/hold.rs, docs/PROGRESS.md, docs/DECISIONS.md.
+Release result: original directory replacement was blocked by Windows access
+denied on the existing executable. Separate fresh offline release PASSED in
+target/system-scale-build (target/system-scale-release-new.log). Run:
+.\target\system-scale-build\release\Awl-Rust-Dev.exe --config config/awl.toml --log target/system-scale-owner.log
+Visual appearance has not been reviewed in a running UI. Prior category gate
+remains unresolved; no full acceptance claim.
+
+## Clock typography and control spacing - 2026-11-27
+Owner-requested refinement: 14-DIP bottom-section spacing (compact heights below
+360 retain 8 DIP to preserve paging), clock height 112 DIP, weekday 15 DIP,
+day/hour/minute 21 DIP, am/pm 16 DIP. Hour/minute row centers are 18 DIP apart;
+am/pm follows closely. Shared fitted geometry owns the gaps and clearance.
+Checks: format passed; clock_spacing exact end-state matrix passed;
+dock_height_matrix all three tests passed after preserving compact spacing.
+Synthetic native export passed at 600/900/1080 DIP. Reviewed combined
+ target/clock-spacing-preview.png: synthetic date/status only, no personal data.
+Release target: target/clock-spacing-build; receipt target/clock-spacing-release.log.
+Earlier category native failure is still unresolved; these targeted checks do
+not constitute full frozen-slice acceptance. No real power actions tested.
+Files changed: crates/core/src/home_dock.rs, crates/render/src/home.rs,
+docs/PROGRESS.md, docs/DECISIONS.md.
+
+## Edge reveal and background apps - 2026-11-27
+Owner authorized edge-contact repair and a background-app disclosure above the
+clock; scope confirmed as current-user background apps, excluding OS processes.
+Edge hook now owns a dedicated message-loop thread so rendering cannot starve
+its low-level callback. UI wake reconciles the cursor once (event driven), exact
+physical edge is required to enter, rail retention is separated from rendering
+reach, active control rectangles retain only an already revealed edge, and an
+open panel no longer latches reveal. Reveal/retract duration is 80 ms.
+Added an animated up/down disclosure, upward inline list or border-field grid,
+paging for large snapshots, asynchronous executable artwork, names/PIDs in hover
+details, click-to-open and a two-second hold-to-terminate ring. Existing power
+and status holds remain one second. Snapshots refresh on opening and after a
+termination, with no idle polling. No-window apps receive an executable launch
+request; the app controls whether this reveals its existing UI. No elevation.
+Termination checks creation time/path and rejects critical processes; stale PID
+entries fail. Windows-directory and other-user processes and Awl itself are
+excluded; applications with existing visible windows remain in Home.
+Evidence logs: target/background-{preflight,workspace-final,layout,native-process,
+native-edge-final,preview,release}.log. Synthetic inline/grid/paged preview
+images were visually reviewed; no real app names, process paths, or desktop data.
+Native termination test used only a dedicated child of the test executable.
+Full physical-pointer owner verification remains outstanding. Earlier native
+category-gate issue is not certified resolved by this feature work.
+Changed files for this slice: crates/core/src/{auto_hide,background,hold,home_dock,
+lib}.rs; crates/platform/src/{background,edge_reveal,lib}.rs;
+crates/render/src/{home,lib}.rs; apps/awl/src/{background,main,hover_detail,
+hover_review_tests}.rs; docs/{PROGRESS,DECISIONS,OWNER_VERIFICATION}.md.
+Suggested commit: Improve edge reveal and add background app disclosure.
+Final receipts: workspace test run PASSED (background-workspace-final.log),
+format PASSED, compact disclosure/app-row and paging tests PASSED
+(background-layout.log), native current-user child enumeration/stale identity/
+termination PASSED (background-native-process.log), dedicated edge hook startup/
+teardown PASSED for three cycles (background-native-edge-final.log), synthetic
+inline/grid/paged export PASSED and images reviewed (background-preview.log).
+Fresh offline release PASSED in target/background-apps-build
+(background-release.log). Additional changed file: apps/awl/src/shell_geometry.rs.
+Physical cursor/real background app launch behavior remains owner verification;
+full elevated idle traces and earlier frozen renderer/category gates were not
+rerun for this feature slice. No real owner process was terminated in testing.
+
+## Background disclosure startup repair - 2026-11-27
+Owner startup log ended with FAILED invalid section bounds/id/label. The runtime
+closed/growing panel used a one-physical-pixel nominal height, below the shared
+field's required two logical DIP. Background::configure now owns this placement
+and clamps nominal height to at least two DIP even when active depth is zero.
+Regression checks actual BorderField construction at 300/600/900/1080 DIP,
+four DPIs, 0/3/40/511 entries and closed/early/half/full growth; PASSED.
+Format PASSED. Release receipt: target/background-startup-release.log.
+Files: apps/awl/src/{background,main}.rs; docs/{PROGRESS,DECISIONS}.md.
+The earlier tests covered fully open previews but missed closed runtime field
+construction. No assertion or geometry validity requirement was weakened.
+Release rebuild PASSED. Full-shell smoke launch was attempted using a separate
+log, but this sandbox denied QuitHotkey::new registration (0x80070005) before
+overlay creation. Receipt target/background-startup-smoke.log. The owner's
+original log passed that startup call and failed later on invalid section
+bounds, which the regression test reproduces and repairs. No claim that the
+full shell was running from this sandbox; owner normal-terminal retry required.
+
+## Background click and system hover repair - 2026-11-27
+Normal pointer release posts WM_CAPTURECHANGED. The unconditional disclosure
+Cancel handler consumed this delayed notification after opening and immediately
+closed the panel. Cancel now closes only an unfinished press; a normal completed
+release leaves disclosure open. Regression test passed, along with all nine
+non-native app tests. Background panel geometry is now installed before DockMotion
+computes hover targets, enabling the arrow's shared hover motion. Renderer draws
+the same translucent gray hover capsule clipped to arrow/status controls before
+their glyphs; settled highlights are circular. Native synthetic previews cover
+arrow, Wi-Fi and battery highlights. No real process action exercised here.
+Files: apps/awl/src/{background,main,hover_review_tests}.rs,
+crates/render/src/home.rs, docs/{PROGRESS,DECISIONS}.md.
+Receipts: target/background-click-{tests,preview,release}.log.
+Full-shell physical mouse testing remains owner-run: sandbox hotkey registration
+was denied on the earlier smoke launch. No full frozen-gate acceptance claim.
+Follow-up: foreground restoration after capture release now establishes the first
+external foreground as baseline before dismissal, matching the power menu.
+Regression test passed for restored foreground and subsequent actual change.
+Original release replacement was blocked by Windows access denied; fixed release
+is instead built in target/background-hover-build (background-hover-release.log).
+Reviewed synthetic arrow/Wi-Fi/battery hover previews; no personal data.
+
+## Compact background programs and attached names - 2026-11-27
+Owner requested one icon per program, red termination ring, and hovered name in
+an attached top section instead of overlaid per-icon tooltip. Programs now group
+all current-user tasks by normalized executable path, keeping different paths
+separate. Programs with background tasks retain all their same-executable tasks;
+click opens the representative executable, and two-second termination processes
+the entire captured group using each original creation identity. User/OS/critical
+checks remain. Native grouping/termination test passed with two dedicated child
+processes represented by one icon; no owner apps terminated.
+The background panel reserves top-header room, creates a shared-field attached
+name section, and ellipsizes text with the existing renderer's measurement.
+Background entries no longer invoke generic hover details. System holds stay
+white; background termination ring is red. Synthetic inline/grid/paged export
+passed; reviewed target/background-compact-preview.png contains only fixture
+names and generic artwork. Grouping, cancellation, startup field, and core paging
+checks passed. Release target target/background-compact-build.
+Receipts target/background-compact-{tests,final-tests,native,preview,release}.log.
+Physical owner UI test remains pending; full frozen renderer/idle gates were not
+rerun for this refinement. No Git writes.
+Files: crates/platform/src/background.rs, crates/core/src/background.rs,
+apps/awl/src/{background,main,hover_detail,hover_review_tests}.rs,
+crates/render/src/home.rs, docs/{PROGRESS,DECISIONS,OWNER_VERIFICATION}.md.
+Suggested commit: Group background tasks by program and attach hover names above grid.
+Final compact build receipts: app/core/platform library tests PASSED, format and
+platform check PASSED, native two-child grouped termination PASSED, synthetic
+header/red-ring exports PASSED and reviewed, offline release and final-source
+confirmation PASSED. Awl's own executable (including its restoration helper) is
+excluded at program grouping. Physical owner interaction remains NOT RUN.
+
+## Stable compact background header and icon hover - 2026-11-27
+Reconnected Windows workspace; no source edits occurred during the intervening
+Linux-only session. Owner requested remaining compaction, stable header, divider,
+.exe removal, and icon hover. Grouping now uses case-insensitive executable
+filename across paths, preserving every task's original full path/creation ID
+for verification. Different executable filenames remain separate; artwork alone
+never determines grouping. Display labels remove only a trailing .exe, including
+uppercase suffixes. Header state keeps the last hovered name across gaps and
+starts with Background apps; header depth no longer depends on text presence.
+Added a fine divider between header and icons. Process icons now draw the shared
+animated gray circular hover mark beneath artwork. Red two-second ring remains.
+App/platform tests passed (11 each, native tests excluded), format passed.
+Synthetic inline/grid/paged export passed; reviewed background-steady-preview.png
+shows attached name, divider, icon hover and red ring; no personal content.
+Release target: target/background-steady-build. Logs target/background-steady-
+{tests,native,preview,release}.log. Physical mouse owner verification remains
+pending; no full frozen-gate acceptance claim. No Git writes.
+Files: crates/platform/src/background.rs, apps/awl/src/{background,main}.rs,
+crates/render/src/home.rs, docs/{PROGRESS,DECISIONS,OWNER_VERIFICATION}.md.
+Suggested commit: Stabilize background header and compact program entries.
+Final receipt: offline release PASSED in target/background-steady-build; native grouped two-child termination PASSED. Physical owner interaction remains NOT RUN.
+
+## Background inline details and flat outline - 2026-11-27
+Owner requested ordinary delayed details beside inline background apps, no divider,
+and correction of protruding background outlines. Inline entries now use existing
+0.2-second detail dwell/retraction and app-row anchor; inline title and background
+field primitive are inactive so they cannot thicken the rail. Grid retains its
+persistent top name but has no divider. Header and grid body now share one active
+field primitive; the separate title primitive is inactive, eliminating smooth-union
+bulges along their coincident right edges. Artwork and input share unchanged Panel
+rectangles. Background names omit PID suffix in ordinary details.
+App tests: 13 passed, native excluded. New tests cover .199/.2-second dwell and
+leave/retract, unchanged inline rail, full/partial grid rows at nominal right edge,
+and valid closed/growing field at four DPIs. Format/check passed.
+Native synthetic export log target/background-flat-preview.log; release receipt
+ target/background-flat-release.log. Release directory target/background-flat-build.
+Physical owner verification still pending; earlier full frozen gate set not rerun.
+Files: apps/awl/src/{background,main,hover_detail,hover_review_tests}.rs,
+crates/render/src/home.rs, docs/{PROGRESS,DECISIONS,OWNER_VERIFICATION}.md.
+Suggested commit: Restore inline background details and flatten task panel geometry.
+Final: offline release PASSED in target/background-flat-build. Native inline/grid previews passed and were visually reviewed with synthetic content only. No divider, flat rail and single-primitive grid edge confirmed; physical owner test remains pending.
+
+## Awl artwork and wallpaper theme - 2026-11-27
+Owner authorized copying old Awl assets, logo above app dock, and ten-color
+wallpaper-derived theming per monitor including live-wallpaper sources. Copied
+seven PNG/SVG/ICO assets read-only from Desktop/Awl/assets; SHA256 verification
+matched all seven. WPF source/settings untouched. Executable resource uses Awl.ico
+compiled with installed Windows SDK rc.exe; overlay class uses resource 1. Original
+awl-mark.png is embedded and WIC-decoded to premultiplied BGRA for the reserved
+35-DIP top-left slot. Hidden at compact heights without that top reservation.
+Added deterministic bounded 10-cluster wallpaper quantization (eight weighted
+refinements) and named roles: main, main_2, accent, accent_2, secondary,
+secondary_2, surface, surface_2, detail, detail_2. UI border is a darkened dominant
+color; hover uses a chromatic accent; surfaces/selection/rims derive related shades;
+text retains contrast. Safety/power/termination red remains red. Palette and logo
+survive renderer replacement, and monitor render passes select their own theme.
+[theme] wallpaper=true in config/awl.toml enables automatic mode. False restores
+configured frame_color and original neutral UI. Legacy configs default false.
+Acquisition order: a wallpaper-owned child render window under WorkerW/Progman
+(known Wallpaper Engine/Lively/MPV hosts only), Wallpaper Engine official read-only
+getWallpaper -monitor query plus project preview, then Windows IDesktopWallpaper
+matched by monitor rectangle. For a single monitor, SPI/cached Windows wallpaper
+is also available as fallback. Missing sources preserve configured neutral fallback.
+No composed-desktop screenshot, application-window sampling, saved wallpaper image,
+Wallpaper Engine playback control, or Windows wallpaper/display setting changes.
+Wallpaper processing runs off UI thread. Windows settings/theme/display messages
+and blocking directory notifications request refresh; WE/Lively notifications filter
+settings-file metadata so unrelated log writes do not trigger capture. Live imagery
+is sampled on refresh, not every animation frame. Source and ten named colors log
+without wallpaper file paths. No idle polling; CLI wait is bounded to 1.5 s per query.
+Verification: workspace tests passed; palette/transparency/single-color tests passed;
+config boolean test passed; native WIC logo passed premultiplication checks. Native
+worker read Windows wallpaper and returned 10 colors, then shut down cleanly.
+Native synthetic three-layout export passed and preview was reviewed: no personal
+content. Actual running Wallpaper Engine/Lively rendering and multi-monitor source
+association NOT VERIFIED in this environment. GPU-only render windows may require
+project-preview or Windows fallback; universal live-frame capture is not claimed.
+Earlier full frozen renderer/idle acceptance remains separate; no elevated WPR or
+owner hotkey/full-shell launch verification claimed. Git remains read-only.
+Receipts: target/wallpaper-{workspace,palette-tests,config-tests,logo-native,native,
+preview,release}.log. Preview: target/wallpaper-theme-preview.png.
+Files: assets/*; apps/awl/build.rs; apps/awl/src/{main,wallpaper_theme,
+hover_review_tests}.rs; crates/core/src/{lib,home_dock,theme}.rs;
+crates/config/src/lib.rs; crates/config/tests/home_dock.rs; config/awl.toml;
+crates/platform/src/{lib,image,wallpaper}.rs; crates/render/src/{lib,home}.rs;
+docs/{PROGRESS,DECISIONS,OWNER_VERIFICATION}.md.
+Suggested commit: Reuse Awl artwork and derive monitor themes from wallpaper.
+Final validation follow-up: new config boolean test initially omitted the
+pre-existing required frame_color field in its fixture. Corrected the fixture
+without changing that requirement; all three config tests now PASS. Full workspace
+receipt predates this fixture-only correction and had passed. Palette tests PASS;
+Windows wallpaper native worker produced ten colors; bundled logo decode PASS;
+synthetic three-layout preview PASS and reviewed. Resource build succeeded and
+Windows extracted an associated icon from the built executable. Release final-source
+confirmation receipt: target/wallpaper-release-confirm.log.
+API references: https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-idesktopwallpaper
+and https://help.wallpaperengine.io/en/functionality/cli.html (getWallpaper is read-only).
+
+## Wallpaper Engine switching and triple-click refresh - 2026-11-27
+Owner reported unchanged colors across green/blue Engine scenes. Owner log repeatedly
+showed windows-wallpaper with an identical palette: updates were occurring but sampling
+the saved Windows image. Original Engine discovery depended on token-readable process
+metadata; missed discovery also omitted Engine config notifications. Added Steam/default
+and libraryfolders discovery, lightweight same-session process-name detection independent
+of token-query rights, direct current-profile Engine config selection with monitor-map
+location resolution (UTF-8 BOM supported), and priority for current-project preview over
+unreliable GPU HWND GDI pixels. No wallpaper or playback setting is written. Engine
+unavailable-source errors preserve last theme instead of replacing it with unrelated
+Windows wallpaper. CLI remains a read-only fallback. No screenshots or project paths log.
+Notification initialization now waits until watchers are installed. Native dedicated
+config fixture confirms updates wake, unrelated log changes are ignored, teardown works.
+Native read-only current-project test resolves the owner's active project, WIC-decodes
+its preview, extracts ten colors, and confirms they differ from Windows' cached palette.
+Full automatic switching in the owner's interactive session remains physical verification;
+the sandbox native probe cannot see the Engine process in its own session, so it does not
+claim that the full-shell provider selection was exercised here.
+Triple-click on the Awl mark uses system click timing. Three completed physical clicks
+request fresh wallpaper colors, close/reset Home/categories/Power/background sections,
+reset pages and detached/dragging sections, cancel holds/dwell/details, and refresh clock
+and system status. It does not restart the process or restore/hide the taskbar anew.
+Logo clicks bypass foreground capture so fast click sequences are not rejected by the
+physical-button capture guard; moving off mid-press cancels. Other clicks reset sequence.
+Palette requests use generations with locked publish checks to reject stale samples.
+Tests: app/core tests passed, including scene-switch/monitor mapping, logo hit geometry,
+click recognition/timing reset, and all existing app tests. Native active-project and
+config notification tests passed. Format/all-target check passed. No real power/app
+termination actions, wallpaper changes, elevated traces, or Git writes in this slice.
+Logs: target/wallpaper-refresh-{check,tests,release,release-confirm}.log,
+target/wallpaper-engine-config-native.log, target/wallpaper-switch-notify.log.
+Build: target/wallpaper-refresh-build/release/Awl-Rust-Dev.exe.
+Files: apps/awl/src/{main,wallpaper_theme}.rs; crates/core/src/{lib,home_dock,refresh}.rs;
+crates/platform/src/{background,clock,pointer,wallpaper}.rs;
+docs/{PROGRESS,DECISIONS,OWNER_VERIFICATION}.md.
+Suggested commit: Detect active Wallpaper Engine scenes and add triple-click refresh.
+Final receipt: 15 app and 18 core tests passed; native active Engine-project read returned ten colors differing from the cached Windows palette; config-change notification fixture passed; format/all-target checks and offline release/final-source confirmation passed. Physical owner switching and triple-click remain unverified.
+
+## Darker wallpaper-theme hierarchy - 2026-11-27
+Owner verified wallpaper switching/refresh works and requested that the border
+be the darkest extracted color, with controls leaning toward darker palette
+members. Theme now ranks the ten representatives by linear-sRGB relative luminance;
+the border uses the darkest exact RGB, rather than darkening the most populous
+color (which could be skin/pink or bright sky). Hover uses the third-darkest
+representative with only an 8% visibility lift, clamped componentwise above the
+border; pill/selection/rim shades blend between these dark tones. This keeps
+background fills no darker than the border. Readable text adapts on all-bright
+palettes; red action indicators are unchanged. Extraction and wallpaper-source
+selection/refresh are unchanged.
+Tests: all three palette tests passed, including bright-dominant pink/sky and
+control-background hierarchy regression. Format passed. Synthetic three-layout
+native export passed; reviewed target/dark-theme-preview.png uses synthetic
+pink-dominant wallpaper colors with dark greens. No personal wallpaper exported.
+Release target target/dark-wallpaper-build; receipt target/dark-theme-release.log.
+Files: crates/core/src/theme.rs, apps/awl/src/hover_review_tests.rs,
+docs/{PROGRESS,DECISIONS,OWNER_VERIFICATION}.md. Physical owner appearance pending.
+Suggested commit: Use darkest wallpaper colors for frame and control surfaces.
+Dark-theme release validated by targeted palette/preview checks; target/dark-wallpaper-build built successfully offline.
+
+## 2026-11-27 — clock, background filtering and wallpaper wipe
+Clock day/hour/minute font reduced 21 -> 19 DIP; weekday and am/pm remain unchanged.
+Background chooser excludes the requested Node, WhatsApp, Cross Device, Defender
+Session Helper and WebView2/Message View 2 entries. Raw discovery stays available
+for Wallpaper Engine detection; regular app grouping and verified termination
+identities are unchanged.
+Wallpaper palette changes now use a paint-only, two-front perimeter wipe from
+bottom-center to top-center. Duration: crates/core/src/theme.rs::WIPE_SECONDS
+(0.9 seconds). First palette at startup snaps; changes afterward animate. A later
+palette queues behind an active wipe, replacing any older queued palette. No
+continuous idle sampling/timer is added. GPU tint and D2D complementary clips use
+the same front; CPU fallback also clips field fills and controls. Existing label
+textures are reused, without an additional scene texture allocation.
+Validation receipts: target/theme-swipe-{tests,check,preview,release}.log.
+Owner appearance and physical wallpaper-switch verification remain pending.
+
+## 2026-11-27 — soften wallpaper wipe front
+Replaced the binary color seam with a smoothstep old/new color ramp. Feather
+width is WIPE_FEATHER = 0.18 of half-perimeter, next to WIPE_SECONDS in
+crates/core/src/theme.rs. Duration stays 0.9 seconds, with exact previous/next
+colors at the endpoints. GPU border uses continuous interpolation; D2D controls
+and CPU fallback use 24 complementary narrow color bands across the same ramp.
+UI coverage stays opaque; this does not introduce a gray overlay or fade icons.
+No new texture reserve or persistent idle work. Files changed this slice:
+crates/core/src/theme.rs; crates/render/src/{gpu,wipe}.rs; these docs and
+OWNER_VERIFICATION.md. Core palette/transition tests: 6 passed. Native synthetic
+render: passed, including byte-identical first/last frames. Five-frame synthetic
+preview reviewed: target/soft-wipe-preview.png. No desktop/wallpaper image saved.
+Format passed. Release receipt: target/soft-wipe-release.log.
+Suggested commit: Feather wallpaper palette wipe transitions.
+
+## 2026-11-27 — wallpaper reveal switching backend, picker deferred
+Added an explicit helper/CLI API (--switch-wallpaper PATH --monitor INDEX) for a
+future picker. Frozen old wallpaper is a transient click-through desktop child;
+new wallpaper is revealed live inside a random rounded 3–6 sided shape over
+1.2 seconds. Awl and the helper share native timestamps and shape coverage, so
+border/control colors follow the reveal. Preparation precedes the supported
+Wallpaper Engine switch command; Engine config plus capture readiness is bounded
+by five seconds. Global single-switch lock, prepare/begin/cancel IPC, timeout and
+native layer RAII cleanup are included. No automatic interception of changes made
+in Wallpaper Engine's own browser; those retain the existing perimeter color wipe.
+Windows-aware manifest is required for native layered-child fixtures. Bare test
+executable initially failed; rerunning with Awl's production manifest passed.
+
+Validation: workspace 154 passed / 49 ignored; native synthetic cover/window
+cleanup and native reveal IPC passed with production manifest; CPU shape monotonic
+coverage and GPU shared-mask/start/end checks passed; helper path regression and
+workspace check passed. Read-only live capture probe returned supported=false
+in this sandbox/session. End-to-end owner switching is NOT certified, no owner
+wallpaper was changed and no wallpaper/desktop pixels were saved. Renderer
+compatibility is limited by GDI wallpaper-only capture; a GPU capture backend may
+be needed for unavailable renderers. Initial capture failure refuses the switch.
+Full design, limitations, run commands and native manifest test command are in
+docs/WALLPAPER_SWITCHING.md. Synthetic shape frames are target/shape-reveal-*.bgra.
+
+Files changed this slice:
+apps/awl/src/{main,wallpaper_switch,wallpaper_theme,hover_review_tests}.rs;
+crates/core/src/{lib,wallpaper_reveal}.rs;
+crates/platform/src/{lib,wallpaper,wallpaper_switch}.rs;
+crates/render/src/{lib,gpu,wipe}.rs;
+docs/{WALLPAPER_SWITCHING,OWNER_VERIFICATION,PROGRESS,DECISIONS}.md.
+Git stayed read-only. Suggested commit: Add controlled wallpaper switching with shared rounded-shape reveals.
+
+## 2026-11-27 — repair wallpaper capture failure
+Owner's installed project.json path is valid; command reached the capture stage.
+Found and fixed a real full-frame GDI bug: the destination bitmap used requested
+sizes, but StretchBlt still painted only 128x128. Native 320x240 regression now
+checks center and far-corner pixels and passes.
+Added bounded Windows Graphics Capture/D3D11 readback, preferred for explicit
+wallpaper transitions with GDI fallback. Capture targets an allowed wallpaper
+process; an isolated desktop-host fallback rejects visible non-wallpaper children.
+No monitor/composed-desktop capture. Parent/owner traversal now recognizes the
+actual desktop host rather than relying only on GA_ROOT. Native errors identify
+missing source, incomplete coverage, GPU API stage and GDI empty pixels. The
+preparation log names the successful backend.
+GPU-only wallpaper readiness no longer depends on the old GDI pixel probe:
+selected-project config, a matching live renderer HWND, and 500 ms minimum load
+time are used. This remains a documented readiness heuristic, not a fresh-frame
+or renderer-ready guarantee. Initial capture still precedes any switch command.
+
+Validation: workspace 154 passed, 52 ignored; native GDI full-frame regression
+passed; native GPU cropped readback/row-pitch test passed. Actual own-window GPU
+capture was DENIED in this sandbox with 0x80070005 at
+GraphicsCaptureSession::IsSupported (capability/access denial), both with and
+without production manifest. This is NOT a native capture pass or verified owner
+wallpaper switch. No sandbox escalation or capture of desktop/apps was attempted.
+New offline release target: target/wallpaper-capture-fix-build.
+Docs now give Command Prompt commands, including the owner's exact project path.
+Receipts: target/capture-fix-{check,workspace,gdi-tests,gpu-tests,native-manifest,release}.log.
+Files changed: apps/awl/src/wallpaper_switch.rs; crates/platform/Cargo.toml;
+crates/platform/src/{lib,wallpaper,wallpaper_capture,wallpaper_switch}.rs;
+docs/{WALLPAPER_SWITCHING,OWNER_VERIFICATION,PROGRESS,DECISIONS}.md.
+Git read-only. Suggested commit: Repair full-frame wallpaper capture and add GPU capture fallback.
+
+## 2026-11-27 — prefer live frame, allow replay restart fallback
+Owner decision: exact current live frame first; an animation restart is allowed
+only when exact capture is unavailable. The backend retains the GPU/GDI exact
+capture attempts, then loads the CURRENT selected project into an offscreen,
+uniquely named Wallpaper Engine playInWindow instance. It captures the rendered
+copy (not the preview image), closes that copy, and only then sends the actual
+new-wallpaper desktop command. Replay can differ in pose/time and can briefly
+restart audio. Application-type projects are rejected. No picker is added.
+Commands and cleanup are scoped to the unique popup name and never include a
+monitor selection for replay open/close. Normal errors use RAII cleanup. After
+capture, a hidden helper owner also bounds the remaining popup lifetime; binding
+is delayed until after capture so a hidden owner cannot affect capture eligibility.
+A forced crash during initial warm-up may still leave an offscreen replay; this
+is documented rather than claiming universal crash recovery.
+
+Validation: workspace 157 passed / 53 ignored; command/project policy tests passed;
+native synthetic owner/popup lifetime test passed; workspace check and format
+passed. Actual Wallpaper Engine offscreen rendering/capture remains an owner
+check: this sandbox previously denied Windows capture and does not supply a
+same-session running wallpaper host. No owner wallpaper was changed by these
+checks. New release target: target/wallpaper-replay-build.
+Receipts: target/replay-{check,tests,workspace-final,lifetime-native,release,release-confirm}.log.
+Files changed: apps/awl/src/{main,wallpaper_switch,wallpaper_replay}.rs;
+crates/platform/src/{wallpaper,wallpaper_capture,wallpaper_switch}.rs;
+docs/{WALLPAPER_SWITCHING,OWNER_VERIFICATION,PROGRESS,DECISIONS}.md.
+Git stayed read-only. Suggested commit: Preserve live wallpaper frames with a scoped replay fallback.
+
+## 2026-11-27 — fix invisible/stuttering wallpaper reveal and border hold
+Owner confirmed replay capture succeeded, but the desktop snapped and the border
+vanished. Log showed 18 frames with max_frame_us=115081. Found that the cover was
+raised only before replacement wallpaper creation, and both helper raster work
+and 24 repeated D2D control paints were too expensive.
+
+Cover ordering is now maintained above new wallpaper children, below Explorer
+icons where present, with no-op reorder suppression. Loading rechecks the current
+desktop host and reattaches/recreates the frozen cover if necessary. A visible /
+front check is logged and enforced before reveal start. Border reveal is held
+from before capture/replay preparation through transition, then normal auto-hide
+resumes. Preparation crash expiry is extended to 20 seconds.
+
+CPU masking uses conservative scanline spans and samples only the rounded edge;
+regression verifies byte-identical raster output. GPU control planes are rendered
+once per content revision and blended spatially in the shader; progress no longer
+invalidates labels. Temporary old label planes are reused and released on the next
+settled scene update; scene texture accounting includes active old planes. CPU
+fallback retains clipped control drawing. Settled allocation design is unchanged.
+
+Validation: workspace 158 passed / 55 ignored; native synthetic replacement-child
+ordering passed; native GPU label texture reuse/release passed; synthetic shape
+and palette endpoint/shared-mask checks passed; format and workspace check passed.
+At 1600x900, release raster benchmark (30 frames) median=4260us, max=20523us.
+This excludes layered-window upload and is not an owner desktop FPS certification.
+Actual Wallpaper Engine composition and restored border appearance need owner
+verification. Begin with a different settled wallpaper to see contrast against Sea.
+Receipts: target/reveal-smooth-{check,workspace,raster,zorder,cache-final,
+render-final,timing,release,release-confirm}.log.
+Files: apps/awl/src/{main,wallpaper_switch}.rs; crates/core/src/wallpaper_reveal.rs;
+crates/platform/src/{wallpaper,wallpaper_switch}.rs; crates/render/src/{lib,gpu}.rs;
+docs/{WALLPAPER_SWITCHING,OWNER_VERIFICATION,PROGRESS,DECISIONS}.md.
+No Git writes. Suggested commit: Keep wallpaper reveals visible and move transition blending into the GPU.
+
+2026-11-27 — Owner authorized right-edge volume/brightness and smaller left-bar
+artwork. Use existing rendered overlay and section field; event-driven native
+workers with coalesced writes. Unsupported brightness is disabled rather than
+controlling another monitor. Preserve hit geometry and existing assertions.
+Managed wallpaper reveal reduced from 1200 to 900 ms; loading time excluded.
+Clock weekday/date retained, HH/MM and am/pm reduced. See QUICK_CONTROLS.md.
+
+2026-11-27 — Keep slider thumbs significantly lighter than filled tracks; use
+finite hover/drag easing without idle animation. Shrink only clock date number
+for this refinement; preserve other clock sizes and all hit geometry.
+
+2026-11-27 — Owner requested no closed-panel bulge and full-height activation.
+Use shared section bounds for CPU/GPU retraction and shared section half-height
+for the native trigger and core input. Preserve other clock text sizes.
+
+2026-11-27 — Owner authorized 20% smaller left UI, reference-style status glyphs,
+and approximately 90% opaque frosted border. Scale the runtime shell layout as
+one unit, keeping hit geometry and motion together, preserving existing core
+fixture assertions. Request native Windows 11 acrylic on the same overlay;
+retain 90% tint when composition policy suppresses blur. Preserve physical
+560-DIP clock visibility cutoff and legacy opaque rendering defaults.
+
+2026-11-27 — White-center regression overrides prior acrylic decision. Do not
+apply a system-wide backdrop material to the monitor-sized shell HWND. Its
+transparent center must expose wallpaper/apps. Use DWMSBT_NONE on all new
+windows; retain 90% border surface tint. True blur is deferred until it can be
+clipped to the actual rendered geometry and verified on desktop.
+
+2026-11-27 — Owner requested narrower actual left rail with unchanged controls,
+larger clickable logo and click vibration. Use 46.8 DIP in shipped profile, retain
+existing element scale, expand logo rectangle and finite paint offset. Owner
+explicitly approved geometry-clipped blur prototype. Use lower Windows Composition
+target on same HWND; keep full-window system backdrop NONE. Hidden API/geometry
+success is not visual blur certification or permission to ship unverified blur.
+
+2026-11-27 — STOP host-backdrop approach. Owner result: center sharp, flat dark
+border tint with no visible blur, no artifacts, fixture closes. The host-backdrop
+prototype FAILED the visible-blur gate on the owner's machine. Likely inactive-
+window fallback, NOT CONFIRMED. Keep test-only; do not enable its dev-only Windows
+Cargo features or windows-core reference in production. No accent-policy hacks.
+
+Owner authorized a different, wallpaper-only prototype: documented read-only
+IDesktopWallpaper acquisition/placement, WIC bounded decode, worker-thread D2D
+Gaussian blur, existing field-coverage strip shader sampling, bounded per-monitor
+textures. No new compositor layer, capture, readback, settings writes or polling.
+No additional windows crate feature is needed: current production Shell, Imaging,
+Direct2D/Common, Direct3D11 and DXGI/Common already expose the required APIs.
+
+2026-11-27 — STOP wallpaper-only prototype on failed disabled-feature legacy gate:
+bottom-pushed-120 CPU output not byte-identical to frozen hover-final baseline.
+First case bottom-attached-96 passed; remaining six legacy cases not run. No
+rescue machinery or relaxed assertions. Cause unconfirmed, owner review required
+before further work. Feature remains off in the normal profile. New offline build
+exists but is unaccepted. Host-backdrop rejection remains in force.

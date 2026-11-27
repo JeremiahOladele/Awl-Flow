@@ -1,6 +1,23 @@
 #![windows_subsystem = "windows"]
 
+#[cfg(test)]
+mod auto_hide_tests;
+mod background;
 mod dock;
+mod drag_summary;
+mod hover_detail;
+#[cfg(test)]
+mod hover_review_tests;
+#[cfg(test)]
+mod pinned_power_tests;
+mod power_section;
+mod shell_geometry;
+mod wallpaper_blur;
+#[cfg(test)]
+mod wallpaper_blur_tests;
+mod wallpaper_replay;
+mod wallpaper_switch;
+mod wallpaper_theme;
 
 use awl_config::Config;
 use awl_core::{BorderField, ContourCache, FrameGeometry, Rect, WindowBite, WindowSpec};
@@ -10,6 +27,45 @@ use std::{error::Error, fs::File, io::Write, path::PathBuf};
 
 const DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED: i32 = 0x88980800u32 as i32;
 
+fn home_layout(
+    config: &Config,
+    state: &awl_core::home_dock::Groups,
+    bounds: Rect,
+    dpi: u32,
+    categories: &[awl_core::home_dock::Category],
+) -> Option<awl_core::home_dock::Layout> {
+    if !config.home_dock {
+        return None;
+    }
+    let scale = dpi as f32 / 96.;
+    let ui_scale = 0.8;
+    let mut state = state.clone();
+    state.status_enabled = true;
+    state.background_enabled = true;
+    state.clock_disabled = !config.clock_enabled
+        || bounds.height as f32 / scale < awl_core::home_dock::CLOCK_MIN_HEIGHT;
+    state
+        .layout(
+            config
+                .frame
+                .border_left_thickness
+                .unwrap_or(config.frame.border_thickness) as f32
+                / ui_scale,
+            bounds.height as f32 / (scale * ui_scale),
+            scale * ui_scale,
+            categories,
+        )
+        .map(|mut layout| {
+            if let Some(r) = &mut layout.logo {
+                let pad = (r[2] - r[0]) * 0.125;
+                r[0] -= pad;
+                r[1] -= pad;
+                r[2] += pad;
+                r[3] += pad;
+            }
+            layout
+        })
+}
 struct Options {
     config: Option<PathBuf>,
     log: PathBuf,
@@ -23,9 +79,12 @@ struct Options {
     dpi: u32,
     window_fixture: Option<PathBuf>,
     opaque_fixture: Option<PathBuf>,
+    switch_wallpaper: Option<PathBuf>,
+    monitor: usize,
 }
 fn options() -> Result<Options, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
+    let mut log_explicit = false;
     let mut result = Options {
         config: None,
         log: PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is unavailable")?)
@@ -40,11 +99,26 @@ fn options() -> Result<Options, Box<dyn Error>> {
         dpi: 96,
         window_fixture: None,
         opaque_fixture: None,
+        switch_wallpaper: None,
+        monitor: 0,
     };
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--switch-wallpaper" => {
+                result.switch_wallpaper = Some(
+                    args.next()
+                        .ok_or("--switch-wallpaper needs a project or media path")?
+                        .into(),
+                )
+            }
+            "--monitor" => {
+                result.monitor = args.next().ok_or("--monitor needs an index")?.parse()?
+            }
             "--config" => result.config = Some(args.next().ok_or("--config needs a path")?.into()),
-            "--log" => result.log = args.next().ok_or("--log needs a path")?.into(),
+            "--log" => {
+                result.log = args.next().ok_or("--log needs a path")?.into();
+                log_explicit = true;
+            }
             "--diagnose" => result.diagnose = true,
             "--quit" => result.quit = true,
             "--quit-pid" => {
@@ -75,6 +149,11 @@ fn options() -> Result<Options, Box<dyn Error>> {
             _ => return Err(format!("unknown argument: {arg}").into()),
         }
     }
+    if result.switch_wallpaper.is_some() && !log_explicit {
+        result
+            .log
+            .set_file_name(format!("wallpaper-switch-{}.log", std::process::id()));
+    }
     Ok(result)
 }
 
@@ -86,6 +165,9 @@ fn startup<T>(
 }
 
 fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
+    if let Some(path) = &options.switch_wallpaper {
+        return wallpaper_switch::run(path, options.monitor, log);
+    }
     let config = Config::load(options.config.as_deref())?;
     writeln!(
         log,
@@ -174,7 +256,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             options.dpi,
             &field,
         )?;
-        let renderer = startup("Renderer::new()", Renderer::new())?;
+        let mut renderer = startup("Renderer::new()", Renderer::new())?;
+        renderer.frame_underlay = config.theme.frame_underlay;
+        renderer.border_opacity = if config.home_dock {
+            config.theme.wallpaper_blur.tint_opacity
+        } else {
+            1.
+        };
+        renderer.home_dock =
+            home_layout(&config, &Default::default(), frame.outer, options.dpi, &[]);
         if options.gpu_export {
             let snapshot = field.shader_snapshot(frame.outer, options.dpi)?;
             renderer.export_shader_frame(&frame, &snapshot, config.color()?, path)?;
@@ -246,6 +336,21 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         monitors.len()
     )?;
     let mut renderer = Renderer::new()?;
+    let logo_pixels =
+        awl_platform::image::decode(include_bytes!("../../../assets/awl-mark.png"), 48, 48)?;
+    renderer.logo = Some(awl_render::DockIcon {
+        pixels: logo_pixels.into(),
+        size: 48,
+        active: false,
+        running: false,
+    });
+    renderer.reveal = if options.diagnose { 1. } else { 0. };
+    renderer.frame_underlay = config.theme.frame_underlay;
+    renderer.border_opacity = if config.home_dock {
+        config.theme.wallpaper_blur.tint_opacity
+    } else {
+        1.
+    };
     let mut overlays = monitors
         .into_iter()
         .map(Overlay::new)
@@ -278,22 +383,30 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         smoothing: config.frame.window_smoothing,
         corner_radius: config.frame.window_corner_radius,
     };
-    let mut dock = if config
-        .sections
-        .iter()
-        .any(|s| s.id == "dock" && s.label.is_empty())
+    let mut dock = if config.home_dock
+        || config
+            .sections
+            .iter()
+            .any(|s| s.id == "dock" && s.label.is_empty())
     {
         let dpi = overlays.iter().map(|o| o.dpi).max().unwrap_or(96);
         Some(dock::RunningDock::new(
             awl_platform::dock::Icons::new()?,
             dpi,
             config.color()?,
-            config.dock_pins.clone(),
+            if config.home_dock {
+                Vec::new()
+            } else {
+                config.dock_pins.clone()
+            },
         ))
     } else {
         None
     };
     if let Some(dock) = &mut dock {
+        if config.home_dock {
+            dock.enable_taskbar_pins()?;
+        }
         dock.refresh(&tracker);
         renderer.dock_icons = dock.icons();
     }
@@ -313,39 +426,150 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut signatures = Vec::new();
     let mut caches = Vec::new();
     let mut section_depths: Vec<Vec<f64>> = Vec::new();
-    let mut motion_active = false;
+    let mut motion_active = true;
     let mut motion_regions = Vec::new();
     let mut region_conservative = Vec::new();
     let mut fields = Vec::new();
     let mut dock_layouts = Vec::new();
+    let mut drags = Vec::new();
+    let mut drag_regions = Vec::new();
+    let mut drag_summaries: Vec<Option<drag_summary::Summary>> = Vec::new();
+    let mut backgrounds: Vec<background::Background> = (0..overlays.len())
+        .map(|_| background::Background::new())
+        .collect::<Result<_, _>>()?;
+    let mut monitor_themes = vec![awl_core::theme::Theme::default(); overlays.len()];
+    let mut theme_motions = vec![awl_core::theme::Transition::default(); overlays.len()];
+    let mut shape_reveals = vec![None; overlays.len()];
+    let mut shape_from = vec![awl_core::theme::Theme::default(); overlays.len()];
+    let mut shape_progress = vec![0f32; overlays.len()];
+    let blur_settings = config.theme.wallpaper_blur.clone();
+    let blur_worker = if blur_settings.enabled {
+        Some(wallpaper_blur::Worker::new(
+            overlays.iter().map(|o| (o.monitor.bounds, o.dpi)).collect(),
+            blur_settings.blur_radius,
+        )?)
+    } else {
+        None
+    };
+    let mut blurred_wallpapers: Vec<Option<wallpaper_blur::Texture>> = vec![None; overlays.len()];
+    let wallpaper_worker = if config.theme.wallpaper && !options.diagnose {
+        Some(wallpaper_theme::Worker::new(
+            overlays.iter().map(|o| o.monitor.clone()).collect(),
+        )?)
+    } else {
+        None
+    };
+    let mut logo_vibrations: Vec<awl_core::refresh::Vibration> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut refresh_clicks: Vec<awl_core::refresh::TripleClick> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut home_states = vec![awl_core::home_dock::Groups::default(); overlays.len()];
+    let mut home_categories = dock
+        .as_ref()
+        .map_or_else(Vec::new, dock::RunningDock::categories);
+    let mut home_pointer: Vec<Option<[f32; 2]>> = vec![None; overlays.len()];
+    let mut home_motions: Vec<awl_core::ui_motion::DockMotion> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut home_views: Vec<Option<awl_core::home_dock::Layout>> = vec![None; overlays.len()];
+    let mut quick_panels: Vec<awl_core::quick_controls::Panel> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut quick_views: Vec<Option<awl_core::quick_controls::View>> = vec![None; overlays.len()];
+    let quick_workers = overlays
+        .iter()
+        .map(|o| o.monitor.clone())
+        .map(awl_platform::quick_controls::Worker::new)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut edge_reveals: Vec<awl_core::auto_hide::Reveal> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut opening = awl_core::ui_motion::Ease::new(0., 0.24);
+    opening.target(1.);
+
+    let mut home_pressed: Vec<Option<(awl_core::home_dock::Hit, u64)>> = vec![None; overlays.len()];
+    let mut holds: Vec<awl_core::hold::Hold> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut hold_ticks = vec![std::time::Instant::now(); overlays.len()];
+    let mut power_focus = vec![None; overlays.len()];
+    let status_watcher = if config.home_dock {
+        Some(awl_platform::system_status::Watcher::new()?)
+    } else {
+        None
+    };
+    let mut status_values = awl_core::system_status::Snapshot::default();
+    let mut clock_time = None;
+    let mut clock_timer = if config.home_dock
+        && config.clock_enabled
+        && !options.diagnose
+        && overlays.iter().any(|o| {
+            o.frame_bounds().height as f32 / (o.dpi as f32 / 96.)
+                >= awl_core::home_dock::CLOCK_MIN_HEIGHT
+        }) {
+        Some(awl_platform::clock::ClockTimer::start(overlays[0].hwnd)?)
+    } else {
+        None
+    };
+    let hover_epoch = std::time::Instant::now();
+    let mut details: Vec<hover_detail::Detail> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
     let mut exact_generation = 0u64;
     let mut exact_requested = vec![0u64; overlays.len()];
     let exact_regions = awl_platform::ExactRegionWorker::new(overlays[0].hwnd);
-    let mut last_tick = std::time::Instant::now();
+    let mut last_tick: std::time::Instant;
     for overlay in &overlays {
         let scale = overlay.dpi as f64 / 96.;
         let b = overlay.frame_bounds();
-        let windows = tracker.influences(
-            overlay.monitor.bounds,
-            overlay.dpi,
-            config.frame.yield_to_taskbar,
-            influence,
+        let windows = shell_geometry::windows(
+            &config,
+            tracker.influences(
+                overlay.monitor.bounds,
+                overlay.dpi,
+                config.frame.yield_to_taskbar,
+                influence,
+            ),
+            b.width as f64 / scale,
+            b.height as f64 / scale,
+            [0.; 4],
         );
-        let opaque = tracker.opaque_rects(overlay.monitor.bounds);
+        let opaque = shell_geometry::opaque(
+            &config,
+            shell_geometry::covered(&tracker, overlay.monitor.bounds),
+            overlay.dpi,
+            b.width,
+            b.height,
+            [0.; 4],
+        );
         let fullscreen = tracker.fullscreen(overlay.monitor.bounds);
-        let nominal = config.sections_for(b.width as f64 / scale, b.height as f64 / scale)?;
+        let nominal = hover_detail::sections(
+            &config,
+            b.width as f64 / scale,
+            b.height as f64 / scale,
+            &details[frames.len()],
+        )?;
+        let mut reserve = nominal.clone();
+        if config.home_dock {
+            let index = reserve.len() - 2;
+            reserve[index].from = 8.;
+            reserve[index].to = b.height as f64 / scale - 8.;
+        }
         let superset_field = BorderField::new(
             b.width as f64 / scale,
             b.height as f64 / scale,
             config.border_spec(b.width as f64 / scale, b.height as f64 / scale)?,
         )?
-        .with_sections(nominal.clone(), config.frame.merge_blend_radius)?;
+        .with_sections(reserve, config.frame.merge_blend_radius)?;
         let superset_frame = FrameGeometry::from_field(b, overlay.dpi, &superset_field)?;
         motion_regions.push(awl_platform::Region::for_frame(&superset_frame)?);
         region_conservative.push(false);
         let depths: Vec<f64> = nominal
             .iter()
             .map(|s| {
+                if s.id == power_section::ID
+                    || s.id == hover_detail::ID
+                    || s.id == background::ID
+                    || s.id == background::TITLE_ID
+                    || s.id == awl_core::quick_controls::ID
+                {
+                    return 0.;
+                }
                 s.push_target(
                     b.width as f64 / scale,
                     b.height as f64 / scale,
@@ -354,6 +578,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 )
             })
             .collect();
+        drags.push(awl_core::drag::SectionDrag::new(nominal.len()));
+        drag_regions.push(awl_platform::motion::MotionRegion::default());
+        drag_summaries.push(None);
         section_depths.push(depths.clone());
         let mut field = BorderField::new(
             b.width as f64 / scale,
@@ -383,6 +610,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         let (build, install) = overlay.apply_region_excluding(&frame, &opaque)?;
         let snapshot = field.shader_snapshot(b, overlay.dpi)?;
         dock_layouts.push(dock::layout(&snapshot, renderer.dock_icons.len()));
+        let index = frames.len();
+        let target = home_layout(
+            &config,
+            &home_states[index],
+            b,
+            overlay.dpi,
+            &home_categories,
+        );
+        home_views[index] = target.map(|l| home_motions[index].update(l, 0.).0);
+        renderer.home_dock = home_views[index].clone();
         let scene = if fullscreen {
             None
         } else if renderer.gpu_active() {
@@ -441,15 +678,667 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     )?;
     log.flush()?;
     let mut generation = 0u64;
+    let edge_hook = if !options.diagnose {
+        Some(startup(
+            "SetWindowsHookExW(WH_MOUSE_LL)",
+            awl_platform::edge_reveal::Hook::new(
+                overlays
+                    .iter()
+                    .map(|o| awl_core::auto_hide::EdgeContact {
+                        bounds: o.monitor.bounds,
+                        retention: shell_geometry::retention(&config)
+                            .map(|v| (v * f64::from(o.dpi) / 96.).ceil() as i32),
+                        revealed: [false; 4],
+                    })
+                    .collect(),
+            ),
+        )?)
+    } else {
+        None
+    };
+    let taskbar_guard = if config.hide_taskbar && !options.diagnose {
+        Some(startup(
+            "TaskbarGuard::start()",
+            awl_platform::taskbar_guard::Guard::start(),
+        )?)
+    } else {
+        None
+    };
+    if let Some(guard) = &taskbar_guard {
+        writeln!(
+            log,
+            "taskbar_guard pid={} temporary_visibility=true registry_changed=false work_area_changed=false",
+            guard.pid()
+        )?;
+    }
+    if let Some(hook) = &edge_hook {
+        hook.set_trigger_regions(
+            overlays
+                .iter()
+                .map(|o| {
+                    let b = o.monitor.bounds;
+                    let scale = o.dpi as f64 / 96.;
+                    let half = (awl_core::quick_controls::half_height(b.height as f64 / scale)
+                        * scale)
+                        .ceil() as i32;
+                    Rect {
+                        x: b.right() - 1,
+                        y: b.y + b.height / 2 - half,
+                        width: 1,
+                        height: half * 2 + 1,
+                    }
+                })
+                .collect(),
+        );
+    }
     if !options.diagnose {
+        last_tick = std::time::Instant::now();
+        awl_platform::motion::wake(overlays[0].hwnd)?;
         awl_platform::message_loop_motion(|| {
+            let clock_counters_before = (renderer.presents, renderer.commits);
+            let mut renderer_recovered = false;
+            let was_animating = motion_active;
+            let update_started = std::time::Instant::now();
+            let mut callback_present_wait = 0u128;
+            let mut profiled_updates = vec![false; overlays.len()];
+            let mut pointer_changed = vec![false; overlays.len()];
+            let mut dragged_release = vec![false; overlays.len()];
+            let mut home_changed = false;
+            let mut blur_changed = vec![false; overlays.len()];
+            let mut quick_activity = false;
+            let mut shape_changed = vec![false; overlays.len()];
+            if let Some(event) = awl_platform::wallpaper_switch::take() {
+                let i = event.monitor as usize;
+                if i < overlays.len() && (event.stage != 2 || shape_reveals[i].is_some()) {
+                    if event.stage == 2 {
+                        shape_reveals[i] = None;
+                        theme_motions[i] = awl_core::theme::Transition::default();
+                        theme_motions[i].target(shape_from[i]);
+                        monitor_themes[i] = shape_from[i];
+                        if let Some(worker) = &wallpaper_worker {
+                            worker.request();
+                        }
+                    } else {
+                        if shape_reveals[i].is_none() {
+                            shape_from[i] = theme_motions[i].current;
+                        }
+                        let theme = event.theme();
+                        theme_motions[i] = awl_core::theme::Transition::default();
+                        theme_motions[i].target(theme);
+                        monitor_themes[i] = theme;
+                        shape_reveals[i] = Some(event);
+                    }
+                    shape_changed[i] = true;
+                    home_changed = true;
+                    renderer.invalidate_dock();
+                    let _ = writeln!(
+                        log,
+                        "wallpaper_reveal monitor={i} stage={} sides={}",
+                        event.stage, event.sides
+                    );
+                }
+            }
+            for i in 0..overlays.len() {
+                if let Some(event) = shape_reveals[i] {
+                    let progress = if event.stage == 0 {
+                        0.
+                    } else {
+                        event.progress().min(1.)
+                    };
+                    shape_changed[i] |= shape_progress[i] != progress;
+                    shape_progress[i] = progress;
+                    if (event.stage == 1 && progress >= 1.)
+                        || (event.stage == 0
+                            && awl_platform::wallpaper_switch::ticks() > event.started)
+                    {
+                        shape_reveals[i] = None;
+                        if event.stage == 0 {
+                            theme_motions[i] = awl_core::theme::Transition::default();
+                            theme_motions[i].target(shape_from[i]);
+                            monitor_themes[i] = shape_from[i];
+                        }
+                        shape_changed[i] = true;
+                        if let Some(worker) = &wallpaper_worker {
+                            worker.request();
+                        }
+                    } else {
+                        motion_active = true;
+                    }
+                }
+            }
+            if awl_platform::wallpaper::take_changed() {
+                if let Some(worker) = &blur_worker {
+                    worker.request(false);
+                }
+                if let Some(worker) = &wallpaper_worker {
+                    worker.request();
+                }
+            }
+            if let Some(samples) = wallpaper_worker.as_ref().and_then(|w| w.take()) {
+                for (i, sample) in samples.into_iter().enumerate() {
+                    let theme = sample
+                        .palette
+                        .map(|p| p.theme())
+                        .unwrap_or(monitor_themes[i]);
+                    if shape_reveals[i].is_none() && monitor_themes[i] != theme {
+                        monitor_themes[i] = theme;
+                        theme_motions[i].target(theme);
+                        home_changed = true;
+                        pointer_changed[i] = true;
+                        renderer.invalidate_dock();
+                    }
+                    let _ = writeln!(
+                        log,
+                        "wallpaper_palette monitor={i} source={} colors={:?}",
+                        sample.source,
+                        sample.palette.map(|p| p.named())
+                    );
+                }
+            }
+            if let Some(completion) = blur_worker.as_ref().and_then(|w| w.take()) {
+                for (i, value) in completion.textures.into_iter().enumerate() {
+                    if let Some(value) = value {
+                        let old = blurred_wallpapers[i].as_ref().map(|v| v.id);
+                        blurred_wallpapers[i] = match value {
+                            Ok(v) => Some(v),
+                            Err(e) => {
+                                let _ = writeln!(
+                                    log,
+                                    "wallpaper_blur fallback=tint monitor={i} error={e}"
+                                );
+                                None
+                            }
+                        };
+                        blur_changed[i] = old != blurred_wallpapers[i].as_ref().map(|v| v.id);
+                        let _ = writeln!(
+                            log,
+                            "wallpaper_blur completion={} monitor={i} worker_ms={} bytes={} redraw_requested={}",
+                            completion.generation,
+                            completion.elapsed_ms,
+                            blurred_wallpapers[i].as_ref().map_or(0, |v| v.bytes()),
+                            blur_changed[i]
+                        );
+                    }
+                }
+            }
+            let clock_update = awl_platform::clock::take_update();
+            let mut clock_changed = false;
+            if let Some(update) = clock_update {
+                let time = update.clock;
+                clock_changed = clock_time != Some(time)
+                    && home_views.iter().flatten().any(|v| v.clock.is_some());
+                home_changed |= clock_changed;
+                clock_time = Some(time);
+            }
+            let mut status_changed = false;
+            if let Some(values) = status_watcher.as_ref().and_then(|w| w.take()) {
+                status_changed = status_values != values;
+                home_changed |= status_changed;
+                status_values = values;
+            }
+            for state in &mut backgrounds {
+                home_changed |= state.ready();
+            }
+            let outside_presses = awl_platform::edge_reveal::take_presses();
+            let had_outside_presses = !outside_presses.is_empty();
+            for point in outside_presses {
+                for i in 0..overlays.len() {
+                    let b = overlays[i].frame_bounds();
+                    let hit = home_views[i]
+                        .as_ref()
+                        .and_then(|v| v.hit((point[0] - b.x) as f32, (point[1] - b.y) as f32));
+                    if backgrounds[i].open
+                        && !matches!(
+                            hit,
+                            Some(
+                                awl_core::home_dock::Hit::Background
+                                    | awl_core::home_dock::Hit::BackgroundApp(_)
+                                    | awl_core::home_dock::Hit::BackgroundPage(_)
+                            )
+                        )
+                    {
+                        backgrounds[i].open = false;
+                        backgrounds[i].growth.target(0.);
+                        holds[i].cancel();
+                        home_changed = true;
+                    }
+                    if home_states[i].power_open
+                        && !matches!(
+                            hit,
+                            Some(
+                                awl_core::home_dock::Hit::Power
+                                    | awl_core::home_dock::Hit::PowerAction(_)
+                            )
+                        )
+                    {
+                        home_states[i].power_open = false;
+                        holds[i].cancel();
+                        home_changed = true;
+                    }
+                }
+            }
+            let (edge_contacts, edge_changed) = edge_hook.as_ref().unwrap().take();
+            let quick_entered = edge_hook.as_ref().unwrap().take_trigger_entries();
+            if edge_changed {
+                for generation in &mut exact_requested {
+                    exact_generation += 1;
+                    *generation = exact_generation;
+                }
+                // A previously conservative region may still subtract the old
+                // window coverage. Replace it once when edge contact changes.
+                region_conservative.fill(false);
+                for region in &mut drag_regions {
+                    region.clear();
+                }
+            }
+            if config.home_dock {
+                if let Some([x, y]) = awl_platform::pointer::position() {
+                    for (i, o) in overlays.iter().enumerate() {
+                        let b = o.monitor.bounds;
+                        let scale = o.dpi as f32 / 96.;
+                        let was = quick_panels[i].growth.value;
+                        let changed = quick_panels[i].observe(
+                            (x - b.x) as f32 / scale,
+                            (y - b.y) as f32 / scale,
+                            b.width as f32 / scale,
+                            b.height as f32 / scale,
+                            (x == b.right() - 1
+                                || (quick_entered & 1u32.checked_shl(i as u32).unwrap_or(0) != 0
+                                    && x >= b.right()
+                                        - ((awl_core::quick_controls::WIDTH + 12.) * scale).ceil()
+                                            as i32
+                                    && x < b.right()))
+                                && y >= b.y
+                                && y < b.bottom(),
+                        );
+                        if changed {
+                            quick_activity = true;
+                            if was == 0. {
+                                quick_workers[i].refresh();
+                                if let Some(worker) = &blur_worker {
+                                    worker.request(false);
+                                }
+                            }
+                        }
+                    }
+                }
+                for i in 0..overlays.len() {
+                    if let Some(levels) = quick_workers[i].take() {
+                        for lane in 0..2 {
+                            if quick_panels[i].held != Some(lane) {
+                                quick_panels[i].values[lane] = levels.values[lane];
+                            }
+                        }
+                        for error in levels.errors {
+                            let _ = writeln!(log, "quick_controls monitor={i} error={error}");
+                        }
+                        quick_activity = true;
+                    }
+                }
+            }
+            let pointer_events = awl_platform::pointer::take();
+            let had_pointer_events = !pointer_events.is_empty();
+            for event in pointer_events {
+                let Some(i) = overlays
+                    .iter()
+                    .position(|o| o.hwnd.0 as usize == event.hwnd)
+                else {
+                    continue;
+                };
+                let scale = f64::from(overlays[i].dpi) / 96.;
+                let point = [f64::from(event.x) / scale, f64::from(event.y) / scale];
+                use awl_core::drag::Phase;
+                use awl_platform::pointer::Kind;
+                if opening.active() && matches!(event.kind, Kind::Down | Kind::Up) {
+                    continue;
+                }
+                if let Some(view) = &quick_views[i] {
+                    use awl_platform::pointer::Kind;
+                    if event.kind == Kind::Down {
+                        if let Some(lane) = view.hit(event.x as f32, event.y as f32) {
+                            if quick_panels[i].values[lane].is_some()
+                                && awl_platform::pointer::capture(event.hwnd, true)
+                            {
+                                quick_panels[i].held = Some(lane);
+                                let value = view.value_at(lane, event.y as f32);
+                                quick_panels[i].values[lane] = Some(value);
+                                quick_workers[i].set(lane, value);
+                                quick_activity = true;
+                                continue;
+                            }
+                        }
+                        if event.x as f32 >= view.bounds[0]
+                            && event.y as f32 >= view.bounds[1]
+                            && event.y as f32 <= view.bounds[3]
+                        {
+                            continue;
+                        }
+                    }
+                    if let Some(lane) = quick_panels[i].held {
+                        match event.kind {
+                            Kind::Move | Kind::Up => {
+                                let value = view.value_at(lane, event.y as f32);
+                                quick_panels[i].values[lane] = Some(value);
+                                quick_workers[i].set(lane, value);
+                                quick_activity = true;
+                                if event.kind == Kind::Up {
+                                    quick_panels[i].held = None;
+                                    awl_platform::pointer::release(event.hwnd);
+                                }
+                                continue;
+                            }
+                            Kind::Cancel => {
+                                quick_panels[i].held = None;
+                                awl_platform::pointer::release(event.hwnd);
+                                quick_activity = true;
+                                continue;
+                            }
+                            Kind::Leave | Kind::Hover => continue,
+                            _ => {}
+                        }
+                    }
+                }
+                if config.home_dock {
+                    let layout = home_views[i].clone();
+                    let hit = layout
+                        .as_ref()
+                        .and_then(|l| l.hit(event.x as f32 + 0.5, event.y as f32 + 0.5));
+                    let visible = opening.value >= 1.
+                        && !signatures[i].2
+                        && fields[i].sample(point[0], point[1]) <= 0.;
+                    if matches!(event.kind, Kind::Hover | Kind::Move | Kind::Down | Kind::Up) {
+                        home_pointer[i] = Some([event.x as f32 + 0.5, event.y as f32 + 0.5]);
+                        let hovered = if visible { hit } else { None };
+                        home_changed |= home_states[i].hovered != hovered;
+                        home_states[i].hovered = hovered;
+                    } else if matches!(event.kind, Kind::Leave) {
+                        if home_pressed[i]
+                            .is_some_and(|(hit, _)| hit == awl_core::home_dock::Hit::Logo)
+                        {
+                            home_pressed[i] = None;
+                            refresh_clicks[i].reset();
+                        }
+                        home_pointer[i] = None;
+                        home_changed |= home_states[i].hovered.take().is_some();
+                    }
+                    let revision = dock.as_ref().map_or(0, dock::RunningDock::revision);
+                    if holds[i].active()
+                        && (matches!(event.kind, Kind::Up | Kind::Cancel | Kind::Leave)
+                            || (matches!(event.kind, Kind::Move | Kind::Hover)
+                                && holds[i].progress().map(|p| p.0) != hit))
+                    {
+                        holds[i].cancel();
+                        home_changed = true;
+                    }
+                    if matches!(event.kind, Kind::Down) {
+                        if let Some(worker) = &blur_worker {
+                            worker.request(false);
+                        }
+                        if hit != Some(awl_core::home_dock::Hit::Logo) {
+                            refresh_clicks[i].reset();
+                        }
+                        home_pressed[i] = None;
+                        if visible && let Some(hit) = hit {
+                            if hit == awl_core::home_dock::Hit::Logo {
+                                home_pressed[i] = Some((hit, revision));
+                                continue;
+                            }
+                            if awl_platform::pointer::capture(event.hwnd, true) {
+                                home_pressed[i] = Some((hit, revision));
+                                if matches!(
+                                    hit,
+                                    awl_core::home_dock::Hit::BackgroundApp(_)
+                                        | awl_core::home_dock::Hit::PowerAction(1)
+                                        | awl_core::home_dock::Hit::PowerAction(2)
+                                        | awl_core::home_dock::Hit::Status(_)
+                                ) {
+                                    holds[i].start(hit);
+                                    hold_ticks[i] = std::time::Instant::now();
+                                    home_changed = true;
+                                }
+                            } else {
+                                awl_platform::pointer::release(event.hwnd);
+                                let _ = writeln!(log, "home_dock_capture_denied monitor={i}");
+                            }
+                            continue;
+                        }
+                    }
+                    if matches!(event.kind, Kind::Cancel) {
+                        home_changed |= backgrounds[i].cancel_press(home_pressed[i].is_some());
+                    }
+                    if matches!(event.kind, Kind::Cancel) && home_pressed[i].take().is_some() {
+                        awl_platform::pointer::release(event.hwnd);
+                        continue;
+                    }
+                    if matches!(event.kind, Kind::Up)
+                        && let Some((pressed, version)) = home_pressed[i].take()
+                    {
+                        awl_platform::pointer::release(event.hwnd);
+                        if visible && hit == Some(pressed) && version == revision {
+                            if pressed == awl_core::home_dock::Hit::Logo {
+                                logo_vibrations[i].click();
+                                home_changed = true;
+                                if refresh_clicks[i].click(
+                                    hover_epoch.elapsed().as_secs_f64(),
+                                    awl_platform::pointer::click_interval_seconds(),
+                                ) {
+                                    for j in 0..overlays.len() {
+                                        home_states[j] = Default::default();
+                                        home_motions[j] = Default::default();
+                                        backgrounds[j].open = false;
+                                        backgrounds[j].page = 0;
+                                        backgrounds[j].focus = None;
+                                        backgrounds[j].growth =
+                                            awl_core::ui_motion::Ease::new(0., 0.18);
+                                        backgrounds[j].title = "Background apps".into();
+                                        details[j] = Default::default();
+                                        holds[j].cancel();
+                                        home_pressed[j] = None;
+                                        home_pointer[j] = None;
+                                        drags[j].cancel();
+                                        for section in 0..drags[j].free.len() {
+                                            drags[j].reset(section);
+                                        }
+                                        drag_regions[j].clear();
+                                        drag_summaries[j] = None;
+                                        pointer_changed[j] = true;
+                                        awl_platform::pointer::dwell(overlays[j].hwnd, None);
+                                        awl_platform::pointer::release(overlays[j].hwnd.0 as usize);
+                                        refresh_clicks[j].reset();
+                                    }
+                                    renderer.invalidate_dock();
+                                    home_changed = true;
+                                    if let Some(worker) = &blur_worker {
+                                        worker.request(true);
+                                    }
+                                    if let Some(worker) = &wallpaper_worker {
+                                        worker.request();
+                                    }
+                                    awl_platform::clock::refresh_current();
+                                    awl_platform::system_status::device_changed();
+                                    let _ = writeln!(
+                                        log,
+                                        "awl_refresh triple_click=true sections_reset=true wallpaper_requested={}",
+                                        wallpaper_worker.is_some()
+                                    );
+                                }
+                            } else if pressed == awl_core::home_dock::Hit::Background {
+                                home_states[i].power_open = false;
+                                if let Err(error) = backgrounds[i].toggle() {
+                                    let _ = writeln!(log, "background_open_failed {error}");
+                                }
+                                let _ = writeln!(
+                                    log,
+                                    "background_disclosure monitor={i} open={} entries={}",
+                                    backgrounds[i].open,
+                                    backgrounds[i].apps.len()
+                                );
+                                home_changed = true;
+                            } else if let awl_core::home_dock::Hit::BackgroundPage(next) = pressed {
+                                if next {
+                                    backgrounds[i].page += 1;
+                                } else {
+                                    backgrounds[i].page = backgrounds[i].page.saturating_sub(1);
+                                }
+                                home_changed = true;
+                            } else if let awl_core::home_dock::Hit::BackgroundApp(index) = pressed {
+                                if let Some(app) = backgrounds[i].apps.get(index) {
+                                    if let Err(error) = awl_platform::background::open(app) {
+                                        let _ = writeln!(log, "background_launch_failed {error}");
+                                        awl_platform::background::show_error(
+                                            overlays[i].hwnd.0 as usize,
+                                            false,
+                                        );
+                                    }
+                                }
+                                home_changed = true;
+                            } else if pressed == awl_core::home_dock::Hit::Power {
+                                backgrounds[i].open = false;
+                                backgrounds[i].growth.target(0.);
+                                if let Some(layout) = &layout {
+                                    home_changed |= home_states[i].act(pressed, layout);
+                                }
+                            } else if let awl_core::home_dock::Hit::PowerAction(index) = pressed {
+                                if matches!(index, 1 | 2) {
+                                    continue;
+                                } // Shutdown and Restart are hold-only.
+                                let action = match index {
+                                    0 => awl_platform::power::Action::Sleep,
+                                    1 => awl_platform::power::Action::Shutdown,
+                                    _ => awl_platform::power::Action::Restart,
+                                };
+                                home_states[i].power_open = false;
+                                home_changed = true;
+                                let _ = writeln!(
+                                    log,
+                                    "power_action={action:?} requested_by_physical_click=true"
+                                );
+                                if let Err(error) = awl_platform::power::request(action) {
+                                    let _ = writeln!(
+                                        log,
+                                        "power_action_failed action={action:?} error={error}"
+                                    );
+                                    awl_platform::power::show_error(overlays[i].hwnd);
+                                }
+                            } else if let awl_core::home_dock::Hit::App(slot)
+                            | awl_core::home_dock::Hit::CategoryApp(_, slot) = pressed
+                            {
+                                if let Some(accepted) =
+                                    dock.as_ref().and_then(|d| d.click(slot, &tracker))
+                                {
+                                    let _ = writeln!(
+                                        log,
+                                        "home_dock_click slot={slot} accepted={accepted}"
+                                    );
+                                }
+                            } else if let Some(layout) = &layout {
+                                home_changed |= home_states[i].act(pressed, layout);
+                                let _ = writeln!(
+                                    log,
+                                    "home_dock_state monitor={i} selected={:?}",
+                                    home_states[i].selected
+                                );
+                            }
+                        }
+                        continue;
+                    }
+                }
+                match event.kind {
+                    Kind::Down if !signatures[i].2 => {
+                        if let Some((section, mut pose)) =
+                            fields[i].section_at(point[0], point[1], 2. / scale)
+                        {
+                            if config.home_dock
+                                && (section == drags[i].free.len() - 3
+                                    || section == drags[i].free.len() - 4
+                                    || section == drags[i].free.len() - 5)
+                            {
+                                continue;
+                            }
+                            if config.home_dock
+                                && section == drags[i].free.len() - 1
+                                && home_views[i]
+                                    .as_ref()
+                                    .is_none_or(|l| l.panel_progress < 0.999)
+                            {
+                                continue;
+                            }
+                            if config.home_dock
+                                && section == drags[i].free.len() - 2
+                                && drags[i].free[section].is_none()
+                            {
+                                pose = hover_detail::Detail::drag_pose(
+                                    pose,
+                                    config
+                                        .frame
+                                        .border_left_thickness
+                                        .unwrap_or(config.frame.border_thickness),
+                                );
+                            }
+                            drags[i].press(section, point, pose);
+                            let _ = writeln!(log, "section_press monitor={i} section={section}");
+                            if !awl_platform::pointer::capture(event.hwnd, true) {
+                                let _ = writeln!(log, "section_capture_denied monitor={i}");
+                                pointer_changed[i] |= drags[i].cancel();
+                                awl_platform::pointer::release(event.hwnd);
+                            }
+                        }
+                    }
+                    Kind::Move => {
+                        pointer_changed[i] |= drags[i].move_to(point, config.frame.detach_distance);
+                    }
+                    Kind::Up => {
+                        pointer_changed[i] |= drags[i].move_to(point, config.frame.detach_distance);
+                        dragged_release[i] = drags[i].release(config.frame.snap_back_distance);
+                        pointer_changed[i] |= dragged_release[i];
+                        let _ = writeln!(
+                            log,
+                            "section_release monitor={i} returning={} detached_count={}",
+                            drags[i].is_returning(),
+                            drags[i].free.iter().flatten().count()
+                        );
+                        awl_platform::pointer::release(event.hwnd);
+                    }
+                    Kind::Cancel => {
+                        dragged_release[i] |= drags[i].phase() == Phase::Dragging;
+                        pointer_changed[i] |= drags[i].cancel();
+                        awl_platform::pointer::release(event.hwnd);
+                    }
+                    _ => {}
+                }
+            }
+            for (i, overlay) in overlays.iter().enumerate() {
+                if home_pressed[i].is_some_and(|(hit, _)| hit != awl_core::home_dock::Hit::Logo)
+                    && !awl_platform::pointer::owns_capture(overlay.hwnd.0 as usize)
+                {
+                    home_pressed[i] = None;
+                    holds[i].cancel();
+                    home_changed = true;
+                    awl_platform::pointer::release(overlay.hwnd.0 as usize);
+                }
+                if matches!(
+                    drags[i].phase(),
+                    awl_core::drag::Phase::Pressed | awl_core::drag::Phase::Dragging
+                ) && !awl_platform::pointer::owns_capture(overlay.hwnd.0 as usize)
+                {
+                    dragged_release[i] = true;
+                    pointer_changed[i] |= drags[i].cancel();
+                    awl_platform::pointer::release(overlay.hwnd.0 as usize);
+                }
+            }
             for (hwnd, x, y) in awl_platform::take_dock_clicks() {
+                if config.home_dock || opening.active() {
+                    continue;
+                }
                 let Some(index) = overlays
                     .iter()
                     .position(|overlay| overlay.hwnd.0 as usize == hwnd)
                 else {
                     continue;
                 };
+                if dragged_release[index] {
+                    continue;
+                }
                 let scale = f64::from(overlays[index].dpi) / 96.;
                 if !signatures[index].2
                     && fields[index]
@@ -463,6 +1352,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let _ = writeln!(log, "dock_click slot={slot} accepted={accepted}");
                 }
             }
+            for i in 0..pointer_changed.len() {
+                if pointer_changed[i] {
+                    exact_generation += 1;
+                    exact_requested[i] = exact_generation;
+                }
+            }
             let (events, lost) = hooks.take();
             let mut completion_activity = false;
             while let Some(completion) = exact_regions.try_recv() {
@@ -471,9 +1366,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     awl_platform::ExactRegionCompletion::Ready(prepared) => {
                         if prepared.is_current(
                             &exact_requested,
-                            motion_active || tracker.move_size_active(),
+                            motion_active
+                                || tracker.move_size_active()
+                                || drags
+                                    .iter()
+                                    .any(|d| d.phase() == awl_core::drag::Phase::Dragging),
                         ) {
                             let monitor = prepared.monitor;
+                            renderer.home_dock = home_views[monitor].clone();
                             let generation = prepared.generation;
                             let contour_micros = prepared.contour_micros;
                             let build_micros = prepared.build_micros;
@@ -483,6 +1383,60 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             let install =
                                 overlays[monitor].install_prepared_region(prepared.region)?;
                             region_conservative[monitor] = false;
+                            drag_regions[monitor].clear();
+                            frames[monitor] = fields[monitor]
+                                .surface_frame(prepared.frame, overlays[monitor].dpi)
+                                .map_err(|e| windows_error(e.into()))?;
+                            if !renderer.gpu_active() {
+                                let snapshot = fields[monitor]
+                                    .shader_snapshot(
+                                        overlays[monitor].frame_bounds(),
+                                        overlays[monitor].dpi,
+                                    )
+                                    .map_err(|e| windows_error(e.into()))?;
+                                renderer.quick_controls = quick_views[monitor].clone();
+                                renderer.theme = theme_motions[monitor].current;
+                                if let Err(e) = renderer.set_wallpaper(
+                                    monitor,
+                                    blurred_wallpapers[monitor].as_ref(),
+                                    blur_settings.saturation,
+                                    blur_settings.grain,
+                                ) {
+                                    let _ = writeln!(log, "wallpaper_blur import_failed={e}");
+                                    blurred_wallpapers[monitor] = None;
+                                    if let Some(w) = &blur_worker {
+                                        w.request(true);
+                                    }
+                                }
+                                renderer.theme_wipe = theme_motions[monitor].active().then_some(
+                                    awl_render::ThemeWipe {
+                                        from: theme_motions[monitor].from,
+                                        progress: theme_motions[monitor].progress,
+                                        bounds: overlays[monitor].frame_bounds(),
+                                        shape: None,
+                                    },
+                                );
+                                wallpaper_switch::apply(
+                                    &mut renderer,
+                                    shape_reveals[monitor],
+                                    shape_from[monitor],
+                                    overlays[monitor].frame_bounds(),
+                                );
+                                if let Some(scene) = &mut scenes[monitor] {
+                                    renderer.update_scene(
+                                        scene,
+                                        &frames[monitor],
+                                        &snapshot,
+                                        if theme_motions[monitor].current.themed {
+                                            theme_motions[monitor].current.border
+                                        } else {
+                                            config
+                                                .color()
+                                                .map_err(|e| windows_error(e.to_string()))?
+                                        },
+                                    )?;
+                                }
+                            }
                             let _ = writeln!(
                                 log,
                                 "exact_region monitor={monitor} generation={generation} contour_us={contour_micros} build_us={build_micros} install_us={install} original_vertices={original_vertices} simplified_vertices={simplified_vertices} simplification_tolerance_px=0.25 fallback={fallback} latest=true"
@@ -509,7 +1463,204 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
             }
             let icons_ready = dock.as_ref().is_some_and(|dock| dock.has_completion());
-            if events.is_empty() && !lost && !motion_active && !completion_activity && !icons_ready
+            for i in 0..overlays.len() {
+                if let Some((target, _)) = holds[i].progress() {
+                    let under_pointer = home_pointer[i]
+                        .and_then(|p| home_views[i].as_ref().and_then(|v| v.hit(p[0], p[1])));
+                    if under_pointer != Some(target) {
+                        holds[i].cancel();
+                        home_pressed[i] = None;
+                        awl_platform::pointer::release(overlays[i].hwnd.0 as usize);
+                        home_changed = true;
+                    }
+                }
+                if holds[i].active()
+                    && awl_platform::dock::foreground() != overlays[i].hwnd.0 as usize
+                {
+                    holds[i].cancel();
+                    home_pressed[i] = None;
+                    awl_platform::pointer::release(overlays[i].hwnd.0 as usize);
+                    home_changed = true;
+                }
+                if holds[i].active() {
+                    home_changed = true;
+                    let elapsed = hold_ticks[i].elapsed().as_secs_f64();
+                    hold_ticks[i] = std::time::Instant::now();
+                    if let Some(target) = holds[i].advance(elapsed) {
+                        home_pressed[i] = None;
+                        awl_platform::pointer::release(overlays[i].hwnd.0 as usize);
+                        home_states[i].power_open = false;
+                        match target {
+                            awl_core::home_dock::Hit::BackgroundApp(index) => {
+                                if let Some(app) = backgrounds[i].apps.get(index) {
+                                    let result = awl_platform::background::terminate_program(app);
+                                    if result.is_err() {
+                                        awl_platform::background::show_error(
+                                            overlays[i].hwnd.0 as usize,
+                                            true,
+                                        );
+                                    }
+                                    let _ = writeln!(
+                                        log,
+                                        "background_terminate physical_hold_seconds=2 success={}",
+                                        result.is_ok()
+                                    );
+                                }
+                                let _ = backgrounds[i].refresh();
+                                home_changed = true;
+                            }
+                            awl_core::home_dock::Hit::PowerAction(index @ (1 | 2)) => {
+                                let action = if index == 1 {
+                                    awl_platform::power::Action::Shutdown
+                                } else {
+                                    awl_platform::power::Action::Restart
+                                };
+                                let _ = writeln!(
+                                    log,
+                                    "power_action={action:?} requested_by_physical_hold=true hold_seconds=1"
+                                );
+                                if let Err(error) = awl_platform::power::request(action) {
+                                    let _ = writeln!(log, "power_hold_failed error={error}");
+                                    awl_platform::power::show_error(overlays[i].hwnd);
+                                }
+                            }
+                            awl_core::home_dock::Hit::Status(index) => {
+                                let accepted = awl_platform::system_status::open_settings(index);
+                                let _ = writeln!(
+                                    log,
+                                    "status_settings index={index} physical_hold_seconds=1 accepted={accepted}"
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                let foreground = awl_platform::dock::foreground();
+                let external = (!overlays.iter().any(|o| o.hwnd.0 as usize == foreground))
+                    .then_some(foreground);
+                if backgrounds[i].observe_focus(external) {
+                    holds[i].cancel();
+                    home_changed = true;
+                }
+                if home_states[i].power_open {
+                    let foreground = awl_platform::dock::foreground();
+                    if !overlays.iter().any(|o| o.hwnd.0 as usize == foreground) {
+                        if power_focus[i].is_some_and(|old| old != foreground) {
+                            home_states[i].power_open = false;
+                            holds[i].cancel();
+                            home_changed = true;
+                        } else {
+                            power_focus[i] = Some(foreground);
+                        }
+                    }
+                } else {
+                    power_focus[i] = None;
+                }
+            }
+            awl_platform::edge_reveal::watch_presses(
+                home_states.iter().any(|s| s.power_open) || backgrounds.iter().any(|s| s.open),
+            );
+            // Observe dwell before the early idle return. The deadline wakes once
+            // through a native timer; it does not keep the render loop running.
+            for i in 0..overlays.len() {
+                if !config.home_dock {
+                    continue;
+                }
+                let index = drags[i].free.len() - 2;
+                let scale = overlays[i].dpi as f64 / 96.;
+                let over_panel = home_pointer[i].is_some_and(|p| {
+                    p[0] as f64 / scale
+                        > config
+                            .frame
+                            .border_left_thickness
+                            .unwrap_or(config.frame.border_thickness)
+                            + 2.
+                        && fields[i]
+                            .section_at(p[0] as f64 / scale, p[1] as f64 / scale, 0.)
+                            .is_some_and(|(section, _)| section == index)
+                });
+                let dragging = matches!(
+                    drags[i].phase(),
+                    awl_core::drag::Phase::Pressed
+                        | awl_core::drag::Phase::Dragging
+                        | awl_core::drag::Phase::Returning
+                );
+                let candidate = if home_pressed[i].is_none() && !dragging && !signatures[i].2 {
+                    home_states[i].hovered.filter(|hit| {
+                        !matches!(hit, awl_core::home_dock::Hit::BackgroundApp(_))
+                            || home_views[i]
+                                .as_ref()
+                                .and_then(|v| v.background.as_ref())
+                                .is_some_and(|p| !p.grid)
+                    })
+                } else {
+                    None
+                };
+                let now = hover_epoch.elapsed().as_secs_f64();
+                let revision = dock.as_ref().map_or(0, dock::RunningDock::revision);
+                if details[i].observe(
+                    candidate,
+                    revision,
+                    now,
+                    over_panel || dragging || drags[i].free[index].is_some(),
+                ) {
+                    awl_platform::pointer::dwell(
+                        overlays[i].hwnd,
+                        details[i]
+                            .deadline
+                            .map(|deadline| ((deadline - now) * 1000.).ceil() as u32),
+                    );
+                    home_changed = true;
+                }
+                if let Some(hit) = details[i].ready(now) {
+                    if let Some(worker) = &blur_worker {
+                        worker.request(false);
+                    }
+                    drags[i].reset(index);
+                    pointer_changed[i] = true;
+                    let mut view = home_views[i].clone();
+                    if let Some(view) = &mut view {
+                        view.hovered = home_states[i].hovered;
+                        if let Some(r) = view.hover_rect() {
+                            details[i].y = f64::from(r[1] + r[3]) / 2. / scale;
+                        }
+                    }
+                    details[i].text = match hit {
+                        awl_core::home_dock::Hit::BackgroundApp(index) => backgrounds[i]
+                            .apps
+                            .get(index)
+                            .map(|app| app.name.clone())
+                            .unwrap_or_default(),
+                        awl_core::home_dock::Hit::App(slot) => dock
+                            .as_ref()
+                            .and_then(|d| d.name(slot))
+                            .unwrap_or_else(|| "Application".into()),
+                        awl_core::home_dock::Hit::Status(index) => {
+                            hover_detail::status_text(index, &status_values)
+                        }
+                        _ => String::new(),
+                    };
+                    home_changed = true;
+                }
+                if let Some(awl_core::home_dock::Hit::Status(index)) = details[i].shown {
+                    let text = hover_detail::status_text(index, &status_values);
+                    home_changed |= details[i].text != text;
+                    details[i].text = text;
+                }
+            }
+            if events.is_empty()
+                && !lost
+                && !motion_active
+                && (!completion_activity
+                    || drags
+                        .iter()
+                        .any(|d| d.phase() == awl_core::drag::Phase::Dragging))
+                && !icons_ready
+                && !home_changed
+                && !quick_activity
+                && !blur_changed.iter().any(|v| *v)
+                && !edge_changed
+                && !pointer_changed.iter().any(|changed| *changed)
             {
                 return Ok(false);
             }
@@ -519,34 +1670,293 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 0.
             };
             last_tick = std::time::Instant::now();
-            motion_active = false;
+            let was_opening = opening.active();
+            let old_reveal = opening.value;
+            opening.advance(dt);
+            renderer.reveal = opening.value;
+            if opening.value != old_reveal {
+                for scene in scenes.iter().flatten() {
+                    renderer.reveal_scene(scene, opening.value)?;
+                }
+            }
+            let mut theme_paint_changed = vec![false; overlays.len()];
+            motion_active = opening.active() || shape_reveals.iter().any(Option::is_some);
+            for (i, theme) in theme_motions.iter_mut().enumerate() {
+                let moving = theme.active();
+                theme.advance(dt);
+                if moving {
+                    theme_paint_changed[i] = true;
+                }
+                motion_active |= theme.active();
+            }
+            motion_active |= holds.iter().any(|h| h.active());
             for note in tracker.update(&events, lost)? {
                 let _ = writeln!(log, "{note}");
             }
             for note in tracker.unavailable.drain(..) {
                 let _ = writeln!(log, "{note}");
             }
-            let dock_changed = dock.as_mut().is_some_and(|dock| dock.refresh(&tracker));
+            let apps_changed = dock.as_mut().is_some_and(|dock| dock.refresh(&tracker));
+            let dock_changed = apps_changed || home_changed;
             if dock_changed {
                 renderer.dock_icons = dock.as_ref().unwrap().icons();
+                renderer.invalidate_dock();
+                home_categories = dock.as_ref().unwrap().categories();
+                for state in &mut home_states {
+                    state.sync(&home_categories);
+                }
             }
             for i in 0..overlays.len() {
+                renderer.quick_controls = quick_views[i].clone();
+                renderer.theme = theme_motions[i].current;
+                if let Err(e) = renderer.set_wallpaper(
+                    i,
+                    blurred_wallpapers[i].as_ref(),
+                    blur_settings.saturation,
+                    blur_settings.grain,
+                ) {
+                    let _ = writeln!(log, "wallpaper_blur import_failed={e}");
+                    blurred_wallpapers[i] = None;
+                    if let Some(w) = &blur_worker {
+                        w.request(true);
+                    }
+                }
+                renderer.theme_wipe = theme_motions[i].active().then_some(awl_render::ThemeWipe {
+                    from: theme_motions[i].from,
+                    progress: theme_motions[i].progress,
+                    bounds: overlays[i].frame_bounds(),
+                    shape: None,
+                });
+                wallpaper_switch::apply(
+                    &mut renderer,
+                    shape_reveals[i],
+                    shape_from[i],
+                    overlays[i].frame_bounds(),
+                );
+                motion_active |= quick_panels[i].advance(dt);
+                let b = overlays[i].frame_bounds();
+                let panel_scale = overlays[i].dpi as f32 / 96.;
+                let new_quick = quick_panels[i].view(
+                    b.width as f32 / panel_scale,
+                    b.height as f32 / panel_scale,
+                    panel_scale,
+                );
+                let quick_changed = quick_views[i] != new_quick;
+
+                quick_views[i] = new_quick;
+                renderer.quick_controls = quick_views[i].clone();
                 let scale = overlays[i].dpi as f64 / 96.;
                 let b = overlays[i].frame_bounds();
-                let windows = tracker.influences(
-                    overlays[i].monitor.bounds,
-                    overlays[i].dpi,
-                    config.frame.yield_to_taskbar,
-                    influence,
+                if config.home_dock {
+                    let index = drags[i].free.len() - 1;
+                    home_states[i].power_detached = drags[i].free[index].is_some();
+                    home_states[i].power_hold =
+                        !home_states[i].power_open && drags[i].free[index].is_some();
+                    if home_states[i].power_hold {
+                        drags[i].return_home(index);
+                    }
+                }
+                let contacts = edge_contacts[i];
+
+                let edge_changed_now = edge_reveals[i].update(
+                    contacts,
+                    awl_platform::pointer::owns_capture(overlays[i].hwnd.0 as usize),
+                    dt,
                 );
-                let opaque = tracker.opaque_rects(overlays[i].monitor.bounds);
-                let fullscreen = tracker.fullscreen(overlays[i].monitor.bounds);
-                let nominal = config
-                    .sections_for(b.width as f64 / scale, b.height as f64 / scale)
-                    .map_err(|e| windows_error(e.to_string()))?;
+                motion_active |= edge_reveals[i].active();
+                let edge_values = if shape_reveals[i].is_some() {
+                    [1.; 4]
+                } else {
+                    edge_reveals[i].values()
+                };
+                if edge_changed_now {
+                    let _ = writeln!(
+                        log,
+                        "edge_reveal monitor={i} values={edge_values:?} active={}",
+                        edge_reveals[i].active()
+                    );
+                }
+                let windows = shell_geometry::windows(
+                    &config,
+                    tracker.influences(
+                        overlays[i].monitor.bounds,
+                        overlays[i].dpi,
+                        config.frame.yield_to_taskbar,
+                        influence,
+                    ),
+                    b.width as f64 / scale,
+                    b.height as f64 / scale,
+                    edge_values,
+                );
+                let opaque = shell_geometry::opaque(
+                    &config,
+                    shell_geometry::covered(&tracker, overlays[i].monitor.bounds),
+                    overlays[i].dpi,
+                    b.width,
+                    b.height,
+                    edge_values,
+                );
+                // Re-evaluate a stationary pointer against moving capsules.
+                let hovered = home_pointer[i].and_then(|p| {
+                    if signatures[i].2
+                        || opening.value < 1.
+                        || fields[i].sample(f64::from(p[0]) / scale, f64::from(p[1]) / scale) > 0.
+                    {
+                        None
+                    } else {
+                        home_views[i].as_ref().and_then(|v| v.hit(p[0], p[1]))
+                    }
+                });
+                home_states[i].hovered = hovered;
+                let target = home_layout(
+                    &config,
+                    &home_states[i],
+                    b,
+                    overlays[i].dpi,
+                    &home_categories,
+                );
+                let old_view = home_views[i].clone();
+                let mut ui_active = false;
+                home_views[i] = target.map(|mut l| {
+                    backgrounds[i].place(&mut l, b.width as f32, 0.);
+                    let (mut view, active) = home_motions[i].update(l, dt);
+                    let logo_dx = logo_vibrations[i].advance(dt);
+                    view.logo_offset = [logo_dx * view.scale, 0.];
+                    motion_active |= logo_vibrations[i].active();
+                    view.status_values = status_values.clone();
+                    view.clock_time = view.clock.and(clock_time);
+                    view.hold = holds[i].progress();
+                    motion_active |= backgrounds[i].place(&mut view, b.width as f32, dt);
+                    if let Some(panel) = &mut view.background {
+                        let available = (panel.header[2] - panel.header[0]) / view.scale - 16.;
+                        panel.title = renderer
+                            .fit_detail_text(&panel.title, available)
+                            .map(|v| v.0)
+                            .unwrap_or_default();
+                    }
+                    motion_active |= active;
+                    ui_active = active;
+                    view
+                });
+                let ui_changed = old_view != home_views[i]
+                    || theme_paint_changed[i]
+                    || shape_changed[i]
+                    || quick_changed
+                    || blur_changed[i];
+                renderer.background_icons = backgrounds[i].icons.clone();
+                renderer.home_dock = home_views[i].clone();
+                if let Some(view) = &renderer.home_dock {
+                    for tab in &view.tabs {
+                        if home_states[i].selected == Some(tab.category) {
+                            home_states[i].first[tab.category.index()] = tab.first;
+                        }
+                    }
+                }
+                let fullscreen = tracker.fullscreen(overlays[i].monitor.bounds)
+                    && !edge_reveals[i].visible()
+                    && shape_reveals[i].is_none();
+                let detail_was_active = details[i].growth.active();
+                let old_detail_depth = details[i].depth;
+                details[i].fit(
+                    &renderer,
+                    config
+                        .frame
+                        .border_left_thickness
+                        .unwrap_or(config.frame.border_thickness),
+                    b.width as f64 / scale,
+                )?;
+                if config.home_dock && details[i].depth != old_detail_depth {
+                    let index = drags[i].free.len() - 2;
+                    if let Some(pose) = &mut drags[i].free[index] {
+                        let rail = config
+                            .frame
+                            .border_left_thickness
+                            .unwrap_or(config.frame.border_thickness);
+                        pose.size[0] = (details[i].depth - rail).max(2.);
+                        pointer_changed[i] = true;
+                    }
+                }
+                details[i].growth.advance(dt);
+                motion_active |= details[i].growth.active();
+                let mut nominal = hover_detail::sections(
+                    &config,
+                    b.width as f64 / scale,
+                    b.height as f64 / scale,
+                    &details[i],
+                )
+                .map_err(|e| windows_error(e.to_string()))?;
+                if let Some(panel) = home_views[i].as_ref().and_then(|v| v.background.as_ref()) {
+                    if let Some(section) = nominal.iter_mut().find(|s| s.id == background::TITLE_ID)
+                    {
+                        section.from = panel.header[1] as f64 / scale;
+                        section.to = panel.header[3] as f64 / scale;
+                        section.depth = panel.header[2] as f64 / scale;
+                    }
+                    if let Some(section) = nominal.iter_mut().find(|s| s.id == background::ID) {
+                        background::configure(section, panel, scale);
+                        if backgrounds[i].apps.is_empty() && panel.progress > 0. {
+                            section.label = "No background apps".into();
+                        }
+                    }
+                }
+                let was_returning = drags[i].is_returning();
+                pointer_changed[i] |= drags[i].advance(dt);
+                let returning = drags[i].is_returning();
+                if was_returning && !returning {
+                    let _ = writeln!(
+                        log,
+                        "section_return_settled monitor={i} detached_count={}",
+                        drags[i].free.iter().flatten().count()
+                    );
+                }
                 let old_depths = section_depths[i].clone();
-                let mut section_moving = false;
-                for (depth, section) in section_depths[i].iter_mut().zip(&nominal) {
+                let mut section_moving = returning || edge_reveals[i].active() || detail_was_active;
+                for (section_index, (depth, section)) in
+                    section_depths[i].iter_mut().zip(&nominal).enumerate()
+                {
+                    if section.id == awl_core::quick_controls::ID {
+                        *depth = section.depth * f64::from(quick_panels[i].growth.value);
+                        section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
+                    if section.id == background::TITLE_ID {
+                        *depth = 0.; // Header and grid share one field primitive to avoid union bulges.
+                        section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
+                    if section.id == background::ID {
+                        let progress = home_views[i]
+                            .as_ref()
+                            .and_then(|v| v.background.as_ref())
+                            .map_or(0., |p| if p.grid { p.progress } else { 0. });
+                        *depth = section.depth * f64::from(progress);
+                        section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
+                    if section.id == hover_detail::ID {
+                        *depth = details[i].active_depth(section.depth);
+                        section_moving |= old_depths[section_index] != *depth;
+                        if *depth == 0. {
+                            drags[i].reset(section_index);
+                        }
+                        continue;
+                    }
+                    if section.id == power_section::ID {
+                        let progress =
+                            home_views[i].as_ref().map_or(0., |l| l.panel_progress) as f64;
+                        *depth = section.depth * progress;
+                        section_moving |= old_depths[section_index] != *depth;
+                        if progress == 0.
+                            && !home_states[i].power_open
+                            && !home_states[i].power_hold
+                        {
+                            drags[i].reset(section_index);
+                        }
+                        continue;
+                    }
+                    if drags[i].ignores_push(section_index) {
+                        continue;
+                    }
                     let target = section.push_target(
                         b.width as f64 / scale,
                         b.height as f64 / scale,
@@ -558,7 +1968,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     section_moving |= *depth != target;
                 }
                 motion_active |= section_moving;
-                if !dock_changed
+                let content_only = (dock_changed || ui_changed)
+                    && !pointer_changed[i]
+                    && !section_moving
+                    && old_depths == section_depths[i]
+                    && signatures[i] == (windows.clone(), opaque.clone(), fullscreen)
+                    && !region_conservative[i];
+                if !pointer_changed[i]
+                    && !dock_changed
+                    && !ui_changed
                     && signatures[i] == (windows.clone(), opaque.clone(), fullscreen)
                     && old_depths == section_depths[i]
                     && !region_conservative[i]
@@ -566,6 +1984,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     continue;
                 }
                 if fullscreen {
+                    drags[i].cancel();
+                    awl_platform::pointer::release(overlays[i].hwnd.0 as usize);
                     overlays[i].hide();
                     signatures[i] = (windows, opaque, true);
                     let _ = writeln!(
@@ -574,6 +1994,28 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     );
                     continue;
                 }
+                if !renderer.gpu_active() && drags[i].phase() == awl_core::drag::Phase::Dragging {
+                    drags[i].cancel();
+                    dragged_release[i] = true;
+                    awl_platform::pointer::release(overlays[i].hwnd.0 as usize);
+                    let _ = writeln!(
+                        log,
+                        "section_drag_cancel monitor={i} reason=gpu_unavailable"
+                    );
+                }
+                if drag_summaries[i].is_none()
+                    && pointer_changed[i]
+                    && (drags[i].phase() == awl_core::drag::Phase::Dragging
+                        || drags[i].is_returning()
+                        || dragged_release[i])
+                {
+                    drag_summaries[i] = Some(drag_summary::Summary::new());
+                }
+                let preparation_started = std::time::Instant::now();
+                let rebuild_before = renderer.scene_rebuilds;
+                let surfaces_before = scenes[i]
+                    .as_ref()
+                    .map_or(0, |scene| scene.content_surfaces());
                 let start = std::time::Instant::now();
                 let cpu_start = awl_platform::process_cpu_100ns()?;
                 let field = BorderField::new(
@@ -585,6 +2027,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 )
                 .and_then(|f| f.with_sections(nominal, config.frame.merge_blend_radius))
                 .and_then(|f| f.with_section_depths(&section_depths[i]))
+                .and_then(|f| drags[i].apply(f))
                 .and_then(|f| f.with_windows(windows.clone(), spec))
                 .map(BorderField::with_straight_edge_guard)
                 .and_then(|f| {
@@ -603,8 +2046,55 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     )
                 })
                 .map_err(|e| windows_error(e.into()))?;
-                let color = config.color().map_err(|e| windows_error(e.to_string()))?;
+                let color = if theme_motions[i].current.themed {
+                    theme_motions[i].current.border
+                } else {
+                    config.color().map_err(|e| windows_error(e.to_string()))?
+                };
                 fields[i] = field.clone();
+                if config.home_dock {
+                    if let Some(layout) = &mut home_views[i] {
+                        let snapshot = field
+                            .shader_snapshot(b, overlays[i].dpi)
+                            .map_err(|e| windows_error(e.into()))?;
+                        power_section::place(layout, &snapshot);
+                        if let Some(hook) = &edge_hook {
+                            let mut rectangles = snapshot
+                                .labels
+                                .iter()
+                                .zip(&section_depths[i])
+                                .filter(|(_, depth)| **depth > 0.5)
+                                .map(|(label, _)| {
+                                    let r = label.bounds_physical;
+                                    Rect {
+                                        x: b.x + r[0].floor() as i32 - 6,
+                                        y: b.y + r[1].floor() as i32 - 6,
+                                        width: (r[2] - r[0]).ceil() as i32 + 12,
+                                        height: (r[3] - r[1]).ceil() as i32 + 12,
+                                    }
+                                })
+                                .collect::<Vec<_>>();
+                            if quick_views[i].is_some() {
+                                let mon = overlays[i].monitor.bounds;
+                                let scale = overlays[i].dpi as f64 / 96.;
+                                let width = ((awl_core::quick_controls::WIDTH as f64 + 12.) * scale)
+                                    .ceil() as i32;
+                                let half = (168. * scale).ceil() as i32;
+                                let top = (mon.y + mon.height / 2 - half).max(mon.y);
+                                let bottom = (mon.y + mon.height / 2 + half + 1).min(mon.bottom());
+                                rectangles.push(Rect {
+                                    x: mon.right() - width,
+                                    y: top,
+                                    width,
+                                    height: bottom - top,
+                                });
+                            }
+                            hook.set_controls(i, rectangles);
+                        }
+                    }
+                    renderer.background_icons = backgrounds[i].icons.clone();
+                    renderer.home_dock = home_views[i].clone();
+                }
                 if dock.is_some() {
                     let snapshot = field
                         .shader_snapshot(b, overlays[i].dpi)
@@ -616,40 +2106,101 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let mut contour_micros = 0u128;
                 let mut rebuilt_tiles = 0usize;
                 let mut profile = None;
+                let has_free = drags[i].free.iter().any(Option::is_some);
+                let drag_active = drags[i].phase() == awl_core::drag::Phase::Dragging;
+                let free_frame =
+                    if renderer.gpu_active() && (has_free || pointer_changed[i] || was_returning) {
+                        Some(
+                            field
+                                .motion_frame(b, overlays[i].dpi, &frames[i].strips)
+                                .map_err(|e| windows_error(e.into()))?,
+                        )
+                    } else {
+                        None
+                    };
+                let preparation_us = preparation_started.elapsed().as_micros() as u64;
+                let mut region_us = 0;
+                let mut region_reinstalled = false;
+                // Keep all potentially revealed pixels in the motion superset.
+                // The shader clips actual coverage; the worker restores exact input at settle.
+                let motion_exclusions = if edge_reveals[i].visible() {
+                    &[][..]
+                } else {
+                    &opaque[..]
+                };
+                let submission_started = std::time::Instant::now();
                 if renderer.gpu_active() {
-                    // One exact-region worker stays below normal priority while
-                    // either finite section motion or an interactive window drag
-                    // is active. It returns to normal at settle.
-                    exact_regions.set_motion_active(section_moving || tracker.move_size_active());
-                    if !region_conservative[i] {
-                        (build, install) =
-                            overlays[i].apply_motion_region(&motion_regions[i], &opaque)?;
-                    }
-                    region_conservative[i] = true;
-                    exact_generation += 1;
-                    exact_requested[i] = exact_generation;
-                    exact_regions.submit(
-                        i,
-                        exact_generation,
-                        b,
-                        overlays[i].dpi,
-                        field.clone(),
-                        opaque.clone(),
+                    exact_regions.set_motion_active(
+                        section_moving
+                            || tracker.move_size_active()
+                            || drag_active
+                            || opening.active()
+                            || ui_active,
                     );
+                    let region_started = std::time::Instant::now();
+                    if !content_only {
+                        if let Some(frame) = &free_frame {
+                            if let Some((built, installed)) = drag_regions[i].ensure(
+                                &overlays[i],
+                                &motion_regions[i],
+                                &frame.strips[4..],
+                                motion_exclusions,
+                            )? {
+                                build = built;
+                                install = installed;
+                                region_reinstalled = true;
+                            }
+                        } else if !region_conservative[i] {
+                            (build, install) = overlays[i]
+                                .apply_motion_region(&motion_regions[i], motion_exclusions)?;
+                            region_reinstalled = true;
+                        }
+                    }
+                    region_us = region_started.elapsed().as_micros() as u64;
+                    region_conservative[i] |= !content_only;
+                    if !content_only
+                        && !drag_active
+                        && !section_moving
+                        && !tracker.move_size_active()
+                        && !opening.active()
+                        && !ui_active
+                    {
+                        exact_generation += 1;
+                        exact_requested[i] = exact_generation;
+                        exact_regions.submit(
+                            i,
+                            exact_generation,
+                            b,
+                            overlays[i].dpi,
+                            field.clone(),
+                            opaque.clone(),
+                        );
+                    }
                     let snapshot = field
                         .shader_snapshot(b, overlays[i].dpi)
                         .map_err(|e| windows_error(e.into()))?;
-                    let render = if let Some(scene) = &scenes[i] {
-                        renderer.redraw_field(scene, &snapshot, color)
+                    let render = if let Some(scene) = &mut scenes[i] {
+                        renderer.update_scene(
+                            scene,
+                            free_frame.as_ref().unwrap_or(&frames[i]),
+                            &snapshot,
+                            color,
+                        )
                     } else {
                         renderer
-                            .attach_field(overlays[i].hwnd, &frames[i], &snapshot, color)
+                            .attach_field(
+                                overlays[i].hwnd,
+                                free_frame.as_ref().unwrap_or(&frames[i]),
+                                &snapshot,
+                                color,
+                            )
                             .map(|scene| scenes[i] = Some(scene))
                     };
                     if let Err(error) = render {
                         if !Renderer::is_device_loss(&error) {
                             return Err(error);
                         }
+                        renderer_recovered = true;
                         let simulated = std::env::var_os("AWL_TEST_DEVICE_LOSS_ONCE").is_some()
                             || std::env::var_os("AWL_TEST_DEVICE_LOSS_TRIALS").is_some();
                         let handles_before = awl_platform::process_handle_count();
@@ -661,25 +2212,65 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             handles_before
                         );
                         renderer.report_live_objects();
-
-                        // 1. Release all scenes on the old renderer before dropping it
-                        for s in scenes.drain(..).flatten() {
-                            renderer.release_scene(s);
+                        for scene in scenes.drain(..).flatten() {
+                            renderer.release_scene(scene);
                         }
                         renderer.purge_caches();
-
-                        // 2. CPU fallback during the loss window
-                        let cpu_renderer = Renderer::new_cpu()?;
+                        let mut cpu_renderer = Renderer::new_cpu()?;
+                        cpu_renderer.frame_underlay = config.theme.frame_underlay;
+                        cpu_renderer.border_opacity = if config.home_dock {
+                            config.theme.wallpaper_blur.tint_opacity
+                        } else {
+                            1.
+                        };
+                        cpu_renderer.reveal = opening.value;
+                        cpu_renderer.logo = renderer.logo.clone();
+                        cpu_renderer.theme = renderer.theme;
                         let old_renderer = std::mem::replace(&mut renderer, cpu_renderer);
+                        if let Some(worker) = &blur_worker {
+                            worker.request(true);
+                        }
                         renderer.dock_icons = dock
                             .as_ref()
                             .map_or_else(Vec::new, dock::RunningDock::icons);
                         drop(old_renderer);
                         let handles_intermediate = awl_platform::process_handle_count();
-
                         let mut cpu_scenes = Vec::with_capacity(overlays.len());
                         let mut cpu_frames = Vec::with_capacity(overlays.len());
                         for j in 0..overlays.len() {
+                            renderer.quick_controls = quick_views[j].clone();
+                            renderer.theme = theme_motions[j].current;
+                            if let Err(e) = renderer.set_wallpaper(
+                                j,
+                                blurred_wallpapers[j].as_ref(),
+                                blur_settings.saturation,
+                                blur_settings.grain,
+                            ) {
+                                let _ = writeln!(log, "wallpaper_blur import_failed={e}");
+                                blurred_wallpapers[j] = None;
+                                if let Some(w) = &blur_worker {
+                                    w.request(true);
+                                }
+                            }
+                            renderer.theme_wipe =
+                                theme_motions[j].active().then_some(awl_render::ThemeWipe {
+                                    from: theme_motions[j].from,
+                                    progress: theme_motions[j].progress,
+                                    bounds: overlays[j].frame_bounds(),
+                                    shape: None,
+                                });
+                            wallpaper_switch::apply(
+                                &mut renderer,
+                                shape_reveals[j],
+                                shape_from[j],
+                                overlays[j].frame_bounds(),
+                            );
+                            let color = if theme_motions[j].current.themed {
+                                theme_motions[j].current.border
+                            } else {
+                                config.color().map_err(|e| windows_error(e.to_string()))?
+                            };
+                            renderer.home_dock = home_views[j].clone();
                             let replacement_frame = FrameGeometry::from_field(
                                 overlays[j].frame_bounds(),
                                 overlays[j].dpi,
@@ -711,6 +2302,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     if j == 0 {
                                         exact_regions.set_wake_hwnd(overlays[j].hwnd);
                                         hooks.update_target(overlays[j].hwnd);
+                                        if let Some(clock) = &mut clock_timer {
+                                            clock.set_window(overlays[j].hwnd)?;
+                                        }
                                     }
                                     overlays[j].show();
                                     renderer.attach(overlays[j].hwnd, &replacement_frame, color)?
@@ -723,6 +2317,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             exact_generation += 1;
                             exact_requested[j] = exact_generation;
                             region_conservative[j] = false;
+                            drag_regions[j].clear();
                         }
                         let handles_cpu = awl_platform::process_handle_count();
                         let _ = writeln!(
@@ -733,12 +2328,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
 
                         // 3. Re-probe GPU (CPU fallback used only during loss window)
                         match Renderer::new() {
-                            Ok(gpu_renderer) if gpu_renderer.gpu_active() => {
+                            Ok(mut gpu_renderer) if gpu_renderer.gpu_active() => {
+                                gpu_renderer.frame_underlay = config.theme.frame_underlay;
+                                gpu_renderer.border_opacity = if config.home_dock {
+                                    config.theme.wallpaper_blur.tint_opacity
+                                } else {
+                                    1.
+                                };
+                                gpu_renderer.logo = renderer.logo.clone();
+                                gpu_renderer.theme = renderer.theme;
+                                gpu_renderer.reveal = opening.value;
                                 for s in cpu_scenes.drain(..).flatten() {
                                     renderer.release_scene(s);
                                 }
                                 renderer.purge_caches();
                                 let old_cpu = std::mem::replace(&mut renderer, gpu_renderer);
+                                if let Some(worker) = &blur_worker {
+                                    worker.request(true);
+                                }
                                 drop(old_cpu);
                                 renderer.dock_icons = dock
                                     .as_ref()
@@ -746,6 +2353,40 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
 
                                 let mut gpu_scenes = Vec::with_capacity(overlays.len());
                                 for j in 0..overlays.len() {
+                                    renderer.quick_controls = quick_views[j].clone();
+                                    renderer.theme = theme_motions[j].current;
+                                    if let Err(e) = renderer.set_wallpaper(
+                                        j,
+                                        blurred_wallpapers[j].as_ref(),
+                                        blur_settings.saturation,
+                                        blur_settings.grain,
+                                    ) {
+                                        let _ = writeln!(log, "wallpaper_blur import_failed={e}");
+                                        blurred_wallpapers[j] = None;
+                                        if let Some(w) = &blur_worker {
+                                            w.request(true);
+                                        }
+                                    }
+                                    renderer.theme_wipe = theme_motions[j].active().then_some(
+                                        awl_render::ThemeWipe {
+                                            from: theme_motions[j].from,
+                                            progress: theme_motions[j].progress,
+                                            bounds: overlays[j].frame_bounds(),
+                                            shape: None,
+                                        },
+                                    );
+                                    wallpaper_switch::apply(
+                                        &mut renderer,
+                                        shape_reveals[j],
+                                        shape_from[j],
+                                        overlays[j].frame_bounds(),
+                                    );
+                                    let color = if theme_motions[j].current.themed {
+                                        theme_motions[j].current.border
+                                    } else {
+                                        config.color().map_err(|e| windows_error(e.to_string()))?
+                                    };
+                                    renderer.home_dock = home_views[j].clone();
                                     let snapshot = fields[j]
                                         .shader_snapshot(
                                             overlays[j].frame_bounds(),
@@ -779,6 +2420,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                             if j == 0 {
                                                 exact_regions.set_wake_hwnd(overlays[j].hwnd);
                                                 hooks.update_target(overlays[j].hwnd);
+                                                if let Some(clock) = &mut clock_timer {
+                                                    clock.set_window(overlays[j].hwnd)?;
+                                                }
                                             }
                                             overlays[j].show();
                                             renderer.attach_field(
@@ -824,17 +2468,23 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     if profiling {
                         awl_core::profile_start();
                     }
+                    if let Some(summary) = &mut drag_summaries[i] {
+                        summary.contours += 1;
+                    }
                     let frame = FrameGeometry::from_field_cached(
                         b,
                         overlays[i].dpi,
                         &field,
                         &mut caches[i],
                     )
+                    .and_then(|frame| field.surface_frame(frame, overlays[i].dpi))
                     .map_err(|e| windows_error(e.into()))?;
                     profile = profiling.then(awl_core::profile_finish);
                     contour_micros = frame.contour_micros;
                     rebuilt_tiles = caches[i].rebuilt_tiles;
-                    if !dock_changed
+                    if !pointer_changed[i]
+                        && !dock_changed
+                        && !ui_changed
                         && frame.polygons == frames[i].polygons
                         && frame.labels == frames[i].labels
                         && opaque == signatures[i].1
@@ -844,18 +2494,49 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         signatures[i] = (windows, opaque, false);
                         continue;
                     }
-                    (build, install) = if section_moving {
-                        overlays[i].apply_motion_region(&motion_regions[i], &opaque)?
+                    (build, install) = if has_free || pointer_changed[i] {
+                        overlays[i].apply_region_excluding(&frame, &opaque)?
+                    } else if section_moving {
+                        overlays[i].apply_motion_region(&motion_regions[i], motion_exclusions)?
                     } else {
                         overlays[i].apply_region_excluding(&frame, &opaque)?
                     };
                     region_conservative[i] = section_moving;
-                    if let Some(scene) = &scenes[i] {
-                        renderer.redraw(scene, &frame, color)?;
+                    if let Some(scene) = &mut scenes[i] {
+                        let snapshot = field
+                            .shader_snapshot(b, overlays[i].dpi)
+                            .map_err(|e| windows_error(e.into()))?;
+                        renderer.update_scene(scene, &frame, &snapshot, color)?;
                     } else {
                         scenes[i] = Some(renderer.attach(overlays[i].hwnd, &frame, color)?);
                     }
                     frames[i] = frame;
+                }
+                callback_present_wait += renderer.last_present_wait_ns;
+                if let Some(summary) = &mut drag_summaries[i] {
+                    let wait = renderer.last_present_wait_ns;
+                    profiled_updates[i] = true;
+                    summary.preparation_us += preparation_us;
+                    summary.region_us += region_us;
+                    summary.submission_us += (submission_started
+                        .elapsed()
+                        .as_nanos()
+                        .saturating_sub(wait)
+                        .saturating_sub(u128::from(region_us) * 1000)
+                        / 1000) as u64;
+                    summary.regions += u64::from(region_reinstalled);
+                    let rebuilds = renderer.scene_rebuilds.saturating_sub(rebuild_before);
+                    summary.rebuilds += rebuilds;
+                    if scenes[i]
+                        .as_ref()
+                        .map_or(0, |scene| scene.content_surfaces())
+                        == surfaces_before
+                    {
+                        summary.position_rebuilds += rebuilds;
+                    }
+                    generation += 1;
+                    signatures[i] = (windows, opaque, false);
+                    continue;
                 }
                 if let Some(p) = profile {
                     let _ = writeln!(
@@ -890,6 +2571,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let _ = writeln!(log, "frame_stats monitor={i} chain={chain} stats={stats:?}");
                 }
                 overlays[i].show();
+                let _ = writeln!(
+                    log,
+                    "scene_content monitor={i} surfaces={} rebuilds={} swaps={}",
+                    scenes[i]
+                        .as_ref()
+                        .map_or(0, |scene| scene.content_surfaces()),
+                    renderer.scene_rebuilds,
+                    renderer.populated_swaps
+                );
                 generation += 1;
                 let _ = writeln!(
                     log,
@@ -912,7 +2602,74 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 );
                 signatures[i] = (windows, opaque, false);
             }
-            let _ = log.flush();
+            let callback_elapsed = update_started.elapsed().as_nanos();
+            for i in 0..drag_summaries.len() {
+                if profiled_updates[i] {
+                    if let Some(summary) = &mut drag_summaries[i] {
+                        summary.record(callback_elapsed, callback_present_wait);
+                    }
+                }
+                if !matches!(
+                    drags[i].phase(),
+                    awl_core::drag::Phase::Dragging | awl_core::drag::Phase::Returning
+                ) {
+                    if let Some(summary) = drag_summaries[i].take() {
+                        let b = overlays[i].monitor.bounds;
+                        summary.write(log, i, b.width, b.height);
+                        let _ = writeln!(
+                            log,
+                            "generation={generation} presents={} commits={} drag_settled=true",
+                            renderer.presents, renderer.commits
+                        );
+                    }
+                }
+            }
+            if !drags.iter().any(|drag| {
+                matches!(
+                    drag.phase(),
+                    awl_core::drag::Phase::Dragging | awl_core::drag::Phase::Returning
+                )
+            }) {
+                let _ = log.flush();
+            }
+            if was_opening && !opening.active() {
+                let _ = writeln!(
+                    log,
+                    "generation={generation} presents={} commits={} opening_settled=true",
+                    renderer.presents, renderer.commits
+                );
+            }
+            if let Some(update) = clock_update {
+                let exclusive = !renderer_recovered
+                    && renderer.presents >= clock_counters_before.0
+                    && renderer.commits >= clock_counters_before.1
+                    && update.cause == awl_platform::clock::Cause::Minute
+                    && clock_changed
+                    && !was_animating
+                    && !motion_active
+                    && events.is_empty()
+                    && !lost
+                    && !had_pointer_events
+                    && !had_outside_presses
+                    && !status_changed
+                    && !apps_changed
+                    && !edge_changed
+                    && !completion_activity
+                    && !icons_ready
+                    && !pointer_changed.iter().any(|v| *v)
+                    && !tracker.move_size_active();
+                let _ = writeln!(
+                    log,
+                    "clock_update cause={} exclusive={exclusive} epoch_minute={} presents_delta={} commits_delta={} presents={} commits={}",
+                    update.cause.label(),
+                    update.epoch_minute,
+                    renderer.presents.saturating_sub(clock_counters_before.0),
+                    renderer.commits.saturating_sub(clock_counters_before.1),
+                    renderer.presents,
+                    renderer.commits
+                );
+                let _ = log.flush();
+            }
             Ok(motion_active)
         })?;
     }
@@ -943,6 +2700,29 @@ fn windows_error(message: String) -> awl_platform::NativeError {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|s| s == "--restore-taskbar") {
+        let code = if awl_platform::taskbar_guard::restore_all().is_ok() {
+            0
+        } else {
+            1
+        };
+        std::process::exit(code);
+    }
+    if args.get(1).is_some_and(|s| s == "--taskbar-guard") {
+        let result = (|| -> Result<(), Box<dyn Error>> {
+            let owner = args.get(2).ok_or("guard owner missing")?.parse()?;
+            let born = args.get(3).ok_or("guard identity missing")?.parse()?;
+            awl_platform::taskbar_guard::run_guard(
+                owner,
+                born,
+                args.get(4).ok_or("ready name missing")?,
+                args.get(5).ok_or("stop name missing")?,
+            )?;
+            Ok(())
+        })();
+        std::process::exit(if result.is_ok() { 0 } else { 1 });
+    }
     let options = match options() {
         Ok(value) => value,
         Err(error) => {

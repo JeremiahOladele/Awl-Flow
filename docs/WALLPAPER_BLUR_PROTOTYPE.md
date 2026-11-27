@@ -1,0 +1,188 @@
+# Wallpaper-only blur prototype — frozen acceptance
+
+2026-11-27. Host-backdrop approach stopped after owner-visible blur failure.
+No new Windows crate features. Existing production: Win32_UI_Shell,
+Win32_Graphics_Imaging, Win32_Graphics_Direct2D, Win32_Graphics_Direct2D_Common,
+Win32_Graphics_Direct3D11, Win32_Graphics_Dxgi and Common, COM and Foundation.
+
+Read only IDesktopWallpaper per monitor: GetWallpaper, GetPosition,
+GetMonitorRECT and GetBackgroundColor. Refresh on wallpaper settings messages,
+surface open, and manual refresh, no polling. WIC decode/downscale on worker;
+Gaussian blur via documented D2D effect on worker, never on render thread.
+Bound stored blurred RGBA texture to <=1 MiB per monitor; no CPU image readback.
+Existing strip field shader samples the texture with desktop-correct placement
+(fill, fit, stretch, tile, center, span), then saturation/grain/tint. No capture,
+new compositor or other-window contents. Default tint 90%; feature optional.
+
+Gates (unchangeable):
+- Feature off: eight legacy outputs byte-identical.
+- Static idle: zero presents/commits.
+- Memory: report actual blurred texture allocation at 1920x1080 and 3840x2160,
+  100/125/150% DPI, including relevant buffers and worker peak if measurable.
+- One accepted wallpaper completion causes one redraw; blur off render thread.
+- Device-loss: 20/20 recoveries recreate texture.
+- Generated gradient/pattern fixture only; privacy-review every evidence image.
+- Synthetic previews at tint 90/70/50/30%, multiple radii.
+- Workspace tests, format; fresh offline release in NEW target directory and run
+  command. Git read-only: changed files and suggested commit, stop/report.
+
+Limits: video/Wallpaper Engine use underlying Windows still image, not animation.
+Slideshow depends on settings-change notification. Transparent/unsupported/odd
+images fall back to current tint. Solid-color wallpaper uses background color.
+
+## Result: STOPPED at legacy gate — not accepted
+
+The wallpaper-only prototype was implemented with no new Windows crate features
+or dependencies. Former host-backdrop Composition features and windows-core remain
+dev-only. Default config/awl.toml leaves wallpaper blur disabled. The separate
+config/wallpaper-blur-prototype.toml opts in, with 90% tint unchanged.
+
+The new code reads Windows' still-wallpaper descriptor per monitor, decodes with
+WIC, places it once in a bounded monitor-sized GPU target, and applies the native
+D2D Gaussian effect on an event-driven worker. It shares the finished D3D11 texture
+with the UI device using documented shared-resource/keyed-mutex APIs. The existing
+field shader samples normalized monitor UVs, adds saturation/static grain and
+composites tint. This adds no HWND or composition layer. Image preparation has no
+GPU readback; diagnostic synthetic exports use the existing export readback only.
+
+Refresh: settings-change notification, opening shell surfaces, and triple-click
+manual refresh. Source path/metadata/placement signatures suppress unchanged work;
+latest-generation publication rejects superseded results. Manual refresh and
+renderer recovery force worker recreation. There is no polling loop. Moving a
+section only changes existing field coverage; no added blur or contour extraction.
+
+| Gate | Result |
+| --- | --- |
+| Workspace | PASS: 165 passed, 63 ignored |
+| Format | PASS |
+| Generated WIC/GPU preparation and import | PASS; preparation on worker; center alpha 0 |
+| Placement/fallback | PASS: center, tile, stretch, fit, fill, span; generated letterbox samples; transparent bundled image rejected |
+| Accepted texture change | PASS: 1 redraw, 4 strip presents, 1 commit, 0 scene rebuilds |
+| Marked static native idle | PASS: 10 seconds, 0 presents, 0 commits |
+| Injected device loss | PASS: 20/20, fresh renderer and worker texture each time |
+| Synthetic previews | PASS: 16 generated-pattern exports, privacy-reviewed |
+| Legacy disabled feature | FAIL: bottom-pushed-120; stopped after first mismatch |
+| Fresh offline release | BUILT in NEW target/wallpaper-still-blur-build; NOT accepted due legacy failure |
+
+The marked idle result is a dedicated static native scene, with no clock or other
+live shell sources. It is not a 300-second full-shell trace. Recovery testing uses
+the existing injected-device-loss mechanism, not physical GPU removal. Real monitor
+refresh delivery and owner desktop appearance are not certified by these fixtures.
+
+### Failed comparison (no workaround or threshold change)
+
+Baseline: target/hover-final-legacy-eight/bottom-pushed-120.bgra.
+Actual: target/wallpaper-blur-legacy-eight/bottom-pushed-120.bgra.
+Both are 1200x675 BGRA, 3,240,000 bytes. Feature off; CPU export.
+Baseline SHA256: 5465F144C4CC8610EA5D1F01C0CBAE4B9AC8344CD6C803DF143CB8E6D4DA4BDF
+Actual SHA256: 206DEE49B70FBB9C98A1CABBE823811F89CD16BDCE2A060B214078C0D53EFF51
+
+bottom-attached-96 passed byte identity; bottom-pushed-120 failed. Six remaining
+legacy cases were NOT RUN. An additional before/after disabled-GPU comparison
+passed bottom-attached-96; the other seven GPU comparisons were NOT RUN. Cause is
+unconfirmed; no additional diagnosis/reruns or implementation fixes followed the
+failed gate. Do not infer that this slice introduced the mismatch without an
+owner-authorized investigation. The PNG baseline/current pair was converted for
+owner inspection only, privacy-reviewed, and does not override the failed gate.
+
+Receipt: target/wallpaper-blur-legacy-eight/receipt.json.
+Images: target/wallpaper-blur-legacy-eight/{baseline,actual}-bottom-pushed-120.png.
+
+### Texture memory
+
+Values are actual resource dimensions and BGRA8 texel payload, per monitor. The UI
+opens the same shared allocation; no duplicate uploaded image or CPU copy is kept.
+
+| Physical resolution | DPI | Stored texture | Stored GPU bytes | Retained CPU bytes | Extra import-copy bytes |
+| --- | --- | --- | --- | --- | --- |
+| 1920x1080 | 100% / 96 | 512x288 | 589,824 | 0 | 0 |
+| 1920x1080 | 125% / 120 | 512x288 | 589,824 | 0 | 0 |
+| 1920x1080 | 150% / 144 | 512x288 | 589,824 | 0 | 0 |
+| 3840x2160 | 100% / 96 | 512x288 | 589,824 | 0 | 0 |
+| 3840x2160 | 125% / 120 | 512x288 | 589,824 | 0 | 0 |
+| 3840x2160 | 150% / 144 | 512x288 | 589,824 | 0 | 0 |
+
+Steady payload is 576 KiB (0.5625 MiB) per 16:9 monitor; any aspect ratio is capped
+at 512x512 / 1,048,576 bytes. Preparation also uses a bounded decoded CPU image,
+a source GPU bitmap and a composed GPU intermediate. In the 16:9 fixture each is
+589,824 bytes; source+compose+new-output known GPU payload is 1,769,472 bytes.
+Replacing an old image temporarily adds its 589,824 bytes (known GPU payload
+2,359,296 bytes). For other source aspect ratios the source CPU/GPU buffer can
+reach 1 MiB. D2D Gaussian scratch, decoder-internal allocations, driver residency
+padding and device/shader objects are not measured by this texel-payload table.
+The <=1 MiB cap applies to the stored wallpaper texture, not total process memory.
+No new swap chains or label textures are allocated for wallpaper blur.
+
+Final native timings (D2D preparation only; excludes WIC/initial device creation):
+radius 0/8/20/40: 33,134 / 22,948 / 15,757 / 18,617 us. Warm accepted replacement:
+1,899 us on worker, followed by one redraw. Runtime worker_ms logs include source
+acquisition/decode/initialization as well. These are fixture timings, not desktop
+latency guarantees.
+
+### Preview/configuration
+
+Preview: target/wallpaper-blur-preview.png. Generated gradient/checker BMP only;
+rows are tint 90/70/50/30%, columns are Gaussian sigma 0/8/20/40 DIP. The sharp
+checker visible through the center was composited for the preview, not captured.
+Config is [theme.wallpaper_blur]: enabled, tint_opacity, blur_radius (Gaussian sigma
+in DIP), saturation, grain. The latter is static so it creates no animation work.
+Changing config requires restart; default tint stays 90%.
+
+Limits: this samples the underlying Windows still, including when Wallpaper
+Engine/video is displaying something else. It does not blur live video, other
+windows or the composed screen. Slideshow updates depend on settings-change
+notification; surface/manual refresh also rechecks the descriptor. Transparent,
+animated/multiframe, unsupported and out-of-limit files fall back to current tint.
+Solid-color backgrounds use GetBackgroundColor. Physical monitor-edge blur is
+clamped. WIC downscaling limits source detail by design.
+
+### Unaccepted prototype build (inspection command only)
+
+Close a running Awl with Ctrl+Alt+Shift+Q before owner inspection. This build has
+NOT passed the legacy gate and is not a validated replacement.
+
+```bat
+start "" ".\target\wallpaper-still-blur-build\release\Awl-Rust-Dev.exe" --config config/wallpaper-blur-prototype.toml --log target/wallpaper-blur-owner.log
+```
+
+Exact build command:
+```bat
+cargo build --offline --release --target-dir target/wallpaper-still-blur-build
+```
+Native gate command:
+```bat
+cargo test --offline -p awl wallpaper_blur_frozen_gates -- --ignored --nocapture
+```
+
+Receipts: target/wallpaper-blur-{workspace,format,placement,native-final,release}.log,
+target/wallpaper-blur-memory.csv, target/wallpaper-blur-legacy-eight/receipt.json.
+Fresh offline release completed in 3m21s. No code changes followed that build.
+
+### Files changed in this slice
+
+- apps/awl/src/main.rs
+- apps/awl/src/wallpaper_blur.rs
+- apps/awl/src/wallpaper_blur_tests.rs
+- crates/core/src/lib.rs
+- crates/core/src/wallpaper_blur.rs
+- crates/platform/src/lib.rs
+- crates/platform/src/wallpaper_still.rs
+- crates/render/src/lib.rs
+- crates/render/src/gpu.rs
+- crates/render/src/wallpaper_blur.rs
+- crates/config/src/lib.rs
+- crates/config/tests/wallpaper_blur.rs
+- config/wallpaper-blur-prototype.toml
+- docs/DECISIONS.md
+- docs/PROGRESS.md
+- docs/MASKED_BLUR_PROPOSAL.md
+- docs/OWNER_VERIFICATION.md
+- docs/WALLPAPER_BLUR_PROTOTYPE.md
+
+No Cargo feature/dependency changes in this slice. Git read-only; no Git writes.
+Suggested commit: WIP: prototype bounded wallpaper blur; record failed legacy gate.
+
+Primary API references:
+https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-idesktopwallpaper
+https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/ne-shobjidl_core-desktop_wallpaper_position
+https://learn.microsoft.com/en-us/windows/win32/direct2d/gaussian-blur

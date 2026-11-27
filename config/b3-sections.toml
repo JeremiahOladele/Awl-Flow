@@ -1,14 +1,21 @@
 schema_version = 2
+home_dock = true
+hide_taskbar = true
 
 [frame]
-border_thickness = 26
+border_thickness = 39
+border_left_thickness = 58.5
+border_top_thickness = 12
+border_right_thickness = 12
+border_bottom_thickness = 12
 inner_corner_radius = 28
 end_fillet = 20
 border_box_corner_radius = 14
 yield_to_taskbar = true
 
 [theme]
-frame_color = "#18252d"
+frame_color = "#080808"
+frame_underlay = true
 
 # Original mockup GLOBAL clockwise perimeter percentages (not edge percentages).
 [[section]]

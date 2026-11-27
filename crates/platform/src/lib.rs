@@ -1,6 +1,14 @@
 //! Native lifetime/input-region boundary. Called only on the UI thread.
+pub mod clock;
 pub mod dock;
 mod dock_property;
+pub mod edge_reveal;
+pub mod motion;
+pub mod pointer;
+pub mod power;
+pub mod system_status;
+pub mod taskbar_guard;
+pub mod taskbar_pins;
 pub mod tracking;
 use awl_core::{BorderField, FrameGeometry, Rect};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -127,6 +135,15 @@ unsafe extern "system" fn window_proc(
     if tracking::shell_message(message, wparam, lparam) {
         return LRESULT(0);
     }
+    if message == WM_COPYDATA {
+        return unsafe { wallpaper_switch::message(lparam) };
+    }
+    pointer::record(hwnd, message, wparam, lparam);
+    clock::message(hwnd, message);
+    wallpaper::changed(message);
+    if message == WM_DEVICECHANGE {
+        system_status::device_changed();
+    }
     // No pointers/state borrowed across callback reentrancy. Never panic in this boundary.
     match message {
         WM_ERASEBKGND => LRESULT(1),
@@ -179,6 +196,8 @@ pub fn register_class() -> Result<()> {
         hInstance: instance.into(),
         lpszClassName: CLASS,
         hCursor: unsafe { LoadCursorW(None, IDC_ARROW)? },
+        hIcon: unsafe { LoadIconW(Some(instance.into()), PCWSTR(1usize as *const u16)) }
+            .unwrap_or_default(),
         ..Default::default()
     };
     if unsafe { RegisterClassW(&class) } == 0 {
@@ -233,6 +252,19 @@ impl Overlay {
                 None,
             )?
         };
+        // A system backdrop paints the entire monitor-sized HWND, including
+        // transparent content holes. Keep all shell paint in the existing
+        // premultiplied composition surfaces, at startup and after recovery.
+        unsafe {
+            use windows::Win32::Graphics::Dwm::{DWMWA_SYSTEMBACKDROP_TYPE, DwmSetWindowAttribute};
+            let backdrop: i32 = 1; // DWMSBT_NONE; unsupported older Windows keeps its default.
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                &backdrop as *const _ as *const _,
+                std::mem::size_of_val(&backdrop) as u32,
+            );
+        }
         let dpi = unsafe { GetDpiForWindow(hwnd) };
         if dpi == 0 {
             unsafe {
@@ -556,6 +588,13 @@ impl Region {
             used_fallback,
         ))
     }
+    pub fn union_with(&mut self, other: &Region) -> Result<()> {
+        if unsafe { CombineRgn(Some(self.0), Some(self.0), Some(other.0), RGN_OR) } == RGN_ERROR {
+            return Err(Error::from_thread());
+        }
+        Ok(())
+    }
+
     pub fn subtract_rects(&mut self, excluded: &[Rect]) -> Result<()> {
         for r in excluded {
             let cut = Region::new(unsafe { CreateRectRgn(r.x, r.y, r.right(), r.bottom()) })?;
@@ -713,6 +752,7 @@ struct ExactRegionRequest {
     excluded: Vec<Rect>,
 }
 pub struct PreparedRegion {
+    pub frame: FrameGeometry,
     pub monitor: usize,
     pub generation: u64,
     pub region: Region,
@@ -810,6 +850,7 @@ impl ExactRegionWorker {
                                     monitor: request.monitor,
                                     generation: request.generation,
                                     region,
+                                    frame,
                                     contour_micros,
                                     build_micros: started.elapsed().as_micros(),
                                     original_vertices: original,
@@ -953,6 +994,7 @@ pub fn message_loop_events(mut update: impl FnMut() -> Result<()>) -> Result<()>
         }
         if message.message == tracking::TRACK_WAKE
             || message.message == dock::READY
+            || message.message == pointer::WAKE
             || message.message == EXACT_REGION_READY_MESSAGE
         {
             update()?;
@@ -982,8 +1024,18 @@ pub fn message_loop_motion(mut update: impl FnMut() -> Result<bool>) -> Result<(
             }
             if message.message == tracking::TRACK_WAKE
                 || message.message == dock::READY
+                || message.message == pointer::WAKE
                 || message.message == EXACT_REGION_READY_MESSAGE
-                || message.message == WM_LBUTTONUP
+                || matches!(
+                    message.message,
+                    WM_LBUTTONDOWN
+                        | WM_MOUSEMOVE
+                        | WM_LBUTTONUP
+                        | WM_CAPTURECHANGED
+                        | WM_CANCELMODE
+                        | WM_KEYDOWN
+                        | WM_HOTKEY
+                )
             {
                 active = update()?;
             }
@@ -1059,3 +1111,13 @@ pub fn process_handle_count() -> u32 {
     }
     count
 }
+
+pub mod background;
+
+pub mod image;
+
+pub mod quick_controls;
+pub mod wallpaper;
+mod wallpaper_capture;
+pub mod wallpaper_still;
+pub mod wallpaper_switch;

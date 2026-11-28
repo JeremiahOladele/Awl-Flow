@@ -387,7 +387,7 @@ fn window_icon_path(request: &Request, shell_available: bool) -> Option<String> 
     };
     (pid(hwnd) == request.pid).then_some(result).flatten()
 }
-fn extract(path: &str, size: u32) -> Option<Pixels> {
+pub(crate) fn extract(path: &str, size: u32) -> Option<Pixels> {
     extract_item(path, size).or_else(|| {
         if !path.to_ascii_lowercase().ends_with(".lnk") {
             return None;
@@ -418,6 +418,17 @@ fn extract_item(path: &str, size: u32) -> Option<Pixels> {
         let path: Vec<_> = path.encode_utf16().chain([0]).collect();
         let factory: IShellItemImageFactory =
             SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None).ok()?;
+        extract_image_factory(&factory, size)
+    }
+}
+/// Keep namespace-specific icon resolution on the original enumerated item.
+pub(crate) fn extract_shell_item(item: &IShellItem, size: u32) -> Option<Pixels> {
+    use windows::core::Interface;
+    let factory: IShellItemImageFactory = item.cast().ok()?;
+    extract_image_factory(&factory, size)
+}
+fn extract_image_factory(factory: &IShellItemImageFactory, size: u32) -> Option<Pixels> {
+    unsafe {
         let bitmap = factory
             .GetImage(
                 SIZE {

@@ -16,6 +16,7 @@ fn make(windows: Vec<WindowBite>, guard: bool) -> BorderField {
 fn bite(id: u64, x0: f64, y0: f64, x1: f64, y1: f64) -> WindowBite {
     WindowBite {
         creation_id: id,
+        piece_index: 0,
         x0,
         y0,
         x1,

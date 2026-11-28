@@ -1,3 +1,9 @@
+> Legacy-gate correction, 2026-11-27: the original mismatch came from an omitted
+> frozen windows.json input in the comparison invocation. The authorized bounded
+> investigation now passes all 8 CPU and 8 GPU comparisons with complete inputs,
+> including a fresh compiled-disabled build. Baselines/thresholds unchanged.
+> See LEGACY_BLUR_INVESTIGATION.md. Historical stop results below are preserved.
+> Owner's source/fade/mode/stronger-blur amendments are still a separate next stage.
 # Wallpaper-only blur prototype — frozen acceptance
 
 2026-11-27. Host-backdrop approach stopped after owner-visible blur failure.
@@ -186,3 +192,4 @@ Primary API references:
 https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-idesktopwallpaper
 https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/ne-shobjidl_core-desktop_wallpaper_position
 https://learn.microsoft.com/en-us/windows/win32/direct2d/gaussian-blur
+

@@ -19,3 +19,6 @@ wallpaper = true
 frame_color = "#080808"
 frame_underlay = true
 
+[theme.wallpaper_blur]
+tint_opacity = 1.0
+

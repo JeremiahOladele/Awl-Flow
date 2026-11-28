@@ -6,6 +6,7 @@ fn field(c: &Config, b: Rect, value: [f32; 4]) -> (BorderField, Vec<Rect>) {
         c,
         vec![WindowBite {
             creation_id: 1,
+            piece_index: 0,
             x0: 0.,
             y0: 0.,
             x1: b.width as f64,
@@ -36,6 +37,7 @@ fn field(c: &Config, b: Rect, value: [f32; 4]) -> (BorderField, Vec<Rect>) {
         cuts.iter()
             .map(|r| WindowBite {
                 creation_id: 1,
+                piece_index: 0,
                 x0: r.x as f64,
                 y0: r.y as f64,
                 x1: r.right() as f64,

@@ -536,6 +536,7 @@ impl Tracker {
             .into_iter()
             .map(|w| WindowBite {
                 creation_id: w.order,
+                piece_index: 0,
                 x0: (w.bounds.x - monitor.x) as f64 / scale,
                 y0: (w.bounds.y - monitor.y) as f64 / scale,
                 x1: (w.bounds.right() - monitor.x) as f64 / scale,

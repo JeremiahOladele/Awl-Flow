@@ -26,6 +26,7 @@ fn make(c: &Value) -> BorderField {
         .iter()
         .map(|w| WindowBite {
             creation_id: w["creation_id"].as_u64().unwrap(),
+            piece_index: 0,
             x0: w["x0"].as_f64().unwrap(),
             y0: w["y0"].as_f64().unwrap(),
             x1: w["x1"].as_f64().unwrap(),
@@ -53,6 +54,7 @@ fn make(c: &Value) -> BorderField {
                     .iter()
                     .map(|w| WindowBite {
                         creation_id: w["creation_id"].as_u64().unwrap(),
+                        piece_index: 0,
                         x0: w["x0"].as_f64().unwrap(),
                         y0: w["y0"].as_f64().unwrap(),
                         x1: w["x1"].as_f64().unwrap(),

@@ -1,0 +1,451 @@
+//! Generated catalog only: no installed-app names, artwork or launches in evidence.
+use super::*;
+use awl_core::app_search::{self as search, State};
+#[test]
+#[ignore = "native synthetic side-exit/drop/content-fit review; no installed catalog"]
+fn app_search_native_side_exit_fit_preview() {
+    let _a = Apartment::new().unwrap();
+    awl_platform::register_class().unwrap();
+    let b = Rect {
+        x: 0,
+        y: 0,
+        width: 800,
+        height: 600,
+    };
+    let overlay = Overlay::new(awl_platform::Monitor {
+        name: "Awl synthetic fitted search".into(),
+        bounds: b,
+        work: b,
+    })
+    .unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    renderer.border_opacity = 1.;
+    renderer.theme = awl_core::theme::Theme {
+        border: [0.025, 0.07, 0.06, 1.],
+        hover: [0.13, 0.35, 0.30, 1.],
+        text: [0.94, 0.97, 0.95, 1.],
+        themed: true,
+    };
+    renderer.app_search_names = std::sync::Arc::new(
+        (0..6)
+            .map(|i| {
+                format!(
+                    "Generated {} {}",
+                    if [0, 2, 5].contains(&i) {
+                        "Match"
+                    } else {
+                        "Other"
+                    },
+                    i + 1
+                )
+            })
+            .collect(),
+    );
+    renderer.app_search_icons = std::sync::Arc::new(
+        (0..6)
+            .map(|i| {
+                let mut pixels = vec![0u8; 32 * 32 * 4];
+                for y in 5..27 {
+                    for x in 5..27 {
+                        pixels[(y * 32 + x) * 4..(y * 32 + x) * 4 + 4].copy_from_slice(&[
+                            170,
+                            90 + i * 18,
+                            60 + i * 12,
+                            255,
+                        ]);
+                    }
+                }
+                awl_render::DockIcon {
+                    pixels: pixels.into(),
+                    size: 32,
+                    active: false,
+                    running: false,
+                }
+            })
+            .collect(),
+    );
+    let db = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/search-description-fixture/native.json");
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    std::fs::write(&db, br#"{"version":1,"descriptions":{"Generated Match 1":"Synthetic custom subtitle","Generated Match 3":"Another owner-authored description"}}"#).unwrap();
+    let mut catalog = awl_platform::app_catalog::Catalog {
+        apps: renderer
+            .app_search_names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| awl_platform::app_catalog::App {
+                name: name.clone(),
+                description: None,
+                target: "generated-target".into(),
+                aumid: None,
+                icon: renderer.app_search_icons[i].pixels.clone(),
+            })
+            .collect(),
+        revision: 0,
+        warning: None,
+    };
+    search_descriptions::apply_from(&db, &mut catalog);
+    assert_eq!(
+        catalog.apps[0].description.as_deref(),
+        Some("Synthetic custom subtitle")
+    );
+    renderer.app_search_descriptions = std::sync::Arc::new(
+        catalog
+            .apps
+            .into_iter()
+            .map(|app| app.description)
+            .collect(),
+    );
+    let nominal = BorderField::new(800., 600., awl_core::BorderSpec::default())
+        .unwrap()
+        .with_sections(vec![search::section(800., 600.)], 12.)
+        .unwrap();
+    let frame = FrameGeometry::from_field(b, 96, &nominal).unwrap();
+    let scene = renderer
+        .attach_field(
+            overlay.hwnd,
+            &frame,
+            &nominal.shader_snapshot(b, 96).unwrap(),
+            renderer.theme.border,
+        )
+        .unwrap();
+    let ids = scene.surface_ids();
+    let rebuilds = renderer.scene_rebuilds;
+    let mut state = State::default();
+    state.show();
+    state.growth.advance(1.);
+    let mut motion = search::RowMotion::default();
+    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/search-fit-review");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut exports = 0;
+    for step in 0..=20 {
+        if step == 1 {
+            state.text("match");
+        }
+        // Exercise the actual default/filter ranking with a generated favorite.
+        let matches = search::rank_flags(
+            &renderer.app_search_names,
+            &state.query,
+            &[false, false, false, false, false, true],
+            &[false; 6],
+            false,
+        );
+        assert_eq!(matches.first(), Some(&5));
+        let mut view = state.view(800., 600., 1., &matches, false).unwrap();
+        view.favorites = vec![5];
+        let active = motion.update(&mut view, if step == 0 { 0.3 } else { 1. / 60. });
+        assert!(view.rows.iter().all(|(i, _)| matches.contains(i)));
+        let depth = (600. - view.bounds[1]) as f64;
+        let fitted = nominal.clone().with_section_depths(&[depth]).unwrap();
+        let snapshot = fitted.shader_snapshot(b, 96).unwrap();
+        renderer.app_search = Some(view);
+        renderer.invalidate_dock();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        assert_eq!(scene.surface_ids(), ids);
+        if [0, 2, 5, 8, 11, 20].contains(&step) {
+            renderer
+                .export_shader_frame(
+                    &frame,
+                    &snapshot,
+                    renderer.theme.border,
+                    &out.join(format!("fit-{step}.bgra")),
+                )
+                .unwrap();
+            exports += 1;
+        }
+        if step == 20 {
+            assert!(!active);
+        }
+    }
+    assert_eq!(renderer.scene_rebuilds, rebuilds);
+    assert_eq!(renderer.empty_content_commits, 0);
+    println!(
+        "search_fit stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports={exports}"
+    );
+    renderer.release_scene(scene);
+}
+#[test]
+#[ignore = "native synthetic search growth, preview and marked static idle"]
+fn app_search_native_growth_idle_preview() {
+    let _a = Apartment::new().unwrap();
+    awl_platform::register_class().unwrap();
+    let b = Rect {
+        x: 0,
+        y: 0,
+        width: 800,
+        height: 600,
+    };
+    let overlay = Overlay::new(awl_platform::Monitor {
+        name: "Awl synthetic app search".into(),
+        bounds: b,
+        work: b,
+    })
+    .unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    renderer.border_opacity = 1.;
+    renderer.theme = awl_core::theme::Theme {
+        border: [0.025, 0.07, 0.06, 1.],
+        hover: [0.13, 0.35, 0.30, 1.],
+        text: [0.94, 0.97, 0.95, 1.],
+        themed: true,
+    };
+    renderer.app_search_names = std::sync::Arc::new(
+        [
+            "Atlas Browser with a Very Long Generated Application Name",
+            "Canvas Studio",
+            "Chat Room",
+            "Code Editor",
+            "Music Player",
+            "Notes",
+            "Terminal",
+            "Video Player",
+        ]
+        .map(String::from)
+        .to_vec(),
+    );
+    renderer.app_search_icons = std::sync::Arc::new(
+        (0..8)
+            .map(|i| {
+                let mut pixels = Vec::new();
+                for y in 0..32 {
+                    for x in 0..32 {
+                        pixels.extend(if (4..28).contains(&x) && (4..28).contains(&y) {
+                            [180, 80 + i * 16, 45 + i * 12, 255]
+                        } else {
+                            [0, 0, 0, 0]
+                        });
+                    }
+                }
+                awl_render::DockIcon {
+                    pixels: pixels.into(),
+                    size: 32,
+                    active: false,
+                    running: false,
+                }
+            })
+            .collect(),
+    );
+    renderer.app_search_descriptions = std::sync::Arc::new(
+        [
+            Some("Browse and explore the web".into()),
+            Some("Create drawings and illustrations".into()),
+            Some("Voice and text conversations".into()),
+            Some("Edit source code and projects".into()),
+            Some("Listen to your music library".into()),
+            None,
+            None,
+            Some("Play your videos".into()),
+        ]
+        .to_vec(),
+    );
+    let nominal = BorderField::new(800., 600., awl_core::BorderSpec::default())
+        .unwrap()
+        .with_sections(vec![search::section(800., 600.)], 12.)
+        .unwrap();
+    let f = nominal.clone().with_section_depths(&[0.]).unwrap();
+    let frame = FrameGeometry::from_field(b, 96, &f).unwrap();
+    let scene = renderer
+        .attach_field(
+            overlay.hwnd,
+            &frame,
+            &f.shader_snapshot(b, 96).unwrap(),
+            renderer.theme.border,
+        )
+        .unwrap();
+    let ids = scene.surface_ids();
+    let rebuilds = renderer.scene_rebuilds;
+    let mut state = State::default();
+    state.show();
+    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/search-polish-review");
+    std::fs::create_dir_all(&out).unwrap();
+    for step in 1..=12 {
+        state.growth.advance(1. / 60.);
+        let matches = search::rank(&renderer.app_search_names, &state.query);
+        renderer.app_search = state.view(800., 600., 1., &matches, false);
+        renderer.invalidate_dock();
+        let f = nominal
+            .clone()
+            .with_section_depths(&[440. * state.growth.value as f64])
+            .unwrap();
+        let snapshot = f.shader_snapshot(b, 96).unwrap();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        assert_eq!(scene.surface_ids(), ids);
+        if [2, 5, 12].contains(&step) {
+            renderer
+                .export_shader_frame(
+                    &frame,
+                    &snapshot,
+                    renderer.theme.border,
+                    &out.join(format!("growth-{step}.bgra")),
+                )
+                .unwrap();
+        }
+    }
+    assert!(!state.growth.active());
+    let mut rows = search::RowMotion::default();
+    let all = search::rank(&renderer.app_search_names, "");
+    let mut seed = state.view(800., 600., 1., &all, false).unwrap();
+    rows.update(&mut seed, 0.2);
+    rows.click(0, None);
+    let f = nominal.clone().with_section_depths(&[440.]).unwrap();
+    let snapshot = f.shader_snapshot(b, 96).unwrap();
+    for step in 0..12 {
+        let mut view = state.view(800., 600., 1., &all, false).unwrap();
+        view.favorites = vec![0];
+        let active = rows.update(&mut view, 1. / 60.);
+        renderer.app_search = Some(view);
+        renderer.invalidate_dock();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        if [1, 5, 11].contains(&step) {
+            renderer
+                .export_shader_frame(
+                    &frame,
+                    &snapshot,
+                    renderer.theme.border,
+                    &out.join(format!("favorite-{step}.bgra")),
+                )
+                .unwrap();
+        }
+        if step == 11 {
+            assert!(!active);
+        }
+    }
+    rows.click(0, Some(true));
+    for step in 0..12 {
+        let mut view = state.view(800., 600., 1., &all[1..], false).unwrap();
+        view.favorites = vec![0];
+        let active = rows.update(&mut view, 1. / 60.);
+        assert!(view.rows.iter().all(|(i, _)| *i != 0));
+        renderer.app_search = Some(view);
+        renderer.invalidate_dock();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        if [1, 5, 11].contains(&step) {
+            renderer
+                .export_shader_frame(
+                    &frame,
+                    &snapshot,
+                    renderer.theme.border,
+                    &out.join(format!("hide-{step}.bgra")),
+                )
+                .unwrap();
+        }
+        if step == 11 {
+            assert!(!active);
+        }
+    }
+    let mut highlight = search::Highlight::default();
+    let all = search::rank(&renderer.app_search_names, "");
+    let initial = state.view(800., 600., 1., &all, false).unwrap();
+    highlight.update(Some(initial.rows[0].1), 1., 0.);
+    state.selected = 1;
+    let f = nominal.clone().with_section_depths(&[440.]).unwrap();
+    let snapshot = f.shader_snapshot(b, 96).unwrap();
+    for step in 0..=12 {
+        let mut view = state.view(800., 600., 1., &all, false).unwrap();
+        let (mark, active) = highlight.update(Some(view.rows[1].1), 1., 1. / 60.);
+        view.highlight = mark;
+        view.favorites = vec![0];
+        renderer.app_search = Some(view);
+        renderer.invalidate_dock();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        assert_eq!(scene.surface_ids(), ids);
+        if [1, 3, 12].contains(&step) {
+            renderer
+                .export_shader_frame(
+                    &frame,
+                    &snapshot,
+                    renderer.theme.border,
+                    &out.join(format!("hover-{step}.bgra")),
+                )
+                .unwrap();
+        }
+        if step == 12 {
+            assert!(!active);
+        }
+    }
+    state.text("code");
+    let matches = search::rank(&renderer.app_search_names, &state.query);
+    assert_eq!(matches.len(), 1);
+    renderer.app_search = state.view(800., 600., 1., &matches, false);
+    renderer.invalidate_dock();
+    let f = nominal.clone().with_section_depths(&[440.]).unwrap();
+    let snapshot = f.shader_snapshot(b, 96).unwrap();
+    renderer
+        .redraw_field(&scene, &snapshot, renderer.theme.border)
+        .unwrap();
+    renderer
+        .export_shader_frame(
+            &frame,
+            &snapshot,
+            renderer.theme.border,
+            &out.join("filtered.bgra"),
+        )
+        .unwrap();
+    let before = (renderer.presents, renderer.commits);
+    println!(
+        "SEARCH_IDLE_BEGIN presents={} commits={}",
+        before.0, before.1
+    );
+    let start = std::time::Instant::now();
+    while start.elapsed().as_secs() < 10 {
+        assert!(!state.growth.advance(1. / 60.));
+        assert_eq!(
+            renderer.app_search,
+            state.view(800., 600., 1., &matches, false)
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(before, (renderer.presents, renderer.commits));
+    println!("SEARCH_IDLE_END presents_delta=0 commits_delta=0");
+    let mut hidden = state.view(800., 600., 1., &[7], false).unwrap();
+    hidden.hidden_view = true;
+    hidden.query.clear();
+    renderer.app_search = Some(hidden);
+    renderer.invalidate_dock();
+    renderer
+        .redraw_field(&scene, &snapshot, renderer.theme.border)
+        .unwrap();
+    renderer
+        .export_shader_frame(
+            &frame,
+            &snapshot,
+            renderer.theme.border,
+            &out.join("hidden.bgra"),
+        )
+        .unwrap();
+    state.close();
+    for _ in 0..12 {
+        state.growth.advance(1. / 60.);
+        renderer.app_search = state.view(800., 600., 1., &matches, false);
+        renderer.invalidate_dock();
+        let f = nominal
+            .clone()
+            .with_section_depths(&[440. * state.growth.value as f64])
+            .unwrap();
+        renderer
+            .redraw_field(
+                &scene,
+                &f.shader_snapshot(b, 96).unwrap(),
+                renderer.theme.border,
+            )
+            .unwrap();
+        assert_eq!(scene.surface_ids(), ids);
+    }
+    assert!(renderer.app_search.is_none());
+    assert_eq!(renderer.scene_rebuilds, rebuilds);
+    assert_eq!(renderer.empty_content_commits, 0);
+    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=14");
+    renderer.release_scene(scene);
+}

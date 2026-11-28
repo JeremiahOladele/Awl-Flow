@@ -1,5 +1,8 @@
 #![windows_subsystem = "windows"]
 
+mod app_search;
+#[cfg(test)]
+mod app_search_tests;
 #[cfg(test)]
 mod auto_hide_tests;
 mod background;
@@ -11,6 +14,8 @@ mod hover_review_tests;
 #[cfg(test)]
 mod pinned_power_tests;
 mod power_section;
+mod search_descriptions;
+mod search_preferences;
 mod shell_geometry;
 mod wallpaper_blur;
 #[cfg(test)]
@@ -200,6 +205,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 .map(|w| -> Result<WindowBite, Box<dyn Error>> {
                     Ok(WindowBite {
                         creation_id: w["creation_id"].as_u64().ok_or("creation_id missing")?,
+                        piece_index: 0,
                         x0: w["x0"].as_f64().ok_or("x0 missing")?,
                         y0: w["y0"].as_f64().ok_or("y0 missing")?,
                         x1: w["x1"].as_f64().ok_or("x1 missing")?,
@@ -234,6 +240,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 .map(|w| -> Result<WindowBite, Box<dyn Error>> {
                     Ok(WindowBite {
                         creation_id: w["creation_id"].as_u64().ok_or("creation_id missing")?,
+                        piece_index: 0,
                         x0: w["x0"].as_f64().ok_or("x0 missing")?,
                         y0: w["y0"].as_f64().ok_or("y0 missing")?,
                         x1: w["x1"].as_f64().ok_or("x1 missing")?,
@@ -471,6 +478,22 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut home_motions: Vec<awl_core::ui_motion::DockMotion> =
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut home_views: Vec<Option<awl_core::home_dock::Layout>> = vec![None; overlays.len()];
+    let description_path = options
+        .config
+        .as_deref()
+        .and_then(|p| p.parent())
+        .unwrap_or_else(|| std::path::Path::new("config"))
+        .join("app-descriptions.json");
+    let mut app_search =
+        app_search::Search::with_descriptions(overlays.len(), config.home_dock, description_path)?;
+    awl_platform::edge_reveal::set_search_regions(if config.home_dock {
+        overlays
+            .iter()
+            .map(|o| awl_core::app_search::trigger(o.monitor.bounds, o.dpi))
+            .collect()
+    } else {
+        Vec::new()
+    });
     let mut quick_panels: Vec<awl_core::quick_controls::Panel> =
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut quick_views: Vec<Option<awl_core::quick_controls::View>> = vec![None; overlays.len()];
@@ -567,6 +590,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || s.id == background::ID
                     || s.id == background::TITLE_ID
                     || s.id == awl_core::quick_controls::ID
+                    || s.id == awl_core::app_search::ID
                 {
                     return 0.;
                 }
@@ -597,6 +621,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 .enumerate()
                 .map(|(i, r)| WindowBite {
                     creation_id: i as u64,
+                    piece_index: 0,
                     x0: r.x as f64 / scale,
                     y0: r.y as f64 / scale,
                     x1: r.right() as f64 / scale,
@@ -744,6 +769,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             let mut pointer_changed = vec![false; overlays.len()];
             let mut dragged_release = vec![false; overlays.len()];
             let mut home_changed = false;
+            let mut search_activity = app_search.poll(&overlays, 0);
             let mut blur_changed = vec![false; overlays.len()];
             let mut quick_activity = false;
             let mut shape_changed = vec![false; overlays.len()];
@@ -880,6 +906,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 home_changed |= state.ready();
             }
             let outside_presses = awl_platform::edge_reveal::take_presses();
+            search_activity |= app_search.outside(&overlays, &outside_presses);
             let had_outside_presses = !outside_presses.is_empty();
             for point in outside_presses {
                 for i in 0..overlays.len() {
@@ -919,6 +946,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             }
             let (edge_contacts, edge_changed) = edge_hook.as_ref().unwrap().take();
             let quick_entered = edge_hook.as_ref().unwrap().take_trigger_entries();
+            search_activity |=
+                app_search.poll(&overlays, awl_platform::edge_reveal::take_search_entries());
             if edge_changed {
                 for generation in &mut exact_requested {
                     exact_generation += 1;
@@ -990,6 +1019,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 use awl_core::drag::Phase;
                 use awl_platform::pointer::Kind;
                 if opening.active() && matches!(event.kind, Kind::Down | Kind::Up) {
+                    continue;
+                }
+                if app_search.pointer(i, event, &overlays) {
+                    search_activity = true;
                     continue;
                 }
                 if let Some(view) = &quick_views[i] {
@@ -1251,7 +1284,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             if config.home_dock
                                 && (section == drags[i].free.len() - 3
                                     || section == drags[i].free.len() - 4
-                                    || section == drags[i].free.len() - 5)
+                                    || section == drags[i].free.len() - 5
+                                    || section == drags[i].free.len() - 6)
                             {
                                 continue;
                             }
@@ -1396,6 +1430,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     .map_err(|e| windows_error(e.into()))?;
                                 renderer.quick_controls = quick_views[monitor].clone();
                                 renderer.theme = theme_motions[monitor].current;
+                                app_search.sync(monitor, &mut renderer);
                                 if let Err(e) = renderer.set_wallpaper(
                                     monitor,
                                     blurred_wallpapers[monitor].as_ref(),
@@ -1558,7 +1593,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
             }
             awl_platform::edge_reveal::watch_presses(
-                home_states.iter().any(|s| s.power_open) || backgrounds.iter().any(|s| s.open),
+                home_states.iter().any(|s| s.power_open)
+                    || backgrounds.iter().any(|s| s.open)
+                    || app_search.any_open(),
             );
             // Observe dwell before the early idle return. The deadline wakes once
             // through a native timer; it does not keep the render loop running.
@@ -1658,6 +1695,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 && !icons_ready
                 && !home_changed
                 && !quick_activity
+                && !search_activity
                 && !blur_changed.iter().any(|v| *v)
                 && !edge_changed
                 && !pointer_changed.iter().any(|changed| *changed)
@@ -1709,6 +1747,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             for i in 0..overlays.len() {
                 renderer.quick_controls = quick_views[i].clone();
                 renderer.theme = theme_motions[i].current;
+                app_search.sync(i, &mut renderer);
                 if let Err(e) = renderer.set_wallpaper(
                     i,
                     blurred_wallpapers[i].as_ref(),
@@ -1745,6 +1784,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
 
                 quick_views[i] = new_quick;
                 renderer.quick_controls = quick_views[i].clone();
+                let (search_changed, search_active) = app_search.frame(
+                    i,
+                    b,
+                    overlays[i].dpi,
+                    dt,
+                    overlays[i].hwnd.0 as usize,
+                    &mut renderer,
+                );
+                motion_active |= search_active;
                 let scale = overlays[i].dpi as f64 / 96.;
                 let b = overlays[i].frame_bounds();
                 if config.home_dock {
@@ -1764,11 +1812,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     dt,
                 );
                 motion_active |= edge_reveals[i].active();
-                let edge_values = if shape_reveals[i].is_some() {
+                let mut edge_values = if shape_reveals[i].is_some() {
                     [1.; 4]
                 } else {
                     edge_reveals[i].values()
                 };
+                if app_search.visible(i) {
+                    edge_values[2] = 1.;
+                }
                 if edge_changed_now {
                     let _ = writeln!(
                         log,
@@ -1776,7 +1827,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         edge_reveals[i].active()
                     );
                 }
-                let windows = shell_geometry::windows(
+                let windows = shell_geometry::windows_search(
                     &config,
                     tracker.influences(
                         overlays[i].monitor.bounds,
@@ -1787,14 +1838,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     b.width as f64 / scale,
                     b.height as f64 / scale,
                     edge_values,
+                    app_search.depth_ratio(i, b, overlays[i].dpi),
                 );
-                let opaque = shell_geometry::opaque(
+                let opaque = shell_geometry::opaque_search(
                     &config,
                     shell_geometry::covered(&tracker, overlays[i].monitor.bounds),
                     overlays[i].dpi,
                     b.width,
                     b.height,
                     edge_values,
+                    app_search.depth_ratio(i, b, overlays[i].dpi),
                 );
                 // Re-evaluate a stationary pointer against moving capsules.
                 let hovered = home_pointer[i].and_then(|p| {
@@ -1842,6 +1895,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || theme_paint_changed[i]
                     || shape_changed[i]
                     || quick_changed
+                    || search_changed
                     || blur_changed[i];
                 renderer.background_icons = backgrounds[i].icons.clone();
                 renderer.home_dock = home_views[i].clone();
@@ -1853,6 +1907,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     }
                 }
                 let fullscreen = tracker.fullscreen(overlays[i].monitor.bounds)
+                    && !app_search.visible(i)
                     && !edge_reveals[i].visible()
                     && shape_reveals[i].is_none();
                 let detail_was_active = details[i].growth.active();
@@ -1914,6 +1969,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 for (section_index, (depth, section)) in
                     section_depths[i].iter_mut().zip(&nominal).enumerate()
                 {
+                    if section.id == awl_core::app_search::ID {
+                        *depth = section.depth
+                            * f64::from(app_search.depth_ratio(i, b, overlays[i].dpi));
+                        section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
                     if section.id == awl_core::quick_controls::ID {
                         *depth = section.depth * f64::from(quick_panels[i].growth.value);
                         section_moving |= old_depths[section_index] != *depth;
@@ -2037,6 +2098,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             .enumerate()
                             .map(|(j, r)| WindowBite {
                                 creation_id: j as u64,
+                                piece_index: 0,
                                 x0: r.x as f64 / scale,
                                 y0: r.y as f64 / scale,
                                 x1: r.right() as f64 / scale,
@@ -2226,6 +2288,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         cpu_renderer.reveal = opening.value;
                         cpu_renderer.logo = renderer.logo.clone();
                         cpu_renderer.theme = renderer.theme;
+                        app_search.close();
+                        motion_active = true;
                         let old_renderer = std::mem::replace(&mut renderer, cpu_renderer);
                         if let Some(worker) = &blur_worker {
                             worker.request(true);
@@ -2240,6 +2304,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         for j in 0..overlays.len() {
                             renderer.quick_controls = quick_views[j].clone();
                             renderer.theme = theme_motions[j].current;
+                            app_search.sync(j, &mut renderer);
                             if let Err(e) = renderer.set_wallpaper(
                                 j,
                                 blurred_wallpapers[j].as_ref(),
@@ -2355,6 +2420,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 for j in 0..overlays.len() {
                                     renderer.quick_controls = quick_views[j].clone();
                                     renderer.theme = theme_motions[j].current;
+                                    app_search.sync(j, &mut renderer);
                                     if let Err(e) = renderer.set_wallpaper(
                                         j,
                                         blurred_wallpapers[j].as_ref(),

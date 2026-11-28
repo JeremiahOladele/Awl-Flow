@@ -150,7 +150,7 @@ pub fn sections(
 ) -> Result<Vec<Section>, Box<dyn std::error::Error>> {
     let mut sections = super::power_section::sections(c, w, h)?;
     if c.home_dock {
-        if sections.len() + 4 > 32 {
+        if sections.len() + 5 > 32 {
             return Err("Hover detail requires one of the existing 32 section slots".into());
         }
         sections.insert(
@@ -177,6 +177,7 @@ pub fn sections(
                 label: String::new(),
             },
         );
+        sections.insert(sections.len() - 3, awl_core::app_search::section(w, h));
         sections.insert(
             sections.len() - 3,
             awl_core::quick_controls::Panel::section(w, h),

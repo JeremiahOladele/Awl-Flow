@@ -25,6 +25,7 @@ fn event_scoped_cached_contours_equal_fresh_extraction_across_lifecycles() {
             vec![
                 WindowBite {
                     creation_id: 1,
+                    piece_index: 0,
                     x0: (step * 9 - 60) as f64,
                     y0: -10.,
                     x1: (step * 9 + 40) as f64,
@@ -32,6 +33,7 @@ fn event_scoped_cached_contours_equal_fresh_extraction_across_lifecycles() {
                 },
                 WindowBite {
                     creation_id: 2,
+                    piece_index: 0,
                     x0: 210.,
                     y0: 80.,
                     x1: 350.,
@@ -47,6 +49,7 @@ fn event_scoped_cached_contours_equal_fresh_extraction_across_lifecycles() {
             field
                 .without_rects(vec![WindowBite {
                     creation_id: 3,
+                    piece_index: 0,
                     x0: 0.,
                     y0: 0.,
                     x1: 160.,

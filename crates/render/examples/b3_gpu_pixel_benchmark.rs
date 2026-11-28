@@ -41,6 +41,7 @@ fn field(width: f64, height: f64, covered: bool) -> BorderField {
     let windows = if covered {
         vec![WindowBite {
             creation_id: 1,
+            piece_index: 0,
             x0: 0.,
             y0: 0.,
             x1: width,
@@ -50,6 +51,7 @@ fn field(width: f64, height: f64, covered: bool) -> BorderField {
         vec![
             WindowBite {
                 creation_id: 1,
+                piece_index: 0,
                 x0: width * 0.28,
                 y0: 120.,
                 x1: width * 0.72,
@@ -57,6 +59,7 @@ fn field(width: f64, height: f64, covered: bool) -> BorderField {
             },
             WindowBite {
                 creation_id: 2,
+                piece_index: 0,
                 x0: width * 0.82,
                 y0: height * 0.32,
                 x1: width * 0.96,

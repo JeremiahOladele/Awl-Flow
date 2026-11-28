@@ -160,6 +160,7 @@ fn oversized_label_does_not_paint_through_final_frame_hole() {
             .unwrap()
             .without_rects(vec![WindowBite {
                 creation_id: 0,
+                piece_index: 0,
                 x0: 210.,
                 y0: 0.,
                 x1: 260.,

@@ -132,6 +132,7 @@ pub fn ease_depth(current: f64, target: f64, dt: f64, factor: f64) -> f64 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowBite {
     pub creation_id: u64,
+    pub piece_index: u32,
     pub x0: f64,
     pub y0: f64,
     pub x1: f64,
@@ -500,6 +501,11 @@ impl BorderField {
             bounds[0] +=
                 (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
         }
+        if self.sections[index].id == app_search::ID && self.free_sections[index].is_none() {
+            let progress = self.sections[index].depth / self.section_nominal[index].max(1.);
+            bounds[1] +=
+                (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
+        }
         bounds
     }
     fn detail_text_bounds(&self, index: usize) -> [f64; 4] {
@@ -545,7 +551,7 @@ impl BorderField {
         {
             return Err("invalid window field parameters");
         }
-        windows.sort_by_key(|w| w.creation_id);
+        windows.sort_by_key(|w| (w.creation_id, w.piece_index));
         for (i, w) in windows.iter().enumerate() {
             if [w.x0, w.y0, w.x1, w.y1]
                 .iter()
@@ -555,7 +561,10 @@ impl BorderField {
             {
                 return Err("invalid window rectangle");
             }
-            if i > 0 && windows[i - 1].creation_id == w.creation_id {
+            if i > 0
+                && (windows[i - 1].creation_id, windows[i - 1].piece_index)
+                    == (w.creation_id, w.piece_index)
+            {
                 return Err("duplicate window lifecycle order");
             }
         }
@@ -1591,6 +1600,7 @@ pub mod background;
 
 pub mod theme;
 
+pub mod app_search;
 pub mod quick_controls;
 pub mod refresh;
 pub mod wallpaper_blur;

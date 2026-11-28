@@ -95,6 +95,7 @@ fn seeded_three_section_overlap_chains_cache_exactly_matches_fresh_at_each_depth
 fn uniform_sign_row_skips_produce_exact_contours_and_clips_as_disabled_skips() {
     let distant = WindowBite {
         creation_id: 999,
+        piece_index: 0,
         x0: 100000.,
         y0: 100000.,
         x1: 100001.,
@@ -104,6 +105,7 @@ fn uniform_sign_row_skips_produce_exact_contours_and_clips_as_disabled_skips() {
         for sections_present in [false, true] {
             let window = WindowBite {
                 creation_id: 1,
+                piece_index: 0,
                 x0: 80.,
                 y0: -10.,
                 x1: if small_taper { 120. } else { 240. },
@@ -156,6 +158,7 @@ fn every_sample_in_a_proven_uniform_row_block_keeps_its_center_sign() {
     for short in [false, true] {
         let w = WindowBite {
             creation_id: 1,
+            piece_index: 0,
             x0: 80.,
             y0: -10.,
             x1: if short { 120. } else { 240. },
@@ -214,6 +217,7 @@ fn motion_nominal_geometry_is_a_field_superset_even_outside_raw_section_rectangl
         };
         let windows = vec![WindowBite {
             creation_id: 1,
+            piece_index: 0,
             x0: 140.,
             y0: 70.,
             x1: 330.,
@@ -221,6 +225,7 @@ fn motion_nominal_geometry_is_a_field_superset_even_outside_raw_section_rectangl
         }];
         let opaque = WindowBite {
             creation_id: 2,
+            piece_index: 0,
             x0: 270.,
             y0: 160.,
             x1: 320.,

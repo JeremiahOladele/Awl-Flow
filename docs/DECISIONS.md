@@ -981,3 +981,174 @@ First case bottom-attached-96 passed; remaining six legacy cases not run. No
 rescue machinery or relaxed assertions. Cause unconfirmed, owner review required
 before further work. Feature remains off in the normal profile. New offline build
 exists but is unaccepted. Host-backdrop rejection remains in force.
+
+2026-11-27 — Legacy investigation resolved the wallpaper-blur stop. My prior test
+invocation omitted --window-fixture for bottom-pushed-120. Its existing frozen
+windows.json changes window-bite/straight-edge geometry. Retained pre-blur and
+compiled-disabled blur executables produce the exact same mismatch without that
+input and reproduce the frozen hash with it. No earlier owner-approved slice is
+implicated. Added a complete-input comparison runner; fresh source build passes
+CPU 8/8 against frozen CPU images, GPU 8/8 against the pre-blur GPU control, plus
+pre-blur CPU 8/8. No baseline/threshold or production code changes. Details/diff:
+LEGACY_BLUR_INVESTIGATION.md. Stop/report before the already-authorized amendments,
+including stronger blur. Host-backdrop approach remains stopped.
+
+2026-11-27 - Owner put wallpaper-blur amendments and increased blur on hold.
+Authorized a new simple bottom app-search section instead. Reuse the existing
+field, overlay and event-driven renderer. Use the installed AppsFolder catalog,
+read off the UI thread, never execute query text. Bare Windows tap replaces Start
+only while this process runs; preserve Windows combinations through ordered
+replay after returning foreground focus. No new Cargo features/dependencies or
+additional rendered windows. See APP_SEARCH.md for acceptance and owner checks.
+
+2026-11-27 - STOP app-search slice on existing edge-coverage assertion failure.
+Bottom reveal now covers the unrelated right-edge fixture sample. Preserve the
+assertion; do not ship or label a new build validated. Native/idle/preview/legacy
+and fresh release remain pending. Wallpaper-blur work stays on hold. Full result
+and reproducible blocking test in APP_SEARCH.md.
+
+2026-11-27 - Owner authorized narrow app-search geometry repair, unchanged
+assertion, 300ms edge dwell blocked by covering windows/revealed taskbar, native
+quit/Escape safety and keyboard-hook hardening. Owner additionally approved a
+bounded two-event native forward for the first Win chord, no keystroke queue or
+logging. That rewrite remains pending. Repair attempt STOPPED: geometry test
+1 passed/3 failed; split window pieces violate unique lifecycle order and the
+cross-edge guard narrows the 640-DIP centered search span. No assertions or
+baselines changed. Remaining gates/release not run; see APP_SEARCH.md.
+
+2026-11-27 - Owner-authorized geometry repair passes unchanged gates. Give split
+window coverage a real creation_id plus deterministic piece_index and sort/validate
+that full tuple. Legacy constructors use index0. Preserve every assertion and
+window budget. Remove blend-radius inflation from search's cross-edge guard;
+horizontal actual-rail guard is symmetric and actual depth follows growth.
+Native synthetic span log confirms640x300 has60/60-DIP insets. CPU8/GPU8 frozen
+comparisons byte-identical after fresh offline release. Record mask-key approach
+as proposal only: native Win-down/chords pass, fixed bare-release mask batch,
+no enablement until native ordering/Start and failure gates pass. Broader hook
+safety and300ms/taskbar-aware dwell are still pending, not declared complete.
+Evidence, exact build command/hash, file list: APP_SEARCH_REPAIR_REPORT.md.
+
+2026-11-27 - Owner requested proper search icons, focused input with caret, and
+95% border. Use original enumerated Shell item for namespace artwork, retaining
+existing icon decoder/resource ownership and bounded off-UI worker. Input focus
+is actual foreground/keyboard focus, not cosmetic unconditional selection.
+Choose a steady caret to preserve static idle0/0; no blink timer or key logging.
+Set95% explicitly in config/awl.toml; do not enable wallpaper blur or rewrite
+legacy parser default/assertions/prototype profiles. Native artwork64/64;
+workspace/format/native idle/CPU8/GPU8/fresh offline release pass. No assertion,
+threshold, baseline, dependency or Windows feature changes; Git read-only.
+Stop/report for this slice. See APP_SEARCH_VISUAL_FIX.md.
+
+2026-11-27 - Owner authorized search row/actions/motion changes and explicitly
+approved the input-eye Hidden apps view for restoring entries. Use independent
+heart/eye hitboxes from shared row geometry; no app launch from those actions.
+Favorite-first ranking and hidden filtering use stable AUMID/canonical target;
+persist choices only in Rust dev local prefs, no query history. Filled hearts
+and slashed eyes convey states. Taller52/48-DIP rows;36-scalar name cap plus
+pixel ellipsis. Remove only focus outline, retain fill/caret. Reuse shared hover
+lead/trail/amplitude tuning;<=180ms settle and dt0 reversal continuity tested.
+All slice gates passed, including byte-identical CPU8/GPU8 and fresh offline
+release. Stop/report; no new dependency/feature or baseline/assertion changes.
+Details: APP_SEARCH_FAVORITES.md. No Git writes.
+
+2026-11-27 - Owner requested opaque border, gentler search hover, animated
+favorite/hide and short app descriptions. Set normal tint1.0; use82/18 border/hover
+blend. Keep hidden apps logically excluded immediately; animate only outgoing
+noninteractive decorations and live row geometry, with bounded finite icon and
+row transitions. Read descriptions locally/off UI; no fabricated marketing text.
+AppsFolder alone exposed0/183 useful strings, so add bounded Start-menu shortcut
+comments/local target properties, unambiguous names only; final77/183. No web
+queries for app identities, settings writes or new features/dependencies. Cache
+fitted labels to avoid repeated measurement during motion. All slice gates pass;
+stop/report. APP_SEARCH_POLISH.md contains evidence/build/file list. Git read-only.
+
+2026-11-28 - Owner requested automatic typing focus for both search opening paths
+and pointer-leave dismissal only for bottom-edge sessions. Retain a per-session
+opening source, use shared global fitted bounds for leave/outside/activation,
+and never replace an open keyboard session through later edge contact. Reuse
+native move/leave wakes; no idle polling or new hook. Allow native mouse
+activation only during search, attempt foreground focus immediately plus once
+deferred, show generic click hint if denied; no forced foreground tricks.
+Existing focus-loss/Escape dismissal retained. New tests cover source policy,
+four DPIs, offsets, odd physical widths, native focus/text/capture cleanup.
+All narrow-slice gates pass: workspace178, format, native idle0/0, fresh offline
+release, CPU8/GPU8/pre-blur CPU8 byte identity. Owner physical checks pending.
+No assertions/baselines/dependencies/features changed; Git read-only. Stop/report.
+APP_SEARCH_ENTRY.md. Existing hook safety, dwell and blur work stays pending.
+
+2026-11-28 - Owner requested app-search wheel scrolling, chronological favorite
+order and downward filtered-result reflow with bounce. Draft preserves existing
+JSON array order and appends newly favorited identities; old click chronology
+cannot be recovered from previously sorted files. Bottom alignment plus immediate
+reflow fails the retained departing-decoration hit assertion in first core gate.
+STOP without changing assertion or running later gates/release. Proposed next
+repair: finish departure fade before downward landing motion; retain continuous
+retarget and finite settle. APP_SEARCH_SCROLL.md records failure and changed files.
+
+2026-11-28 - Owner requested sideways removal followed by downward landing and
+content-fit section height. Draft80ms side exit/110ms drop; hold height and live
+row movement during exit, use animated bounds for section depth/reserve and
+dismissal. First amended core gate10pass/1fail; all retained tests pass. New
+exact zero-time reversal test exposes ~0.000061px rounding from polynomial at
+t=0. STOP without changing assertion. Propose return current value on dt<=0;
+no repair after failure. No later gates/new release or Git writes.
+
+2026-11-28 - Owner authorized preserving exact position at zero elapsed time.
+RowEase returns existing active state without polynomial evaluation for dt<=0;
+exact reversal assertion stays unchanged and passes. Retain80ms side exit then
+110ms landing bounce/content-fit resize, with fixed nominal texture capacity
+and animated bounds shared by shape/reserve/input. Final gates pass: core11,
+workspace182/69ignored, format, native focus/text/capture, fitted preview/stable
+IDs/zero rebuilds+empty commits,10s idle0/0, fresh offline release and CPU8/GPU8/
+pre-blur CPU8 byte identity. Privacy-reviewed generated-only preview. No changes
+to baselines/assertions/dependencies/features; Git read-only. Stop for owner
+verification. APP_SEARCH_SCROLL.md. Existing older hook/dwell/blur work pending.
+
+2026-11-28 - Owner requested matching reference drop/bounce and resize. Reviewed
+clip before tuning: panel-top overshoot and springy row landing, fixed input.
+Use60ms side exit,150ms finite normalized damped response for rows and panel top;
+no idle spring tail. Side exit gates downward collapse; upward page replacement
+can move concurrently. Clamp visible top against live rows to prevent clipping.
+Exact zero-time position and all existing assertions retained. Core12/workspace
+183pass69ignored, format, native motion+fit+focus/cleanup/stable surfaces/idle0/0,
+fresh release and CPU8/GPU8/pre-blur CPU8 byte identity pass. Generated-only preview
+privacy-reviewed. No dependency/feature/baseline/Git writes. Stop for owner visual
+comparison; no claim of exact source-curve equivalence. APP_SEARCH_REFERENCE.md.
+
+2026-11-28 - Owner reported Win/edge search focus depending on prior session.
+Repair local focus lifecycle rather than retain old focus: apply NOACTIVATE
+changes with FRAMECHANGED; acquire foreground before SetFocus; clear local focus
+on end. Always one session-tagged post-opening verification and follow native
+WM_ACTIVATE/WM_SETFOCUS. Reject stale focus-loss/retry/result events so a reopened
+session is not controlled by the prior one. No injected activation keys, input
+attachment, polling or new timer. OS foreground denial remains an honest generic
+click hint. New native visible/hidden/no-retained-focus/opening-reset/stale-request
+regression passes; workspace183/70ignored, format, original focus+capture,3-cycle
+unarmed teardown, native motion/fit/idle0/0, new offline release and CPU8/GPU8/
+pre-blur CPU8 byte identity pass. Same-thread synthetic native tests do not prove
+all cross-process hardware permissions. Stop for owner check. No assertions,
+baselines, dependencies/features or Git writes. APP_SEARCH_REFOCUS.md.
+
+2026-11-28 - Owner requested custom app descriptions and full default app search.
+Use versioned editable JSON beside selected config, parsed in app layer through
+existing catalog worker callback; reuse existing serde_json dependency. Bound
+file/entries/text; preserve invalid edits, use metadata+generic warning on error.
+Update description revision for label caches. Blank/loading uses full height and
+default favorites-then-alphabetical list; resize only on nonblank queries. Existing
+fit-only fixture explicitly enters a query; assertions unchanged. Core13/workspace
+188pass70ignored/format/native fit+custom text/native motion+idle0/0 pass. Native
+focus gate fails unchanged assertion: Native focus refused on dedicated fixture.
+Focus implementation untouched; exact cause not established. STOP without retry,
+repair or later gates/new release. Propose bounded focus acquisition investigation.
+APP_SEARCH_DESCRIPTIONS.md. No dependency/features/baseline or Git writes.
+
+2026-11-28 - OWNER DECISION: native_search_focus_for_both_origins and
+native_search_reopen_without_retained_focus are OWNER-RUN gates in a normal
+interactive session. Owner reports both PASS: origins=2 text_route=foreground_window
+capture_cleanup=true interception=false; origins=2 scenarios=4 retained_focus=false
+deferred_reacquire=true stale_retry_ignored=true. The prior sandbox refusal was
+environmental, not a product regression. Focus gate CLOSED for this custom-
+descriptions/default-list slice. Keep assertions unchanged; do not rerun these
+foreground gates in the sandbox or turn them into unarmed-hook certification.
+Continue authorized order: new offline release, CPU8/GPU8 identity, generated-only
+privacy-reviewed preview, keyboard/dwell/safety audit and owner checklist.

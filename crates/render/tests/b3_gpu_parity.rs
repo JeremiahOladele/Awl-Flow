@@ -59,6 +59,7 @@ fn production_pixel_shader_matches_cpu_field_on_frozen_fixture_grid() {
             let windows = vec![
                 WindowBite {
                     creation_id: 1,
+                    piece_index: 0,
                     x0: 90.,
                     y0: -5.,
                     x1: 330.,
@@ -66,6 +67,7 @@ fn production_pixel_shader_matches_cpu_field_on_frozen_fixture_grid() {
                 },
                 WindowBite {
                     creation_id: 2,
+                    piece_index: 0,
                     x0: 260.,
                     y0: 220.,
                     x1: 610.,
@@ -84,6 +86,7 @@ fn production_pixel_shader_matches_cpu_field_on_frozen_fixture_grid() {
                     .with_straight_edge_guard()
                     .without_rects(vec![WindowBite {
                         creation_id: 99,
+                        piece_index: 0,
                         x0: 500.,
                         y0: 40.,
                         x1: 550.,

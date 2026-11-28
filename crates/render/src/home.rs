@@ -1,6 +1,6 @@
 use super::*;
 impl Renderer {
-    fn ui_color(&self, value: f32, alpha: f32) -> D2D1_COLOR_F {
+    pub(super) fn ui_color(&self, value: f32, alpha: f32) -> D2D1_COLOR_F {
         let c = self.effective_theme().shade(value);
         D2D1_COLOR_F {
             r: c[0],
@@ -9,7 +9,7 @@ impl Renderer {
             a: alpha,
         }
     }
-    fn hover_color(&self, alpha: f32) -> D2D1_COLOR_F {
+    pub(super) fn hover_color(&self, alpha: f32) -> D2D1_COLOR_F {
         let c = self.effective_theme().hover;
         D2D1_COLOR_F {
             r: c[0],
@@ -262,6 +262,14 @@ impl Renderer {
         }
     }
     pub(crate) fn home_intersects(&self, band: Rect) -> bool {
+        if self.app_search.as_ref().is_some_and(|v| {
+            v.bounds[0] < band.right() as f32
+                && v.bounds[2] > band.x as f32
+                && v.bounds[1] < band.bottom() as f32
+                && v.bounds[3] > band.y as f32
+        }) {
+            return true;
+        }
         self.quick_controls.as_ref().is_some_and(|v| {
             v.bounds[0] < band.right() as f32
                 && v.bounds[2] > band.x as f32

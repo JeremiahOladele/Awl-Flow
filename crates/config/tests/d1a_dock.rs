@@ -44,6 +44,7 @@ fn bottom_and_left_use_shared_contour_and_push_target() {
         let [x0, y0, x1, y1] = bar;
         let taskbar = WindowBite {
             creation_id: 1,
+            piece_index: 0,
             x0,
             y0,
             x1,

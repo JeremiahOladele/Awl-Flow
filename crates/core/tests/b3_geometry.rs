@@ -28,6 +28,7 @@ fn section(v: &Value) -> Section {
 fn window(v: &Value) -> WindowBite {
     WindowBite {
         creation_id: 1,
+        piece_index: 0,
         x0: v["x0"].as_f64().unwrap(),
         y0: v["y0"].as_f64().unwrap(),
         x1: v["x1"].as_f64().unwrap(),
@@ -107,6 +108,7 @@ fn multiple_windows_choose_tightest_clearance_and_recover_for_all_edges() {
         let rect = |id, clear| match e {
             Edge::Top => WindowBite {
                 creation_id: id,
+                piece_index: 0,
                 x0: 150.,
                 x1: 250.,
                 y0: clear + 14.,
@@ -114,6 +116,7 @@ fn multiple_windows_choose_tightest_clearance_and_recover_for_all_edges() {
             },
             Edge::Bottom => WindowBite {
                 creation_id: id,
+                piece_index: 0,
                 x0: 150.,
                 x1: 250.,
                 y0: 0.,
@@ -121,6 +124,7 @@ fn multiple_windows_choose_tightest_clearance_and_recover_for_all_edges() {
             },
             Edge::Right => WindowBite {
                 creation_id: id,
+                piece_index: 0,
                 x0: 0.,
                 x1: 960. - clear - 14.,
                 y0: 150.,
@@ -128,6 +132,7 @@ fn multiple_windows_choose_tightest_clearance_and_recover_for_all_edges() {
             },
             Edge::Left => WindowBite {
                 creation_id: id,
+                piece_index: 0,
                 x0: clear + 14.,
                 x1: 900.,
                 y0: 150.,
@@ -150,6 +155,7 @@ fn margin_overlap_is_inclusive_and_nonoverlapping_windows_do_not_push() {
     let s = nominal(Edge::Top);
     let mut w = WindowBite {
         creation_id: 1,
+        piece_index: 0,
         x0: 314.,
         x1: 400.,
         y0: 30.,

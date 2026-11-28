@@ -138,6 +138,9 @@ unsafe extern "system" fn window_proc(
     if message == WM_COPYDATA {
         return unsafe { wallpaper_switch::message(lparam) };
     }
+    if app_search::message(hwnd, message, wparam, lparam) {
+        return LRESULT(0);
+    }
     pointer::record(hwnd, message, wparam, lparam);
     clock::message(hwnd, message);
     wallpaper::changed(message);
@@ -178,7 +181,11 @@ unsafe extern "system" fn window_proc(
             }
             LRESULT(0)
         }
-        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+        WM_MOUSEACTIVATE => LRESULT(if app_search::active_window(hwnd) {
+            MA_ACTIVATE
+        } else {
+            MA_NOACTIVATE
+        } as isize),
         WM_CLOSE => {
             unsafe {
                 PostQuitMessage(0);
@@ -1121,3 +1128,7 @@ pub mod wallpaper;
 mod wallpaper_capture;
 pub mod wallpaper_still;
 pub mod wallpaper_switch;
+
+pub mod app_search;
+
+pub mod app_catalog;

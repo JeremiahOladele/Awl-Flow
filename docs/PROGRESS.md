@@ -1256,3 +1256,145 @@ injected recoveries, marked 10s idle 0/0, one texture update = one redraw passed
 Fresh offline release built in target/wallpaper-still-blur-build, NOT accepted.
 Default profile remains feature-off. Full evidence, memory, changed files and
 inspection-only run command: WALLPAPER_BLUR_PROTOTYPE.md.
+
+2026-11-27 — Bounded legacy investigation COMPLETE. Cause was omitted window
+fixture in the prior comparison command, not a blur-disabled rendering change.
+Diff: 11,364 pixels in bottom region (221,639)-(857,664), max BGRA 45/37/24/255.
+Both retained pre-blur and current compiled-disabled binaries exactly reproduce
+baseline when the frozen window input is supplied. Fresh offline build in
+legacy-disabled-investigation-build passes CPU 8/8 and GPU 8/8; extra pre-blur CPU
+control 8/8. Baselines/thresholds untouched. Only runner/docs changed. Stop here;
+stronger blur and the owner's amended prototype requirements are next stage.
+
+2026-11-27 - Bottom app search IN PROGRESS / STOPPED at workspace gate. Owner
+placed wallpaper-blur amendments on hold. Implemented existing-field bottom
+panel, installed AppsFolder worker, native text input and Windows tap/chord
+routing. Targeted core 4/4; format passes. Workspace first binary suite 18 passed,
+1 failed, 15 ignored: unchanged shell_geometry.rs:190 assertion, bottom reveal
+unexpectedly covers right-edge sample (edge=2/open=true/sample=1). No assertion
+or threshold changes. Native/preview/legacy/release gates NOT run after failure;
+no new owner build. See APP_SEARCH.md for reproduction, files and pending checks.
+
+2026-11-27 - App-search narrow repair attempted, NOT accepted. Geometry rerun
+1 passed/3 failed: original edge test and pair matrix reject duplicate lifecycle
+IDs on split window pieces; exact span test detects left boundary90.8 vs60 at
+640x300. STOP under project gate rule; no safety rewrite, remaining gates,
+preview or release. Owner approved bounded first-chord forwarding; recorded for
+next repair. App-search source is not an owner-ready build. See APP_SEARCH.md.
+
+2026-11-27 - Narrow app-search geometry repair COMPLETE for this checkpoint.
+Unique tuple order keys for split windows; centered640x300 span[60,580], equal
+60-DIP insets; all assertions unchanged. Geometry4/4; workspace171 pass/65ignored;
+format pass; native unarmed hook3cycles, stable search surfaces/0rebuilds/0empty
+commits,10s static idle0presents/0commits; synthetic preview privacy reviewed.
+Fresh offline release target/app-search-repair2-build passes CPU8/GPU8 byte identity
+plus8 pre-blur CPU controls. No baseline/threshold/Cargo feature changes; Git
+read-only. Mask-key proposal only, not implemented; broader keyboard safety and
+300ms/taskbar dwell remain pending. Stop/report. APP_SEARCH_REPAIR_REPORT.md.
+
+2026-11-27 - App-search visual fix COMPLETE for authorized slice. Extract icons
+from original AppsFolder shell item before identifier fallbacks; native64/64
+original-item icons, no personal exports. Input focus colors/outline, readable
+placeholder and steady clipped caret;95% border in normal config. Workspace171
+pass/66ignored, format pass; native stable surfaces/0rebuilds/0empty commits,
+10s idle0/0; reviewed synthetic preview; fresh offline app-search-visual-build;
+CPU8/GPU8 byte-identical plus8 pre-blur CPU controls. Stop/report. No new Cargo
+feature/dependency/assertion/baseline changes; no Git writes. Pending keyboard
+hardening/dwell is unchanged. Evidence/run command: APP_SEARCH_VISUAL_FIX.md.
+
+2026-11-27 - Search favorites/hidden/hover slice COMPLETE for owner verification.
+Borderless focus fill/caret; taller rows; max36 chars thenellipsis; animated
+stretching selection; independent heart/eye clicks; favorite-first results;
+hidden apps removed from normal search; approved Hidden apps view restores.
+Favorite/hidden stable identities persisted in Awl-Rust-Dev local preferences,
+no query history; replacement/save-failure rollback tested. Workspace175pass,
+66ignored; format/native motion/10s idle0/0/synthetic privacy review pass; fresh
+offline search-favorites-build; CPU8/GPU8 byte identity plus8 pre-blur CPU controls.
+No assertion/threshold/baseline/dependency/feature changes, Git read-only.
+Stop/report. APP_SEARCH_FAVORITES.md. Prior keyboard/dwell safety remains pending.
+
+2026-11-27 - Opaque border/search polish COMPLETE for owner verification.
+Full border opacity1.0, subtle18% hover blend; smooth favorite/eye state, pulse,
+fading noninteractive departing rows and remaining-row reflow. Local app
+subtitles under raised names; blank metadata leaves title centered. Bounded
+read-only Start-menu fallback improves useful descriptions0/183→77/183; no
+names/text exported. Workspace177pass/67ignored; format/native animation/stable
+surfaces/10s idle0/0/synthetic privacy preview pass. Fresh offline
+search-polish-build passes CPU8/GPU8 byte identity plus8 pre-blur CPU controls.
+No baseline/assertion/dependency/feature changes; Git read-only. Stop/report.
+Evidence/limits/command/hash: APP_SEARCH_POLISH.md. Older keyboard/dwell work
+remains pending, not certified by this visual slice.
+
+2026-11-28 - Search focus/opening-source slice COMPLETE for owner verification.
+Both origins request focus; bottom-edge sessions close on pointer exit; Win
+sessions remain until explicit dismissal/existing focus-loss. Edge contact cannot
+replace an open session on another monitor. Shared global physical retention and
+activation bounds avoid fractional-DPI instant close. Native activation enabled
+only during search; one deferred focus attempt, generic click hint on refusal;
+owned pointer capture released on close. Workspace178pass/68ignored, format,
+native focus/text/cleanup, native motion/stable IDs/10s idle0/0 all pass. New
+offline search-entry-build and CPU8/GPU8/pre-blur CPU8 byte identity pass.
+Physical owner checks remain NOT RUN; no hook rewrite or dwell changes.
+Report/build hash/command/file list: APP_SEARCH_ENTRY.md. Stop/report. Git read-only.
+
+2026-11-28 - Search scroll/favorite order/downward drop IN PROGRESS; STOP at
+first core gate. Working changes bottom-align filtered rows and use finite
+landing overshoot; native wheel route and insertion-order preference storage
+also drafted. Existing ghost-hit assertion fails: surviving row moves over
+departing decoration during fade (Some(0), expected None). 7 pass/1 fail.
+No assertion/baseline changes. Stop; full gates and new release NOT RUN.
+Propose staged fade then drop; APP_SEARCH_SCROLL.md. Prior search-entry build
+remains the last validated release. Git read-only.
+
+2026-11-28 - Owner amended search removal to rapid side exit then drop; resize
+section to content. Draft80ms exit/110ms drop, hold survivors/height during exit,
+shared animated view/depth/reserve/retention. First amended core gate10pass/1fail;
+all eight existing tests now pass. New exact dt0 reversal assertion fails by
+~0.000061px due to back-ease polynomial rounding. STOP; propose preserve value
+without recomputing for dt<=0. Assertion unchanged. No later gates/release run.
+APP_SEARCH_SCROLL.md records evidence and unfinished files. Git read-only.
+
+2026-11-28 - Authorized zero-time repair COMPLETE; combined scroll/order/side-exit/
+content-fit slice ready for owner verification. Preserve RowEase position when
+dt<=0, unchanged exact-equality assertion passes.80ms side exit then110ms finite
+drop/bounce; animated bounds shared with section depth/reserve/retention. Wheel
+scrolling, partial deltas and saved favorite order/refavorite append tested.
+Core11pass; workspace182pass/69ignored; format/native focus+capture/native fit
+sequence/stable IDs/zero rebuilds+empty commits/10s idle0/0 pass. Generated-only
+six-frame preview privacy-reviewed. Fresh offline search-fit-build; CPU8/GPU8 and
+pre-blur CPU8 byte identity pass, receipt matches release hash. Physical owner
+checks remain open. No baselines/assertions/features/dependencies or Git writes.
+Stop/report. APP_SEARCH_SCROLL.md contains command/hash/files/limits.
+
+2026-11-28 - Reference search landing/resize tuning COMPLETE for owner comparison.
+Reviewed provided42-frame30fps clip;60ms side exit then150ms finite normalized
+damped row/panel-top response with overshoot/rebound/exact settle. Input anchored;
+live-row clipping guarded; exact dt0 position preserved. Core12/workspace183pass
+69ignored; format/native fit+motion/stable IDs/no rebuilds or empty commits/10s
+idle0/0/native focus+cleanup pass. Privacy-reviewed generated-only preview.
+Fresh offline search-reference-build passes CPU8/GPU8/pre-blur CPU8 byte identity;
+receipt hash verified. Assertions/baselines unchanged. Git read-only. Stop/report
+for visual owner judgment. APP_SEARCH_REFERENCE.md includes files/build/command.
+
+2026-11-28 - Search reopen-focus repair COMPLETE for owner verification. Explicit
+foreground/local focus acquisition, apply style cache changes, clear local focus
+on close; always one deferred per-session verification, native activation/focus
+notifications and generation-tagged stale-event rejection. New native no-retained-
+focus4-scenario/8-open regression passes. Original focus/text/capture and unarmed
+hook teardown3cycles pass. Workspace183pass/70ignored, format, native motion/fit/
+stable IDs/zero rebuilds+empty commits/10s idle0/0 pass. New offline
+search-refocus-build and CPU8/GPU8/pre-blur CPU8 byte identity pass, hash verified.
+Owner physical Win/edge across apps remains open; no foreground policy bypass.
+All assertions/baselines unchanged; no features/dependencies or Git writes.
+Stop/report. APP_SEARCH_REFOCUS.md includes command/hash/files/limits.
+
+2026-11-28 - Custom descriptions/default-list slice IN PROGRESS; STOP at native
+focus gate. Working JSON description database and query-only size policy in place.
+Core13/workspace188pass70ignored, format, native generated subtitle/default-to-
+filtered fixture and native motion/idle0/0 pass with stable IDs/no rebuilds+empty
+commits. Original native focus test fails unchanged assertion at platform
+app_search.rs:517 (Native focus refused on dedicated fixture). Exact cause unknown;
+focus logic unchanged this slice. No retry, new release or legacy run. Owner
+verification build remains search-refocus-build (does not include new features).
+APP_SEARCH_DESCRIPTIONS.md records changes, editable database format and STOP.
+No Git/dependency/feature/baseline changes.

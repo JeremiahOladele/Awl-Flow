@@ -1,0 +1,1128 @@
+//! Installed-app ranking and shared bottom-section geometry.
+use crate::{Edge, Rect, Section, ui_motion::Ease};
+pub const ID: &str = "__awl_app_search";
+pub const WIDTH: f32 = 520.;
+pub const ROW_PITCH: f32 = 52.;
+pub const ROW_HEIGHT: f32 = 48.;
+pub const NAME_LIMIT: usize = 36;
+pub const ROW_EXIT_SECONDS: f64 = 0.06;
+pub const ROW_DROP_SECONDS: f64 = 0.15;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenOrigin {
+    Keyboard,
+    Edge,
+}
+pub fn edge_candidate(entries: u32, monitors: usize, already_open: bool) -> Option<usize> {
+    if already_open {
+        None
+    } else {
+        (0..monitors).find(|i| entries & 1u32.checked_shl(*i as u32).unwrap_or(0) != 0)
+    }
+}
+impl OpenOrigin {
+    pub fn closes_on_leave(self, bounds: [f32; 4], point: [f32; 2]) -> bool {
+        self == Self::Edge && !contains(bounds, point[0], point[1])
+    }
+}
+/// Full fitted section footprint, shared by leave and outside-click retention.
+pub fn panel_bounds(bounds: Rect, dpi: u32) -> [f32; 4] {
+    let scale = dpi as f32 / 96.;
+    let [width, height] = dimensions(bounds.width as f32 / scale, bounds.height as f32 / scale);
+    let left = bounds.x as f32 + (bounds.width as f32 - width * scale) / 2.;
+    [
+        left,
+        bounds.bottom() as f32 - height * scale,
+        left + width * scale,
+        bounds.bottom() as f32,
+    ]
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowPaint {
+    pub index: usize,
+    pub rect: [f32; 4],
+    pub opacity: f32,
+    pub favorite: f32,
+    pub hidden: f32,
+    pub pulse: f32,
+}
+// Finite damped landing: overshoot, rebound, exact settle; no idle spring tail.
+fn landing(t: f32) -> f32 {
+    let response = |t: f32| 1. - (-6. * t).exp() * ((10. * t).cos() + 0.6 * (10. * t).sin());
+    response(t) / response(1.)
+}
+#[derive(Clone, Copy)]
+struct RowEase {
+    value: f32,
+    from: f32,
+    target: f32,
+    elapsed: f64,
+}
+impl RowEase {
+    fn new(value: f32) -> Self {
+        Self {
+            value,
+            from: value,
+            target: value,
+            elapsed: ROW_DROP_SECONDS,
+        }
+    }
+    fn target(&mut self, value: f32) {
+        if self.target != value {
+            self.from = self.value;
+            self.target = value;
+            self.elapsed = 0.;
+        }
+    }
+    fn advance(&mut self, dt: f64) -> bool {
+        if self.elapsed >= ROW_DROP_SECONDS {
+            return false;
+        }
+        if dt <= 0. {
+            return true;
+        }
+        self.elapsed = (self.elapsed + dt.max(0.)).min(ROW_DROP_SECONDS);
+        let eased = landing((self.elapsed / ROW_DROP_SECONDS) as f32);
+        self.value = if self.elapsed >= ROW_DROP_SECONDS {
+            self.target
+        } else {
+            self.from + (self.target - self.from) * eased
+        };
+        self.elapsed < ROW_DROP_SECONDS
+    }
+}
+struct MovingRow {
+    rect: [RowEase; 4],
+    opacity: Ease,
+    favorite: Ease,
+    hidden: Ease,
+    pulse: Option<f64>,
+    departure: f64,
+}
+#[derive(Default)]
+pub struct RowMotion {
+    rows: std::collections::BTreeMap<usize, MovingRow>,
+    top: Option<RowEase>,
+}
+impl RowMotion {
+    pub fn click(&mut self, index: usize, hidden: Option<bool>) {
+        if let Some(row) = self.rows.get_mut(&index) {
+            row.pulse = Some(0.);
+            if let Some(hidden) = hidden {
+                row.hidden.target(if hidden { 1. } else { 0. });
+            }
+        }
+    }
+    pub fn update(&mut self, view: &mut View, dt: f64) -> bool {
+        let mut active = false;
+        // Side-exit precedes downward collapse. Upward page replacement can
+        // move concurrently so wheel scrolling does not acquire a pause.
+        let dropping = self
+            .top
+            .as_ref()
+            .is_some_and(|top| view.bounds[1] > top.value)
+            || view.rows.iter().any(|(index, rect)| {
+                self.rows
+                    .get(index)
+                    .is_some_and(|row| rect[1] > row.rect[1].value)
+            });
+        let wait = self
+            .rows
+            .iter()
+            .filter(|(index, row)| {
+                row.opacity.value > 0. && !view.rows.iter().any(|(i, _)| i == *index)
+            })
+            .map(|(_, row)| (ROW_EXIT_SECONDS - row.departure).max(0.))
+            .fold(0., f64::max);
+        let wait = if dropping { wait } else { 0. };
+        let move_dt = (dt.max(0.) - wait).max(0.);
+        let top = self.top.get_or_insert_with(|| RowEase::new(view.bounds[1]));
+        top.target(view.bounds[1]);
+        active |= top.advance(move_dt);
+        view.bounds[1] = top.value;
+        for (index, rect) in &view.rows {
+            let favorite = view.favorites.contains(index);
+            let row = self.rows.entry(*index).or_insert_with(|| MovingRow {
+                rect: rect.map(RowEase::new),
+                opacity: Ease::new(0., ROW_EXIT_SECONDS),
+                favorite: Ease::new(if favorite { 1. } else { 0. }, 0.16),
+                hidden: Ease::new(if view.hidden_view { 1. } else { 0. }, 0.16),
+                pulse: None,
+                departure: 0.,
+            });
+            // On rapid query reversal, resume from the last painted side offset.
+            if row.departure > 0. {
+                let t = (row.departure / ROW_EXIT_SECONDS).min(1.) as f32;
+                let offset = (1. - (1. - t).powi(3))
+                    * (row.rect[2].value - row.rect[0].value + 24. * view.scale);
+                for edge in [0, 2] {
+                    row.rect[edge] = RowEase::new(row.rect[edge].value + offset);
+                }
+                row.departure = 0.;
+            }
+            for (edge, target) in row.rect.iter_mut().zip(rect) {
+                edge.target(*target);
+            }
+            row.opacity.target(1.);
+            row.favorite.target(if favorite { 1. } else { 0. });
+            row.hidden.target(if view.hidden_view { 1. } else { 0. });
+        }
+        let mut paint = Vec::new();
+        for (index, row) in &mut self.rows {
+            let present = view.rows.iter().any(|(i, _)| i == index);
+            if !present {
+                row.opacity.target(0.);
+                row.departure = (row.departure + dt.max(0.)).min(ROW_EXIT_SECONDS);
+            }
+            if present {
+                for edge in &mut row.rect {
+                    active |= edge.advance(move_dt);
+                }
+            }
+            active |= row.opacity.advance(dt);
+            active |= row.favorite.advance(dt);
+            active |= row.hidden.advance(dt);
+            let pulse = if let Some(time) = &mut row.pulse {
+                *time = (*time + dt.max(0.)).min(0.18);
+                if *time >= 0.18 {
+                    row.pulse = None;
+                    0.
+                } else {
+                    active = true;
+                    (*time as f32 / 0.18 * std::f32::consts::PI).sin()
+                }
+            } else {
+                0.
+            };
+            let mut rect = row.rect.map(|e| e.value);
+            if !present {
+                let t = (row.departure / ROW_EXIT_SECONDS) as f32;
+                let offset = (1. - (1. - t).powi(3)) * (rect[2] - rect[0] + 24. * view.scale);
+                rect[0] += offset;
+                rect[2] += offset;
+            }
+            if row.opacity.value > 0. {
+                paint.push(RowPaint {
+                    index: *index,
+                    rect,
+                    opacity: row.opacity.value,
+                    favorite: row.favorite.value,
+                    hidden: row.hidden.value,
+                    pulse,
+                });
+            }
+            if let Some((_, r)) = view.rows.iter_mut().find(|(i, _)| i == index) {
+                *r = rect;
+            }
+        }
+        self.rows.retain(|index, row| {
+            row.opacity.value > 0. || view.rows.iter().any(|(i, _)| i == index)
+        });
+        // A strong resize rebound must keep every live row inside the section.
+        if let Some(first_top) = view.rows.iter().map(|(_, r)| r[1]).min_by(f32::total_cmp) {
+            view.bounds[1] = view.bounds[1].min(first_top - 12. * view.scale);
+        }
+        // Departing decorations paint first; they never become hit/launch targets.
+        paint.sort_by_key(
+            |r| match view.rows.iter().position(|(i, _)| *i == r.index) {
+                Some(position) => (1, usize::MAX - position),
+                None => (0, 0),
+            },
+        );
+        view.paint_rows = Some(paint);
+        active
+    }
+}
+pub fn display_name(name: &str) -> String {
+    if name.chars().count() <= NAME_LIMIT {
+        name.to_owned()
+    } else {
+        format!("{}...", name.chars().take(NAME_LIMIT).collect::<String>())
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Launch(usize),
+    Favorite(usize),
+    Hide(usize),
+    HiddenView,
+}
+pub fn buttons(row: [f32; 4], scale: f32) -> [[f32; 4]; 2] {
+    let y = (row[1] + row[3]) / 2.;
+    [
+        [
+            row[2] - 72. * scale,
+            y - 18. * scale,
+            row[2] - 38. * scale,
+            y + 18. * scale,
+        ],
+        [
+            row[2] - 38. * scale,
+            y - 18. * scale,
+            row[2] - 4. * scale,
+            y + 18. * scale,
+        ],
+    ]
+}
+pub fn rank_flags(
+    names: &[String],
+    query: &str,
+    favorites: &[bool],
+    hidden: &[bool],
+    show_hidden: bool,
+) -> Vec<usize> {
+    let mut rows = rank(names, query);
+    rows.retain(|i| hidden.get(*i).copied().unwrap_or(false) == show_hidden);
+    rows.sort_by_key(|i| !favorites.get(*i).copied().unwrap_or(false));
+    rows
+}
+#[derive(Default)]
+pub struct Highlight {
+    edges: Option<[Ease; 4]>,
+    target: Option<[f32; 4]>,
+}
+impl Highlight {
+    pub fn update(
+        &mut self,
+        target: Option<[f32; 4]>,
+        scale: f32,
+        dt: f64,
+    ) -> (Option<[f32; 4]>, bool) {
+        use crate::ui_motion::{
+            HOVER_LEAD_SECONDS, HOVER_STRETCH_CAP_DIP, HOVER_STRETCH_GAIN, HOVER_TRAIL_SECONDS,
+        };
+        let Some(rect) = target else {
+            *self = Self::default();
+            return (None, false);
+        };
+        if self.edges.is_none() {
+            self.edges = Some(rect.map(|v| Ease::new(v, 0.18)));
+        }
+        if self.target != Some(rect) {
+            let old = self.edges.as_ref().unwrap();
+            let down = rect[1] + rect[3] > old[1].value + old[3].value;
+            let next = std::array::from_fn(|i| {
+                let duration = if (i == 1 && !down) || (i == 3 && down) {
+                    HOVER_LEAD_SECONDS
+                } else {
+                    HOVER_TRAIL_SECONDS
+                };
+                let mut e = Ease::new(old[i].value, duration);
+                e.target(rect[i]);
+                e
+            });
+            self.edges = Some(next);
+            self.target = Some(rect);
+        }
+        let edges = self.edges.as_mut().unwrap();
+        let mut active = false;
+        for e in edges.iter_mut() {
+            active |= e.advance(dt);
+        }
+        let mut r = edges.map(|e| e.value);
+        let extension = (r[3] - r[1] - ROW_HEIGHT * scale).max(0.);
+        let extra =
+            ((extension * HOVER_STRETCH_GAIN).min(HOVER_STRETCH_CAP_DIP * scale) - extension) / 2.;
+        r[1] -= extra;
+        r[3] += extra;
+        (Some(r), active)
+    }
+}
+#[derive(Debug, PartialEq)]
+pub enum KeyRoute {
+    Pass,
+    Block,
+    Toggle,
+    Replay { keys: Vec<(u16, bool)>, start: bool },
+}
+pub struct WinKeys {
+    held: Option<u16>,
+    chord: bool,
+    tap: bool,
+    replay: bool,
+    keys: [bool; 256],
+}
+impl Default for WinKeys {
+    fn default() -> Self {
+        Self {
+            held: None,
+            chord: false,
+            tap: false,
+            replay: false,
+            keys: [false; 256],
+        }
+    }
+}
+impl WinKeys {
+    pub fn event(&mut self, vk: u16, down: bool, modified: bool) -> KeyRoute {
+        if vk == 0x5b || vk == 0x5c {
+            if down {
+                if self.held.is_none() {
+                    self.held = Some(vk);
+                    self.chord = false;
+                    self.tap = !modified;
+                }
+                return KeyRoute::Block;
+            }
+            if self.held != Some(vk) {
+                return KeyRoute::Block;
+            }
+            self.held = None;
+            return if self.chord {
+                KeyRoute::Replay {
+                    keys: vec![(vk, false)],
+                    start: false,
+                }
+            } else if self.tap {
+                KeyRoute::Toggle
+            } else {
+                KeyRoute::Block
+            };
+        }
+        if self.held.is_some() && !self.chord && down {
+            self.chord = true;
+            self.replay = true;
+            if (vk as usize) < 256 {
+                self.keys[vk as usize] = true;
+            }
+            return KeyRoute::Replay {
+                keys: vec![(self.held.unwrap(), true), (vk, true)],
+                start: true,
+            };
+        }
+        if self.replay {
+            if (vk as usize) < 256 {
+                self.keys[vk as usize] = down;
+            }
+            return KeyRoute::Replay {
+                keys: vec![(vk, down)],
+                start: false,
+            };
+        }
+        if self.held.is_some() {
+            self.tap = false;
+        }
+        KeyRoute::Pass
+    }
+    pub fn acknowledge(&mut self) {
+        if self.held.is_none() && !self.keys.iter().any(|v| *v) {
+            self.replay = false;
+        }
+    }
+}
+pub fn dimensions(w: f32, h: f32) -> [f32; 2] {
+    [(w - 32.).clamp(80., WIDTH), (h - 48.).clamp(80., 440.)]
+}
+pub fn section(w: f64, h: f64) -> Section {
+    let [width, height] = dimensions(w as f32, h as f32);
+    Section {
+        id: ID.into(),
+        edge: Edge::Bottom,
+        from: (w - width as f64) / 2.,
+        to: (w + width as f64) / 2.,
+        depth: height as f64,
+        corner_radius: 22.,
+        label: String::new(),
+    }
+}
+pub fn trigger(bounds: Rect, dpi: u32) -> Rect {
+    let panel = panel_bounds(bounds, dpi);
+    let left = panel[0].ceil() as i32;
+    let right = panel[2].ceil() as i32;
+    Rect {
+        x: left,
+        y: bounds.bottom() - 1,
+        width: right - left,
+        height: 1,
+    }
+}
+pub fn rank(names: &[String], query: &str) -> Vec<usize> {
+    let terms: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
+    let mut rows: Vec<_> = names
+        .iter()
+        .enumerate()
+        .filter_map(|(i, name)| {
+            let lower = name.to_lowercase();
+            if !terms.iter().all(|q| lower.contains(q)) {
+                return None;
+            }
+            let score = if terms.is_empty() {
+                3
+            } else if lower == query.trim().to_lowercase() {
+                0
+            } else if lower.starts_with(&terms[0]) {
+                1
+            } else {
+                2
+            };
+            Some((score, lower, i))
+        })
+        .collect();
+    rows.sort();
+    rows.into_iter().map(|(_, _, i)| i).collect()
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    pub paint_rows: Option<Vec<RowPaint>>,
+    pub hidden_mix: Option<f32>,
+    pub highlight: Option<[f32; 4]>,
+    pub favorites: Vec<usize>,
+    pub hidden_view: bool,
+    pub focused: bool,
+    pub bounds: [f32; 4],
+    pub input: [f32; 4],
+    pub rows: Vec<(usize, [f32; 4])>,
+    pub selected: Option<usize>,
+    pub query: String,
+    pub total: usize,
+    pub scale: f32,
+    pub loading: bool,
+    pub error: Option<String>,
+    pub catalog_revision: u64,
+}
+impl View {
+    pub fn hidden_button(&self) -> [f32; 4] {
+        let y = (self.input[1] + self.input[3]) / 2.;
+        [
+            self.input[2] - 38. * self.scale,
+            y - 18. * self.scale,
+            self.input[2] - 2. * self.scale,
+            y + 18. * self.scale,
+        ]
+    }
+    pub fn action(&self, x: f32, y: f32) -> Option<Action> {
+        if contains(self.hidden_button(), x, y) {
+            return Some(Action::HiddenView);
+        }
+        self.rows.iter().find_map(|(i, r)| {
+            if !contains(*r, x, y) {
+                return None;
+            }
+            let b = buttons(*r, self.scale);
+            Some(if contains(b[0], x, y) {
+                Action::Favorite(*i)
+            } else if contains(b[1], x, y) {
+                Action::Hide(*i)
+            } else {
+                Action::Launch(*i)
+            })
+        })
+    }
+    pub fn hit(&self, x: f32, y: f32) -> Option<usize> {
+        self.rows
+            .iter()
+            .find(|(_, r)| contains(*r, x, y))
+            .map(|(i, _)| *i)
+    }
+}
+pub fn contains(r: [f32; 4], x: f32, y: f32) -> bool {
+    x >= r[0] && x < r[2] && y >= r[1] && y < r[3]
+}
+pub struct State {
+    pub open: bool,
+    pub growth: Ease,
+    pub query: String,
+    pub selected: usize,
+    first: std::cell::Cell<usize>,
+    wheel_remainder: i32,
+    pub hovered: Option<usize>,
+    pub error: Option<String>,
+}
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            open: false,
+            growth: Ease::new(0., 0.18),
+            query: String::new(),
+            selected: 0,
+            first: std::cell::Cell::new(0),
+            wheel_remainder: 0,
+            hovered: None,
+            error: None,
+        }
+    }
+}
+impl State {
+    pub fn reset_scroll(&mut self) {
+        self.first.set(0);
+        self.wheel_remainder = 0;
+    }
+    pub fn scroll(&mut self, delta: i16, count: usize, capacity: usize) {
+        self.wheel_remainder += delta as i32;
+        let steps = self.wheel_remainder / 120;
+        self.wheel_remainder %= 120;
+        if steps == 0 {
+            return;
+        }
+        let first = (self.first.get() as i64 - steps as i64 * 3)
+            .clamp(0, count.saturating_sub(capacity) as i64) as usize;
+        self.first.set(first);
+        self.selected = self.selected.clamp(
+            first,
+            (first + capacity).min(count).saturating_sub(1).max(first),
+        );
+    }
+    pub fn show(&mut self) {
+        self.reset_scroll();
+        self.open = true;
+        self.query.clear();
+        self.selected = 0;
+        self.error = None;
+        self.growth.target(1.);
+    }
+    pub fn close(&mut self) {
+        self.open = false;
+        self.hovered = None;
+        self.growth.target(0.);
+    }
+    pub fn text(&mut self, s: &str) {
+        self.reset_scroll();
+        for c in s.chars().filter(|c| !c.is_control()) {
+            if self.query.chars().count() < 128 {
+                self.query.push(c);
+            }
+        }
+        self.selected = 0;
+        self.error = None;
+    }
+    pub fn backspace(&mut self) {
+        self.reset_scroll();
+        self.query.pop();
+        self.selected = 0;
+        self.error = None;
+    }
+    pub fn navigate(&mut self, delta: i32, count: usize) {
+        if count > 0 {
+            self.selected = (self.selected as i64 + delta as i64).rem_euclid(count as i64) as usize;
+        }
+    }
+    pub fn view(
+        &self,
+        w: f32,
+        h: f32,
+        scale: f32,
+        matches: &[usize],
+        loading: bool,
+    ) -> Option<View> {
+        if self.growth.value <= 0. {
+            return None;
+        }
+        let [width, max_height] = dimensions(w, h);
+        let capacity = ((max_height - 112.) / ROW_PITCH).floor().max(1.) as usize;
+        let height = if self.query.trim().is_empty() || loading {
+            max_height
+        } else {
+            (100. + matches.len().min(capacity).max(1) as f32 * ROW_PITCH).min(max_height)
+        };
+        let left = (w - width) / 2.;
+        let top = h - height * self.growth.value;
+        let rect = |r: [f32; 4]| r.map(|v| v * scale);
+        let input = [
+            left + 14.,
+            top + height - 56.,
+            left + width - 14.,
+            top + height - 14.,
+        ];
+        let selected = self.selected.min(matches.len().saturating_sub(1));
+        let mut first = self.first.get().min(matches.len().saturating_sub(capacity));
+        if selected < first {
+            first = selected;
+        }
+        if selected >= first + capacity {
+            first = selected + 1 - capacity;
+        }
+        self.first.set(first);
+        let visible = matches.len().saturating_sub(first).min(capacity);
+        let rows_top = if self.query.trim().is_empty() {
+            top + 20.
+        } else {
+            input[1] - 12. - visible as f32 * ROW_PITCH
+        };
+        let rows = matches
+            .iter()
+            .enumerate()
+            .skip(first)
+            .take(capacity)
+            .map(|(row, i)| {
+                (
+                    *i,
+                    rect([
+                        left + 12.,
+                        rows_top + (row - first) as f32 * ROW_PITCH,
+                        left + width - 12.,
+                        rows_top + (row - first) as f32 * ROW_PITCH + ROW_HEIGHT,
+                    ]),
+                )
+            })
+            .collect();
+        Some(View {
+            paint_rows: None,
+            hidden_mix: None,
+            highlight: None,
+            favorites: Vec::new(),
+            hidden_view: false,
+            focused: self.open,
+            bounds: rect([left, top, left + width, top + height]),
+            input: rect(input),
+            rows,
+            selected: matches.get(selected).copied(),
+            query: self.query.clone(),
+            total: matches.len(),
+            scale,
+            loading,
+            error: self.error.clone(),
+            catalog_revision: 0,
+        })
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn blank_and_loading_open_full_height_and_only_queries_resize() {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut state = State::default();
+            state.show();
+            state.growth.advance(1.);
+            let max_height = dimensions(800., 600.)[1] * scale;
+            let empty = state.view(800., 600., scale, &[], true).unwrap();
+            assert_eq!(empty.bounds[3] - empty.bounds[1], max_height);
+            let list = state.view(800., 600., scale, &[2, 0, 1], false).unwrap();
+            assert_eq!(list.bounds[3] - list.bounds[1], max_height);
+            assert_eq!(list.rows[0].0, 2);
+            assert_eq!(list.rows[0].1[1], list.bounds[1] + 20. * scale);
+            state.text("generated");
+            let filtered = state.view(800., 600., scale, &[0], false).unwrap();
+            assert!(filtered.bounds[3] - filtered.bounds[1] < max_height);
+            let loading = state.view(800., 600., scale, &[], true).unwrap();
+            assert_eq!(loading.bounds[3] - loading.bounds[1], max_height);
+            state.show();
+            state.growth.advance(1.);
+            let reopened = state.view(800., 600., scale, &[2, 0, 1], false).unwrap();
+            assert_eq!(reopened.bounds, list.bounds);
+            assert!(reopened.query.is_empty());
+        }
+    }
+    #[test]
+    fn reference_landing_overshoots_rebounds_and_preserves_zero_time() {
+        assert_eq!(landing(0.), 0.);
+        assert_eq!(landing(1.), 1.);
+        assert!(landing(0.32) > 1.1);
+        assert!(landing(0.63) < 1.);
+        let mut motion = RowEase::new(40.);
+        motion.target(140.);
+        assert!(motion.advance(0.02));
+        let before = motion.value;
+        assert!(motion.advance(0.));
+        assert_eq!(motion.value, before);
+        assert!(motion.advance(-0.1));
+        assert_eq!(motion.value, before);
+        assert!(!motion.advance(ROW_DROP_SECONDS));
+        assert_eq!(motion.value, 140.);
+    }
+    #[test]
+    fn sideways_departure_precedes_drop_and_content_resize() {
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut state = State::default();
+            state.show();
+            state.growth.advance(1.);
+            state.text("generated");
+            let mut motion = RowMotion::default();
+            let mut initial = state.view(800., 600., scale, &[0, 1, 2], false).unwrap();
+            motion.update(&mut initial, 0.3);
+            let old = initial.rows[0].1;
+            let mut exiting = state.view(800., 600., scale, &[0, 2], false).unwrap();
+            let target_top = exiting.bounds[1];
+            let target_row = exiting.rows[0].1;
+            assert!(motion.update(&mut exiting, 0.04));
+            assert_eq!(
+                exiting.rows[0].1, old,
+                "hold survivors until side exit completes"
+            );
+            assert_eq!(exiting.bounds[1], initial.bounds[1]);
+            let ghost = exiting
+                .paint_rows
+                .as_ref()
+                .unwrap()
+                .iter()
+                .find(|r| r.index == 1)
+                .unwrap();
+            assert!(ghost.rect[0] > initial.rows[1].1[0] + 100. * scale);
+            assert!(exiting.rows.iter().all(|(i, _)| *i != 1));
+            let mut peak = 0f32;
+            for _ in 0..24 {
+                let mut next = state.view(800., 600., scale, &[0, 2], false).unwrap();
+                motion.update(&mut next, 0.01);
+                peak = peak.max(next.rows[0].1[1] - target_row[1]);
+            }
+            assert!(peak > 0., "small downward landing overshoot");
+            let mut settled = state.view(800., 600., scale, &[0, 2], false).unwrap();
+            assert!(!motion.update(&mut settled, 0.01));
+            assert_eq!(settled.rows[0].1, target_row);
+            assert_eq!(settled.bounds[1], target_top);
+            assert!(settled.bounds[1] > initial.bounds[1]);
+        }
+    }
+    #[test]
+    fn wheel_bounds_partial_deltas_keyboard_and_fitted_height() {
+        let mut state = State::default();
+        state.show();
+        state.growth.advance(1.);
+        let matches: Vec<_> = (0..40).collect();
+        let full = state.view(800., 600., 1., &matches, false).unwrap();
+        let capacity = full.rows.len();
+        state.scroll(-60, matches.len(), capacity);
+        assert_eq!(
+            state.view(800., 600., 1., &matches, false).unwrap().rows[0].0,
+            0
+        );
+        state.scroll(-60, matches.len(), capacity);
+        assert_eq!(
+            state.view(800., 600., 1., &matches, false).unwrap().rows[0].0,
+            3
+        );
+        state.scroll(i16::MIN, matches.len(), capacity);
+        let last = state.view(800., 600., 1., &matches, false).unwrap();
+        assert_eq!(last.rows.last().unwrap().0, 39);
+        state.navigate(1, matches.len());
+        let next = state.view(800., 600., 1., &matches, false).unwrap();
+        assert!(next.rows.iter().any(|(i, _)| Some(*i) == next.selected));
+        state.text("generated");
+        let one = state.view(800., 600., 1., &[9], false).unwrap();
+        assert!(one.bounds[3] - one.bounds[1] < full.bounds[3] - full.bounds[1]);
+        assert_eq!(one.bounds[3], full.bounds[3]);
+        assert_eq!(one.input, full.input);
+        assert!(one.rows[0].1[1] >= one.bounds[1] + 10.);
+        state.scroll(-120, 0, 1);
+        let empty = state.view(800., 600., 1., &[], false).unwrap();
+        assert!(empty.rows.is_empty());
+        assert!(empty.bounds[3] - empty.bounds[1] <= one.bounds[3] - one.bounds[1]);
+    }
+    #[test]
+    fn side_exit_query_reversal_is_continuous_at_zero_dt() {
+        let mut state = State::default();
+        state.show();
+        state.growth.advance(1.);
+        let mut motion = RowMotion::default();
+        let mut initial = state.view(800., 600., 1., &[0, 1, 2], false).unwrap();
+        motion.update(&mut initial, 0.3);
+        let mut removed = state.view(800., 600., 1., &[0, 2], false).unwrap();
+        motion.update(&mut removed, 0.03);
+        let ghost = removed
+            .paint_rows
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|r| r.index == 1)
+            .unwrap()
+            .rect;
+        let mut restored = state.view(800., 600., 1., &[0, 1, 2], false).unwrap();
+        motion.update(&mut restored, 0.);
+        assert_eq!(restored.rows[1].1, ghost);
+        assert_eq!(restored.bounds[1], removed.bounds[1]);
+        assert!(!motion.update(
+            &mut state.view(800., 600., 1., &[0, 1, 2], false).unwrap(),
+            0.3
+        ));
+    }
+    #[test]
+    fn opening_source_controls_pointer_leave_at_all_dpis_and_offsets() {
+        for dpi in [96, 120, 144, 192] {
+            let scale = dpi as f32 / 96.;
+            for (x, y, w, h) in [
+                (-1920, -100, 960, 540),
+                (300, 200, 640, 300),
+                (0, 0, 1920, 1080),
+            ] {
+                let bounds = Rect {
+                    x,
+                    y,
+                    width: (w as f32 * scale) as i32,
+                    height: (h as f32 * scale) as i32,
+                };
+                let rect = panel_bounds(bounds, dpi);
+                let bottom = [
+                    bounds.x as f32 + bounds.width as f32 / 2.,
+                    bounds.bottom() as f32 - 1.,
+                ];
+                assert!(!OpenOrigin::Edge.closes_on_leave(rect, bottom));
+                for point in [
+                    [rect[0] - 1., rect[1] + 5.],
+                    [rect[2], rect[1] + 5.],
+                    [(rect[0] + rect[2]) / 2., rect[1] - 1.],
+                    bottom,
+                ] {
+                    assert!(!OpenOrigin::Keyboard.closes_on_leave(rect, point));
+                }
+                assert!(OpenOrigin::Edge.closes_on_leave(rect, [rect[2], rect[1] + 5.]));
+                let [width, height] = dimensions(w as f32, h as f32);
+                assert!((rect[2] - rect[0] - width * scale).abs() < 0.01);
+                assert!((rect[3] - rect[1] - height * scale).abs() < 0.01);
+            }
+        }
+        assert_eq!(edge_candidate(2, 2, false), Some(1));
+        assert_eq!(edge_candidate(3, 2, false), Some(0));
+        assert_eq!(
+            edge_candidate(3, 2, true),
+            None,
+            "bottom contact cannot replace a sticky session"
+        );
+        assert_eq!(edge_candidate(4, 2, false), None);
+        for dpi in [96, 120, 144, 192] {
+            let b = Rect {
+                x: -1365,
+                y: 37,
+                width: 1365,
+                height: 767,
+            };
+            let trigger = trigger(b, dpi);
+            let panel = panel_bounds(b, dpi);
+            for x in [trigger.x, trigger.right() - 1] {
+                assert!(
+                    !OpenOrigin::Edge.closes_on_leave(panel, [x as f32, trigger.y as f32]),
+                    "activation pixel must remain inside the panel"
+                );
+            }
+        }
+    }
+    #[test]
+    fn icon_transitions_are_continuous_and_hidden_ghosts_are_not_targets() {
+        let mut state = State::default();
+        state.show();
+        state.growth.advance(1.);
+        let mut motion = RowMotion::default();
+        let mut view = state.view(800., 600., 1., &[0, 1], false).unwrap();
+        view.favorites = vec![0];
+        assert!(!motion.update(&mut view, 0.2));
+        motion.click(0, None);
+        let mut view = state.view(800., 600., 1., &[0, 1], false).unwrap();
+        motion.update(&mut view, 0.04);
+        let row = view
+            .paint_rows
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|r| r.index == 0)
+            .unwrap();
+        assert!(row.favorite > 0. && row.favorite < 1. && row.pulse > 0.);
+        let before = row.favorite;
+        let mut reversed = state.view(800., 600., 1., &[0, 1], false).unwrap();
+        reversed.favorites = vec![0];
+        motion.update(&mut reversed, 0.);
+        assert_eq!(
+            reversed
+                .paint_rows
+                .as_ref()
+                .unwrap()
+                .iter()
+                .find(|r| r.index == 0)
+                .unwrap()
+                .favorite,
+            before
+        );
+        motion.click(1, Some(true));
+        let mut next = state.view(800., 600., 1., &[0], false).unwrap();
+        next.favorites = vec![0];
+        assert!(motion.update(&mut next, 0.04));
+        let ghost = next
+            .paint_rows
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|r| r.index == 1)
+            .unwrap();
+        assert!(ghost.opacity > 0. && ghost.opacity < 1. && ghost.hidden > 0. && ghost.hidden < 1.);
+        assert!(next.rows.iter().all(|(i, _)| *i != 1));
+        assert_eq!(
+            next.hit(
+                (ghost.rect[0] + ghost.rect[2]) / 2.,
+                (ghost.rect[1] + ghost.rect[3]) / 2.
+            ),
+            None
+        );
+        let mut settled = state.view(800., 600., 1., &[0], false).unwrap();
+        settled.favorites = vec![0];
+        assert!(!motion.update(&mut settled, 0.18));
+        assert!(
+            settled
+                .paint_rows
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|r| r.index != 1 && r.opacity == 1. && r.pulse == 0.)
+        );
+    }
+    #[test]
+    fn favorites_first_hidden_filter_unicode_and_action_targets() {
+        let names = ["Alpha", "Beta", "Beta Tool", "Gamma"].map(String::from);
+        let favorite = [false, true, false, true];
+        let hidden = [false, false, true, true];
+        assert_eq!(
+            rank_flags(&names, "", &favorite, &hidden, false),
+            vec![1, 0]
+        );
+        assert_eq!(
+            rank_flags(&names, "beta", &favorite, &hidden, false),
+            vec![1]
+        );
+        assert_eq!(rank_flags(&names, "", &favorite, &hidden, true), vec![3, 2]);
+        assert_eq!(display_name("Short"), "Short");
+        assert_eq!(
+            display_name(&"🦉".repeat(37)),
+            format!("{}...", "🦉".repeat(36))
+        );
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut state = State::default();
+            state.show();
+            state.growth.advance(1.);
+            let view = state.view(800., 600., scale, &[0, 1], false).unwrap();
+            let r = view.rows[0].1;
+            let b = buttons(r, scale);
+            let center = |r: [f32; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+            let (x, y) = center(b[0]);
+            assert_eq!(view.action(x, y), Some(Action::Favorite(0)));
+            let (x, y) = center(b[1]);
+            assert_eq!(view.action(x, y), Some(Action::Hide(0)));
+            assert_eq!(
+                view.action(r[0] + 40. * scale, (r[1] + r[3]) / 2.),
+                Some(Action::Launch(0))
+            );
+            let (x, y) = center(view.hidden_button());
+            assert_eq!(view.action(x, y), Some(Action::HiddenView));
+            assert!((r[3] - r[1] - ROW_HEIGHT * scale).abs() < 0.001);
+        }
+    }
+    #[test]
+    fn stretched_highlight_reverses_continuously_and_settles() {
+        let a = [0., 0., 300., 48.];
+        let b = [0., 52., 300., 100.];
+        let mut motion = Highlight::default();
+        assert_eq!(motion.update(Some(a), 1., 0.), (Some(a), false));
+        let (r, active) = motion.update(Some(b), 1., 0.04);
+        let mid = r.unwrap();
+        assert!(active);
+        assert!(mid[3] - mid[1] > ROW_HEIGHT * 1.35);
+        assert_eq!(motion.update(Some(a), 1., 0.).0, Some(mid));
+        assert_eq!(motion.update(Some(a), 1., 0.18), (Some(a), false));
+        assert_eq!(motion.update(None, 1., 1.), (None, false));
+    }
+    #[test]
+    fn windows_tap_and_shortcut_routing() {
+        use KeyRoute::*;
+        let mut r = WinKeys::default();
+        assert_eq!(r.event(0x5b, true, false), Block);
+        assert_eq!(r.event(0x5b, true, false), Block);
+        assert_eq!(r.event(0x5b, false, false), Toggle);
+        r.acknowledge();
+        assert_eq!(r.event(0x45, true, false), Pass);
+        let mut r = WinKeys::default();
+        assert_eq!(r.event(0x5b, true, false), Block);
+        assert_eq!(
+            r.event(0x45, true, false),
+            Replay {
+                keys: vec![(0x5b, true), (0x45, true)],
+                start: true
+            }
+        );
+        assert_eq!(
+            r.event(0x45, false, false),
+            Replay {
+                keys: vec![(0x45, false)],
+                start: false
+            }
+        );
+        assert_eq!(
+            r.event(0x5b, false, false),
+            Replay {
+                keys: vec![(0x5b, false)],
+                start: false
+            }
+        );
+        r.acknowledge();
+        assert_eq!(r.event(0x41, true, false), Pass);
+        let mut r = WinKeys::default();
+        r.event(0x5c, true, false);
+        r.event(0x10, true, false);
+        r.event(0x53, true, true);
+        r.event(0x53, false, true);
+        r.event(0x5c, false, true);
+        assert_eq!(
+            r.event(0x10, false, false),
+            Replay {
+                keys: vec![(0x10, false)],
+                start: false
+            }
+        );
+        r.acknowledge();
+        assert_eq!(r.event(0x41, true, false), Pass);
+        let mut r = WinKeys::default();
+        assert_eq!(r.event(0x5b, true, true), Block);
+        assert_eq!(r.event(0x5b, false, true), Block);
+    }
+    #[test]
+    fn closed_search_has_no_residual_border_shape() {
+        let base = crate::BorderField::new(800., 600., crate::BorderSpec::default()).unwrap();
+        let closed = base
+            .clone()
+            .with_sections(vec![section(800., 600.)], 40.)
+            .unwrap()
+            .with_section_depths(&[0.])
+            .unwrap();
+        for y in 500..600 {
+            for x in 0..800 {
+                assert_eq!(
+                    base.sample(x as f64, y as f64),
+                    closed.sample(x as f64, y as f64)
+                );
+            }
+        }
+    }
+    #[test]
+    fn ranking_unicode_and_navigation() {
+        let names = vec![
+            "Code".into(),
+            "Visual Studio Code".into(),
+            "Notepad".into(),
+            "Café".into(),
+        ];
+        assert_eq!(rank(&names, "code"), vec![0, 1]);
+        assert_eq!(rank(&names, "studio code"), vec![1]);
+        assert_eq!(rank(&names, "CAFÉ"), vec![3]);
+        let mut s = State::default();
+        s.show();
+        s.text("Café");
+        s.backspace();
+        assert_eq!(s.query, "Caf");
+        s.navigate(-1, 3);
+        assert_eq!(s.selected, 2);
+        s.close();
+        s.growth.advance(1.);
+        assert!(s.view(800., 600., 1., &[], false).is_none());
+    }
+    #[test]
+    fn fitted_rows_hit_and_screen_edge() {
+        for dpi in [96, 120, 144, 192] {
+            let mut s = State::default();
+            s.show();
+            s.growth.advance(1.);
+            let scale = dpi as f32 / 96.;
+            for h in [300., 480., 900., 1080.] {
+                let v = s
+                    .view(800., h, scale, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], false)
+                    .unwrap();
+                for (i, r) in &v.rows {
+                    assert!(r[3] < v.input[1]);
+                    assert_eq!(v.hit((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.), Some(*i));
+                }
+            }
+            let b = Rect {
+                x: -1920,
+                y: -100,
+                width: 1920,
+                height: 1080,
+            };
+            let t = trigger(b, dpi);
+            assert_eq!(t.y, b.bottom() - 1);
+            assert!(t.x < b.x + b.width / 2);
+        }
+    }
+}

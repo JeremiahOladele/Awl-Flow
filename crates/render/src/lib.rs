@@ -1,4 +1,5 @@
 //! Small strip swap chains, one visual root/target per monitor. UI-thread only.
+mod app_search;
 #[cfg(test)]
 mod backdrop_prototype;
 mod gpu;
@@ -92,6 +93,11 @@ impl DockLayout {
 }
 
 pub struct Renderer {
+    pub app_search: Option<awl_core::app_search::View>,
+    pub app_search_names: std::sync::Arc<Vec<String>>,
+    pub app_search_icons: std::sync::Arc<Vec<DockIcon>>,
+    pub app_search_descriptions: std::sync::Arc<Vec<Option<String>>>,
+    app_search_text_cache: RefCell<std::collections::BTreeMap<(u32, u32, String), String>>,
     wallpaper_cache: Vec<Option<wallpaper_blur::WallpaperImport>>,
     wallpaper_index: usize,
     pub reveal: f32,
@@ -294,6 +300,11 @@ impl Renderer {
                 (None, Some("CPU mode explicitly selected".into()))
             };
             Ok(Self {
+                app_search: None,
+                app_search_names: std::sync::Arc::new(Vec::new()),
+                app_search_icons: std::sync::Arc::new(Vec::new()),
+                app_search_descriptions: std::sync::Arc::new(Vec::new()),
+                app_search_text_cache: RefCell::new(std::collections::BTreeMap::new()),
                 wallpaper_cache: Vec::new(),
                 wallpaper_index: 0,
                 d3d,
@@ -1047,6 +1058,7 @@ impl Renderer {
             if self.home_intersects(band) {
                 self.draw_home_dock()?;
                 self.draw_quick_controls()?;
+                self.draw_app_search()?;
             }
 
             self.d2d.EndDraw(None, None)?;
@@ -1601,7 +1613,8 @@ impl Renderer {
                 std::mem::ManuallyDrop::drop(&mut mask.geometricMask);
                 let result = self
                     .draw_themed_home()
-                    .and_then(|_| self.draw_quick_controls());
+                    .and_then(|_| self.draw_quick_controls())
+                    .and_then(|_| self.draw_app_search());
                 self.d2d.PopLayer();
                 result?;
             }

@@ -1,3 +1,222 @@
+# OWNER-RUN native focus gates - PASS (2026-11-28)
+
+Run in a normal interactive session; the sandbox cannot reliably obtain real
+foreground focus. The owner ran both exact commands below and reported PASS.
+Assertions unchanged; this closes the focus gate for the descriptions/default-list
+slice. These tests leave the keyboard hook unarmed and do not certify hardware
+Win/chord interception.
+
+```cmd
+cargo test --offline -p awl-platform --lib app_search::tests::native_search_focus_for_both_origins -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_search::tests::native_search_reopen_without_retained_focus -- --ignored --exact --nocapture
+```
+
+| Owner-run gate | Result reported 2026-11-28 |
+| --- | --- |
+| native_search_focus_for_both_origins | PASS: origins=2 text_route=foreground_window capture_cleanup=true interception=false |
+| native_search_reopen_without_retained_focus | PASS: origins=2 scenarios=4 retained_focus=false deferred_reacquire=true stale_retry_ignored=true |
+
+---
+# Prior build - search reopening focus (2026-11-28)
+
+Close prior Rust Awl with Ctrl+Alt+Shift+Q. In **Command Prompt**:
+
+```cmd
+start "" ".\target\search-refocus-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-refocus-owner.log
+```
+
+| Step | Owner check | Elevated PowerShell? | Result |
+| --- | --- | --- | --- |
+| F1 | Immediately after launch with another normal app foreground: tap Win and type without clicking search. | No | NOT RUN by owner; native acquisition regression passes |
+| F2 | Close with Win while search has focus; reopen and type. Repeat several times. | No | NOT RUN |
+| F3 | Click outside search into another app, type there, then Win-open search and type immediately. This is the previously reported failure path. | No | NOT RUN; native no-retained-focus/reopen scenarios pass |
+| F4 | Edge-open search, type, leave its section to close, interact with another app, then edge-open and type without clicking the field. | No | NOT RUN |
+| F5 | Repeat with the border previously hidden by a covering window, and on each monitor. | No | NOT RUN; native hidden/visible overlays covered |
+| F6 | Late click-to-type hint clears when focus actually arrives; caret/selected input agree with typing. Outside-click/Escape and quit shortcut restore normal input. | No | NOT RUN; native text/capture cleanup passes |
+| F7 | Win+E/Win+R and ordinary shortcuts still work. Separately note elevated-app or secure-desktop behavior; this repair does not bypass Windows foreground policy. | No for normal checks; elevated test app only if chosen | NOT RUN |
+
+Report, limits, command/hash and files: APP_SEARCH_REFOCUS.md. Native regression
+uses synthetic same-thread windows and unarmed interception; real cross-process
+Win/edge permission is an owner check. Earlier appearance/behavior checklists
+remain applicable with this build.
+
+---
+# Prior build - reference landing/resize motion (2026-11-28)
+
+Close prior Rust Awl with Ctrl+Alt+Shift+Q. In **Command Prompt**:
+
+```cmd
+start "" ".\target\search-reference-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-reference-owner.log
+```
+
+| Step | Owner check | Elevated PowerShell? | Result |
+| --- | --- | --- | --- |
+| R1 | Filter several rows to fewer: rapid sideways exit, springy landing with a smaller rebound, then exact settle. Compare feel with your video. | No | NOT RUN by owner; core/native fixtures pass |
+| R2 | Section top resizes with overshoot and settles; search field stays anchored at the bottom. Last-row-only/zero-result filters do not clip remaining content. | No | NOT RUN |
+| R3 | Rapidly type/backspace/reverse during motion; no positional jump, no stuck motion. Existing wheel/favorite/Hidden apps behavior remains usable. | No | NOT RUN; exact zero-time reversal tests pass |
+| R4 | Recheck Win/edge focus and dismissal, Escape/outside click, real launch and quit shortcut. | No | NOT RUN; common native focus/cleanup passes |
+
+Report, validation scope, file list and preview: APP_SEARCH_REFERENCE.md.
+Synthetic preview: target/search-reference-review/review-sheet.png.
+Earlier checklists remain applicable using this build. Visual match is an owner
+judgment; fixtures verify behavior/settle/geometry, not exact video equivalence.
+
+---
+# Prior build - scroll, favorite order and fitted reflow (2026-11-28)
+
+Close prior Rust Awl with Ctrl+Alt+Shift+Q. In **Command Prompt**:
+
+```cmd
+start "" ".\target\search-fit-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-fit-owner.log
+```
+
+| Step | Owner check | Elevated PowerShell? | Result |
+| --- | --- | --- | --- |
+| S1 | Open search, wheel down/up over the section: reach every installed app and stop at both ends. Check a touchpad/partial wheel movement if available. | No | NOT RUN by owner; core scroll tests pass |
+| S2 | Favorite three apps in a deliberately nonalphabetical order; they appear first in that order. Remove/re-add the middle favorite: it moves to the end of the favorite group. Restart and verify order persists. | No | NOT RUN; persistence/refavorite tests pass |
+| S3 | Filter six visible results to fewer: removed rows rapidly slide right, then rows above drop with a small landing bounce; no removed row launches. | No | NOT RUN; synthetic native sequence passes |
+| S4 | With fewer results the section becomes shorter while the input stays at the bottom. Check one result, zero results, clear and rapid backspace/retype. No visible jump when reversing. | No | NOT RUN; core resize/exact-zero-time reversal tests pass |
+| S5 | Arrows/PageUp/PageDown keep selection visible after scrolling; Enter and mouse launch the intended app. Favorite/eye actions remain separate from launching. | No | NOT RUN |
+| S6 | Both opening methods focus typing; edge-opened search closes outside its current smaller bounds, Win-opened stays on pointer exit. Win/outside-click/Escape close; Ctrl+Alt+Shift+Q quits. | No | NOT RUN; native common focus/capture cleanup passes |
+
+Report/evidence/build hash/file list: APP_SEARCH_SCROLL.md. Preview:
+target/search-fit-review/review-sheet.png (generated names/artwork only).
+Old preference files cannot recover original favorite click chronology; subsequent
+changes retain order. Earlier checklists remain applicable using this build.
+
+---
+# Prior build - search focus and opening source (2026-11-28)
+
+Close prior Rust Awl with Ctrl+Alt+Shift+Q. In **Command Prompt**:
+
+```cmd
+start "" ".\target\search-entry-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-entry-owner.log
+```
+
+| Step | Owner check | Elevated PowerShell? | Result |
+| --- | --- | --- | --- |
+| E1 | Tap Win: search opens; type immediately without clicking the field. Start does not also open. | No | NOT RUN by owner; common native focus path passes |
+| E2 | Move outside a Win-opened section: it stays open. Tap Win again: it closes and normal typing resumes. | No | NOT RUN |
+| E3 | Open by bottom-middle contact; type immediately. Move into the section, then leave its area: it closes and previous app receives typing. | No | NOT RUN; source/bounds tests pass |
+| E4 | Repeat edge opening at both horizontal ends of the activation span and on scaled/offset monitors; no instant self-close during expansion. | No | NOT RUN |
+| E5 | Open with Win on one monitor, contact bottom of another: the keyboard session remains on its original monitor. | No | NOT RUN |
+| E6 | For both origins: arrows/Enter, mouse launch, outside click and Escape work; no stuck pointer capture or typing capture after close. Ctrl+Alt+Shift+Q still quits while open. | No | NOT RUN; native capture cleanup passes |
+| E7 | Win+E, Win+R and other Win chords retain their normal behavior. | No | NOT RUN; hook rewrite remains pending |
+| E8 | If Windows refuses activation, generic click-to-type hint appears; clicking the search field acquires typing. Test elevated apps separately; secure desktop remains outside this check. | No; use an elevated test app only for that case | NOT RUN |
+
+Report/build hash and validation limits: APP_SEARCH_ENTRY.md. Earlier checklists
+below remain applicable using this build. Taskbar-aware dwell and keyboard-hook
+hardening are still pending; this slice does not certify them.
+
+---
+# Prior build - opaque border, smooth controls and subtitles (2026-11-27)
+
+Close only prior Rust Awl with Ctrl+Alt+Shift+Q first. This launch command
+supersedes older commands below. In **Command Prompt**:
+
+```cmd
+start "" ".\target\search-polish-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-polish-owner.log
+```
+
+| Step | Owner check | Elevated PowerShell? | Result |
+| --- | --- | --- | --- |
+| P1 | Entire visible border/section background is fully opaque; open center remains clear/sharp over a dedicated app window. | No | NOT RUN by owner |
+| P2 | Search row highlight is more subtle and closer to its section color; existing sliding/stretching travel remains smooth. | No | NOT RUN |
+| P3 | Click/reverse heart state: fill/pulse and favorite reordering animate without launching. | No | NOT RUN; fixtures pass |
+| P4 | Hide: eye animates, outgoing app fades, other rows move up; the hidden app cannot launch. Hidden apps mode restores via animated slashed eye. | No | NOT RUN; fixtures pass |
+| P5 | Apps with useful metadata show a smaller description under the raised name; others keep a centered title. Check long names/subtitles and right action spacing. | No | NOT RUN; native coverage77/183 |
+| P6 | Restart: previous favorites/hidden choices remain. Ordinary launch, typing, Escape and outside-click behavior still work. | No | NOT RUN |
+
+Report/file list: APP_SEARCH_POLISH.md. Preview:
+`target/search-polish-review/review-sheet.png` (synthetic descriptions/artwork).
+Real metadata is best-effort; reference-site marketing taglines are not universal.
+Prior keyboard-hook hardening, taskbar-aware dwell and blur amendments remain
+pending/outside this slice. Earlier owner checklists remain open using this build.
+
+---
+# Current build — search favorites/hidden/hover (2026-11-27)
+
+Close only prior Rust Awl with Ctrl+Alt+Shift+Q first. This command supersedes
+older build commands below. Run in **Command Prompt**:
+
+```cmd
+start "" ".\target\search-favorites-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-favorites-owner.log
+```
+
+| Step | Check | Elevated PowerShell? | Result |
+| --- | --- | --- | --- |
+| F1 | Focused input retains its selected color/caret, with no outline. Rows are taller and long names end in ellipsis before controls. | No | NOT RUN by owner |
+| F2 | Move between rows, reverse midway and use keyboard arrows: selection slides with stretch and settles. | No | NOT RUN; native/core fixtures passed |
+| F3 | Click heart: filled state and favorite-first order. It must not launch. Unfavorite reverses state/order. | No | NOT RUN |
+| F4 | Click eye: app vanishes immediately, including when searching its exact full name. It must not launch. | No | NOT RUN |
+| F5 | Input eye opens labeled Hidden apps mode. Slashed eye restores; input eye returns to normal search. Restored favorite remains favorite. | No | NOT RUN |
+| F6 | Exit/restart this build: favorite/hidden choices remain; query does not persist. | No | NOT RUN; synthetic persistence tests passed |
+| F7 | Ordinary row click/Enter still launch correctly; Escape/outside click close as before. | No | NOT RUN |
+
+Report/file list: APP_SEARCH_FAVORITES.md. Preview:
+`target/search-favorites-review/review-sheet.png` (generated content only).
+Border opacity remains95%. Previous keyboard-hook hardening and taskbar-aware
+edge dwell remain pending and are not certified by this slice. Earlier owner
+checklists below remain open; use this executable for the current pass.
+
+---
+# Current build — app-search visual fixes (2026-11-27)
+
+This launch command supersedes older inspection commands below. Close only the
+previous Rust instance with Ctrl+Alt+Shift+Q first. In **Command Prompt**:
+
+```cmd
+start "" ".\target\app-search-visual-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/app-search-visual-owner.log
+```
+
+| Step | Check | Elevated PowerShell? | Result |
+| --- | --- | --- | --- |
+| V1 | Open search: real app artwork replaces generic outlines where Windows supplies artwork. Check your classic and packaged apps. | No | NOT RUN by owner; native extraction64/64 passed |
+| V2 | Input has selected theme color and outline when actually focused; empty placeholder is readable, caret visible; type/backspace and check caret follows query. | No | NOT RUN; synthetic preview reviewed |
+| V3 | Type a long query: text and caret stay inside input; close/reopen restores normal field state. | No | NOT RUN |
+| V4 | Entire border/section fill is95% opaque; open desktop center remains clear. | No | NOT RUN |
+
+Report: APP_SEARCH_VISUAL_FIX.md. Synthetic preview:
+`target/app-search-visual-review/filtered.png`.
+Keyboard replacement and300ms/taskbar dwell remain pending; the visual slice
+does not certify those behaviors. Earlier geometry and full-shell checklists
+below remain relevant, using this new executable for a fresh owner pass.
+
+---
+# Current app-search geometry inspection build — 2026-11-27
+
+This is the current build for the narrow geometry repair; older commands and
+STOP entries below are historical. Automated geometry/render gates passed; the
+broader keyboard-safety/dwell slice is NOT accepted. The replay hook is unchanged,
+mask-key replacement is proposal-only, and 300ms/taskbar-aware dwell is pending.
+Do not mark those pending behaviors PASS from this build.
+
+Close only Rust Awl with Ctrl+Alt+Shift+Q first. Run in **Command Prompt**:
+
+```cmd
+start "" ".\target\app-search-repair2-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/app-search-repair2-owner.log
+```
+
+Build SHA256:3909A16141E48A438CC3CC16339E1260EA7623B7541621A4240E989C8B9FCC67.
+Report: APP_SEARCH_REPAIR_REPORT.md. Synthetic preview:
+`target/app-search-review/review-sheet.png`. No personal app names in evidence.
+
+| Step | Owner check | Elevated PowerShell? | Result |
+| --- | --- | --- | --- |
+| S1 | Bare LWin/RWin opens search; native Start does not also open. Repeat/toggle. | No | NOT RUN; current replay hook, not hardened replacement |
+| S2 | Win+E, Win+R, Win+Shift+S and other normal chords still perform their native actions. | No | NOT RUN |
+| S3 | Type a harmless app name; filter, Backspace, arrows and Enter select/open the intended app. | No | NOT RUN |
+| S4 | Click a result to launch; click outside to close without swallowing that click. | No | NOT RUN |
+| S5 | Escape closes, restores normal typing to the previous app and leaves no pointer capture. | No | NOT RUN; expanded native safety test pending |
+| S6 | Ctrl+Alt+Shift+Q exits while search is open; normal typing/native Start work after exit. | No | NOT RUN; expanded native safety test pending |
+| S7 | Bottom-center contact requires300ms; leaving early cancels; revealed auto-hidden Explorer taskbar/covering window blocks activation (D075). | No | PENDING IMPLEMENTATION; current contact is immediate |
+| S8 | Launch one installed classic app and one packaged app from real results; correct names/artwork and no.exe suffix. | No | NOT RUN |
+| S9 | On each monitor, open/close search over empty desktop and a dedicated maximized fixture; adjacent edges stay hidden, closed bottom stays flat. | No | NOT RUN |
+
+Full-shell owner checklist below remains open. No unsafe power action is required
+for app search. Wallpaper-blur amendments remain on hold.
+
+---
 # Owner verification — frozen hover-details build
 
 Build: `target/hover-delay-build/release/Awl-Rust-Dev.exe`.
@@ -325,3 +544,28 @@ run command, generated preview grid and baseline/current images are documented i
 WALLPAPER_BLUR_PROTOTYPE.md. Real wallpaper placement/refresh/appearance remains
 NOT RUN by owner. No additional owner action is required until the gate failure
 has been reviewed; no implementation work continued beyond the stop.
+
+2026-11-27 — Legacy comparison investigation complete: the omitted frozen window
+fixture caused the prior mismatch. Correct complete-input runner and fresh
+compiled-disabled build pass CPU 8/8 and GPU 8/8 without baseline changes. See
+LEGACY_BLUR_INVESTIGATION.md for region/magnitude and raw receipts. No production
+code changed during this investigation. Pending owner amendments and stronger
+blur are not yet implemented; this is the requested stop/report boundary.
+
+## Bottom app search - BLOCKED, no owner build yet (2026-11-27)
+
+Do not test app search using the older builds listed above. Current source
+stopped at the unchanged edge-coverage gate; no app-search release is validated.
+See APP_SEARCH.md for the failure and reproduction command. Once repaired and
+validated, the owner pass must check bottom-center contact; Windows tap opens
+without native Start; typing/filtering; arrows/Enter and clicking a harmless app;
+Escape/outside close; Win+E/Win+R/Win+Shift+S; normal typing and native Start after
+Awl exits; multi-monitor focus and maximized-window reveal. No elevation is needed
+for these normal checks. All app-search owner results are NOT RUN.
+
+2026-11-27 repair update: still BLOCKED. Geometry repair test has 3 failures;
+there is no new validated release. The approved bounded chord forwarding and
+300ms/taskbar-aware edge dwell are pending implementation. Add to the eventual
+owner pass: Ctrl+Alt+Shift+Q while search is open; Escape restores ordinary typing
+and releases capture; auto-hidden Explorer taskbar wins when revealed; covering
+windows block edge dwell. All are NOT RUN; normal checks require no elevation.

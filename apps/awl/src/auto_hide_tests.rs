@@ -827,6 +827,7 @@ fn usage_details_coverage_lifecycle_and_idle() {
                 d.observe(Some(hit), 0, 0., false);
                 assert_eq!(d.ready(0.2), Some(hit));
                 d.growth.advance(1.);
+                d.usage_target = awl_platform::usage::current();
                 assert!(!d.has_usage());
                 assert!(d.enter_body(true));
                 d.metrics.advance(1.);
@@ -1511,6 +1512,7 @@ fn staged_detail_actions_native() {
         d.observe(Some(awl_core::home_dock::Hit::App(0)), 0, 0., false);
         d.ready(0.2);
         d.growth.advance(1.);
+        d.usage_target = awl_platform::usage::current();
         d.close_window = Some(awl_platform::tracking::TrackedWindow {
             hwnd: 0,
             identity: awl_platform::tracking::Lifecycle {

@@ -182,6 +182,15 @@ fn startup<T>(
 fn accept_live(generation: u64, floor: u64, installed: u64) -> bool {
     generation >= floor && generation > installed
 }
+/// Edge-contact changes invalidate pending settle jobs but install nothing, so
+/// they must NOT raise the live floor: doing so discarded the final live input
+/// of an edge-opened panel and left the old (small) window region clipping it.
+fn invalidate_pending_exact(requested: &mut [u64], generation: &mut u64) {
+    for r in requested {
+        *generation += 1;
+        *r = *generation;
+    }
+}
 fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     if let Some(path) = &options.switch_wallpaper {
         return wallpaper_switch::run(path, options.monitor, log);
@@ -1015,11 +1024,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             search_activity |=
                 app_search.poll(&overlays, awl_platform::edge_reveal::take_search_entries());
             if edge_changed {
-                for (generation, floor) in exact_requested.iter_mut().zip(&mut live_floor) {
-                    exact_generation += 1;
-                    *generation = exact_generation;
-                    *floor = exact_generation;
-                }
+                invalidate_pending_exact(&mut exact_requested, &mut exact_generation);
                 // A previously conservative region may still subtract the old
                 // window coverage. Replace it once when edge contact changes.
                 region_conservative.fill(false);
@@ -1196,6 +1201,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             && let Some(window) = &details[i].close_window
                         {
                             let accepted = awl_platform::dock::request_close(window, &tracker);
+                            details[i].close_requested |= accepted;
                             let _ = writeln!(log, "detail_close accepted={accepted}");
                         }
                         continue;
@@ -1939,6 +1945,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         _ => None,
                     };
                     home_changed = true;
+                }
+                // After an accepted X close, dismiss once the window is gone or
+                // hidden (some apps close to the tray); a cancelled close keeps it.
+                if details[i].close_requested
+                    && details[i].close_window.as_ref().is_none_or(|w| {
+                        tracker
+                            .current_dock_window(w)
+                            .filter(awl_platform::dock::running)
+                            .is_none()
+                    })
+                {
+                    details[i].closed_by_x();
+                    home_changed = true;
+                    let _ = writeln!(log, "detail_closed_with_app monitor={i}");
                 }
                 if let Some(awl_core::home_dock::Hit::Status(index)) = details[i].shown {
                     let text = system_drawer::slot_text(

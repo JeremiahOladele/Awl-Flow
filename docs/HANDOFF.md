@@ -1,3 +1,21 @@
+# Current checkpoint: section growth, detail rings/X, detail close — 2026-12-01
+
+Branch `main`. Three owner bugs fixed (DECISIONS.md):
+1. Edge-opened panels sometimes didn't grow. An edge-contact change discarded the final live input region, and the stale window region clipped the panel. Fixed, with a regression test.
+2. Usage rings now require a running process. Favorites no longer match Android windows by the shared host executable.
+3. Closing an app with the detail X now dismisses the detail once the window is gone or hidden.
+
+Workspace 245/0/99; detail close, staged detail 48, usage 342, panel 72, drawer 88, short B4 pass; CPU 8/8 and GPU 8/8 identical. Not verified on the owner's desktop.
+
+Release: target/section-fix-build/release/Awl-Rust-Dev.exe, SHA-256 540D6058552B5CA23EDE08230AF31D68F191F833546F1003D79455729ED8B534.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\section-fix-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/section-fix-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: search focus from any app + edge activation diagnostics — 2026-12-01 (owner: "both work now", accepted)
 
 Branch `main`.

@@ -360,3 +360,30 @@ fn animation_draw_first_live_input_gate() {
         "visual 60 Hz gate missed: {failures:?}"
     );
 }
+
+#[test]
+fn edge_contact_change_never_discards_the_final_live_region() {
+    // Owner repro: push the edge (contact change) while the panel opens; the
+    // last live job's region must still install, or the panel stays clipped.
+    let (mut requested, mut generation) = (vec![0u64], 10u64);
+    let floor = 10u64; // last synchronous install
+    let mut installed = 0u64;
+    // Frames submit live jobs 11, 12; the edge contact changes after the last.
+    let mut submitted = Vec::new();
+    for _ in 0..2 {
+        generation += 1;
+        requested[0] = generation;
+        submitted.push(generation);
+    }
+    invalidate_pending_exact(&mut requested, &mut generation);
+    assert!(requested[0] > submitted[1], "settle jobs are invalidated");
+    for g in submitted {
+        if accept_live(g, floor, installed) {
+            installed = g;
+        }
+    }
+    assert_eq!(
+        installed, 12,
+        "final live region installed despite the edge change"
+    );
+}

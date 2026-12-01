@@ -233,6 +233,15 @@ pub fn is_exe(window: &TrackedWindow, exe: &str) -> bool {
 pub fn packaged_path(aumid: &str) -> String {
     format!(r"shell:AppsFolder\{aumid}")
 }
+/// True when the window declares its own app ID and it is not `id`. Shared
+/// launcher hosts (Android apps via one subsystem executable) must then not
+/// match by executable path.
+pub fn window_declares_other_aumid(window: usize, id: &str) -> bool {
+    window_aumid(HWND(window as *mut _))
+        .ok()
+        .flatten()
+        .is_some_and(|value| !value.eq_ignore_ascii_case(id))
+}
 pub fn matches_window_aumid(window: usize, id: &str) -> bool {
     window_aumid(HWND(window as *mut _))
         .ok()

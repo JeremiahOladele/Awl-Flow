@@ -178,15 +178,19 @@ impl RunningDock {
             .values()
             .filter(|w| dock::running(w))
             .filter(|w| {
-                app.aumid
+                let id = app
+                    .aumid
                     .as_deref()
-                    .or_else(|| app.target.contains('!').then_some(app.target.as_str()))
-                    .is_some_and(|id| dock::matches_window_aumid(w.hwnd, id))
-                    || self
-                        .favorite_executables
-                        .get(index)
-                        .and_then(|p| p.as_deref())
-                        .is_some_and(|p| dock::is_exe(w, p))
+                    .or_else(|| app.target.contains('!').then_some(app.target.as_str()));
+                id.is_some_and(|id| dock::matches_window_aumid(w.hwnd, id))
+                    // Path fallback only for windows that do not declare a
+                    // different app ID (Android apps share one host executable).
+                    || (!id.is_some_and(|id| dock::window_declares_other_aumid(w.hwnd, id))
+                        && self
+                            .favorite_executables
+                            .get(index)
+                            .and_then(|p| p.as_deref())
+                            .is_some_and(|p| dock::is_exe(w, p)))
             })
             .min_by_key(|w| w.order)
             .and_then(|w| tracker.current_dock_window(w))

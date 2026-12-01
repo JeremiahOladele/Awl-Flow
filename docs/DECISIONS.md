@@ -1612,3 +1612,22 @@ restart; repair is logged as quick_held_repaired) and quick_edge diagnostics
 (search takes focus from any app; slim controls open reliably from the edge).
 Accepted by eye. The quick_edge diagnostics stay in place (change-only, no
 personal content) until the owner asks to remove them.
+
+2026-12-01 - Owner bug: ~50% of edge-opened panels (slim controls, app search)
+slid their content in while the section did not grow, leaving it clipped to a
+thin strip. Cause (introduced by draw-first live input): an edge-contact change
+raised the live-input floor, discarding the final live region; the overlay
+kept its old small window region, which clips visible content. Fix: edge-
+contact changes only invalidate pending settle jobs (invalidate_pending_exact)
+and never raise the floor; only real synchronous installs/settle submissions
+do. Regression test of the submit/edge-change/final-result sequence.
+
+2026-12-01 - Owner: detail usage rings and the X appear only for running apps.
+Usage now requires a resolved running process. Favorites no longer match a
+window by executable path when that window declares a different app ID
+(Android apps share one host executable, so any Android window used to match).
+
+2026-12-01 - Owner: after closing an app with the detail X, the detail panel
+closes as soon as the window is gone or hidden (apps that close to the tray),
+and stays closed while the pointer remains on that target. A cancelled close
+(e.g. a save prompt) keeps it open.

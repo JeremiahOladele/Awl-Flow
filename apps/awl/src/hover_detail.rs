@@ -30,6 +30,11 @@ pub struct Detail {
     measured_close: bool,
     measured_width: f64,
     fitted_text: String,
+    /// The X close was accepted; dismiss once the window is gone or hidden.
+    pub close_requested: bool,
+    /// Hover target whose app was just closed via X; ignored until the
+    /// pointer moves to something else, so the panel does not pop back.
+    suppressed: Option<Hit>,
 }
 impl Default for Detail {
     fn default() -> Self {
@@ -53,15 +58,19 @@ impl Default for Detail {
             measured_close: false,
             measured_width: 0.,
             fitted_text: String::new(),
+            close_requested: false,
+            suppressed: None,
         }
     }
 }
 impl Detail {
+    /// Usage rings only for a running process (owner, 2026-12-01): a closed or
+    /// not-running app shows its name only.
     pub fn usage_eligible(&self) -> bool {
         matches!(
             self.shown,
             Some(Hit::Logo | Hit::App(_) | Hit::CategoryApp(_, _) | Hit::BackgroundApp(_))
-        )
+        ) && self.usage_target.is_some()
     }
     pub fn has_usage(&self) -> bool {
         self.usage_eligible() && (self.metrics.value > 0. || self.metrics.active())
@@ -171,7 +180,26 @@ impl Detail {
             p[0] >= b[0] && p[0] < b[2] && p[1] >= b[1] && p[1] < b[3]
         })
     }
+    /// The app closed through the detail X: collapse now, drop its process and
+    /// window, and stay closed while the pointer remains on the same target.
+    pub fn closed_by_x(&mut self) {
+        self.suppressed = self.shown;
+        self.close_requested = false;
+        self.close_window = None;
+        self.usage_target = None;
+        self.candidate = None;
+        self.deadline = None;
+        self.close_pending = false;
+        self.metrics.target(0.);
+        self.growth.target(0.);
+    }
     pub fn observe(&mut self, hit: Option<Hit>, revision: u64, now: f64, keep: bool) -> bool {
+        if let Some(suppressed) = self.suppressed {
+            if hit == Some(suppressed) {
+                return false;
+            }
+            self.suppressed = None;
+        }
         let key = match hit {
             Some(hit @ (Hit::App(_) | Hit::CategoryApp(_, _))) => Some((hit, revision)),
 
@@ -245,6 +273,8 @@ impl Detail {
         let hit = self.candidate?.0;
         self.metrics = Ease::new(0., 0.18);
         self.close_window = None;
+        self.usage_target = None;
+        self.close_requested = false;
         self.shown = Some(hit);
         self.shown_key = self.candidate;
         self.growth.target(1.);
@@ -405,6 +435,31 @@ pub fn sections(
 mod tests {
     use super::*;
     #[test]
+    fn closing_the_app_via_x_dismisses_until_the_pointer_moves_on() {
+        let mut d = Detail::default();
+        d.observe(Some(Hit::App(3)), 7, 0., false);
+        assert_eq!(d.ready(DWELL_SECONDS), Some(Hit::App(3)));
+        d.growth.advance(1.);
+        d.usage_target = awl_platform::usage::current();
+        assert!(d.enter_body(true));
+        d.metrics.advance(1.);
+        d.close_requested = true;
+        // The window went away: collapse immediately, no process kept.
+        d.closed_by_x();
+        assert!(!d.close_requested && d.usage_target.is_none() && d.close_window.is_none());
+        d.growth.advance(1.);
+        assert_eq!(d.growth.value, 0.);
+        // Still on the same icon (even after a dock revision change): stays closed.
+        assert!(!d.observe(Some(Hit::App(3)), 8, 1., false));
+        assert_eq!(d.ready(1. + DWELL_SECONDS), None);
+        assert_eq!(d.growth.value, 0.);
+        // Moving on clears suppression; returning shows it again (name only).
+        d.observe(None, 8, 2., false);
+        d.observe(Some(Hit::App(3)), 8, 3., false);
+        assert_eq!(d.ready(3. + DWELL_SECONDS), Some(Hit::App(3)));
+        assert!(!d.usage_eligible(), "not running: no usage rings");
+    }
+    #[test]
     fn staged_metrics_require_body_and_reset_on_retarget() {
         for hit in [
             Hit::Logo,
@@ -418,6 +473,8 @@ mod tests {
             d.growth.advance(1.);
             assert_eq!(d.height(), HEIGHT);
             assert!(!d.has_usage());
+            assert!(!d.enter_body(true), "no running process: name only");
+            d.usage_target = awl_platform::usage::current();
             for _ in 0..20 {
                 assert!(!d.enter_body(false));
             }
@@ -576,6 +633,7 @@ mod tests {
                         d.observe(Some(hit), 0, 0., false);
                         assert_eq!(d.ready(0.2), Some(hit));
                         d.growth.advance(1.);
+                        d.usage_target = awl_platform::usage::current();
                         d.enter_body(true);
                         d.metrics.advance(1.);
                         d.text = "Generated detail".into();

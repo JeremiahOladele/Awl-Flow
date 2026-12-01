@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-01 fixed: edge-opened panels clipped by a stale live region (edge changes no longer raise the live floor); detail usage rings only for running apps and no Android path matches; detail dismisses after its app closes via X. Release target/section-fix-build (SHA-256 540D6058552B5CA23EDE08230AF31D68F191F833546F1003D79455729ED8B534); owner check open.
+
 2026-12-01 OWNER ACCEPTED ("both work now"). Search takes keyboard focus from any foreground app (AttachThreadInput fallback; cross-process native test 5/5). Edge activation: stale slider-hold repair plus quick_edge diagnostics; not yet reproduced. Release target/focus-edge-build (SHA-256 62D33E984F259094981B70E7D891E17D99788DAD04849E626375AC851D1FD834); owner check open.
 
 2026-12-01 owner bugs fixed: drawer no longer closes on the capture-release Cancel after a pull; open runtime panels (drawer, search, background, power) are no longer sliced by covering windows. Regression tests reproduce both. All checks and CPU8/GPU8 pass. Release target/drawer-fix-build (SHA-256 81438E9204DD5161181FC1AA2EB009BA688C7843645DF6D43D01ADA3EDD75590). Owner desktop check open; the detail panel was already protected (screenshot needed if it still cuts).

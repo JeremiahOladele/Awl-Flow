@@ -49,7 +49,7 @@ impl Ease {
 }
 #[derive(Default)]
 pub struct DockMotion {
-    tabs: [Option<TabMotion>; 6],
+    tabs: [Option<TabMotion>; 7],
     power: Option<Ease>,
     initialized: bool,
     hover_rect: Option<[Ease; 4]>,
@@ -119,7 +119,10 @@ impl DockMotion {
             view.selection = motion.selection.value;
             view.hover = motion.hover.value;
             if view.items.is_empty() && height_active && present {
-                if let Some(old) = &motion.previous {
+                if let Some(old) = &motion.previous
+                    && old.panel.is_none()
+                    && view.panel.is_none()
+                {
                     view.items = old.items.clone();
                     view.slots = old.slots.clone();
                     view.first = old.first;
@@ -131,10 +134,11 @@ impl DockMotion {
                         .iter()
                         .enumerate()
                         .filter(|(_, slot)| {
-                            target
-                                .categories
-                                .get(**slot)
-                                .is_some_and(|c| category == Category::Home || *c == category)
+                            target.categories.get(**slot).is_some_and(|c| {
+                                (category == Category::Home
+                                    && !matches!(c, Category::Pinned | Category::Favorites))
+                                    || *c == category
+                            })
                         })
                         .map(|(i, _)| i)
                         .collect();
@@ -169,12 +173,13 @@ impl DockMotion {
                 *hover = e.value;
             }
             let shift = y - view.bounds[1];
-            for r in std::iter::once(&mut view.header)
-                .chain(view.items.iter_mut())
-                .chain(view.navigation.iter_mut())
-            {
-                r[1] += shift;
-                r[3] += shift;
+            view.header[1] += shift;
+            view.header[3] += shift;
+            if view.panel.is_none() {
+                for r in view.items.iter_mut().chain(view.navigation.iter_mut()) {
+                    r[1] += shift;
+                    r[3] += shift;
+                }
             }
             view.bounds[1] = y;
             view.bounds[3] = y + motion.height.value;
@@ -185,11 +190,13 @@ impl DockMotion {
                     .growth
                     .entry(*slot)
                     .or_insert_with(|| Ease::new(0., 0.18));
-                grow.target(if expanded && row[1] < view.bounds[3] - 6. * s {
-                    1.
-                } else {
-                    0.
-                });
+                grow.target(
+                    if expanded && row[1] < view.panel.unwrap_or(view.bounds)[3] - 6. * s {
+                        1.
+                    } else {
+                        0.
+                    },
+                );
                 active |= grow.advance(dt);
                 view.item_scale.push(grow.value);
             }

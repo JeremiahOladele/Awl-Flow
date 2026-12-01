@@ -58,7 +58,8 @@ pub fn covered(tracker: &awl_platform::tracking::Tracker, monitor: Rect) -> Vec<
         .collect()
 }
 
-// Shared DIP reveal islands. A reservation never clears another edge's rail.
+// Shared DIP reveal islands. The active rail owns its end corners; wider
+// panels stay inset so unopened edge interiors remain covered.
 fn reserves(c: &Config, width: f64, height: f64, reveal: [f32; 4], search: f32) -> Vec<[f64; 4]> {
     let band = retention(c).map(|v| v - 10.);
     let guard = band.map(|v| v + c.frame.merge_blend_radius + 4.);
@@ -70,20 +71,10 @@ fn reserves(c: &Config, width: f64, height: f64, reveal: [f32; 4], search: f32) 
         let depth = (band[edge] + c.frame.window_margin + c.frame.window_smoothing + 4.)
             * f64::from(reveal[edge]);
         result.push(match edge {
-            0 => [guard[3], 0., width - guard[1], depth.min(height - guard[2])],
-            1 => [
-                (width - depth).max(guard[3]),
-                guard[0],
-                width,
-                height - guard[2],
-            ],
-            2 => [
-                guard[3],
-                (height - depth).max(guard[0]),
-                width - guard[1],
-                height,
-            ],
-            _ => [0., guard[0], depth.min(width - guard[1]), height - guard[2]],
+            0 => [0., 0., width, depth.min(height - guard[2])],
+            1 => [(width - depth).max(guard[3]), 0., width, height],
+            2 => [0., (height - depth).max(guard[0]), width, height],
+            _ => [0., 0., depth.min(width - guard[1]), height],
         });
         if c.home_dock && (edge == 1 || edge == 3) {
             let d = if edge == 1 {
@@ -192,7 +183,28 @@ pub fn windows_search(
     reveal: [f32; 4],
     search: f32,
 ) -> Vec<WindowBite> {
-    let reserves = reserves(c, width, height, reveal, search);
+    let outside = c.frame.window_margin + c.frame.window_smoothing + 4.;
+    let reserves: Vec<_> = reserves(c, width, height, reveal, search)
+        .into_iter()
+        .map(|mut r| {
+            // Raw DWM/window bounds may overhang this monitor. Off-screen
+            // pieces still gain window margin/smoothing in the shared field;
+            // extend cuts only at viewport exits so they cannot bleed back.
+            if r[0] <= 0. {
+                r[0] = -outside;
+            }
+            if r[1] <= 0. {
+                r[1] = -outside;
+            }
+            if r[2] >= width {
+                r[2] = width + outside;
+            }
+            if r[3] >= height {
+                r[3] = height + outside;
+            }
+            r
+        })
+        .collect();
     windows
         .into_iter()
         .flat_map(|w| {
@@ -213,6 +225,94 @@ pub fn windows_search(
                 })
         })
         .collect()
+}
+/// Native taskbars keep their original influence even while an adjacent rail
+/// is revealed. Tracker already applies yield_to_taskbar and D075 collapse rules.
+pub fn tracked_windows_search(
+    c: &Config,
+    tracker: &awl_platform::tracking::Tracker,
+    windows: Vec<WindowBite>,
+    size: [f64; 2],
+    reveal: [f32; 4],
+    search: f32,
+) -> Vec<WindowBite> {
+    let taskbar_orders: Vec<_> = tracker
+        .records
+        .values()
+        .filter(|w| w.taskbar)
+        .map(|w| w.order)
+        .collect();
+    let (protected, normal): (Vec<_>, Vec<_>) = windows
+        .into_iter()
+        .partition(|w| taskbar_orders.contains(&w.creation_id));
+    let mut result = windows_search(c, normal, size[0], size[1], reveal, search);
+    result.extend(protected);
+    result
+}
+/// Keep the live detail body clear of ordinary windows. Native taskbars keep
+/// their existing influence. The same padded reservation cuts opaque input masks.
+pub fn protect_detail(
+    c: &Config,
+    tracker: &awl_platform::tracking::Tracker,
+    windows: &mut Vec<WindowBite>,
+    opaque: &mut Vec<Rect>,
+    dpi: u32,
+    bounds: Option<[f64; 4]>,
+) {
+    let Some([x0, y0, x1, y1]) = bounds else {
+        return;
+    };
+    let pad = c.frame.merge_blend_radius + c.frame.window_margin + c.frame.window_smoothing + 4.;
+    let cut = [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+    let taskbar_orders: Vec<_> = tracker
+        .records
+        .values()
+        .filter(|w| w.taskbar)
+        .map(|w| w.order)
+        .collect();
+    *windows = std::mem::take(windows)
+        .into_iter()
+        .flat_map(|w| {
+            if taskbar_orders.contains(&w.creation_id) {
+                return vec![w];
+            }
+            subtract([w.x0, w.y0, w.x1, w.y1], cut)
+                .into_iter()
+                .enumerate()
+                .map(|(i, r)| WindowBite {
+                    creation_id: w.creation_id,
+                    piece_index: w.piece_index * 4 + i as u32,
+                    x0: r[0],
+                    y0: r[1],
+                    x1: r[2],
+                    y1: r[3],
+                })
+                .collect()
+        })
+        .collect();
+    let scale = dpi as f64 / 96.;
+    let cut = [
+        (cut[0] * scale).ceil(),
+        (cut[1] * scale).ceil(),
+        (cut[2] * scale).floor(),
+        (cut[3] * scale).floor(),
+    ];
+    *opaque = std::mem::take(opaque)
+        .into_iter()
+        .flat_map(|r| {
+            subtract(
+                [r.x as f64, r.y as f64, r.right() as f64, r.bottom() as f64],
+                cut,
+            )
+            .into_iter()
+            .map(|p| Rect {
+                x: p[0] as i32,
+                y: p[1] as i32,
+                width: (p[2] - p[0]) as i32,
+                height: (p[3] - p[1]) as i32,
+            })
+        })
+        .collect();
 }
 pub fn opaque(
     c: &Config,
@@ -272,6 +372,465 @@ pub fn opaque_search(
 mod tests {
     use super::*;
     use awl_core::{BorderField, WindowSpec};
+    fn fixture_config() -> Config {
+        let mut c = Config::load(None).unwrap();
+        c.home_dock = true;
+        c.frame.border_left_thickness = Some(46.8);
+        c.frame.border_top_thickness = Some(12.);
+        c.frame.border_right_thickness = Some(12.);
+        c.frame.border_bottom_thickness = Some(12.);
+        c
+    }
+    fn fixture_field(
+        c: &Config,
+        width: f64,
+        height: f64,
+        dpi: u32,
+        reveal: [f32; 4],
+    ) -> BorderField {
+        fixture_field_overhang(c, width, height, dpi, reveal, 0.)
+    }
+    fn fixture_field_overhang(
+        c: &Config,
+        width: f64,
+        height: f64,
+        dpi: u32,
+        reveal: [f32; 4],
+        overhang: f64,
+    ) -> BorderField {
+        let scale = f64::from(dpi) / 96.;
+        let rect = Rect {
+            x: 0,
+            y: 0,
+            width: (width * scale) as i32,
+            height: (height * scale) as i32,
+        };
+        let ws = windows(
+            c,
+            vec![WindowBite {
+                creation_id: 1,
+                piece_index: 0,
+                x0: -overhang,
+                y0: -overhang,
+                x1: width + overhang,
+                y1: height + overhang,
+            }],
+            width,
+            height,
+            reveal,
+        );
+        let cuts = opaque(c, vec![rect], dpi, rect.width, rect.height, reveal);
+        BorderField::new(width, height, c.border_spec(width, height).unwrap())
+            .unwrap()
+            .with_windows(
+                ws,
+                WindowSpec {
+                    margin: c.frame.window_margin,
+                    smoothing: c.frame.window_smoothing,
+                    corner_radius: c.frame.window_corner_radius,
+                },
+            )
+            .unwrap()
+            .with_straight_edge_guard()
+            .without_rects(
+                cuts.into_iter()
+                    .map(|r| WindowBite {
+                        creation_id: 1,
+                        piece_index: 0,
+                        x0: f64::from(r.x) / scale,
+                        y0: f64::from(r.y) / scale,
+                        x1: f64::from(r.right()) / scale,
+                        y1: f64::from(r.bottom()) / scale,
+                    })
+                    .collect(),
+            )
+            .unwrap()
+    }
+    #[test]
+    fn closed_detail_does_not_change_coverage() {
+        let c = fixture_config();
+        let section =
+            crate::hover_detail::sections(&c, 640., 480., &crate::hover_detail::Detail::default())
+                .unwrap()
+                .into_iter()
+                .find(|s| s.id == crate::hover_detail::ID)
+                .unwrap();
+        let mut ws = vec![WindowBite {
+            creation_id: 1,
+            piece_index: 0,
+            x0: 0.,
+            y0: 0.,
+            x1: 640.,
+            y1: 480.,
+        }];
+        let mut cuts = vec![Rect {
+            x: 0,
+            y: 0,
+            width: 640,
+            height: 480,
+        }];
+        let before = (ws.clone(), cuts.clone());
+        protect_detail(
+            &c,
+            &awl_platform::tracking::Tracker::new(),
+            &mut ws,
+            &mut cuts,
+            96,
+            crate::hover_detail::coverage(&section, 0., None),
+        );
+        assert_eq!((ws, cuts), before);
+    }
+    #[test]
+    fn active_detail_survives_covering_window() {
+        let c = fixture_config();
+        for dpi in [96, 120, 144, 192] {
+            let scale = dpi as f64 / 96.;
+            for y in [30., 240., 450.] {
+                for growth in [0.25, 0.5, 1.] {
+                    for overhang in [8., 64.] {
+                        for detached in [false, true] {
+                            let mut d = crate::hover_detail::Detail::default();
+                            d.y = y;
+                            let sections =
+                                crate::hover_detail::sections(&c, 640., 480., &d).unwrap();
+                            let section = sections
+                                .into_iter()
+                                .find(|s| s.id == crate::hover_detail::ID)
+                                .unwrap();
+                            let depth = 180. * growth;
+                            let pose = detached.then_some(awl_core::drag::FreeSection {
+                                center: [220., y.clamp(40., 440.)],
+                                size: [120. * growth, 44.],
+                            });
+                            let mut drag = awl_core::drag::SectionDrag::new(1);
+                            drag.free[0] = pose;
+                            let base = drag
+                                .apply(
+                                    BorderField::new(
+                                        640.,
+                                        480.,
+                                        c.border_spec(640., 480.).unwrap(),
+                                    )
+                                    .unwrap()
+                                    .with_sections(
+                                        vec![section.clone()],
+                                        c.frame.merge_blend_radius,
+                                    )
+                                    .unwrap()
+                                    .with_section_depths(&[depth])
+                                    .unwrap(),
+                                )
+                                .unwrap();
+                            let mut ws = windows(
+                                &c,
+                                vec![WindowBite {
+                                    creation_id: 1,
+                                    piece_index: 0,
+                                    x0: -overhang,
+                                    y0: -overhang,
+                                    x1: 640. + overhang,
+                                    y1: 480. + overhang,
+                                }],
+                                640.,
+                                480.,
+                                [0., 0., 0., 1.],
+                            );
+                            let mut cuts = opaque(
+                                &c,
+                                vec![Rect {
+                                    x: 0,
+                                    y: 0,
+                                    width: (640. * scale) as i32,
+                                    height: (480. * scale) as i32,
+                                }],
+                                dpi,
+                                (640. * scale) as i32,
+                                (480. * scale) as i32,
+                                [0., 0., 0., 1.],
+                            );
+                            let bounds = if let Some(p) = pose {
+                                [
+                                    p.center[0] - p.size[0] / 2.,
+                                    p.center[1] - p.size[1] / 2.,
+                                    p.center[0] + p.size[0] / 2.,
+                                    p.center[1] + p.size[1] / 2.,
+                                ]
+                            } else {
+                                [0., section.from, depth, section.to]
+                            };
+                            let actual_bounds =
+                                crate::hover_detail::coverage(&section, depth, pose);
+                            assert_eq!(actual_bounds, Some(bounds));
+                            protect_detail(
+                                &c,
+                                &awl_platform::tracking::Tracker::new(),
+                                &mut ws,
+                                &mut cuts,
+                                dpi,
+                                actual_bounds,
+                            );
+                            let covered = base
+                                .clone()
+                                .with_windows(
+                                    ws,
+                                    WindowSpec {
+                                        margin: c.frame.window_margin,
+                                        smoothing: c.frame.window_smoothing,
+                                        corner_radius: c.frame.window_corner_radius,
+                                    },
+                                )
+                                .unwrap()
+                                .with_straight_edge_guard()
+                                .without_rects(
+                                    cuts.into_iter()
+                                        .map(|r| WindowBite {
+                                            creation_id: 1,
+                                            piece_index: 0,
+                                            x0: r.x as f64 / scale,
+                                            y0: r.y as f64 / scale,
+                                            x1: r.right() as f64 / scale,
+                                            y1: r.bottom() as f64 / scale,
+                                        })
+                                        .collect(),
+                                )
+                                .unwrap();
+                            for py in (bounds[1] * scale).ceil() as i32
+                                ..(bounds[3] * scale).floor() as i32
+                            {
+                                for px in (bounds[0] * scale).ceil() as i32
+                                    ..(bounds[2] * scale).floor() as i32
+                                {
+                                    let (x, y) =
+                                        ((px as f64 + 0.5) / scale, (py as f64 + 0.5) / scale);
+                                    assert_eq!(
+                                        covered.sample(x, y) < 0.,
+                                        base.sample(x, y) < 0.,
+                                        "detail clipped dpi={dpi} growth={growth} detached={detached}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn full_revealed_rails_match_uncovered_field_to_both_ends() {
+        let c = fixture_config();
+        let band = retention(&c).map(|v| v - 10.);
+        for dpi in [96, 120, 144, 192] {
+            let scale = f64::from(dpi) / 96.;
+            for (width, height) in [(640., 300.), (960., 540.), (1600., 900.), (1920., 1080.)] {
+                let base =
+                    BorderField::new(width, height, c.border_spec(width, height).unwrap()).unwrap();
+                for edge in 0..4 {
+                    let mut reveal = [0.; 4];
+                    reveal[edge] = 1.;
+                    let field = fixture_field(&c, width, height, dpi, reveal);
+                    let length = if edge % 2 == 0 { width } else { height };
+                    for along in 0..(length * scale) as i32 {
+                        let p = (f64::from(along) + 0.5) / scale;
+                        for depth in [0.5 / scale, band[edge] / 2., band[edge] - 0.5 / scale] {
+                            let (x, y) = match edge {
+                                0 => (p, depth),
+                                1 => (width - depth, p),
+                                2 => (p, height - depth),
+                                _ => (depth, p),
+                            };
+                            assert_eq!(
+                                field.sample(x, y) < 0.,
+                                base.sample(x, y) < 0.,
+                                "full rail edge={edge} dpi={dpi} size={width}x{height} x={x} y={y}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn overhanging_window_cannot_clip_revealed_rail_ends() {
+        let c = fixture_config();
+        for dpi in [96, 120, 144, 192] {
+            for overhang in [8., 64.] {
+                let base =
+                    BorderField::new(1600., 900., c.border_spec(1600., 900.).unwrap()).unwrap();
+                for edge in 0..4 {
+                    let mut reveal = [0.; 4];
+                    reveal[edge] = 1.;
+                    let f = fixture_field_overhang(&c, 1600., 900., dpi, reveal, overhang);
+                    for along in [0.5, 5., 15., 450., 885., 895., 899.5] {
+                        let (x, y) = match edge {
+                            0 => (along / 900. * 1600., 6.),
+                            1 => (1594., along),
+                            2 => (along / 900. * 1600., 894.),
+                            _ => (23., along),
+                        };
+                        assert_eq!(
+                            f.sample(x, y) < 0.,
+                            base.sample(x, y) < 0.,
+                            "overhanging window edge={edge} dpi={dpi} overhang={overhang} x={x} y={y}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn adjacent_reveal_keeps_native_taskbar_priority_and_d075_collapse() {
+        use awl_platform::tracking::{Lifecycle, TrackedWindow, Tracker};
+        let mut c = fixture_config();
+        let b = Rect {
+            x: 0,
+            y: 0,
+            width: 1600,
+            height: 900,
+        };
+        for visible in [2, 48] {
+            for yield_to_taskbar in [false, true] {
+                c.frame.yield_to_taskbar = yield_to_taskbar;
+                let mut tracker = Tracker::new();
+                let normal = TrackedWindow {
+                    hwnd: 1,
+                    identity: Lifecycle {
+                        pid: 1,
+                        tid: 1,
+                        process_created: 1,
+                    },
+                    order: 1,
+                    bounds: b,
+                    visible: true,
+                    minimized: false,
+                    cloaked: false,
+                    tool: false,
+                    shell: false,
+                    taskbar: false,
+                    maximized: true,
+                    borderless: false,
+                };
+                tracker.records.insert(1, normal.clone());
+                tracker.records.insert(
+                    2,
+                    TrackedWindow {
+                        hwnd: 2,
+                        order: 2,
+                        taskbar: true,
+                        shell: true,
+                        bounds: Rect {
+                            x: 0,
+                            y: 900 - visible,
+                            width: 1600,
+                            height: 48,
+                        },
+                        ..normal
+                    },
+                );
+                let mut ws = tracked_windows_search(
+                    &c,
+                    &tracker,
+                    tracker.influences(b, 96, yield_to_taskbar, 40.),
+                    [1600., 900.],
+                    [0., 0., 0., 1.],
+                    0.,
+                );
+                assert_eq!(
+                    ws.iter().filter(|w| w.creation_id == 2).count(),
+                    usize::from(yield_to_taskbar && visible == 48)
+                );
+                let mut cuts = opaque(&c, vec![b], 96, 1600, 900, [0., 0., 0., 1.]);
+                let taskbars_before: Vec<_> =
+                    ws.iter().filter(|w| w.creation_id == 2).cloned().collect();
+                protect_detail(
+                    &c,
+                    &tracker,
+                    &mut ws,
+                    &mut cuts,
+                    96,
+                    Some([0., 850., 180., 894.]),
+                );
+                assert_eq!(
+                    ws.iter()
+                        .filter(|w| w.creation_id == 2)
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                    taskbars_before
+                );
+                let f = BorderField::new(1600., 900., c.border_spec(1600., 900.).unwrap())
+                    .unwrap()
+                    .with_windows(
+                        ws,
+                        WindowSpec {
+                            margin: c.frame.window_margin,
+                            smoothing: c.frame.window_smoothing,
+                            corner_radius: c.frame.window_corner_radius,
+                        },
+                    )
+                    .unwrap()
+                    .with_straight_edge_guard()
+                    .without_rects(
+                        cuts.into_iter()
+                            .map(|r| WindowBite {
+                                creation_id: 1,
+                                piece_index: 0,
+                                x0: r.x as f64,
+                                y0: r.y as f64,
+                                x1: r.right() as f64,
+                                y1: r.bottom() as f64,
+                            })
+                            .collect(),
+                    )
+                    .unwrap();
+                assert!(f.sample(23., 450.) < 0.);
+                assert_eq!(f.sample(23., 880.) < 0., !yield_to_taskbar || visible == 2);
+            }
+        }
+    }
+    #[test]
+    fn left_reveal_preserves_production_dock_status_and_power_bounds() {
+        use awl_core::home_dock::{Category, Groups};
+        let c = fixture_config();
+        for dpi in [96, 120, 144, 192] {
+            let scale = f64::from(dpi) / 96.;
+            for (width, height) in [(640., 300.), (960., 540.), (1600., 900.), (1920., 1080.)] {
+                let bounds = Rect {
+                    x: 0,
+                    y: 0,
+                    width: (width * scale) as i32,
+                    height: (height * scale) as i32,
+                };
+                let mut state = Groups::default();
+                state.selected = Some(Category::Home);
+                let view =
+                    crate::home_layout(&c, &state, bounds, dpi, &vec![Category::Home; 20]).unwrap();
+                let mut rects = vec![view.power];
+                rects.extend(view.logo);
+                rects.extend(view.clock);
+                if let Some(status) = view.status {
+                    rects.extend(status);
+                }
+                for tab in &view.tabs {
+                    rects.push(tab.header);
+                    rects.extend(tab.items.iter().copied());
+                }
+                let base =
+                    BorderField::new(width, height, c.border_spec(width, height).unwrap()).unwrap();
+                let field = fixture_field(&c, width, height, dpi, [0., 0., 0., 1.]);
+                for r in rects {
+                    for x in [r[0] + 0.5, (r[0] + r[2]) / 2., r[2] - 0.5] {
+                        for y in [r[1] + 0.5, (r[1] + r[3]) / 2., r[3] - 0.5] {
+                            let (x, y) = (f64::from(x) / scale, f64::from(y) / scale);
+                            assert_eq!(
+                                field.sample(x, y) < 0.,
+                                base.sample(x, y) < 0.,
+                                "control coverage dpi={dpi} height={height} x={x} y={y}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn every_edge_pair_is_isolated_with_search_open_and_closed() {
         let c = Config::load(None).unwrap();
@@ -290,6 +849,14 @@ mod tests {
                         reveal[edge] = 1.;
                         let rs = reserves(&c, width, height, reveal, search);
                         let guard = retention(&c).map(|v| v - 10.);
+                        let depth =
+                            guard[edge] + c.frame.window_margin + c.frame.window_smoothing + 4.;
+                        let full_rail = match edge {
+                            0 => [0., 0., width, depth],
+                            1 => [width - depth, 0., width, height],
+                            2 => [0., height - depth, width, height],
+                            _ => [0., 0., depth, height],
+                        };
                         for other in 0..4 {
                             if other == edge || (other == 2 && search > 0.) {
                                 continue;
@@ -302,7 +869,7 @@ mod tests {
                                     _ => r[0] >= guard[3],
                                 };
                                 assert!(
-                                    isolated,
+                                    isolated || (*r == full_rail && other != (edge + 2) % 4),
                                     "dpi={dpi} size={width}x{height} edge={edge} other={other} search={search}"
                                 );
                             }

@@ -4,17 +4,17 @@ use awl_core::{
 };
 
 fn categories() -> Vec<C> {
-    [
-        (C::Home, 8),
-        (C::Media, 8),
-        (C::Music, 48),
-        (C::Games, 8),
-        (C::Social, 8),
-        (C::Pinned, 24),
-    ]
-    .into_iter()
-    .flat_map(|(c, n)| std::iter::repeat_n(c, n))
-    .collect()
+    C::ALL
+        .into_iter()
+        .flat_map(|category| {
+            let count = match category {
+                C::Music => 48,
+                C::Pinned => 24,
+                _ => 8,
+            };
+            std::iter::repeat_n(category, count)
+        })
+        .collect()
 }
 fn settled(s: &Groups, h: f32, scale: f32, cats: &[C]) -> Layout {
     let mut motion = DockMotion::default();
@@ -50,6 +50,7 @@ fn check(l: &Layout, h: f32, scale: f32) {
     let mut dock = vec![l.outer];
     for t in &l.tabs {
         dock.extend([t.bounds, t.header]);
+        dock.extend(t.panel);
         dock.extend(t.items.iter().copied());
         if let Some(r) = t.navigation {
             dock.push(r);
@@ -57,6 +58,11 @@ fn check(l: &Layout, h: f32, scale: f32) {
     }
     for r in dock {
         inside(r);
+        if let Some(rows) = l.status {
+            for status in rows {
+                assert!(!overlaps(r, status));
+            }
+        }
         assert!(
             !overlaps(r, l.power),
             "dock {r:?} overlaps power {:?}, height={h}",
@@ -141,7 +147,7 @@ fn requested_height_matrix_keeps_controls_clear_and_every_entry_reachable() {
     let cats = categories();
     for h in [300., 360., 480., 600., 768., 900., 1080.] {
         let mut modes = Vec::new();
-        for selected in [Some(C::Pinned), Some(C::Music), None] {
+        for selected in [Some(C::Pinned), Some(C::Favorites), Some(C::Music), None] {
             for open in [false, true] {
                 for scale in [1., 1.25, 1.5, 2.] {
                     let mut state = Groups::default();
@@ -149,15 +155,21 @@ fn requested_height_matrix_keeps_controls_clear_and_every_entry_reachable() {
                     state.power_open = open;
                     let l = settled(&state, h, scale, &cats);
                     check(&l, h, scale);
-                    let compact = l.tabs.len() < C::ALL.len();
+                    let compact = l.tabs.len()
+                        < cats
+                            .iter()
+                            .copied()
+                            .collect::<std::collections::BTreeSet<_>>()
+                            .len();
                     assert_eq!(compact, h < 480.);
                     if !open && scale == 1. {
                         modes.push(if compact { "compact" } else { "full" });
                     }
                     let running = visit(&mut state, C::Home, h, scale, &cats);
                     let pins = visit(&mut state, C::Pinned, h, scale, &cats);
+                    let favorites = visit(&mut state, C::Favorites, h, scale, &cats);
                     let all: std::collections::BTreeSet<_> =
-                        running.into_iter().chain(pins).collect();
+                        running.into_iter().chain(pins).chain(favorites).collect();
                     assert_eq!(
                         all,
                         (0..cats.len()).collect(),
@@ -174,7 +186,7 @@ fn requested_height_matrix_keeps_controls_clear_and_every_entry_reachable() {
         }
         println!(
             "HEIGHT_MODE height_dip={h} pinned={} long={} collapsed={}",
-            modes[0], modes[1], modes[2]
+            modes[0], modes[2], modes[3]
         );
     }
 }
@@ -183,7 +195,7 @@ fn requested_height_matrix_keeps_controls_clear_and_every_entry_reachable() {
 fn status_pill_reserves_space_and_all_entries_remain_reachable() {
     let cats = categories();
     for h in [300., 360., 480., 600., 768., 900., 1080.] {
-        for selected in [Some(C::Pinned), Some(C::Music), None] {
+        for selected in [Some(C::Pinned), Some(C::Favorites), Some(C::Music), None] {
             for open in [false, true] {
                 for scale in [1., 1.25, 1.5, 2.] {
                     let mut state = Groups::default();
@@ -216,8 +228,9 @@ fn status_pill_reserves_space_and_all_entries_remain_reachable() {
                     }
                     let running = visit(&mut state, C::Home, h, scale, &cats);
                     let pins = visit(&mut state, C::Pinned, h, scale, &cats);
+                    let favorites = visit(&mut state, C::Favorites, h, scale, &cats);
                     let all: std::collections::BTreeSet<_> =
-                        running.into_iter().chain(pins).collect();
+                        running.into_iter().chain(pins).chain(favorites).collect();
                     assert_eq!(all, (0..cats.len()).collect());
                 }
             }
@@ -243,6 +256,58 @@ fn compact_fit_reserves_a_usable_row_not_just_overflow_arrows() {
                     .collect::<std::collections::BTreeSet<_>>(),
                 (0..cats.len()).collect()
             );
+        }
+    }
+}
+
+#[test]
+fn enum_universe_favorites_empty_populated_expanded_and_stack_modes() {
+    for populated in [false, true] {
+        let cats = categories()
+            .into_iter()
+            .filter(|c| populated || *c != C::Favorites)
+            .collect::<Vec<_>>();
+        let full = cats
+            .iter()
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        for h in [300., 360., 480., 600., 768., 900., 1080.] {
+            for stack in [false, true] {
+                let mut reported = None;
+                for selected in [None, Some(C::Favorites), Some(C::Pinned)] {
+                    for open in [false, true] {
+                        for scale in [1., 1.25, 1.5, 2.] {
+                            let mut state = Groups::default();
+                            state.selected = selected;
+                            state.status_enabled = stack;
+                            state.power_open = open;
+                            state.sync(&cats);
+                            let view = settled(&state, h, scale, &cats);
+                            check(&view, h, scale);
+                            assert_eq!(
+                                view.tabs.iter().any(|t| t.category == C::Favorites),
+                                populated
+                            );
+                            let compact = view.tabs.len() < full;
+                            assert_eq!(compact, if stack { h < 768. } else { h < 480. });
+                            if let Some(mode) = reported {
+                                assert_eq!(mode, compact);
+                            }
+                            reported = Some(compact);
+                            let mut all = std::collections::BTreeSet::new();
+                            for category in [C::Home, C::Favorites, C::Pinned] {
+                                all.extend(visit(&mut state, category, h, scale, &cats));
+                            }
+                            assert_eq!(all, (0..cats.len()).collect());
+                        }
+                    }
+                }
+                println!(
+                    "ENUM_HEIGHT height_dip={h} stack={stack} favorites_populated={populated} categories={full} compact={}",
+                    reported.unwrap()
+                );
+            }
         }
     }
 }

@@ -6,6 +6,7 @@ pub mod hold;
 pub mod home_dock;
 pub mod system_status;
 pub mod ui_motion;
+pub mod usage;
 use std::collections::{HashMap, HashSet};
 
 /// Diagnostic-only nested timings. Disabled unless the caller explicitly enables them.
@@ -209,6 +210,8 @@ pub struct BorderField {
     sections: Vec<Section>,
     section_merge: f64,
     section_nominal: Vec<f64>,
+    sample_sections: Vec<([f64; 4], f64)>,
+    sample_extent: [f64; 2],
     free_sections: Vec<Option<[f64; 4]>>,
     windows: Vec<[f64; 4]>,
     window_spec: WindowSpec,
@@ -245,7 +248,28 @@ pub fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
 fn rounded_box(x: f64, y: f64, b: [f64; 4], r: f64) -> f64 {
     let qx = (x - b[0]).abs() - b[2] + r;
     let qy = (y - b[1]).abs() - b[3] + r;
-    qx.max(0.).hypot(qy.max(0.)) + qx.max(qy).min(0.) - r
+    let ax = qx.max(0.);
+    let ay = qy.max(0.);
+    // hypot(0,v) is exactly |v|. Keep the original hypot for rounded corners.
+    let length = if ax == 0. {
+        if ay == 0. { 0. } else { ay }
+    } else if ay == 0. {
+        ax
+    } else {
+        ax.hypot(ay)
+    };
+    length + qx.max(qy).min(0.) - r
+}
+fn union_box(a: f64, x: f64, y: f64, b: [f64; 4], r: f64, k: f64) -> f64 {
+    let qx = (x - b[0]).abs() - b[2] + r;
+    let qy = (y - b[1]).abs() - b[3] + r;
+    // This lower bound uses the same rounded-box operations. hypot is >= max;
+    // if even the bound is outside smooth-min support, its weight is exactly0.
+    let lower = qx.max(qy) - r;
+    if lower > a && (k <= 0. || lower - a >= k) {
+        return a;
+    }
+    smooth_min(a, rounded_box(x, y, b, r), k)
 }
 impl BorderField {
     pub fn new(width: f64, height: f64, spec: BorderSpec) -> Result<Self, &'static str> {
@@ -411,6 +435,8 @@ impl BorderField {
             sections: Vec::new(),
             section_merge: 40.,
             section_nominal: Vec::new(),
+            sample_sections: Vec::new(),
+            sample_extent: [width, height],
             free_sections: Vec::new(),
             windows: Vec::new(),
             window_spec: WindowSpec::default(),
@@ -465,6 +491,7 @@ impl BorderField {
         self.free_sections = vec![None; sections.len()];
         self.sections = sections;
         self.section_merge = merge;
+        self.prepare_sample_sections();
         Ok(self)
     }
     /// Position and size in monitor-local DIPs. Moving a section replaces
@@ -488,9 +515,19 @@ impl BorderField {
             return Err("invalid free section position or size");
         }
         self.free_sections[index] = Some([center[0], center[1], size[0] / 2., size[1] / 2.]);
+        self.prepare_sample_sections();
         Ok(self)
     }
 
+    fn prepare_sample_sections(&mut self) {
+        self.sample_sections = self
+            .sections
+            .iter()
+            .enumerate()
+            .map(|(i, s)| (self.section_bounds(i, 40.), s.corner_radius))
+            .collect();
+        self.sample_extent = [self.width, self.height];
+    }
     fn section_bounds(&self, index: usize, outward: f64) -> [f64; 4] {
         let mut bounds = self.free_sections[index]
             .unwrap_or_else(|| self.sections[index].bounds(self.width, self.height, outward));
@@ -508,7 +545,7 @@ impl BorderField {
         }
         bounds
     }
-    fn detail_text_bounds(&self, index: usize) -> [f64; 4] {
+    pub fn detail_text_bounds(&self, index: usize) -> [f64; 4] {
         let b = self.section_bounds(index, 0.);
         let left = if self.free_sections[index].is_some() {
             b[0] - b[2] + 10.
@@ -535,6 +572,7 @@ impl BorderField {
         for (s, d) in self.sections.iter_mut().zip(depths) {
             s.depth = *d;
         }
+        self.prepare_sample_sections();
         Ok(self)
     }
     pub fn with_windows(
@@ -866,12 +904,22 @@ impl BorderField {
             .legacy_box
             .map(|b| smooth_min(db, rounded_box(x, y, b, 20.), 40.))
             .unwrap_or(db);
-        for (index, section) in self.sections.iter().enumerate() {
-            union = smooth_min(
-                union,
-                rounded_box(x, y, self.section_bounds(index, 40.), section.corner_radius),
-                self.section_merge,
-            );
+        if self.sample_extent == [self.width, self.height] {
+            for &(bounds, radius) in &self.sample_sections {
+                union = union_box(union, x, y, bounds, radius, self.section_merge);
+            }
+        } else {
+            // Width/height are public; preserve direct-mutation API semantics.
+            for (index, section) in self.sections.iter().enumerate() {
+                union = union_box(
+                    union,
+                    x,
+                    y,
+                    self.section_bounds(index, 40.),
+                    section.corner_radius,
+                    self.section_merge,
+                );
+            }
         }
         let cap = self.fillet_cap();
         let mut weights = [0f64; 4];
@@ -993,6 +1041,26 @@ impl FrameGeometry {
         field: &BorderField,
         cache: &mut ContourCache,
     ) -> Result<Self, &'static str> {
+        Self::prepare_cached(outer, dpi, field, cache, true)
+    }
+    /// Native input uses the same exact polygons, without unused CPU text masks.
+    /// GPU text still comes from the ordinary shader snapshot; CPU rendering
+    /// continues to request the complete frame through from_field_cached.
+    pub fn input_from_field_cached(
+        outer: Rect,
+        dpi: u32,
+        field: &BorderField,
+        cache: &mut ContourCache,
+    ) -> Result<Self, &'static str> {
+        Self::prepare_cached(outer, dpi, field, cache, false)
+    }
+    fn prepare_cached(
+        outer: Rect,
+        dpi: u32,
+        field: &BorderField,
+        cache: &mut ContourCache,
+        include_labels: bool,
+    ) -> Result<Self, &'static str> {
         if outer.x.checked_add(outer.width).is_none() || outer.y.checked_add(outer.height).is_none()
         {
             return Err("physical rectangle overflow");
@@ -1012,44 +1080,63 @@ impl FrameGeometry {
             return Err("field extent differs from physical monitor");
         }
         let d = field.band_depths().map(|v| (v * scale).ceil() as i32);
-        if d[0] + d[2] >= outer.height || d[1] + d[3] >= outer.width {
-            return Err("bounded border bands consume opening");
-        }
-        let mut strips = vec![
-            Rect {
-                x: outer.x,
-                y: outer.y,
-                width: outer.width,
-                height: d[0],
-            },
-            Rect {
-                x: outer.x,
-                y: outer.bottom() - d[2],
-                width: outer.width,
-                height: d[2],
-            },
-            Rect {
-                x: outer.x,
-                y: outer.y + d[0],
-                width: d[3],
-                height: outer.height - d[0] - d[2],
-            },
-            Rect {
-                x: outer.right() - d[1],
-                y: outer.y + d[0],
-                width: d[1],
-                height: outer.height - d[0] - d[2],
-            },
-        ];
+        let partitioned = d[0] + d[2] >= outer.height || d[1] + d[3] >= outer.width;
+        let mut strips = if partitioned {
+            // Same four surfaces and budgets. Partitioning avoids clipping the
+            // field when nominal section reserves leave no central opening.
+            (0..4)
+                .map(|i| {
+                    let top = outer.height * i / 4;
+                    let bottom = outer.height * (i + 1) / 4;
+                    Rect {
+                        x: outer.x,
+                        y: outer.y + top,
+                        width: outer.width,
+                        height: bottom - top,
+                    }
+                })
+                .collect::<Vec<_>>()
+        } else {
+            vec![
+                Rect {
+                    x: outer.x,
+                    y: outer.y,
+                    width: outer.width,
+                    height: d[0],
+                },
+                Rect {
+                    x: outer.x,
+                    y: outer.bottom() - d[2],
+                    width: outer.width,
+                    height: d[2],
+                },
+                Rect {
+                    x: outer.x,
+                    y: outer.y + d[0],
+                    width: d[3],
+                    height: outer.height - d[0] - d[2],
+                },
+                Rect {
+                    x: outer.right() - d[1],
+                    y: outer.y + d[0],
+                    width: d[1],
+                    height: outer.height - d[0] - d[2],
+                },
+            ]
+        };
         // Cover free operands in the opening without drawing overlapping
         // chains. Bounds include conservative support of the ordered blends.
         let padding = field.section_merge + 3.;
-        let opening = [
-            outer.x + d[3],
-            outer.y + d[0],
-            outer.right() - d[1],
-            outer.bottom() - d[2],
-        ];
+        let opening = if partitioned {
+            [outer.x, outer.y, outer.x, outer.y]
+        } else {
+            [
+                outer.x + d[3],
+                outer.y + d[0],
+                outer.right() - d[1],
+                outer.bottom() - d[2],
+            ]
+        };
         for &[cx, cy, hx, hy] in field.free_sections.iter().flatten() {
             let mut pending = vec![[
                 (outer.x + ((cx - hx - padding) * scale).floor() as i32).max(opening[0]),
@@ -1285,7 +1372,11 @@ impl FrameGeometry {
         }
         let mut labels = Vec::new();
         cache.labels.retain(|i, _| *i < field.sections.len());
-        for (index, section) in field.sections.iter().enumerate() {
+        for (index, section) in field.sections.iter().enumerate().take(if include_labels {
+            field.sections.len()
+        } else {
+            0
+        }) {
             let b = field.section_bounds(index, 0.);
             let x0 = ((b[0] - b[2]) * scale).floor().max(0.) as i32;
             let y0 = ((b[1] - b[3]) * scale).floor().max(0.) as i32;
@@ -1300,6 +1391,14 @@ impl FrameGeometry {
                 width: x1 - x0,
                 height: y1 - y0,
             };
+            // Runtime reveal offsets can leave an attached panel partly outside
+            // the monitor. Its cropped label extent must be a closed clipping
+            // domain too, exactly as for a detached section at a monitor edge.
+            let clip_to_rect = field.free_sections[index].is_some()
+                || b[0] - b[2] < 0.
+                || b[1] - b[3] < 0.
+                || b[0] + b[2] > field.width
+                || b[1] + b[3] > field.height;
             let mut label_key = vec![u64::from(field.covered), section.corner_radius.to_bits()];
             label_key.push(u64::from(section.id == "__awl_hover"));
             label_key.extend(b.map(f64::to_bits));
@@ -1333,7 +1432,7 @@ impl FrameGeometry {
                     .sample(x, y)
                     .max(rounded_box(x, y, b, section.corner_radius))
                     * scale;
-                if field.free_sections[index].is_some() {
+                if clip_to_rect {
                     (d.max(outside), d < 0. && outside <= 0.)
                 } else {
                     (d, d < 0.)
@@ -1341,7 +1440,7 @@ impl FrameGeometry {
             })?;
             for poly in &mut clip {
                 for point in poly {
-                    if field.free_sections[index].is_some() {
+                    if clip_to_rect {
                         point.x = point.x.clamp(x0 as f64, x1 as f64);
                         point.y = point.y.clamp(y0 as f64, y1 as f64);
                     }
@@ -1605,3 +1704,80 @@ pub mod quick_controls;
 pub mod refresh;
 pub mod wallpaper_blur;
 pub mod wallpaper_reveal;
+
+#[cfg(test)]
+mod animation_math_tests {
+    use super::*;
+    #[test]
+    fn exact_shortcuts_match_original_expressions_bit_for_bit() {
+        let mut seed = 0x41574c_u64;
+        for i in 0..20000 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let x = (seed >> 32) as u32 as f64 / u32::MAX as f64 * 4000. - 2000.;
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let y = (seed >> 32) as u32 as f64 / u32::MAX as f64 * 4000. - 2000.;
+            let b = [
+                127.25,
+                -18.5,
+                40. + (i % 400) as f64,
+                80. + (i % 200) as f64,
+            ];
+            let r = (i % 64) as f64;
+            let k = (i % 513) as f64;
+            let a = (i % 600) as f64 - 100.;
+            let qx = (x - b[0]).abs() - b[2] + r;
+            let qy = (y - b[1]).abs() - b[3] + r;
+            let original = qx.max(0.).hypot(qy.max(0.)) + qx.max(qy).min(0.) - r;
+            assert_eq!(rounded_box(x, y, b, r).to_bits(), original.to_bits());
+            assert_eq!(
+                union_box(a, x, y, b, r, k).to_bits(),
+                smooth_min(a, original, k).to_bits()
+            );
+        }
+        for z in [0., -0., 1., -1.] {
+            let b = [0., 0., 0., 0.];
+            assert_eq!(
+                union_box(z, 0., 0., b, 0., 0.).to_bits(),
+                smooth_min(z, rounded_box(0., 0., b, 0.), 0.).to_bits()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod prepared_section_tests {
+    use super::*;
+    #[test]
+    fn prepared_sections_match_dynamic_bounds_after_every_mutator() {
+        let sections = vec![
+            app_search::section(640., 480.),
+            quick_controls::Panel::section(640., 480.),
+        ];
+        let nominal = sections.iter().map(|s| s.depth).collect::<Vec<_>>();
+        let base = BorderField::new(640., 480., BorderSpec::default())
+            .unwrap()
+            .with_sections(sections, 40.)
+            .unwrap();
+        for p in [0., 0.2, 0.5, 1.] {
+            for free in [false, true] {
+                let mut f = base
+                    .clone()
+                    .with_section_depths(&nominal.iter().map(|d| d * p).collect::<Vec<_>>())
+                    .unwrap();
+                if free {
+                    f = f.with_free_section(0, [320., 240.], [200., 100.]).unwrap();
+                }
+                let mut dynamic = f.clone();
+                dynamic.sample_extent = [-1., -1.];
+                for y in (0..480).step_by(7) {
+                    for x in (0..640).step_by(11) {
+                        assert_eq!(
+                            f.sample(x as f64 + 0.25, y as f64 + 0.5).to_bits(),
+                            dynamic.sample(x as f64 + 0.25, y as f64 + 0.5).to_bits()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

@@ -10,6 +10,7 @@ use awl_platform::{
 };
 use awl_render::{DockIcon, Renderer};
 use std::sync::Arc;
+pub const DOCK_FAVORITE_LIMIT: usize = 128;
 pub struct Search {
     pub states: Vec<State>,
     pub views: Vec<Option<View>>,
@@ -20,7 +21,12 @@ pub struct Search {
     apps: Vec<awl_platform::app_catalog::App>,
     worker: Option<awl_platform::app_catalog::Worker>,
     _input: Option<input::Input>,
+    edge_dwell: app_search::EdgeDwell,
+    edge_clock: std::time::Instant,
+    edge_timer: Option<usize>,
+    edge_suppressed_epoch: Option<u64>,
     ready: bool,
+    dock_favorites_dirty: bool,
     revision: Option<u64>,
     pressed: Vec<Option<(u64, Action)>>,
     preferences: super::search_preferences::Preferences,
@@ -35,9 +41,101 @@ pub struct Search {
     matches_cache: Vec<std::cell::RefCell<Option<(String, u64, Vec<usize>)>>>,
 }
 
+impl Drop for Search {
+    fn drop(&mut self) {
+        // Unhook before the catalog worker can block during field destruction.
+        self._input.take();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn favorite_snapshot_count_is_bounded_and_bad_preferences_hide_category() {
+        let mut search = Search::new(1, false).unwrap();
+        search.apps = (0..200)
+            .map(|i| awl_platform::app_catalog::App {
+                name: format!("Fixture {i}"),
+                description: None,
+                target: format!("generated-{i}"),
+                aumid: None,
+                icon: awl_platform::dock::generic(32, 0),
+            })
+            .collect();
+        for app in &search.apps {
+            search
+                .preferences
+                .toggle_favorite(super::super::search_preferences::identity(app));
+        }
+        assert_eq!(
+            search.take_dock_favorites().unwrap().len(),
+            DOCK_FAVORITE_LIMIT
+        );
+        let dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/favorites-final-load");
+        std::fs::create_dir_all(&dir).unwrap();
+        for (filename, bytes) in [("bad", b"bad".to_vec()), ("large", vec![b' '; 1_048_577])] {
+            let path = dir.join(filename);
+            std::fs::write(&path, bytes).unwrap();
+            search.preferences =
+                super::super::search_preferences::Preferences::load(&path).unwrap_or_default();
+            search.dock_favorites_dirty = true;
+            assert!(search.take_dock_favorites().unwrap().is_empty());
+        }
+    }
+    #[test]
+    fn dock_favorites_follow_saved_order_hide_and_save_failure() {
+        let mut search = Search::new(1, false).unwrap();
+        search.preferences = super::super::search_preferences::Preferences::default();
+        search.preference_path = Some(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../target/favorite-dock-fixture/preferences.json"),
+        );
+        search.apps = [
+            ("A", "{generated}\\Exact App.exe"),
+            ("B", "Fixture.Package!App"),
+            ("C", "Generated Unicode \u{03A9} (app)"),
+        ]
+        .into_iter()
+        .map(|(name, target)| awl_platform::app_catalog::App {
+            name: name.into(),
+            description: None,
+            target: target.into(),
+            aumid: None,
+            icon: awl_platform::dock::generic(32, 0),
+        })
+        .collect();
+        search.names = Arc::new(search.apps.iter().map(|a| a.name.clone()).collect());
+        assert!(search.take_dock_favorites().unwrap().is_empty());
+        assert!(search.take_dock_favorites().is_none());
+        search.action(0, Action::Favorite(2), &[]);
+        search.action(0, Action::Favorite(0), &[]);
+        let rows = search.take_dock_favorites().unwrap();
+        assert_eq!(
+            rows.iter().map(|a| a.target.as_str()).collect::<Vec<_>>(),
+            vec![
+                search.apps[2].target.as_str(),
+                search.apps[0].target.as_str()
+            ]
+        );
+        search.action(0, Action::Hide(2), &[]);
+        assert_eq!(search.take_dock_favorites().unwrap().len(), 1);
+        let loaded = super::super::search_preferences::Preferences::load(
+            search.preference_path.as_ref().unwrap(),
+        )
+        .unwrap();
+        assert!(loaded == search.preferences);
+        search.preference_path = None;
+        search.action(0, Action::Favorite(1), &[]);
+        assert!(search.take_dock_favorites().is_none());
+        assert!(
+            !search
+                .preferences
+                .favorites
+                .contains(&super::super::search_preferences::identity(&search.apps[1]))
+        );
+    }
     #[test]
     fn warm_reopen_clears_query_and_restores_favorite_then_alphabetical_list() {
         let mut search = Search::new(1, false).unwrap();
@@ -126,6 +224,10 @@ impl Search {
             .unwrap_or_else(|| Ok(Default::default()));
         let preference_error = loaded.is_err();
         Ok(Self {
+            edge_dwell: Default::default(),
+            edge_clock: std::time::Instant::now(),
+            edge_timer: None,
+            edge_suppressed_epoch: None,
             descriptions: Arc::new(Vec::new()),
             row_motion: (0..count).map(|_| RowMotion::default()).collect(),
             mode_motion: (0..count)
@@ -158,17 +260,95 @@ impl Search {
                 None
             },
             ready: false,
+            dock_favorites_dirty: true,
             revision: None,
             pressed: vec![None; count],
             high: None,
             matches_cache: (0..count).map(|_| std::cell::RefCell::new(None)).collect(),
         })
     }
+    pub fn take_dock_favorites(&mut self) -> Option<Vec<awl_platform::app_catalog::App>> {
+        if !std::mem::take(&mut self.dock_favorites_dirty) {
+            return None;
+        }
+        let mut rows: Vec<_> = self
+            .apps
+            .iter()
+            .filter(|app| {
+                let key = super::search_preferences::identity(app);
+                self.preferences.favorites.contains(&key) && !self.preferences.hidden.contains(&key)
+            })
+            .cloned()
+            .collect();
+        rows.sort_by_key(|app| {
+            self.preferences
+                .favorite_order
+                .iter()
+                .position(|key| *key == super::search_preferences::identity(app))
+                .unwrap_or(usize::MAX)
+        });
+        rows.truncate(DOCK_FAVORITE_LIMIT);
+        Some(rows)
+    }
     pub fn visible(&self, i: usize) -> bool {
         self.states[i].open || self.states[i].growth.value > 0.
     }
     pub fn any_open(&self) -> bool {
         self.states.iter().any(|s| s.open)
+    }
+    pub fn suspend_input(&mut self, overlays: &[Overlay]) {
+        self.close();
+        if let Some(i) = self.edge_timer.take() {
+            input::edge_deadline(overlays[i].hwnd, None);
+        }
+        self.edge_dwell.observe(None, 0, 0);
+        self._input.take();
+    }
+    pub fn resume_input(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+        if self.worker.is_some() && self._input.is_none() {
+            self._input = Some(input::Input::new(true)?);
+        }
+        Ok(())
+    }
+    pub fn observe_edge(
+        &mut self,
+        overlays: &[Overlay],
+        tracker: &awl_platform::tracking::Tracker,
+    ) -> bool {
+        let (contact, epoch) = awl_platform::edge_reveal::search_contact();
+        let candidate = app_search::edge_candidate(contact, overlays.len(), self.any_open())
+            .filter(|_| self.edge_suppressed_epoch != Some(epoch))
+            .filter(|i| {
+                awl_platform::pointer::position().is_some_and(|point| {
+                    let o = &overlays[*i];
+                    let r = app_search::trigger(o.monitor.bounds, o.dpi);
+                    point[0] >= r.x
+                        && point[0] < r.right()
+                        && point[1] >= r.y
+                        && point[1] < r.bottom()
+                        && !tracker.search_edge_blocked(o.monitor.bounds, point)
+                })
+            });
+        let (delay, opening) = self.edge_dwell.observe(
+            candidate,
+            epoch,
+            self.edge_clock.elapsed().as_millis() as u64,
+        );
+        if let Some(old) = self.edge_timer.take() {
+            input::edge_deadline(overlays[old].hwnd, None);
+        }
+        if let (Some(ms), Some(i)) = (delay, candidate) {
+            if input::edge_deadline(overlays[i].hwnd, Some(ms)) {
+                self.edge_timer = Some(i);
+            } else {
+                self.edge_dwell.observe(None, epoch, 0);
+            }
+        }
+        if let Some(i) = opening {
+            self.open(i, overlays, OpenOrigin::Edge);
+            return true;
+        }
+        false
     }
     pub fn depth_ratio(&self, i: usize, b: Rect, dpi: u32) -> f32 {
         let scale = dpi as f32 / 96.;
@@ -204,6 +384,7 @@ impl Search {
     }
     fn open(&mut self, i: usize, overlays: &[Overlay], origin: OpenOrigin) {
         self.close();
+        self.edge_suppressed_epoch = Some(awl_platform::edge_reveal::search_contact().1);
         for o in overlays {
             if awl_platform::pointer::owns_capture(o.hwnd.0 as usize) {
                 awl_platform::pointer::release(o.hwnd.0 as usize);
@@ -322,6 +503,7 @@ impl Search {
                             .hidden
                             .contains(&super::search_preferences::identity(&self.apps[index]))
                     });
+                    self.dock_favorites_dirty = true;
                     self.row_motion[i].click(index, hidden);
                 }
                 self.invalidate_matches();
@@ -350,7 +532,7 @@ impl Search {
             }
         }
     }
-    pub fn poll(&mut self, overlays: &[Overlay], entries: u32) -> bool {
+    pub fn poll(&mut self, overlays: &[Overlay], _entries: u32) -> bool {
         let mut changed = false;
         if let Some(result) = self.worker.as_ref().and_then(|w| w.take()) {
             self.ready = true;
@@ -385,6 +567,7 @@ impl Search {
                                 .collect(),
                         );
                         self.apps = c.apps;
+                        self.dock_favorites_dirty = true;
                         self.pressed.fill(None);
                         changed |= self.any_open();
                     }
@@ -419,12 +602,9 @@ impl Search {
                     }
                     changed = true;
                 }
-                Event::Replay(keys, start) => {
-                    if start {
-                        self.close();
-                        changed = true;
-                    }
-                    input::replay(&keys);
+                Event::Shortcut => {
+                    self.close();
+                    changed = true;
                 }
                 Event::Close(hwnd) => {
                     if overlays
@@ -534,12 +714,6 @@ impl Search {
                     }
                 }
             }
-        }
-        input::acknowledge();
-        changed |= self.close_on_pointer_exit(overlays);
-        if let Some(i) = app_search::edge_candidate(entries, overlays.len(), self.any_open()) {
-            self.open(i, overlays, OpenOrigin::Edge);
-            changed = true;
         }
         changed |= self.close_on_pointer_exit(overlays);
         changed

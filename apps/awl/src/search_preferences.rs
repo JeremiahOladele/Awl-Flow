@@ -103,6 +103,31 @@ pub fn identity(app: &awl_platform::app_catalog::App) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn missing_malformed_oversize_and_entry_limit_are_bounded() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/favorites-final-preferences");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(
+            Preferences::load(&dir.join("never-created.json")).unwrap() == Preferences::default()
+        );
+        let bad = dir.join("bad.json");
+        std::fs::write(&bad, b"invalid").unwrap();
+        assert!(Preferences::load(&bad).is_err());
+        let large = dir.join("large.json");
+        std::fs::write(&large, vec![b' '; 1_048_577]).unwrap();
+        assert!(Preferences::load(&large).is_err());
+        let many = dir.join("many.json");
+        std::fs::write(
+            &many,
+            serde_json::to_vec(
+                &serde_json::json!({"favorites":vec!["generated";4097],"hidden":[]}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert!(Preferences::load(&many).is_err());
+    }
+    #[test]
     fn favorite_order_survives_restart_and_refavorite_appends() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/search-preference-fixture/order.json");

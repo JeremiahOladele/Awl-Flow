@@ -7,6 +7,160 @@ pub const ROW_HEIGHT: f32 = 48.;
 pub const NAME_LIMIT: usize = 36;
 pub const ROW_EXIT_SECONDS: f64 = 0.06;
 pub const ROW_DROP_SECONDS: f64 = 0.15;
+
+/// Bounded native routing. Only Win classification flags survive a callback;
+/// no text, arbitrary key history, queue or delayed replay is retained.
+#[derive(Clone, Copy, Default)]
+pub struct BareWin {
+    held: u8,
+    pending: u16,
+    eligible: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TapRoute {
+    Pass,
+    Block,
+    Toggle,
+    Forward(u16, u16),
+}
+impl BareWin {
+    pub fn event(&mut self, vk: u16, down: bool, modified: bool) -> TapRoute {
+        let bit = match vk {
+            0x5b => 1,
+            0x5c => 2,
+            _ => 0,
+        };
+        if bit != 0 {
+            if down {
+                if self.held & bit != 0 {
+                    return if self.pending == vk {
+                        TapRoute::Block
+                    } else {
+                        TapRoute::Pass
+                    };
+                }
+                let already = self.held != 0;
+                self.held |= bit;
+                if self.pending != 0 {
+                    let first = std::mem::take(&mut self.pending);
+                    return TapRoute::Forward(first, vk);
+                }
+                if !already && !modified {
+                    self.pending = vk;
+                    self.eligible = true;
+                    return TapRoute::Block;
+                }
+            } else {
+                self.held &= !bit;
+                if self.pending == vk {
+                    self.pending = 0;
+                    return if self.eligible && !modified {
+                        TapRoute::Toggle
+                    } else {
+                        TapRoute::Block
+                    };
+                }
+            }
+        } else if self.pending != 0 {
+            if down {
+                return TapRoute::Forward(std::mem::take(&mut self.pending), vk);
+            }
+            self.eligible = false;
+        }
+        TapRoute::Pass
+    }
+}
+
+pub const EDGE_DWELL_MS: u64 = 300;
+#[derive(Default)]
+pub struct EdgeDwell {
+    contact: Option<(usize, u64, u64)>,
+    fired: bool,
+}
+impl EdgeDwell {
+    /// Returns remaining one-shot delay and a single opening, never a polling rate.
+    pub fn observe(
+        &mut self,
+        candidate: Option<usize>,
+        epoch: u64,
+        now_ms: u64,
+    ) -> (Option<u32>, Option<usize>) {
+        let Some(index) = candidate else {
+            self.contact = None;
+            self.fired = false;
+            return (None, None);
+        };
+        if self
+            .contact
+            .is_none_or(|(old, generation, _)| old != index || generation != epoch)
+        {
+            self.contact = Some((index, epoch, now_ms));
+            self.fired = false;
+        }
+        if self.fired {
+            return (None, None);
+        }
+        let elapsed = now_ms.saturating_sub(self.contact.unwrap().2);
+        if elapsed >= EDGE_DWELL_MS {
+            self.fired = true;
+            (None, Some(index))
+        } else {
+            (Some((EDGE_DWELL_MS - elapsed) as u32), None)
+        }
+    }
+}
+
+#[cfg(test)]
+mod input_safety_tests {
+    use super::*;
+    #[test]
+    fn bare_taps_chords_modifiers_and_native_releases() {
+        use TapRoute::*;
+        for win in [0x5b, 0x5c] {
+            let mut r = BareWin::default();
+            assert_eq!(r.event(win, true, false), Block);
+            assert_eq!(r.event(win, true, false), Block);
+            assert_eq!(r.event(win, false, false), Toggle);
+            assert_eq!(r.event(0x41, true, false), Pass);
+            assert_eq!(r.event(0x41, false, false), Pass);
+            for first in [0x45, 0x52, 0x10, 0x4c, 0x44, 0x09] {
+                let mut r = BareWin::default();
+                assert_eq!(r.event(win, true, false), Block);
+                assert_eq!(r.event(first, true, false), Forward(win, first));
+                assert_eq!(r.event(0x53, true, true), Pass);
+                assert_eq!(r.event(first, false, true), Pass);
+                assert_eq!(r.event(win, false, true), Pass);
+                assert_eq!(r.event(0x53, false, false), Pass);
+                assert_eq!(r.event(0x51, true, true), Pass); // quit chord
+                assert_eq!(r.event(0x41, true, false), Pass);
+            }
+            let mut r = BareWin::default();
+            assert_eq!(r.event(win, true, true), Pass);
+            assert_eq!(r.event(0x45, true, true), Pass);
+            assert_eq!(r.event(win, false, true), Pass);
+        }
+        let mut r = BareWin::default();
+        assert_eq!(r.event(0x5b, true, false), Block);
+        assert_eq!(r.event(0x5c, true, false), Forward(0x5b, 0x5c));
+        assert_eq!(r.event(0x5b, false, false), Pass);
+        assert_eq!(r.event(0x5c, false, false), Pass);
+    }
+    #[test]
+    fn edge_requires_full_dwell_and_resets_on_leave_blocker_and_epoch() {
+        let mut dwell = EdgeDwell::default();
+        assert_eq!(dwell.observe(Some(0), 1, 1000), (Some(300), None));
+        assert_eq!(dwell.observe(Some(0), 1, 1299), (Some(1), None));
+        assert_eq!(dwell.observe(Some(0), 1, 1300), (None, Some(0)));
+        assert_eq!(dwell.observe(Some(0), 1, 1500), (None, None));
+        assert_eq!(dwell.observe(None, 2, 1501), (None, None));
+        assert_eq!(dwell.observe(Some(0), 3, 1502), (Some(300), None));
+        // A coalesced leave/reentry must restart even at the same final point.
+        assert_eq!(dwell.observe(Some(0), 5, 1800), (Some(300), None));
+        assert_eq!(dwell.observe(None, 5, 2099), (None, None)); // blocker
+        assert_eq!(dwell.observe(Some(1), 5, 2100), (Some(300), None));
+        assert_eq!(dwell.observe(Some(1), 5, 2400), (None, Some(1)));
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenOrigin {
     Keyboard,

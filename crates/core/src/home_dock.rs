@@ -1,5 +1,7 @@
 //! Shared section layout, filtered global activation slots, and animated hit testing.
 pub const CLOCK_MIN_HEIGHT: f32 = 560.;
+pub const OVERFLOW_ID: &str = "__awl_dock_overflow";
+pub const OVERFLOW_DEPTH: f32 = 356.;
 // Logical DIP spacing for the bottom control stack.
 const SYSTEM_SECTION_GAP: f32 = 14.;
 const CLOCK_HEIGHT: f32 = 112.;
@@ -47,14 +49,16 @@ pub enum Category {
     Games,
     Social,
     Pinned,
+    Favorites,
 }
 impl Category {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Home,
         Self::Media,
         Self::Music,
         Self::Games,
         Self::Social,
+        Self::Favorites,
         Self::Pinned,
     ];
     pub fn index(self) -> usize {
@@ -85,11 +89,12 @@ pub struct State {
 }
 #[derive(Clone, Debug, Default)]
 pub struct Groups {
+    pub viewport_width: Option<f32>,
     pub background_enabled: bool,
     pub clock_disabled: bool,
     pub status_enabled: bool,
     pub selected: Option<Category>,
-    pub first: [usize; 6],
+    pub first: [usize; 7],
     pub hovered: Option<Hit>,
     pub power_open: bool,
     pub power_hold: bool,
@@ -97,6 +102,7 @@ pub struct Groups {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tab {
+    pub panel: Option<[f32; 4]>,
     pub category: Category,
     pub header: [f32; 4],
     pub bounds: [f32; 4],
@@ -189,6 +195,17 @@ impl State {
     }
 }
 impl Groups {
+    /// Collapse only the selected quick-access category after successful activation.
+    pub fn app_selected(&mut self, hit: Hit, accepted: bool) -> bool {
+        if accepted
+            && let Hit::CategoryApp(c @ (Category::Favorites | Category::Pinned), _) = hit
+            && self.selected == Some(c)
+        {
+            self.selected = None;
+            return true;
+        }
+        false
+    }
     pub fn sync(&mut self, categories: &[Category]) {
         if self
             .selected
@@ -280,7 +297,7 @@ impl Groups {
                 .iter()
                 .filter(|c| {
                     if selected == Category::Home {
-                        **c != Category::Pinned
+                        !matches!(**c, Category::Pinned | Category::Favorites)
                     } else {
                         **c == selected
                     }
@@ -306,31 +323,19 @@ impl Groups {
             56.
         };
         let clearance = clearance + if self.background_enabled { 38. } else { 0. };
-        let full_capacity = ((height - collapsed(visible.len()) - clearance - content_overhead)
-            / pitch)
-            .floor()
-            .max(0.) as usize;
-        let selected_height = if selected_total == 0 {
-            0.
-        } else {
-            // A nonempty selected view needs a usable page, not only its
-            // headers: reserve one row, content padding and overflow controls.
-            pitch
-                + content_padding
-                + if selected_total > full_capacity {
-                    navigation_height
-                } else {
-                    0.
-                }
-        };
-        let required_height = collapsed(visible.len()) + selected_height + clearance;
-        // Home retains every running entry; Pinned retains closed-app launches.
-        if required_height > height {
-            visible.retain(|c| matches!(c, Category::Home | Category::Pinned));
+        // Do not sacrifice a category merely to force an inline app row.
+        // When even the collapsed headers cannot fit, keep the primary tabs.
+        if collapsed(visible.len()) + clearance > height {
+            visible
+                .retain(|c| matches!(c, Category::Home | Category::Favorites | Category::Pinned));
         }
-        let capacity = ((height - collapsed(visible.len()) - clearance - content_overhead) / pitch)
-            .floor()
-            .max(0.) as usize;
+        let available = (height - collapsed(visible.len()) - clearance).max(0.);
+        let without_arrows = ((available - content_padding) / pitch).floor().max(0.) as usize;
+        let capacity = if selected_total <= without_arrows {
+            without_arrows
+        } else {
+            ((available - content_overhead) / pitch).floor().max(0.) as usize
+        };
         let rect = |r: [f32; 4]| r.map(|v| v * scale);
         let mut y = top + start_padding;
         let mut tabs = Vec::new();
@@ -340,7 +345,7 @@ impl Groups {
                 .enumerate()
                 .filter(|(_, category)| {
                     if c == Category::Home {
-                        **category != Category::Pinned
+                        !matches!(**category, Category::Pinned | Category::Favorites)
                     } else {
                         **category == c
                     }
@@ -348,7 +353,34 @@ impl Groups {
                 .map(|(slot, _)| slot)
                 .collect();
             let selected = self.selected == Some(c);
-            let count = if selected { all.len().min(capacity) } else { 0 };
+            let sideways = selected && !all.is_empty() && capacity == 0;
+            let side_depth = OVERFLOW_DEPTH
+                .min(self.viewport_width.unwrap_or(640.) - 8.)
+                .max(right + header + 16.);
+            let columns = ((side_depth - right - 16.) / pitch).floor().max(1.) as usize;
+            let side_bottom = height
+                - if self.power_open || self.power_hold {
+                    82.
+                } else {
+                    8.
+                };
+            let side_available = (side_bottom - 8.).max(pitch + content_overhead);
+            let side_without_arrows =
+                ((side_available - content_padding) / pitch).floor().max(1.) as usize;
+            let side_rows = if all.len() <= columns * side_without_arrows {
+                side_without_arrows
+            } else {
+                ((side_available - content_overhead) / pitch)
+                    .floor()
+                    .max(1.) as usize
+            };
+            let side_capacity = columns * side_rows;
+            let count = if selected {
+                all.len()
+                    .min(if sideways { side_capacity } else { capacity })
+            } else {
+                0
+            };
             let first = if selected {
                 self.first[c.index()].min(all.len().saturating_sub(count))
             } else {
@@ -357,9 +389,13 @@ impl Groups {
             let overflow = selected && all.len() > count;
             let bottom = y
                 + header
-                + count as f32 * pitch
-                + if count > 0 { content_padding } else { 0. }
-                + if overflow { navigation_height } else { 0. };
+                + if sideways {
+                    0.
+                } else {
+                    count as f32 * pitch
+                        + if count > 0 { content_padding } else { 0. }
+                        + if overflow { navigation_height } else { 0. }
+                };
             let hit = if c == Category::Home {
                 Hit::Home
             } else {
@@ -371,19 +407,35 @@ impl Groups {
                 .take(count)
                 .copied()
                 .collect::<Vec<_>>();
+            let panel = sideways.then(|| {
+                let rows = count.div_ceil(columns);
+                let h = rows as f32 * pitch
+                    + content_padding
+                    + if overflow { navigation_height } else { 0. };
+                let top = (y + header / 2. - h / 2.).clamp(8., (side_bottom - h).max(8.));
+                rect([right + 4., top, side_depth, top + h])
+            });
             tabs.push(Tab {
+                panel,
                 item_scale: vec![1.; count],
                 category: c,
                 header: rect([left + 3., y, right - 3., y + header]),
                 bounds: rect([left + 3., y, right - 3., bottom]),
                 items: (0..count)
                     .map(|row| {
-                        rect([
-                            left + 3.,
-                            y + header + spacing.item_top + row as f32 * pitch,
-                            right - 3.,
-                            y + header + spacing.item_top + (row + 1) as f32 * pitch,
-                        ])
+                        if let Some(p) = panel {
+                            let x = (right + 8. + (row % columns) as f32 * pitch) * scale;
+                            let top =
+                                p[1] + (spacing.item_top + (row / columns) as f32 * pitch) * scale;
+                            [x, top, x + header * scale, top + pitch * scale]
+                        } else {
+                            rect([
+                                left + 3.,
+                                y + header + spacing.item_top + row as f32 * pitch,
+                                right - 3.,
+                                y + header + spacing.item_top + (row + 1) as f32 * pitch,
+                            ])
+                        }
                     })
                     .collect(),
                 item_hover: slots
@@ -406,12 +458,21 @@ impl Groups {
                 first,
                 total: all.len(),
                 navigation: overflow.then(|| {
-                    rect([
-                        left + 3.,
-                        bottom - spacing.navigation - spacing.navigation_top_extra,
-                        right - 3.,
-                        bottom - spacing.navigation_bottom_inset,
-                    ])
+                    if let Some(p) = panel {
+                        [
+                            (right + 8.) * scale,
+                            p[3] - (spacing.navigation + spacing.navigation_top_extra) * scale,
+                            p[2] - 8. * scale,
+                            p[3] - spacing.navigation_bottom_inset * scale,
+                        ]
+                    } else {
+                        rect([
+                            left + 3.,
+                            bottom - spacing.navigation - spacing.navigation_top_extra,
+                            right - 3.,
+                            bottom - spacing.navigation_bottom_inset,
+                        ])
+                    }
                 }),
                 selection: if selected { 1. } else { 0. },
                 hover: if self.hovered == Some(hit) { 1. } else { 0. },
@@ -518,13 +579,15 @@ impl Groups {
         layout.outer[1] += shift;
         layout.outer[3] += shift;
         for tab in &mut layout.tabs {
-            for r in std::iter::once(&mut tab.bounds)
-                .chain(std::iter::once(&mut tab.header))
-                .chain(tab.items.iter_mut())
-                .chain(tab.navigation.iter_mut())
-            {
+            for r in [&mut tab.bounds, &mut tab.header] {
                 r[1] += shift;
                 r[3] += shift;
+            }
+            if tab.panel.is_none() {
+                for r in tab.items.iter_mut().chain(tab.navigation.iter_mut()) {
+                    r[1] += shift;
+                    r[3] += shift;
+                }
             }
         }
         layout.sync_aliases();
@@ -533,7 +596,12 @@ impl Groups {
 }
 impl Layout {
     pub fn hover_rect(&self) -> Option<[f32; 4]> {
-        let hit = self.hovered?;
+        self.rect_for(self.hovered?)
+    }
+    pub fn rect_for(&self, hit: Hit) -> Option<[f32; 4]> {
+        if hit == Hit::Logo {
+            return self.logo;
+        }
         if let Hit::BackgroundApp(index) = hit {
             return self
                 .background
@@ -631,7 +699,7 @@ impl Layout {
             }
         }
         for tab in self.tabs.iter().rev() {
-            if !inside(tab.bounds, x, y) {
+            if !inside(tab.bounds, x, y) && !tab.panel.is_some_and(|p| inside(p, x, y)) {
                 continue;
             }
             if inside(tab.header, x, y) {
@@ -644,7 +712,7 @@ impl Layout {
             for (row, (r, slot)) in tab.items.iter().zip(&tab.slots).enumerate() {
                 if tab.item_scale.get(row).copied().unwrap_or(1.) > 0.
                     && inside(*r, x, y)
-                    && y < tab.bounds[3] - 2. * self.scale
+                    && y < tab.panel.unwrap_or(tab.bounds)[3] - 2. * self.scale
                 {
                     return Some(if tab.category == Category::Home {
                         Hit::App(*slot)
@@ -655,7 +723,7 @@ impl Layout {
             }
             if let Some(nav) = tab
                 .navigation
-                .filter(|r| inside(*r, x, y) && y < tab.bounds[3] - self.scale)
+                .filter(|r| inside(*r, x, y) && y < tab.panel.unwrap_or(tab.bounds)[3] - self.scale)
             {
                 let next = x >= (nav[0] + nav[2]) / 2.;
                 return Some(if tab.category == Category::Home {
@@ -671,6 +739,41 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn favorites_between_home_and_pin_with_global_slots_and_empty_state() {
+        let mut g = Groups::default();
+        let cats = [
+            Category::Home,
+            Category::Pinned,
+            Category::Favorites,
+            Category::Favorites,
+        ];
+        let empty = g.layout(58.5, 900., 1., &[]).unwrap();
+        assert_eq!(
+            empty.tabs.iter().map(|t| t.category).collect::<Vec<_>>(),
+            [Category::Home]
+        );
+        g.selected = Some(Category::Favorites);
+        let l = g.layout(58.5, 900., 1., &cats).unwrap();
+        assert_eq!(
+            l.tabs.iter().map(|t| t.category).collect::<Vec<_>>(),
+            [Category::Home, Category::Favorites, Category::Pinned]
+        );
+        let t = &l.tabs[1];
+        assert_eq!(t.slots, vec![2, 3]);
+        for (r, slot) in t.items.iter().zip(&t.slots) {
+            assert_eq!(
+                l.hit((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.),
+                Some(Hit::CategoryApp(Category::Favorites, *slot))
+            );
+        }
+        g.selected = Some(Category::Home);
+        let l = g.layout(58.5, 900., 1., &cats).unwrap();
+        assert_eq!(l.tabs[0].slots, vec![0]);
+        g.selected = Some(Category::Favorites);
+        g.sync(&[]);
+        assert_eq!(g.selected, None);
+    }
     #[test]
     fn wider_rail_keeps_dock_scale_and_growing_home_section() {
         let s = State {
@@ -726,5 +829,29 @@ mod tests {
         let small = s.layout(39., 300., 1.25, 1).unwrap();
         assert_eq!(small.first, 0);
         assert!(s.layout(39., 900., 1., 0).unwrap().items.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+    #[test]
+    fn quick_access_collapses_only_after_accepted_selection() {
+        for c in Category::ALL {
+            let mut g = Groups::default();
+            g.selected = Some(c);
+            g.first[c.index()] = 3;
+            assert!(!g.app_selected(Hit::CategoryApp(c, 7), false));
+            assert_eq!(g.selected, Some(c));
+            let expected = matches!(c, Category::Pinned | Category::Favorites);
+            assert_eq!(g.app_selected(Hit::CategoryApp(c, 7), true), expected);
+            assert_eq!(g.selected, if expected { None } else { Some(c) });
+            assert_eq!(g.first[c.index()], 3);
+        }
+        let mut g = Groups::default();
+        g.selected = Some(Category::Pinned);
+        assert!(!g.app_selected(Hit::App(0), true));
+        assert!(!g.app_selected(Hit::CategoryApp(Category::Favorites, 0), true));
+        assert_eq!(g.selected, Some(Category::Pinned));
     }
 }

@@ -45,6 +45,7 @@ version = "0.0.0"
 dependencies = [
  "awl-core",
  "windows",
+ "windows-core",
  "windows-numerics",
 ]
 

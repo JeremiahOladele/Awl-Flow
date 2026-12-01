@@ -31,10 +31,18 @@ static ENTERED: AtomicU32 = AtomicU32::new(0);
 static SEARCH_REGIONS: Mutex<Vec<awl_core::Rect>> = Mutex::new(Vec::new());
 static SEARCH_AT: AtomicU32 = AtomicU32::new(0);
 static SEARCH_ENTERED: AtomicU32 = AtomicU32::new(0);
+static SEARCH_EPOCH: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub fn search_contact() -> (u32, u64) {
+    (
+        SEARCH_AT.load(Ordering::Acquire),
+        SEARCH_EPOCH.load(Ordering::Acquire) as u64,
+    )
+}
 pub fn set_search_regions(regions: Vec<awl_core::Rect>) {
     *SEARCH_REGIONS.lock().unwrap() = regions;
     SEARCH_AT.store(0, Ordering::Relaxed);
     SEARCH_ENTERED.store(0, Ordering::Relaxed);
+    SEARCH_EPOCH.fetch_add(1, Ordering::Release);
 }
 pub fn take_search_entries() -> u32 {
     SEARCH_ENTERED.swap(0, Ordering::Relaxed)
@@ -51,7 +59,11 @@ fn update_contacts(contacts: &mut [EdgeContact], x: i32, y: i32) -> bool {
             search |= 1u32.checked_shl(i as u32).unwrap_or(0);
         }
     }
-    let entered = search & !SEARCH_AT.swap(search, Ordering::Relaxed);
+    let old_search = SEARCH_AT.swap(search, Ordering::AcqRel);
+    let entered = search & !old_search;
+    if old_search != search {
+        SEARCH_EPOCH.fetch_add(1, Ordering::Release);
+    }
     SEARCH_ENTERED.fetch_or(entered, Ordering::Relaxed);
     let regions = REGIONS.lock().unwrap_or_else(|p| p.into_inner());
     let mut changed = false;
@@ -99,7 +111,7 @@ fn update_contacts(contacts: &mut [EdgeContact], x: i32, y: i32) -> bool {
             }
         }
     }
-    changed | (old_trigger != trigger) | (entered != 0)
+    changed | (old_trigger != trigger) | (old_search != search)
 }
 
 pub struct Hook {

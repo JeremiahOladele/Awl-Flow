@@ -10,6 +10,7 @@ pub mod system_status;
 pub mod taskbar_guard;
 pub mod taskbar_pins;
 pub mod tracking;
+pub mod usage;
 use awl_core::{BorderField, FrameGeometry, Rect};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 type DockClick = (usize, i32, i32);
@@ -425,6 +426,9 @@ pub struct Region(HRGN);
 unsafe impl Send for Region {}
 impl Region {
     pub fn for_frame(frame: &FrameGeometry) -> Result<Self> {
+        Self::for_frame_storage(frame, true)
+    }
+    fn for_frame_storage(frame: &FrameGeometry, optimized: bool) -> Result<Self> {
         let mut points = Vec::new();
         let mut counts = Vec::new();
         for p in &frame.polygons {
@@ -436,6 +440,25 @@ impl Region {
                 })
                 .collect();
             ring.dedup_by(|a, b| a.x == b.x && a.y == b.y);
+            if optimized && ring.len() >= 3 {
+                if ring
+                    .first()
+                    .zip(ring.last())
+                    .is_some_and(|(a, b)| a.x == b.x && a.y == b.y)
+                {
+                    ring.pop();
+                }
+                let n = ring.len();
+                ring = (0..n)
+                    .filter_map(|i| {
+                        let (a, b, c) = (ring[(i + n - 1) % n], ring[i], ring[(i + 1) % n]);
+                        let between = |a: i32, b: i32, c: i32| a.min(c) <= b && b <= a.max(c);
+                        let straight = (a.x == b.x && b.x == c.x && between(a.y, b.y, c.y))
+                            || (a.y == b.y && b.y == c.y && between(a.x, b.x, c.x));
+                        (!straight).then_some(b)
+                    })
+                    .collect();
+            }
             if ring.len() >= 3 {
                 counts.push(ring.len() as i32);
                 points.extend(ring)
@@ -456,6 +479,15 @@ impl Region {
         // GDI rounding can lose a subpixel wedge altogether. Add a contour halo
         // directly. Each added integer point is within 2 physical pixels of the path.
         let mut halo = std::collections::HashSet::<(i32, i32)>::new();
+        // Bounded2MiB bitset for ordinary viewports; retain sparse storage above
+        // that cap. Pixel membership and the existing2px fringe are identical.
+        let width = frame.outer.width as usize;
+        let pixels = width.checked_mul(frame.outer.height as usize);
+        let mut dense = if optimized && pixels.is_some_and(|n| n <= 16 * 1024 * 1024) {
+            Some(vec![0u64; pixels.unwrap().div_ceil(64)])
+        } else {
+            None
+        };
         for ring in &frame.polygons {
             for i in 0..ring.len() {
                 let a = ring[i];
@@ -477,14 +509,33 @@ impl Region {
                         let d2 =
                             (x as f64 - a.x - t * dx).powi(2) + (y as f64 - a.y - t * dy).powi(2);
                         if d2 <= 4. {
-                            halo.insert((y, x));
+                            if let Some(bits) = &mut dense {
+                                let pixel = y as usize * width + x as usize;
+                                bits[pixel / 64] |= 1u64 << (pixel % 64);
+                            } else {
+                                halo.insert((y, x));
+                            }
                         }
                     }
                 }
             }
         }
-        let mut halo: Vec<_> = halo.into_iter().collect();
-        halo.sort_unstable();
+        let halo: Vec<_> = if let Some(bits) = dense {
+            let mut ordered = Vec::new();
+            for (block, word) in bits.into_iter().enumerate() {
+                let mut remaining = word;
+                while remaining != 0 {
+                    let pixel = block * 64 + remaining.trailing_zeros() as usize;
+                    ordered.push(((pixel / width) as i32, (pixel % width) as i32));
+                    remaining &= remaining - 1;
+                }
+            }
+            ordered
+        } else {
+            let mut ordered: Vec<_> = halo.into_iter().collect();
+            ordered.sort_unstable();
+            ordered
+        };
         let mut i = 0;
         let mut runs = Vec::<RECT>::new();
         while i < halo.len() {
@@ -1010,6 +1061,10 @@ pub fn message_loop_events(mut update: impl FnMut() -> Result<()>) -> Result<()>
 }
 
 /// Vsync work exists only during an active finite transition; GetMessage blocks otherwise.
+/// Existing compositor frame pace, shared with native animation checks.
+pub fn pace_animation_frame() -> Result<()> {
+    unsafe { windows::Win32::Graphics::Dwm::DwmFlush() }
+}
 pub fn message_loop_motion(mut update: impl FnMut() -> Result<bool>) -> Result<()> {
     let mut active = false;
     loop {
@@ -1047,9 +1102,7 @@ pub fn message_loop_motion(mut update: impl FnMut() -> Result<bool>) -> Result<(
                 active = update()?;
             }
         } else {
-            unsafe {
-                windows::Win32::Graphics::Dwm::DwmFlush()?;
-            }
+            pace_animation_frame()?;
             while unsafe { PeekMessageW(&mut message, None, 0, 0, PM_REMOVE) }.as_bool() {
                 if message.message == WM_QUIT
                     || (message.message == WM_HOTKEY && message.wParam.0 == QUIT_ID as usize)
@@ -1132,3 +1185,90 @@ pub mod wallpaper_switch;
 pub mod app_search;
 
 pub mod app_catalog;
+
+#[cfg(test)]
+mod animation_region_tests {
+    use super::*;
+    #[test]
+    fn optimized_region_is_exactly_equal_to_original_storage() {
+        use awl_core::{BorderField, BorderSpec, app_search, quick_controls};
+        for section in [
+            app_search::section(320., 280.),
+            quick_controls::Panel::section(320., 280.),
+        ] {
+            let depth = section.depth;
+            let base = BorderField::new(320., 280., BorderSpec::default())
+                .unwrap()
+                .with_sections(vec![section], 40.)
+                .unwrap();
+            for p in [0., 0.15, 0.5, 0.85, 1.] {
+                let f = base.clone().with_section_depths(&[depth * p]).unwrap();
+                let frame = FrameGeometry::from_field(
+                    awl_core::Rect {
+                        x: 0,
+                        y: 0,
+                        width: 320,
+                        height: 280,
+                    },
+                    96,
+                    &f,
+                )
+                .unwrap();
+                let a = Region::for_frame_storage(&frame, false).unwrap();
+                let b = Region::for_frame(&frame).unwrap();
+                assert!(unsafe { EqualRgn(a.0, b.0) }.as_bool());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod identity_side_effect_tests {
+    use super::*;
+    use windows::Win32::UI::Input::KeyboardAndMouse::VK_F24;
+    const TEST_ID: i32 = 0x5a11;
+    fn register() -> Result<()> {
+        unsafe {
+            RegisterHotKey(
+                None,
+                TEST_ID,
+                MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT,
+                u32::from(VK_F24.0),
+            )
+        }
+    }
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = UnregisterHotKey(None, TEST_ID);
+            }
+        }
+    }
+    #[test]
+    #[ignore = "native private F24 chord exclusivity/release; no hardware keys, no product launch"]
+    fn native_hotkey_exclusive_across_threads_and_reusable() {
+        register().unwrap();
+        let guard = Guard;
+        let blocked = std::thread::spawn(|| match register() {
+            Ok(()) => {
+                drop(Guard);
+                false
+            }
+            Err(_) => true,
+        })
+        .join()
+        .unwrap();
+        assert!(blocked);
+        drop(guard);
+        std::thread::spawn(|| {
+            register().unwrap();
+            drop(Guard);
+        })
+        .join()
+        .unwrap();
+        println!(
+            "identity_hotkey independent_threads=true second_blocked=true released=true hardware_keys_generated=false"
+        );
+    }
+}

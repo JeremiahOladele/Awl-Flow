@@ -93,6 +93,8 @@ impl DockLayout {
 }
 
 pub struct Renderer {
+    pub detail_close: bool,
+    pub detail_usage: Option<awl_core::usage::Reading>,
     pub app_search: Option<awl_core::app_search::View>,
     pub app_search_names: std::sync::Arc<Vec<String>>,
     pub app_search_icons: std::sync::Arc<Vec<DockIcon>>,
@@ -153,6 +155,8 @@ struct StripScene {
             u32,
             Rect,
             Vec<ShaderLabel>,
+            Option<awl_core::usage::Reading>,
+            bool,
             u64,
             Option<awl_core::home_dock::Layout>,
             Option<awl_core::quick_controls::View>,
@@ -339,6 +343,8 @@ impl Renderer {
                 border_opacity: 1.,
                 home_dock: None,
                 reveal: 1.,
+                detail_close: false,
+                detail_usage: None,
                 dock_revision: 0,
                 last_frame_statistics: Vec::new(),
             })
@@ -695,6 +701,8 @@ impl Renderer {
                         field.dpi,
                         field.outer,
                         Self::labels_for_band(field, *band),
+                        self.detail_usage,
+                        self.detail_close,
                         self.dock_revision,
                         self.home_dock.clone(),
                         self.quick_for_band(*band),
@@ -762,6 +770,8 @@ impl Renderer {
                     field.dpi,
                     field.outer,
                     Self::labels_for_band(field, strip.band),
+                    self.detail_usage,
+                    self.detail_close,
                     self.dock_revision,
                     self.home_dock.clone(),
                     self.quick_for_band(strip.band),
@@ -796,10 +806,12 @@ impl Renderer {
                         .map(|s| s.band)
                         .collect::<Vec<_>>(),
                 )?;
+                // The active message loop already paces at DwmFlush. Queue all
+                // composition strips together without a second vertical-blank wait.
                 let present = std::time::Instant::now();
                 strip
                     .chain
-                    .Present1(1, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
+                    .Present1(0, DXGI_PRESENT(0), &DXGI_PRESENT_PARAMETERS::default())
                     .ok()?;
                 wait += present.elapsed().as_nanos();
                 self.presents += 1;
@@ -1102,7 +1114,14 @@ impl Renderer {
                 return result;
             }
             let mut formats = self.text_formats.borrow_mut();
-            let key = label.font_size_physical.to_bits();
+            let font_size = if label.detail
+                && label.bounds_physical[3] - label.bounds_physical[1] > 60. * scale
+            {
+                11. * scale
+            } else {
+                label.font_size_physical
+            };
+            let key = font_size.to_bits();
             let format = if let Some((_, value)) = formats.iter().find(|(size, _)| *size == key) {
                 value.clone()
             } else {
@@ -1112,7 +1131,7 @@ impl Renderer {
                     DWRITE_FONT_WEIGHT_NORMAL,
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
-                    label.font_size_physical,
+                    font_size,
                     w!("en-US"),
                 )?;
                 if formats.len() >= 32 {
@@ -1141,13 +1160,30 @@ impl Renderer {
                 &D2D_RECT_F {
                     left: label.bounds_physical[0],
                     top: label.bounds_physical[1],
-                    right: label.bounds_physical[2],
-                    bottom: label.bounds_physical[3],
+                    right: label.bounds_physical[2]
+                        - if label.detail && self.detail_close {
+                            22. * scale
+                        } else {
+                            0.
+                        },
+                    bottom: if label.detail
+                        && label.bounds_physical[3] - label.bounds_physical[1] > 60. * scale
+                    {
+                        label.bounds_physical[1] + 28. * scale
+                    } else {
+                        label.bounds_physical[3]
+                    },
                 },
                 brush,
                 D2D1_DRAW_TEXT_OPTIONS_NONE,
                 DWRITE_MEASURING_MODE_NATURAL,
             );
+            if label.detail && self.detail_close {
+                self.draw_detail_close(label.bounds_physical, scale)?;
+            }
+            if label.detail && label.bounds_physical[3] - label.bounds_physical[1] > 60. * scale {
+                self.draw_usage_rings(label.bounds_physical, scale, brush)?;
+            }
             self.d2d.PopLayer();
             Ok(())
         }
@@ -1511,7 +1547,14 @@ impl Renderer {
                 };
                 drop(cache);
                 let mut formats = self.text_formats.borrow_mut();
-                let size = label.font_size.to_bits();
+                let font_size = if label.detail
+                    && label.bounds[3] - label.bounds[1] > 60. * f64::from(label.font_size / 14.)
+                {
+                    11. * label.font_size / 14.
+                } else {
+                    label.font_size
+                };
+                let size = font_size.to_bits();
                 let format = if let Some((_, f)) = formats.iter().find(|(v, _)| *v == size) {
                     f.clone()
                 } else {
@@ -1521,7 +1564,7 @@ impl Renderer {
                         DWRITE_FONT_WEIGHT_NORMAL,
                         DWRITE_FONT_STYLE_NORMAL,
                         DWRITE_FONT_STRETCH_NORMAL,
-                        label.font_size,
+                        font_size,
                         w!("en-US"),
                     )?;
                     if formats.len() >= 32 {
@@ -1585,13 +1628,37 @@ impl Renderer {
                     &D2D_RECT_F {
                         left: label.bounds[0] as f32,
                         top: label.bounds[1] as f32,
-                        right: label.bounds[2] as f32,
-                        bottom: label.bounds[3] as f32,
+                        right: label.bounds[2] as f32
+                            - if label.detail && self.detail_close {
+                                22. * label.font_size / 14.
+                            } else {
+                                0.
+                            },
+                        bottom: if label.detail
+                            && label.bounds[3] - label.bounds[1]
+                                > 60. * f64::from(label.font_size / 14.)
+                        {
+                            (label.bounds[1] + 28. * f64::from(label.font_size / 14.)) as f32
+                        } else {
+                            label.bounds[3] as f32
+                        },
                     },
                     &white,
                     D2D1_DRAW_TEXT_OPTIONS_NONE,
                     DWRITE_MEASURING_MODE_NATURAL,
                 );
+                if label.detail && self.detail_close {
+                    self.draw_detail_close(label.bounds.map(|v| v as f32), label.font_size / 14.)?;
+                }
+                if label.detail
+                    && label.bounds[3] - label.bounds[1] > 60. * f64::from(label.font_size / 14.)
+                {
+                    self.draw_usage_rings(
+                        label.bounds.map(|v| v as f32),
+                        label.font_size / 14.,
+                        &white,
+                    )?;
+                }
                 self.d2d.PopLayer();
             }
 

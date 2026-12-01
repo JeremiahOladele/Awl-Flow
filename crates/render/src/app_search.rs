@@ -14,7 +14,7 @@ impl Renderer {
         cache.insert(key, fitted.clone());
         Ok(fitted)
     }
-    fn draw_search_action(
+    pub(super) fn draw_search_action(
         &self,
         rect: [f32; 4],
         heart: bool,

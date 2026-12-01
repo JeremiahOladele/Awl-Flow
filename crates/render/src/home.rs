@@ -1,5 +1,40 @@
 use super::*;
 impl Renderer {
+    pub(super) fn draw_detail_close(&self, bounds: [f32; 4], scale: f32) -> Result<()> {
+        let Some(r) = awl_core::usage::close_rect(bounds.map(f64::from), f64::from(scale)) else {
+            return Ok(());
+        };
+        unsafe {
+            let red = self.d2d.CreateSolidColorBrush(
+                &D2D1_COLOR_F {
+                    r: 0.95,
+                    g: 0.20,
+                    b: 0.22,
+                    a: 1.,
+                },
+                None,
+            )?;
+            let x = ((r[0] + r[2]) / 2.) as f32;
+            let y = ((r[1] + r[3]) / 2.) as f32;
+            let d = 3. * scale;
+            self.d2d.DrawLine(
+                Vector2 { X: x - d, Y: y - d },
+                Vector2 { X: x + d, Y: y + d },
+                &red,
+                scale,
+                None,
+            );
+            self.d2d.DrawLine(
+                Vector2 { X: x - d, Y: y + d },
+                Vector2 { X: x + d, Y: y - d },
+                &red,
+                scale,
+                None,
+            );
+        }
+        Ok(())
+    }
+
     pub(super) fn ui_color(&self, value: f32, alpha: f32) -> D2D1_COLOR_F {
         let c = self.effective_theme().shade(value);
         D2D1_COLOR_F {
@@ -365,13 +400,25 @@ impl Renderer {
             self.d2d.DrawRoundedRectangle(&pill, &rim, s * 0.65, None);
             for tab in &layout.tabs {
                 let inner = brush(0.15 + 0.07 * tab.selection)?;
+                let paint_bounds = tab.panel.map_or(tab.bounds, |p| {
+                    [
+                        p[0].min(tab.bounds[0]),
+                        p[1].min(tab.bounds[1]),
+                        p[2].max(tab.bounds[2]),
+                        p[3].max(tab.bounds[3]),
+                    ]
+                });
                 self.d2d.PushAxisAlignedClip(
-                    &rounded(tab.bounds, 0.).rect,
+                    &rounded(paint_bounds, 0.).rect,
                     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                 );
                 let tab_result: Result<()> = (|| {
                     self.d2d
                         .FillRoundedRectangle(&rounded(tab.bounds, 17.5 * s), &inner);
+                    if let Some(panel) = tab.panel {
+                        self.d2d
+                            .FillRoundedRectangle(&rounded(panel, 12. * s), &inner);
+                    }
                     // Foreground state under the single travelling hover marker.
                     let active = brush(0.24)?;
                     for (row, r) in tab.items.iter().enumerate() {
@@ -422,7 +469,14 @@ impl Renderer {
                             None,
                         );
                     }
-                    let content_pill = rounded(tab.bounds, 17.5 * s);
+                    let content_pill = rounded(
+                        tab.panel.unwrap_or(tab.bounds),
+                        if tab.panel.is_some() {
+                            12. * s
+                        } else {
+                            17.5 * s
+                        },
+                    );
                     let clip = self.factory.CreateRoundedRectangleGeometry(&content_pill)?;
                     let mut mask = D2D1_LAYER_PARAMETERS1 {
                         contentBounds: content_pill.rect,
@@ -873,105 +927,255 @@ impl Renderer {
         brush: &ID2D1SolidColorBrush,
     ) {
         use awl_core::home_dock::Category;
+        if category == Category::Favorites {
+            let _ = self.draw_search_action(
+                [x - 10. * s, y - 10. * s, x + 10. * s, y + 10. * s],
+                true,
+                1.,
+                1.,
+                0.,
+                s,
+            );
+            return;
+        }
+        // Solid silhouettes with true transparent cutouts, independent of theme.
+        let contours: &[&[[f32; 2]]] = match category {
+            Category::Home => &[&[
+                [-8., -1.],
+                [0., -8.],
+                [8., -1.],
+                [6., -1.],
+                [6., 7.],
+                [2., 7.],
+                [2., 2.],
+                [-2., 2.],
+                [-2., 7.],
+                [-6., 7.],
+                [-6., -1.],
+            ]],
+            Category::Media => &[
+                &[[-8., -6.], [8., -6.], [8., 6.], [-8., 6.]],
+                &[[-2., -4.], [4., 0.], [-2., 4.]],
+            ],
+            Category::Music => &[&[
+                [-3., -6.],
+                [6., -8.],
+                [6., 5.],
+                [3., 7.],
+                [0., 5.],
+                [1., 2.],
+                [4., 2.],
+                [4., -3.],
+                [-1., -2.],
+                [-1., 7.],
+                [-4., 9.],
+                [-7., 7.],
+                [-6., 4.],
+                [-3., 4.],
+            ]],
+            Category::Games => &[
+                &[
+                    [-7., -6.],
+                    [7., -6.],
+                    [10., 5.],
+                    [7., 7.],
+                    [3., 4.],
+                    [-3., 4.],
+                    [-7., 7.],
+                    [-10., 5.],
+                ],
+                &[
+                    [-7., -1.],
+                    [-5., -1.],
+                    [-5., -3.],
+                    [-3., -3.],
+                    [-3., -1.],
+                    [-1., -1.],
+                    [-1., 1.],
+                    [-3., 1.],
+                    [-3., 3.],
+                    [-5., 3.],
+                    [-5., 1.],
+                    [-7., 1.],
+                ],
+                &[[3., -2.], [5., -2.], [5., 0.], [3., 0.]],
+                &[[6., 1.], [8., 1.], [8., 3.], [6., 3.]],
+            ],
+            Category::Social => &[
+                &[
+                    [-8., -6.],
+                    [8., -6.],
+                    [8., 4.],
+                    [0., 4.],
+                    [-6., 8.],
+                    [-5., 4.],
+                    [-8., 4.],
+                ],
+                &[[-5., -2.], [5., -2.], [5., 0.], [-5., 0.]],
+            ],
+            Category::Pinned => &[&[
+                [-5., -7.],
+                [5., -7.],
+                [5., -5.],
+                [3., -5.],
+                [3., 0.],
+                [6., 3.],
+                [6., 4.],
+                [1., 4.],
+                [0., 9.],
+                [-1., 4.],
+                [-6., 4.],
+                [-6., 3.],
+                [-3., 0.],
+                [-3., -5.],
+                [-5., -5.],
+            ]],
+            Category::Favorites => unreachable!(),
+        };
+        let draw = || -> Result<()> {
+            unsafe {
+                let path = self.factory.CreatePathGeometry()?;
+                let sink = path.Open()?;
+                sink.SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+                for contour in contours {
+                    sink.BeginFigure(
+                        Vector2 {
+                            X: x + contour[0][0] * s,
+                            Y: y + contour[0][1] * s,
+                        },
+                        D2D1_FIGURE_BEGIN_FILLED,
+                    );
+                    for p in &contour[1..] {
+                        sink.AddLine(Vector2 {
+                            X: x + p[0] * s,
+                            Y: y + p[1] * s,
+                        });
+                    }
+                    sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                }
+                sink.Close()?;
+                self.d2d.FillGeometry(&path, brush, None);
+                Ok(())
+            }
+        };
+        let _ = draw();
+    }
+    pub(super) fn draw_usage_rings(
+        &self,
+        b: [f32; 4],
+        s: f32,
+        brush: &ID2D1SolidColorBrush,
+    ) -> Result<()> {
+        let reading = self.detail_usage.unwrap_or_default();
         unsafe {
-            let point = |a: f32, b: f32| Vector2 {
-                X: x + a * s,
-                Y: y + b * s,
-            };
-            let line = |a: [f32; 2], b: [f32; 2]| {
-                self.d2d
-                    .DrawLine(point(a[0], a[1]), point(b[0], b[1]), brush, 1.5 * s, None)
-            };
-            let round = |l: f32, t: f32, r: f32, b: f32, radius: f32| D2D1_ROUNDED_RECT {
-                rect: D2D_RECT_F {
-                    left: x + l * s,
-                    top: y + t * s,
-                    right: x + r * s,
-                    bottom: y + b * s,
-                },
-                radiusX: radius * s,
-                radiusY: radius * s,
-            };
-            let dot = |a: f32, b: f32, r: f32| {
-                self.d2d.FillEllipse(
+            let track = self
+                .d2d
+                .CreateSolidColorBrush(&self.ui_color(0.28, 1.), None)?;
+            let accent = self
+                .d2d
+                .CreateSolidColorBrush(&self.ui_color(0.90, 1.), None)?;
+            let format = self.text_factory.CreateTextFormat(
+                w!("Segoe UI"),
+                None,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                8. * s,
+                w!("en-US"),
+            )?;
+            format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+            format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+            format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            let col = (b[2] - b[0]) / 3.;
+            let radius = (col / 2. - 6. * s).min(14. * s).max(0.);
+            for (i, (name, value)) in [
+                ("CPU", reading.cpu),
+                ("RAM", reading.ram),
+                ("GPU", reading.gpu),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let x = b[0] + col * (i as f32 + 0.5);
+                let y = b[1] + 49. * s;
+                self.d2d.DrawEllipse(
                     &D2D1_ELLIPSE {
-                        point: point(a, b),
-                        radiusX: r * s,
-                        radiusY: r * s,
+                        point: Vector2 { X: x, Y: y },
+                        radiusX: radius,
+                        radiusY: radius,
                     },
+                    &track,
+                    1.5 * s,
+                    None,
+                );
+                if let Some(value) = value {
+                    let fraction = value as f32 / 1000.;
+                    for step in 0..(fraction * 90.).ceil() as usize {
+                        let a = step as f32 / 90. * std::f32::consts::TAU;
+                        let z = ((step + 1) as f32 / 90.).min(fraction) * std::f32::consts::TAU;
+                        self.d2d.DrawLine(
+                            Vector2 {
+                                X: x + a.sin() * radius,
+                                Y: y - a.cos() * radius,
+                            },
+                            Vector2 {
+                                X: x + z.sin() * radius,
+                                Y: y - z.cos() * radius,
+                            },
+                            &accent,
+                            1.5 * s,
+                            None,
+                        );
+                    }
+                }
+                let text = value.map_or_else(
+                    || "N/A".into(),
+                    |v| {
+                        if v == 1000 {
+                            "100%".into()
+                        } else {
+                            format!("{:.1}%", v as f32 / 10.)
+                        }
+                    },
+                );
+                let rect = D2D_RECT_F {
+                    left: x - col / 2.,
+                    right: x + col / 2.,
+                    top: y - 8. * s,
+                    bottom: y + 8. * s,
+                };
+                self.d2d.DrawText(
+                    &text.encode_utf16().collect::<Vec<_>>(),
+                    &format,
+                    &rect,
                     brush,
-                )
-            };
-            match category {
-                Category::Home => {
-                    for (a, b) in [
-                        ([-7., 0.], [0., -6.]),
-                        ([0., -6.], [7., 0.]),
-                        ([-5., -1.], [-5., 6.]),
-                        ([-5., 6.], [5., 6.]),
-                        ([5., 6.], [5., -1.]),
-                        ([0., 6.], [0., 2.]),
-                    ] {
-                        line(a, b);
-                    }
-                }
-                Category::Media => {
-                    self.d2d.DrawRoundedRectangle(
-                        &round(-8., -6., 8., 6., 2.),
-                        brush,
-                        1.4 * s,
-                        None,
-                    );
-                    for (a, b) in [
-                        ([-2., -3.], [3., 0.]),
-                        ([3., 0.], [-2., 3.]),
-                        ([-2., 3.], [-2., -3.]),
-                    ] {
-                        line(a, b);
-                    }
-                }
-                Category::Music => {
-                    line([-3., 4.], [-3., -6.]);
-                    line([5., 2.], [5., -8.]);
-                    line([-3., -6.], [5., -8.]);
-                    line([-3., -3.], [5., -5.]);
-                    dot(-5., 5., 2.4);
-                    dot(3., 3., 2.4);
-                }
-                Category::Games => {
-                    self.d2d.DrawRoundedRectangle(
-                        &round(-9., -5., 9., 6., 4.),
-                        brush,
-                        1.5 * s,
-                        None,
-                    );
-                    line([-7., 0.], [-1., 0.]);
-                    line([-4., -3.], [-4., 3.]);
-                    dot(4., -1.5, 1.2);
-                    dot(6.5, 1.5, 1.2);
-                }
-                Category::Social => {
-                    self.d2d.DrawRoundedRectangle(
-                        &round(-8., -6., 8., 4., 3.),
-                        brush,
-                        1.4 * s,
-                        None,
-                    );
-                    line([-4., 4.], [-5., 7.]);
-                    line([-5., 7.], [0., 4.]);
-                    line([-4., -1.], [4., -1.]);
-                }
-                Category::Pinned => {
-                    line([-5., -6.], [5., -6.]);
-                    line([-3., -6.], [-3., 0.]);
-                    line([3., -6.], [3., 0.]);
-                    line([-3., 0.], [-6., 3.]);
-                    line([-6., 3.], [6., 3.]);
-                    line([6., 3.], [3., 0.]);
-                    line([0., 3.], [0., 8.]);
-                }
+                    D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                    DWRITE_MEASURING_MODE_NATURAL,
+                );
+                let text = if i == 1 {
+                    reading
+                        .mib
+                        .map_or_else(|| name.into(), |v| format!("RAM {v} MiB"))
+                } else {
+                    name.into()
+                };
+                let rect = D2D_RECT_F {
+                    left: x - col / 2.,
+                    right: x + col / 2.,
+                    top: y + 18. * s,
+                    bottom: y + 35. * s,
+                };
+                self.d2d.DrawText(
+                    &text.encode_utf16().collect::<Vec<_>>(),
+                    &format,
+                    &rect,
+                    brush,
+                    D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                    DWRITE_MEASURING_MODE_NATURAL,
+                );
             }
         }
+        Ok(())
     }
     fn draw_power_action(&self, index: usize, r: [f32; 4], s: f32, alpha: f32) -> Result<()> {
         unsafe {

@@ -8,6 +8,8 @@ mod auto_hide_tests;
 mod background;
 mod dock;
 mod drag_summary;
+#[cfg(test)]
+mod favorite_dock_tests;
 mod hover_detail;
 #[cfg(test)]
 mod hover_review_tests;
@@ -46,6 +48,7 @@ fn home_layout(
     let ui_scale = 0.8;
     let mut state = state.clone();
     state.status_enabled = true;
+    state.viewport_width = Some(bounds.width as f32 / (scale * ui_scale));
     state.background_enabled = true;
     state.clock_disabled = !config.clock_enabled
         || bounds.height as f32 / scale < awl_core::home_dock::CLOCK_MIN_HEIGHT;
@@ -507,6 +510,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut opening = awl_core::ui_motion::Ease::new(0., 0.24);
     opening.target(1.);
 
+    let mut detail_close_pressed = vec![false; overlays.len()];
     let mut home_pressed: Vec<Option<(awl_core::home_dock::Hit, u64)>> = vec![None; overlays.len()];
     let mut holds: Vec<awl_core::hold::Hold> =
         (0..overlays.len()).map(|_| Default::default()).collect();
@@ -530,9 +534,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let usage_worker = awl_platform::usage::Worker::new()?;
+    let mut previous_usage_targets = Vec::new();
     let hover_epoch = std::time::Instant::now();
     let mut details: Vec<hover_detail::Detail> =
         (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut input_geometry_keys: Vec<Option<(usize, Rect, Vec<Vec<awl_core::Point>>, Vec<Rect>)>> =
+        vec![None; overlays.len()];
     let mut exact_generation = 0u64;
     let mut exact_requested = vec![0u64; overlays.len()];
     let exact_regions = awl_platform::ExactRegionWorker::new(overlays[0].hwnd);
@@ -585,7 +593,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         let depths: Vec<f64> = nominal
             .iter()
             .map(|s| {
-                if s.id == power_section::ID
+                if s.id == awl_core::home_dock::OVERFLOW_ID
+                    || s.id == power_section::ID
                     || s.id == hover_detail::ID
                     || s.id == background::ID
                     || s.id == background::TITLE_ID
@@ -1072,6 +1081,36 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     }
                 }
                 if config.home_dock {
+                    let index = drags[i].free.len() - 2;
+                    let close_hit = opening.value >= 1.
+                        && !signatures[i].2
+                        && details[i].close_window.is_some()
+                        && details[i].growth.value > 0.
+                        && fields[i].sample(point[0], point[1]) <= 0.
+                        && awl_core::usage::close_rect(fields[i].detail_text_bounds(index), 1.)
+                            .is_some_and(|r| {
+                                point[0] >= r[0]
+                                    && point[0] < r[2]
+                                    && point[1] >= r[1]
+                                    && point[1] < r[3]
+                            });
+                    if matches!(event.kind, Kind::Down) && close_hit {
+                        detail_close_pressed[i] = awl_platform::pointer::capture(event.hwnd, true);
+                        home_pressed[i] = None;
+                        continue;
+                    }
+                    if detail_close_pressed[i] && matches!(event.kind, Kind::Up | Kind::Cancel) {
+                        detail_close_pressed[i] = false;
+                        awl_platform::pointer::release(event.hwnd);
+                        if matches!(event.kind, Kind::Up)
+                            && close_hit
+                            && let Some(window) = &details[i].close_window
+                        {
+                            let accepted = awl_platform::dock::request_close(window, &tracker);
+                            let _ = writeln!(log, "detail_close accepted={accepted}");
+                        }
+                        continue;
+                    }
                     let layout = home_views[i].clone();
                     let hit = layout
                         .as_ref()
@@ -1259,6 +1298,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 if let Some(accepted) =
                                     dock.as_ref().and_then(|d| d.click(slot, &tracker))
                                 {
+                                    home_changed |= home_states[i].app_selected(pressed, accepted);
                                     let _ = writeln!(
                                         log,
                                         "home_dock_click slot={slot} accepted={accepted}"
@@ -1281,6 +1321,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         if let Some((section, mut pose)) =
                             fields[i].section_at(point[0], point[1], 2. / scale)
                         {
+                            if config.home_dock && section == drags[i].free.len() - 7 {
+                                continue;
+                            }
                             if config.home_dock
                                 && (section == drags[i].free.len() - 3
                                     || section == drags[i].free.len() - 4
@@ -1301,6 +1344,19 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 && section == drags[i].free.len() - 2
                                 && drags[i].free[section].is_none()
                             {
+                                let rail = config
+                                    .frame
+                                    .border_left_thickness
+                                    .unwrap_or(config.frame.border_thickness);
+                                let body = Some([
+                                    pose.center[0] - pose.size[0] / 2.,
+                                    pose.center[1] - pose.size[1] / 2.,
+                                    pose.center[0] + pose.size[0] / 2.,
+                                    pose.center[1] + pose.size[1] / 2.,
+                                ]);
+                                if !hover_detail::Detail::clickable(point, body, rail, false) {
+                                    continue;
+                                }
                                 pose = hover_detail::Detail::drag_pose(
                                     pose,
                                     config
@@ -1592,6 +1648,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     power_focus[i] = None;
                 }
             }
+            if let Some(favorites) = app_search.take_dock_favorites() {
+                if let Some(dock) = dock.as_mut() {
+                    dock.set_favorites(favorites);
+                    home_changed = true;
+                }
+            }
+            search_activity |= app_search.observe_edge(&overlays, &tracker);
             awl_platform::edge_reveal::watch_presses(
                 home_states.iter().any(|s| s.power_open)
                     || backgrounds.iter().any(|s| s.open)
@@ -1605,17 +1668,52 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
                 let index = drags[i].free.len() - 2;
                 let scale = overlays[i].dpi as f64 / 96.;
-                let over_panel = home_pointer[i].is_some_and(|p| {
-                    p[0] as f64 / scale
-                        > config
-                            .frame
-                            .border_left_thickness
-                            .unwrap_or(config.frame.border_thickness)
-                            + 2.
-                        && fields[i]
-                            .section_at(p[0] as f64 / scale, p[1] as f64 / scale, 0.)
-                            .is_some_and(|(section, _)| section == index)
+                let b = overlays[i].frame_bounds();
+                let source = details[i]
+                    .shown
+                    .and_then(|hit| home_views[i].as_ref()?.rect_for(hit))
+                    .map(|r| r.map(|v| f64::from(v) / scale));
+                let detail_section = hover_detail::sections(
+                    &config,
+                    b.width as f64 / scale,
+                    b.height as f64 / scale,
+                    &details[i],
+                )
+                .map_err(|_| windows_error("Detail geometry unavailable".into()))?
+                .into_iter()
+                .find(|section| section.id == hover_detail::ID);
+                let body = detail_section.as_ref().and_then(|section| {
+                    hover_detail::coverage(
+                        section,
+                        details[i].active_depth(section.depth),
+                        drags[i].free[index],
+                    )
                 });
+                let over_panel = home_pointer[i].is_some_and(|p| {
+                    let point = [p[0] as f64 / scale, p[1] as f64 / scale];
+                    fields[i].sample(point[0], point[1]) <= 0.
+                        && details[i].retains(point, source, body, drags[i].free[index].is_some())
+                });
+                let over_body = home_pointer[i].is_some_and(|p| {
+                    let point = [p[0] as f64 / scale, p[1] as f64 / scale];
+                    fields[i].sample(point[0], point[1]) <= 0.
+                        && hover_detail::Detail::clickable(
+                            point,
+                            body,
+                            config
+                                .frame
+                                .border_left_thickness
+                                .unwrap_or(config.frame.border_thickness),
+                            drags[i].free[index].is_some(),
+                        )
+                        && !source.is_some_and(|r| {
+                            point[0] >= r[0]
+                                && point[0] < r[2]
+                                && point[1] >= r[1]
+                                && point[1] < r[3]
+                        })
+                });
+                home_changed |= details[i].enter_body(over_body);
                 let dragging = matches!(
                     drags[i].phase(),
                     awl_core::drag::Phase::Pressed
@@ -1649,7 +1747,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     );
                     home_changed = true;
                 }
-                if let Some(hit) = details[i].ready(now) {
+                let before_deadline = details[i].deadline;
+                let ready = details[i].ready(now);
+                if before_deadline.is_some() && details[i].deadline.is_none() {
+                    home_changed = true;
+                    pointer_changed[i] = true;
+                }
+                if let Some(hit) = ready {
                     if let Some(worker) = &blur_worker {
                         worker.request(false);
                     }
@@ -1662,13 +1766,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             details[i].y = f64::from(r[1] + r[3]) / 2. / scale;
                         }
                     }
+                    details[i].usage = Default::default();
                     details[i].text = match hit {
+                        awl_core::home_dock::Hit::Logo => "Awl".into(),
                         awl_core::home_dock::Hit::BackgroundApp(index) => backgrounds[i]
                             .apps
                             .get(index)
                             .map(|app| app.name.clone())
                             .unwrap_or_default(),
-                        awl_core::home_dock::Hit::App(slot) => dock
+                        awl_core::home_dock::Hit::App(slot)
+                        | awl_core::home_dock::Hit::CategoryApp(_, slot) => dock
                             .as_ref()
                             .and_then(|d| d.name(slot))
                             .unwrap_or_else(|| "Application".into()),
@@ -1677,12 +1784,78 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         }
                         _ => String::new(),
                     };
+                    // Bind the process at the same moment as the title. Catalog/window
+                    // reordering during dwell must not put another process under the old name.
+                    details[i].usage_target = match hit {
+                        awl_core::home_dock::Hit::Logo => awl_platform::usage::current(),
+                        awl_core::home_dock::Hit::App(slot)
+                        | awl_core::home_dock::Hit::CategoryApp(_, slot) => {
+                            dock.as_ref().and_then(|d| d.usage_target(slot, &tracker))
+                        }
+                        awl_core::home_dock::Hit::BackgroundApp(index) => backgrounds[i]
+                            .apps
+                            .get(index)
+                            .map(|app| awl_platform::usage::Target {
+                                pid: app.pid,
+                                born: app.born,
+                            }),
+                        _ => None,
+                    };
+                    details[i].close_window = match hit {
+                        awl_core::home_dock::Hit::App(slot)
+                        | awl_core::home_dock::Hit::CategoryApp(_, slot) => {
+                            dock.as_ref().and_then(|d| d.detail_window(slot, &tracker))
+                        }
+                        awl_core::home_dock::Hit::BackgroundApp(index) => {
+                            backgrounds[i].apps.get(index).and_then(|app| {
+                                tracker
+                                    .records
+                                    .values()
+                                    .filter(|w| {
+                                        w.identity.pid == app.pid
+                                            && w.identity.process_created == app.born
+                                    })
+                                    .min_by_key(|w| w.order)
+                                    .and_then(|w| tracker.current_dock_window(w))
+                            })
+                        }
+                        _ => None,
+                    };
                     home_changed = true;
                 }
                 if let Some(awl_core::home_dock::Hit::Status(index)) = details[i].shown {
                     let text = hover_detail::status_text(index, &status_values);
                     home_changed |= details[i].text != text;
                     details[i].text = text;
+                }
+            }
+            let usage_targets: Vec<_> = details
+                .iter()
+                .map(|d| {
+                    (d.has_usage() && (d.growth.value > 0. || d.growth.active()))
+                        .then_some(d.usage_target)
+                        .flatten()
+                })
+                .collect();
+            if previous_usage_targets != usage_targets {
+                for (i, detail) in details.iter_mut().enumerate() {
+                    if previous_usage_targets.get(i).copied().flatten() != usage_targets[i]
+                        && detail.usage != Default::default()
+                    {
+                        detail.usage = Default::default();
+                        home_changed = true;
+                    }
+                }
+                previous_usage_targets = usage_targets.clone();
+            }
+            usage_worker.set(usage_targets);
+            if let Some(values) = usage_worker.take() {
+                for (detail, value) in details.iter_mut().zip(values) {
+                    if detail.usage != value {
+                        detail.usage = value;
+                        home_changed = true;
+                        renderer.invalidate_dock();
+                    }
                 }
             }
             if events.is_empty()
@@ -1827,20 +2000,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         edge_reveals[i].active()
                     );
                 }
-                let windows = shell_geometry::windows_search(
+                let mut windows = shell_geometry::tracked_windows_search(
                     &config,
+                    &tracker,
                     tracker.influences(
                         overlays[i].monitor.bounds,
                         overlays[i].dpi,
                         config.frame.yield_to_taskbar,
                         influence,
                     ),
-                    b.width as f64 / scale,
-                    b.height as f64 / scale,
+                    [b.width as f64 / scale, b.height as f64 / scale],
                     edge_values,
                     app_search.depth_ratio(i, b, overlays[i].dpi),
                 );
-                let opaque = shell_geometry::opaque_search(
+                let mut opaque = shell_geometry::opaque_search(
                     &config,
                     shell_geometry::covered(&tracker, overlays[i].monitor.bounds),
                     overlays[i].dpi,
@@ -1898,6 +2071,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || search_changed
                     || blur_changed[i];
                 renderer.background_icons = backgrounds[i].icons.clone();
+                renderer.detail_close = details[i].close_window.is_some();
+                renderer.detail_usage = details[i].has_usage().then_some(details[i].usage);
                 renderer.home_dock = home_views[i].clone();
                 if let Some(view) = &renderer.home_dock {
                     for tab in &view.tabs {
@@ -1910,7 +2085,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     && !app_search.visible(i)
                     && !edge_reveals[i].visible()
                     && shape_reveals[i].is_none();
-                let detail_was_active = details[i].growth.active();
+                let detail_was_active = details[i].growth.active() || details[i].metrics.active();
                 let old_detail_depth = details[i].depth;
                 details[i].fit(
                     &renderer,
@@ -1920,19 +2095,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         .unwrap_or(config.frame.border_thickness),
                     b.width as f64 / scale,
                 )?;
-                if config.home_dock && details[i].depth != old_detail_depth {
+                details[i].growth.advance(dt);
+                let old_height = details[i].height();
+                details[i].metrics.advance(dt);
+                if details[i].height() != old_height || details[i].depth != old_detail_depth {
                     let index = drags[i].free.len() - 2;
                     if let Some(pose) = &mut drags[i].free[index] {
                         let rail = config
                             .frame
                             .border_left_thickness
                             .unwrap_or(config.frame.border_thickness);
-                        pose.size[0] = (details[i].depth - rail).max(2.);
-                        pointer_changed[i] = true;
+                        pose.size = [
+                            (details[i].body_depth(b.width as f64 / scale) - rail).max(2.),
+                            details[i].height(),
+                        ];
                     }
+                    pointer_changed[i] = true;
                 }
-                details[i].growth.advance(dt);
-                motion_active |= details[i].growth.active();
+                motion_active |= details[i].growth.active() || details[i].metrics.active();
                 let mut nominal = hover_detail::sections(
                     &config,
                     b.width as f64 / scale,
@@ -1954,6 +2134,19 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         }
                     }
                 }
+                if let Some((bounds, _)) = home_views[i]
+                    .as_ref()
+                    .and_then(|v| dock::overflow_geometry(v, scale))
+                {
+                    if let Some(section) = nominal
+                        .iter_mut()
+                        .find(|s| s.id == awl_core::home_dock::OVERFLOW_ID)
+                    {
+                        section.from = bounds[1];
+                        section.to = bounds[3];
+                        section.depth = bounds[2];
+                    }
+                }
                 let was_returning = drags[i].is_returning();
                 pointer_changed[i] |= drags[i].advance(dt);
                 let returning = drags[i].is_returning();
@@ -1969,6 +2162,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 for (section_index, (depth, section)) in
                     section_depths[i].iter_mut().zip(&nominal).enumerate()
                 {
+                    if section.id == awl_core::home_dock::OVERFLOW_ID {
+                        let progress = home_views[i]
+                            .as_ref()
+                            .and_then(|v| v.tabs.iter().find(|t| t.panel.is_some()))
+                            .map_or(0., |t| t.selection);
+                        *depth = section.depth * f64::from(progress);
+                        section_moving |= old_depths[section_index] != *depth;
+                        drags[i].reset(section_index);
+                        continue;
+                    }
                     if section.id == awl_core::app_search::ID {
                         *depth = section.depth
                             * f64::from(app_search.depth_ratio(i, b, overlays[i].dpi));
@@ -2027,6 +2230,40 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     *depth =
                         awl_core::ease_depth(*depth, target, dt, config.frame.push_factor_60hz);
                     section_moving |= *depth != target;
+                }
+                if let Some(index) = nominal.iter().position(|s| s.id == hover_detail::ID) {
+                    shell_geometry::protect_detail(
+                        &config,
+                        &tracker,
+                        &mut windows,
+                        &mut opaque,
+                        overlays[i].dpi,
+                        hover_detail::coverage(
+                            &nominal[index],
+                            section_depths[i][index],
+                            drags[i].free[index],
+                        ),
+                    );
+                }
+                if let Some(index) = nominal
+                    .iter()
+                    .position(|s| s.id == awl_core::home_dock::OVERFLOW_ID)
+                {
+                    let section = &nominal[index];
+                    let bounds = (section_depths[i][index] > 0.).then_some([
+                        0.,
+                        section.from,
+                        section_depths[i][index],
+                        section.to,
+                    ]);
+                    shell_geometry::protect_detail(
+                        &config,
+                        &tracker,
+                        &mut windows,
+                        &mut opaque,
+                        overlays[i].dpi,
+                        bounds,
+                    );
                 }
                 motion_active |= section_moving;
                 let content_only = (dock_changed || ui_changed)
@@ -2155,6 +2392,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         }
                     }
                     renderer.background_icons = backgrounds[i].icons.clone();
+                    renderer.detail_close = details[i].close_window.is_some();
+                    renderer.detail_usage = details[i].has_usage().then_some(details[i].usage);
                     renderer.home_dock = home_views[i].clone();
                 }
                 if dock.is_some() {
@@ -2191,6 +2430,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     &opaque[..]
                 };
                 let submission_started = std::time::Instant::now();
+                // Interactive home UI never installs a larger invisible input
+                // superset. Reuse the CPU contour path on geometry updates;
+                // rendering keeps its fixed composition surfaces.
+                let live_ui_input = config.home_dock;
                 if renderer.gpu_active() {
                     exact_regions.set_motion_active(
                         section_moving
@@ -2201,7 +2444,36 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     );
                     let region_started = std::time::Instant::now();
                     if !content_only {
-                        if let Some(frame) = &free_frame {
+                        if live_ui_input {
+                            exact_generation += 1;
+                            exact_requested[i] = exact_generation;
+                            let input_frame = FrameGeometry::input_from_field_cached(
+                                b,
+                                overlays[i].dpi,
+                                &field,
+                                &mut caches[i],
+                            )
+                            .map_err(|e| windows_error(e.into()))?;
+                            contour_micros = input_frame.contour_micros;
+                            rebuilt_tiles = caches[i].rebuilt_tiles;
+                            let window = overlays[i].hwnd.0 as usize;
+                            let unchanged = input_geometry_keys[i].as_ref().is_some_and(
+                                |(hwnd, bounds, polygons, cuts)| {
+                                    *hwnd == window
+                                        && *bounds == b
+                                        && polygons == &input_frame.polygons
+                                        && cuts == &opaque
+                                },
+                            ) && !region_conservative[i];
+                            if !unchanged {
+                                (build, install) =
+                                    overlays[i].apply_region_excluding(&input_frame, &opaque)?;
+                                input_geometry_keys[i] =
+                                    Some((window, b, input_frame.polygons, opaque.clone()));
+                                region_reinstalled = true;
+                            }
+                            region_conservative[i] = false;
+                        } else if let Some(frame) = &free_frame {
                             if let Some((built, installed)) = drag_regions[i].ensure(
                                 &overlays[i],
                                 &motion_regions[i],
@@ -2219,8 +2491,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         }
                     }
                     region_us = region_started.elapsed().as_micros() as u64;
-                    region_conservative[i] |= !content_only;
+                    region_conservative[i] |= !content_only && !live_ui_input;
                     if !content_only
+                        && !live_ui_input
                         && !drag_active
                         && !section_moving
                         && !tracker.move_size_active()
@@ -2263,6 +2536,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             return Err(error);
                         }
                         renderer_recovered = true;
+                        input_geometry_keys.iter_mut().for_each(|key| *key = None);
                         let simulated = std::env::var_os("AWL_TEST_DEVICE_LOSS_ONCE").is_some()
                             || std::env::var_os("AWL_TEST_DEVICE_LOSS_TRIALS").is_some();
                         let handles_before = awl_platform::process_handle_count();
@@ -2273,6 +2547,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             simulated,
                             handles_before
                         );
+                        app_search.suspend_input(&overlays);
                         renderer.report_live_objects();
                         for scene in scenes.drain(..).flatten() {
                             renderer.release_scene(scene);
@@ -2288,7 +2563,6 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         cpu_renderer.reveal = opening.value;
                         cpu_renderer.logo = renderer.logo.clone();
                         cpu_renderer.theme = renderer.theme;
-                        app_search.close();
                         motion_active = true;
                         let old_renderer = std::mem::replace(&mut renderer, cpu_renderer);
                         if let Some(worker) = &blur_worker {
@@ -2335,6 +2609,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             } else {
                                 config.color().map_err(|e| windows_error(e.to_string()))?
                             };
+                            renderer.detail_close = details[j].close_window.is_some();
+                            renderer.detail_usage =
+                                details[j].has_usage().then_some(details[j].usage);
                             renderer.home_dock = home_views[j].clone();
                             let replacement_frame = FrameGeometry::from_field(
                                 overlays[j].frame_bounds(),
@@ -2452,6 +2729,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     } else {
                                         config.color().map_err(|e| windows_error(e.to_string()))?
                                     };
+                                    renderer.detail_close = details[j].close_window.is_some();
+                                    renderer.detail_usage =
+                                        details[j].has_usage().then_some(details[j].usage);
                                     renderer.home_dock = home_views[j].clone();
                                     let snapshot = fields[j]
                                         .shader_snapshot(
@@ -2528,6 +2808,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 );
                             }
                         }
+                        app_search.resume_input().map_err(|_| {
+                            awl_platform::native_error("Search input restart failed".into())
+                        })?;
                     }
                 } else {
                     let profiling = std::env::var_os("AWL_PROFILE_CONTOURS").is_some();
@@ -2739,6 +3022,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             Ok(motion_active)
         })?;
     }
+    // Quit first removes interception and deadline wakes, before exit reporting
+    // or destroying HWNDs. Search::drop covers error/unwind exits as well.
+    app_search.suspend_input(&overlays);
     writeln!(
         log,
         "captured_native_border_clicks={:?}",
@@ -2766,6 +3052,9 @@ fn windows_error(message: String) -> awl_platform::NativeError {
 }
 
 fn main() {
+    // Never include potentially sensitive text in a panic report. Release the
+    // transient hook even for the release profile's aborting panic path.
+    std::panic::set_hook(Box::new(|_| awl_platform::app_search::emergency_unhook()));
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|s| s == "--restore-taskbar") {
         let code = if awl_platform::taskbar_guard::restore_all().is_ok() {

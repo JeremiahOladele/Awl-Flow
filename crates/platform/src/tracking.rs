@@ -544,6 +544,21 @@ impl Tracker {
             })
             .collect()
     }
+    /// Exact physical edge ownership, with D075's collapsed-taskbar exception.
+    /// Independent of yield_to_taskbar: revealed Explorer always wins input.
+    pub fn search_edge_blocked(&self, monitor: Rect, point: [i32; 2]) -> bool {
+        self.records.values().any(|w| {
+            w.visible
+                && !w.minimized
+                && !w.cloaked
+                && (w.taskbar || !w.shell)
+                && !(w.taskbar && taskbar_collapsed_on_monitor(w.bounds, monitor))
+                && point[0] >= w.bounds.x
+                && point[0] < w.bounds.right()
+                && point[1] >= w.bounds.y
+                && point[1] < w.bounds.bottom()
+        })
+    }
     pub fn fullscreen(&self, monitor: Rect) -> bool {
         let foreground = unsafe { GetForegroundWindow() }.0 as usize;
         self.records.get(&foreground).is_some_and(|w| {
@@ -588,6 +603,68 @@ fn taskbar_collapsed_on_monitor(bounds: Rect, monitor: Rect) -> bool {
     visible_width > 0
         && visible_height > 0
         && visible_width.min(visible_height) <= COLLAPSED_TASKBAR_MAX_THICKNESS_PX
+}
+#[cfg(test)]
+mod search_edge_tests {
+    use super::*;
+    #[test]
+    fn collapsed_taskbar_yields_revealed_and_covering_windows_block() {
+        let monitor = Rect {
+            x: -800,
+            y: 0,
+            width: 800,
+            height: 600,
+        };
+        let mut tracker = Tracker::new();
+        let mut w = TrackedWindow {
+            hwnd: 1,
+            identity: Lifecycle {
+                pid: 1,
+                tid: 1,
+                process_created: 1,
+            },
+            order: 1,
+            bounds: Rect {
+                x: -800,
+                y: 598,
+                width: 800,
+                height: 40,
+            },
+            visible: true,
+            minimized: false,
+            cloaked: false,
+            tool: false,
+            shell: false,
+            taskbar: true,
+            maximized: false,
+            borderless: false,
+        };
+        tracker.records.insert(1, w.clone());
+        assert!(!tracker.search_edge_blocked(monitor, [-400, 599]));
+        w.bounds.y = 592;
+        tracker.records.insert(1, w.clone());
+        assert!(!tracker.search_edge_blocked(monitor, [-400, 599]));
+        w.bounds.y = 591;
+        tracker.records.insert(1, w.clone());
+        assert!(tracker.search_edge_blocked(monitor, [-400, 599]));
+        w.taskbar = false;
+        w.bounds = Rect {
+            x: -450,
+            y: 500,
+            width: 100,
+            height: 100,
+        };
+        tracker.records.insert(1, w.clone());
+        assert!(tracker.search_edge_blocked(monitor, [-400, 599]));
+        assert!(!tracker.search_edge_blocked(monitor, [-500, 599]));
+        w.minimized = true;
+        tracker.records.insert(1, w.clone());
+        assert!(!tracker.search_edge_blocked(monitor, [-400, 599]));
+        w.minimized = false;
+        w.cloaked = true;
+        tracker.records.insert(1, w);
+        assert!(!tracker.search_edge_blocked(monitor, [-400, 599]));
+    }
 }
 fn query(hwnd: HWND) -> Result<Option<TrackedWindow>> {
     unsafe {
@@ -671,5 +748,94 @@ fn query(hwnd: HWND) -> Result<Option<TrackedWindow>> {
             maximized: IsZoomed(hwnd).as_bool(),
             borderless: style & WS_CAPTION.0 == 0,
         }))
+    }
+}
+
+#[cfg(test)]
+mod identity_side_effect_tests {
+    use super::*;
+    use windows::core::{GUID, HRESULT};
+    #[repr(C)]
+    struct BorrowedValue {
+        header: [u16; 4],
+        data: [usize; 2],
+    }
+    #[repr(C)]
+    struct WriteStore {
+        query: usize,
+        add: usize,
+        release: unsafe extern "system" fn(*mut core::ffi::c_void) -> u32,
+        count: usize,
+        at: usize,
+        get: usize,
+        set: unsafe extern "system" fn(
+            *mut core::ffi::c_void,
+            *const windows::Win32::Foundation::PROPERTYKEY,
+            *const BorrowedValue,
+        ) -> HRESULT,
+    }
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHGetPropertyStoreForWindow(
+            hwnd: HWND,
+            iid: *const GUID,
+            store: *mut *mut core::ffi::c_void,
+        ) -> HRESULT;
+    }
+    fn set_fake_aumid(hwnd: HWND, value: &str) -> windows::core::Result<()> {
+        unsafe {
+            let iid = GUID::from_u128(0x886d8eeb_8cf2_4446_8d02_cdba1dbdcf99);
+            let key = windows::Win32::Foundation::PROPERTYKEY {
+                fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+                pid: 5,
+            };
+            let mut store = std::ptr::null_mut();
+            SHGetPropertyStoreForWindow(hwnd, &iid, &mut store).ok()?;
+            let vt = &**store.cast::<*const WriteStore>();
+            let text: Vec<u16> = value.encode_utf16().chain([0]).collect();
+            // VT_LPWSTR points to borrowed memory; SetValue copies it. Do not free
+            // this borrowed input using PropVariantClear.
+            let value = BorrowedValue {
+                header: [31, 0, 0, 0],
+                data: [text.as_ptr() as usize, 0],
+            };
+            let result = (vt.set)(store, &key, &value);
+            (vt.release)(store);
+            result.ok()
+        }
+    }
+    #[test]
+    #[ignore = "dedicated hidden HWND with synthetic AUMID properties; no registration or notifications"]
+    fn native_own_window_excluded_across_aumid_properties() {
+        let _apartment = crate::Apartment::new().unwrap();
+        crate::register_class().unwrap();
+        let b = Rect {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: 240,
+        };
+        let overlay = crate::Overlay::new(crate::Monitor {
+            name: "Awl synthetic identity fixture".into(),
+            bounds: b,
+            work: b,
+        })
+        .unwrap();
+        for id in [
+            "Fixture.Classic.Explicit",
+            "Fixture.Production_family!AwlRustDev",
+        ] {
+            set_fake_aumid(overlay.hwnd, id).unwrap();
+            assert_eq!(
+                crate::dock_property::window_aumid(overlay.hwnd)
+                    .unwrap()
+                    .as_deref(),
+                Some(id)
+            );
+            assert!(query(overlay.hwnd).unwrap().is_none());
+        }
+        println!(
+            "identity_own_window variants=2 property_roundtrip=true excluded=true registration=false"
+        );
     }
 }

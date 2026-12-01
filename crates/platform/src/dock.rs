@@ -653,3 +653,94 @@ mod tests {
         assert_eq!(pixels, [16, 32, 64, 128, 0, 0, 0, 0]);
     }
 }
+
+/// Request a normal close only while the captured HWND still owns the same lifecycle.
+pub fn request_close(window: &TrackedWindow, tracker: &crate::tracking::Tracker) -> bool {
+    if tracker.current_dock_window(window).is_none() {
+        return false;
+    }
+    unsafe {
+        PostMessageW(
+            Some(HWND(window.hwnd as *mut _)),
+            WM_CLOSE,
+            WPARAM(0),
+            LPARAM(0),
+        )
+        .is_ok()
+    }
+}
+
+#[cfg(test)]
+mod identity_side_effect_tests {
+    use super::*;
+    #[test]
+    fn own_pid_exclusion_and_identity_cache_separation() {
+        let mut window = crate::tracking::TrackedWindow {
+            hwnd: 1,
+            identity: crate::tracking::Lifecycle {
+                pid: std::process::id(),
+                tid: 1,
+                process_created: 1,
+            },
+            order: 1,
+            bounds: awl_core::Rect {
+                x: 0,
+                y: 0,
+                width: 100,
+                height: 100,
+            },
+            visible: true,
+            minimized: false,
+            cloaked: false,
+            tool: false,
+            shell: false,
+            taskbar: false,
+            maximized: false,
+            borderless: false,
+        };
+        assert!(!running(&window));
+        window.identity.pid = if std::process::id() == u32::MAX {
+            1
+        } else {
+            u32::MAX
+        };
+        assert!(running(&window));
+        let request = Request {
+            window: 0,
+            pinned_path: None,
+            minimized: false,
+            pid: u32::MAX,
+            born: 0,
+            size: 32,
+            theme: 0,
+        };
+        let mut cache = Cache::default();
+        let plain = cache.get(&request, Some(r"C:\Generated\Awl-Rust-Dev.exe"), false);
+        assert!(Arc::ptr_eq(
+            &plain,
+            &cache.get(
+                &request,
+                Some(r"c:/generated/awl-rust-dev.exe".replace('/', "\\").as_str()),
+                false
+            )
+        ));
+        let packaged = packaged_path("Fixture.Production_family!AwlRustDev");
+        let other = packaged_path("Fixture.Spike_family!AwlIdentitySpike");
+        let first = cache.get(&request, Some(&packaged), false);
+        assert!(Arc::ptr_eq(
+            &first,
+            &cache.get(&request, Some(&packaged), false)
+        ));
+        let second = cache.get(&request, Some(&other), false);
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert_eq!(cache.0.len(), 3);
+        assert!(same_exe(
+            r"\\?\C:\Generated\Awl-Rust-Dev.exe",
+            "c:/generated/awl-rust-dev.exe"
+        ));
+        assert!(!same_exe(
+            r"C:\OldBuild\Awl-Rust-Dev.exe",
+            r"C:\Generated\Awl-Rust-Dev.exe"
+        ));
+    }
+}

@@ -7,9 +7,15 @@ enum Target {
     Window(usize),
     Pin(usize),
     Taskbar(usize),
+    Favorite(usize),
 }
 
 pub struct RunningDock {
+    favorites: Vec<awl_platform::app_catalog::App>,
+    favorite_executables: Vec<Option<String>>,
+    favorite_windows: Vec<Option<awl_platform::tracking::TrackedWindow>>,
+    favorites_changed: bool,
+    layout_revision: u64,
     worker: dock::Icons,
     requests: Vec<dock::Request>,
     revision: u64,
@@ -30,6 +36,11 @@ impl RunningDock {
             .iter()
             .fold(0, |key, c| (key << 8) | (c * 255.).round() as u32);
         Self {
+            favorites: Vec::new(),
+            favorite_executables: Vec::new(),
+            favorite_windows: Vec::new(),
+            favorites_changed: false,
+            layout_revision: 0,
             worker,
             requests: Vec::new(),
             revision: 0,
@@ -101,6 +112,7 @@ impl RunningDock {
             && requests
                 .iter()
                 .any(|r| r.window != 0 && (r.window == foreground || r.window == self.foreground));
+        let foreground_changed = foreground != self.foreground;
         self.foreground = foreground;
         if changed {
             let icons = requests
@@ -128,14 +140,65 @@ impl RunningDock {
             self.icons = icons;
             icon_changed = true;
         }
-        changed || active_changed || icon_changed
+        let favorite_changed = self.favorites_changed || changed || icon_changed;
+        if favorite_changed {
+            self.favorite_windows = (0..self.favorites.len())
+                .map(|i| self.find_favorite_window(i, tracker))
+                .collect();
+            self.favorites_changed = false;
+        }
+        if changed || icon_changed || favorite_changed {
+            self.layout_revision = self.layout_revision.wrapping_add(1);
+        }
+        changed
+            || active_changed
+            || icon_changed
+            || favorite_changed
+            || (foreground_changed && self.favorite_windows.iter().any(Option::is_some))
     }
 
+    pub fn set_favorites(&mut self, apps: Vec<awl_platform::app_catalog::App>) {
+        self.favorite_executables = apps
+            .iter()
+            .map(awl_platform::app_catalog::matching_executable)
+            .collect();
+        self.favorite_windows = vec![None; apps.len()];
+        self.favorites_changed = true;
+        self.favorites = apps;
+        self.layout_revision = self.layout_revision.wrapping_add(1);
+    }
+    fn find_favorite_window(
+        &self,
+        index: usize,
+        tracker: &Tracker,
+    ) -> Option<awl_platform::tracking::TrackedWindow> {
+        let app = self.favorites.get(index)?;
+        tracker
+            .records
+            .values()
+            .filter(|w| dock::running(w))
+            .filter(|w| {
+                app.aumid
+                    .as_deref()
+                    .or_else(|| app.target.contains('!').then_some(app.target.as_str()))
+                    .is_some_and(|id| dock::matches_window_aumid(w.hwnd, id))
+                    || self
+                        .favorite_executables
+                        .get(index)
+                        .and_then(|p| p.as_deref())
+                        .is_some_and(|p| dock::is_exe(w, p))
+            })
+            .min_by_key(|w| w.order)
+            .and_then(|w| tracker.current_dock_window(w))
+    }
     pub fn revision(&self) -> u64 {
-        self.revision
+        self.layout_revision
     }
     pub fn name(&self, slot: usize) -> Option<String> {
         let (index, target) = self.entries().nth(slot)?;
+        if let Target::Favorite(i) = target {
+            return Some(self.favorites[i].name.clone());
+        }
         let path = match target {
             Target::Taskbar(pin) => Some(self.taskbar[pin].shortcut.as_str()),
             _ => self.icons[index].path.as_deref(),
@@ -209,16 +272,36 @@ impl RunningDock {
                 (0..self.taskbar.len()).map(move |pin| (running_end + pin, Target::Taskbar(pin))),
             )
             .take(dock::LIMIT)
+            .chain((0..self.favorites.len()).map(|i| (i, Target::Favorite(i))))
     }
 
     pub fn icons(&self) -> Vec<DockIcon> {
         self.entries()
-            .map(|(index, target)| DockIcon {
-                pixels: self.icons[index].pixels.clone(),
-                size: self.size,
-                running: matches!(target, Target::Window(_)),
-                active: matches!(target, Target::Window(_))
-                    && self.requests[index].window == self.foreground,
+            .map(|(index, target)| {
+                if let Target::Favorite(i) = target {
+                    DockIcon {
+                        pixels: self.favorites[i].icon.clone(),
+                        size: 32,
+                        running: self
+                            .favorite_windows
+                            .get(i)
+                            .and_then(|w| w.as_ref())
+                            .is_some(),
+                        active: self
+                            .favorite_windows
+                            .get(i)
+                            .and_then(|w| w.as_ref())
+                            .is_some_and(|w| w.hwnd == self.foreground),
+                    }
+                } else {
+                    DockIcon {
+                        pixels: self.icons[index].pixels.clone(),
+                        size: self.size,
+                        running: matches!(target, Target::Window(_)),
+                        active: matches!(target, Target::Window(_))
+                            && self.requests[index].window == self.foreground,
+                    }
+                }
             })
             .collect()
     }
@@ -227,13 +310,70 @@ impl RunningDock {
     pub fn categories(&self) -> Vec<awl_core::home_dock::Category> {
         self.entries()
             .map(|(index, target)| {
-                if matches!(target, Target::Taskbar(_)) {
+                if matches!(target, Target::Favorite(_)) {
+                    awl_core::home_dock::Category::Favorites
+                } else if matches!(target, Target::Taskbar(_)) {
                     awl_core::home_dock::Category::Pinned
                 } else {
                     awl_core::app_categories::classify(self.icons[index].path.as_deref())
                 }
             })
             .collect()
+    }
+
+    /// Resolve a live owning process without launching or inspecting window text.
+    pub fn detail_window(
+        &self,
+        slot: usize,
+        tracker: &Tracker,
+    ) -> Option<awl_platform::tracking::TrackedWindow> {
+        self.resolve_detail_window(slot, tracker)
+    }
+    pub fn usage_target(
+        &self,
+        slot: usize,
+        tracker: &Tracker,
+    ) -> Option<awl_platform::usage::Target> {
+        let window = self.resolve_detail_window(slot, tracker)?;
+        Some(awl_platform::usage::Target {
+            pid: window.identity.pid,
+            born: window.identity.process_created,
+        })
+    }
+    fn resolve_detail_window(
+        &self,
+        slot: usize,
+        tracker: &Tracker,
+    ) -> Option<awl_platform::tracking::TrackedWindow> {
+        let (index, target) = self.entries().nth(slot)?;
+        let window = match target {
+            Target::Favorite(i) => self.find_favorite_window(i, tracker),
+            Target::Window(i) => {
+                let r = &self.requests[i];
+                tracker
+                    .records
+                    .get(&r.window)
+                    .filter(|w| w.identity.pid == r.pid && w.identity.process_created == r.born)
+                    .and_then(|w| tracker.current_dock_window(w))
+            }
+            Target::Pin(_) | Target::Taskbar(_) => {
+                let identity = self.icons.get(index)?.path.as_deref()?;
+                tracker
+                    .records
+                    .values()
+                    .filter(|w| dock::running(w))
+                    .filter(|w| {
+                        if let Some(id) = identity.strip_prefix("shell:AppsFolder\\") {
+                            dock::matches_window_aumid(w.hwnd, id)
+                        } else {
+                            dock::is_exe(w, identity)
+                        }
+                    })
+                    .min_by_key(|w| w.order)
+                    .and_then(|w| tracker.current_dock_window(w))
+            }
+        }?;
+        Some(window)
     }
 
     pub fn click(&self, slot: usize, tracker: &Tracker) -> Option<bool> {
@@ -248,6 +388,13 @@ impl RunningDock {
             tracker.current_dock_window(record)
         };
         match target {
+            Target::Favorite(i) => {
+                if let Some(window) = self.find_favorite_window(i, tracker) {
+                    Some(dock::activate(&window))
+                } else {
+                    Some(awl_platform::app_catalog::launch(&self.favorites[i]).is_ok())
+                }
+            }
             Target::Taskbar(pin) => {
                 let pin = &self.taskbar[pin];
                 if let Some(identity) = &pin.identity {
@@ -358,4 +505,59 @@ pub fn layout(field: &awl_core::ShaderField, count: usize) -> Option<awl_render:
         field.dpi as f32 / 96.,
         count,
     )
+}
+
+#[cfg(test)]
+mod favorite_tests {
+    use super::*;
+    #[test]
+    fn favorites_slots_icons_names_and_exact_targets_stay_aligned() {
+        let worker = dock::Icons::new().unwrap();
+        let mut d = RunningDock::new(worker, 96, [0., 0., 0., 1.], vec![]);
+        let apps = ["{Generated}\\Exact App.exe", "Fixture.Package!App"]
+            .into_iter()
+            .enumerate()
+            .map(|(i, target)| awl_platform::app_catalog::App {
+                name: format!("Fixture {i}"),
+                target: target.into(),
+                aumid: None,
+                description: None,
+                icon: dock::generic(32, 0),
+            })
+            .collect();
+        d.set_favorites(apps);
+        assert_eq!(
+            d.categories(),
+            vec![awl_core::home_dock::Category::Favorites; 2]
+        );
+        assert_eq!(d.icons().len(), 2);
+        assert_eq!(d.name(1).as_deref(), Some("Fixture 1"));
+        let entries = d.entries().collect::<Vec<_>>();
+        assert!(matches!(entries[1], (1, Target::Favorite(1))));
+        assert_eq!(d.favorites[0].target, "{Generated}\\Exact App.exe");
+        let revision = d.revision();
+        d.set_favorites(vec![]);
+        assert!(d.revision() != revision);
+        assert_eq!(d.entries().count(), 0);
+    }
+}
+
+/// Shared current attached overflow geometry, in monitor-local DIP.
+pub fn overflow_geometry(
+    view: &awl_core::home_dock::Layout,
+    scale: f64,
+) -> Option<([f64; 4], f32)> {
+    view.tabs.iter().find_map(|tab| {
+        tab.panel.map(|p| {
+            (
+                [
+                    0.,
+                    p[1] as f64 / scale,
+                    p[2] as f64 / scale,
+                    p[3] as f64 / scale,
+                ],
+                tab.selection,
+            )
+        })
+    })
 }

@@ -1,5 +1,6 @@
 //! Process-lifetime Windows-key interception and focused native text input.
-use awl_core::app_search::{KeyRoute, WinKeys};
+use awl_core::app_search::{BareWin, TapRoute};
+use std::cell::Cell;
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
@@ -13,45 +14,63 @@ use windows::{
     },
     core::*,
 };
-#[derive(Debug)]
 pub enum Event {
     Toggle,
+    Shortcut,
     Char(usize, u16),
     Key(usize, u16, bool),
     Close(usize),
     Focused(usize, usize, bool),
     FocusLost(usize, usize),
     Scroll(usize, i32, i32, i16),
-    Replay(Vec<(u16, bool)>, bool),
 }
 static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
-static ROUTER: Mutex<Option<WinKeys>> = Mutex::new(None);
+thread_local! { static ROUTER: Cell<Option<BareWin>> = const { Cell::new(None) }; }
+static HOOK: AtomicUsize = AtomicUsize::new(0);
+// One atomic snapshot: bit 0 toggles, bit 1 first closes. A chord cancels
+// older taps; a later tap after a chord opens from the closed state.
+static CONTROL: AtomicU32 = AtomicU32::new(0);
+static FORWARDED_WIN: AtomicU32 = AtomicU32::new(0);
 static OWNER: AtomicU32 = AtomicU32::new(0);
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 static PREVIOUS: AtomicUsize = AtomicUsize::new(0);
 static SESSION: AtomicUsize = AtomicUsize::new(0);
 static VERIFY_PENDING: AtomicBool = AtomicBool::new(false);
 static ARMED: AtomicBool = AtomicBool::new(false);
-static SENT: Mutex<[bool; 256]> = Mutex::new([false; 256]);
 const FOCUS_REQUEST: u32 = WM_APP + 63;
+const EDGE_DEADLINE: usize = 0x4159;
+/// Dedicated one-shot search deadline, separate from hover/status dwell.
+pub fn edge_deadline(hwnd: HWND, milliseconds: Option<u32>) -> bool {
+    unsafe extern "system" fn elapsed(hwnd: HWND, _: u32, _: usize, _: u32) {
+        unsafe {
+            let _ = KillTimer(Some(hwnd), EDGE_DEADLINE);
+            let _ = PostMessageW(Some(hwnd), crate::pointer::WAKE, WPARAM(0), LPARAM(0));
+        }
+    }
+    unsafe {
+        let _ = KillTimer(Some(hwnd), EDGE_DEADLINE);
+        milliseconds
+            .is_none_or(|ms| SetTimer(Some(hwnd), EDGE_DEADLINE, ms.max(1), Some(elapsed)) != 0)
+    }
+}
 fn queue(event: Event) {
     let mut q = EVENTS.lock().unwrap_or_else(|e| e.into_inner());
-    if q.len() < 1024 || matches!(&event, Event::Replay(..) | Event::Toggle | Event::Close(..)) {
+    if q.len() < 1024 || matches!(&event, Event::Close(..)) {
         q.push(event);
     }
     drop(q);
     crate::wallpaper::wake(OWNER.load(Ordering::Relaxed));
 }
 pub fn take() -> Vec<Event> {
-    std::mem::take(&mut *EVENTS.lock().unwrap_or_else(|e| e.into_inner()))
-}
-pub fn acknowledge() {
-    let mut r = ROUTER.lock().unwrap_or_else(|e| e.into_inner());
-    if EVENTS.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
-        if let Some(r) = r.as_mut() {
-            r.acknowledge();
-        }
+    let mut events = std::mem::take(&mut *EVENTS.lock().unwrap_or_else(|e| e.into_inner()));
+    let control = CONTROL.swap(0, Ordering::AcqRel);
+    if control & 2 != 0 {
+        events.push(Event::Shortcut);
     }
+    if control & 1 != 0 {
+        events.push(Event::Toggle);
+    }
+    events
 }
 pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed) != 0
@@ -157,6 +176,10 @@ pub fn end() {
     }
 }
 pub fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> bool {
+    if msg == WM_ENDSESSION && w.0 != 0 {
+        emergency_unhook();
+        end();
+    }
     if ACTIVE.load(Ordering::Relaxed) != hwnd.0 as usize {
         return false;
     }
@@ -211,6 +234,11 @@ pub fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> bool {
         WM_KEYDOWN => {
             let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
             queue(Event::Key(hwnd.0 as usize, w.0 as u16, ctrl));
+            if w.0 == VK_ESCAPE.0 as usize {
+                // Release native typing/capture immediately, even before the
+                // controller processes its queued close and animation update.
+                end();
+            }
             true
         }
         WM_KILLFOCUS => {
@@ -227,44 +255,54 @@ pub fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> bool {
         _ => false,
     }
 }
-pub fn replay(keys: &[(u16, bool)]) {
-    let inputs: Vec<_> = keys
-        .iter()
-        .map(|(vk, down)| INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: VIRTUAL_KEY(*vk),
-                    dwFlags: (if *down {
-                        KEYBD_EVENT_FLAGS(0)
-                    } else {
-                        KEYEVENTF_KEYUP
-                    }) | (if matches!(
-                        *vk,
-                        0x5b | 0x5c | 0x21..=0x28 | 0x2d | 0x2e | 0xa3 | 0xa5
-                    ) {
-                        KEYEVENTF_EXTENDEDKEY
-                    } else {
-                        KEYBD_EVENT_FLAGS(0)
-                    }),
-                    ..Default::default()
-                },
+fn key_input(vk: u16, up: bool, extended: bool) -> INPUT {
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(vk),
+                dwFlags: (if up {
+                    KEYEVENTF_KEYUP
+                } else {
+                    KEYBD_EVENT_FLAGS(0)
+                }) | (if extended {
+                    KEYEVENTF_EXTENDEDKEY
+                } else {
+                    KEYBD_EVENT_FLAGS(0)
+                }),
+                ..Default::default()
             },
-        })
-        .collect();
-    if inputs.is_empty() {
-        return;
+        },
     }
-    let count = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) } as usize;
-    let mut sent = SENT.lock().unwrap_or_else(|e| e.into_inner());
-    for (vk, down) in keys.iter().take(count) {
-        if (*vk as usize) < 256 {
-            sent[*vk as usize] = *down;
+}
+/// Lock-free best effort for shutdown/panic. Never prints panic/key/query data.
+pub fn emergency_unhook() {
+    ARMED.store(false, Ordering::Release);
+    let hook = HOOK.swap(0, Ordering::AcqRel);
+    if hook != 0 {
+        unsafe {
+            let _ = UnhookWindowsHookEx(HHOOK(hook as *mut _));
         }
     }
 }
+fn release_forwarded_win() {
+    let mask = FORWARDED_WIN.swap(0, Ordering::AcqRel);
+    for (bit, vk) in [(1, 0x5b), (2, 0x5c)] {
+        if mask & bit != 0 {
+            unsafe {
+                SendInput(
+                    &[key_input(vk, true, true)],
+                    std::mem::size_of::<INPUT>() as i32,
+                );
+            }
+        }
+    }
+}
+fn control_wake() {
+    crate::wallpaper::wake(OWNER.load(Ordering::Relaxed));
+}
 unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 && ARMED.load(Ordering::Relaxed) {
+    if code == HC_ACTION as i32 && ARMED.load(Ordering::Acquire) {
         let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
         if !event.flags.contains(LLKHF_INJECTED) {
             let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -275,19 +313,62 @@ unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         || GetAsyncKeyState(VK_MENU.0 as i32) < 0
                         || GetAsyncKeyState(VK_SHIFT.0 as i32) < 0
                 };
-                let mut r = ROUTER.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(r) = r.as_mut() {
-                    match r.event(event.vkCode as u16, down, modified) {
-                        KeyRoute::Pass => {}
-                        KeyRoute::Block => return LRESULT(1),
-                        KeyRoute::Toggle => {
-                            queue(Event::Toggle);
+                let route = ROUTER.with(|slot| {
+                    let Some(mut router) = slot.get() else {
+                        return TapRoute::Pass;
+                    };
+                    let route = router.event(event.vkCode as u16, down, modified);
+                    slot.set(Some(router));
+                    route
+                });
+                if up {
+                    let bit = match event.vkCode {
+                        0x5b => 1,
+                        0x5c => 2,
+                        _ => 0,
+                    };
+                    FORWARDED_WIN.fetch_and(!bit, Ordering::Relaxed);
+                }
+                match route {
+                    TapRoute::Pass => {}
+                    TapRoute::Block => return LRESULT(1),
+                    TapRoute::Toggle => {
+                        CONTROL.fetch_xor(1, Ordering::Release);
+                        control_wake();
+                        return LRESULT(1);
+                    }
+                    TapRoute::Forward(win, first) => {
+                        // Owner-approved sole forwarding exception: fixed stack batch.
+                        // Subsequent repeats, releases and all other keys pass natively.
+                        CONTROL.store(2, Ordering::Release);
+                        control_wake();
+                        let inputs = [
+                            key_input(win, false, true),
+                            key_input(first, false, event.flags.contains(LLKHF_EXTENDED)),
+                        ];
+                        let inserted =
+                            unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+                        if inserted == 2 {
+                            let mask = (if win == 0x5b { 1 } else { 2 })
+                                | match first {
+                                    0x5b => 1,
+                                    0x5c => 2,
+                                    _ => 0,
+                                };
+                            FORWARDED_WIN.fetch_or(mask, Ordering::Relaxed);
                             return LRESULT(1);
                         }
-                        KeyRoute::Replay { keys, start } => {
-                            queue(Event::Replay(keys, start));
-                            return LRESULT(1);
+                        // UIPI/partial insertion: fail through; never swallow ordinary
+                        // typing or keep replaying. Release only the inserted Win-down.
+                        if inserted == 1 {
+                            unsafe {
+                                SendInput(
+                                    &[key_input(win, true, true)],
+                                    std::mem::size_of::<INPUT>() as i32,
+                                );
+                            }
                         }
+                        ARMED.store(false, Ordering::Release);
                     }
                 }
             }
@@ -312,14 +393,15 @@ impl Input {
         {
             return Err(Error::new(E_FAIL, "search keyboard hook already active"));
         }
-        *ROUTER.lock().unwrap() = Some(WinKeys::default());
         ARMED.store(armed, Ordering::Relaxed);
         let (tx, rx) = std::sync::mpsc::sync_channel(1);
         let thread = std::thread::spawn(move || unsafe {
+            ROUTER.with(|slot| slot.set(Some(BareWin::default())));
             let hook = GetModuleHandleW(None)
                 .and_then(|m| SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), Some(m.into()), 0));
             match hook {
                 Ok(hook) => {
+                    HOOK.store(hook.0 as usize, Ordering::Release);
                     let mut queued = MSG::default();
                     let _ = PeekMessageW(&mut queued, None, 0, 0, PM_NOREMOVE);
                     let _ = tx.send(Ok(GetCurrentThreadId()));
@@ -328,7 +410,8 @@ impl Input {
                         let _ = TranslateMessage(&msg);
                         DispatchMessageW(&msg);
                     }
-                    let _ = UnhookWindowsHookEx(hook);
+                    emergency_unhook();
+                    ROUTER.with(|slot| slot.set(None));
                 }
                 Err(e) => {
                     let _ = tx.send(Err(e.code().0));
@@ -343,7 +426,7 @@ impl Input {
             other => {
                 let _ = thread.join();
                 ARMED.store(false, Ordering::Relaxed);
-                *ROUTER.lock().unwrap() = None;
+                ROUTER.with(|slot| slot.set(None));
                 OWNER.store(0, Ordering::SeqCst);
                 let code = match other {
                     Ok(Err(c)) => HRESULT(c),
@@ -567,19 +650,102 @@ mod tests {
         for _ in 0..3 {
             let input = Input::new(false).unwrap();
             assert_ne!(input.id, 0);
+            assert_ne!(HOOK.load(Ordering::Acquire), 0);
             assert!(!ARMED.load(Ordering::Relaxed));
             drop(input);
             assert_eq!(OWNER.load(Ordering::SeqCst), 0);
             assert_eq!(ACTIVE.load(Ordering::SeqCst), 0);
-            assert!(ROUTER.lock().unwrap().is_none());
-            assert!(!SENT.lock().unwrap().iter().any(|v| *v));
+            assert!(ROUTER.with(|slot| slot.get().is_none()));
+            assert_eq!(FORWARDED_WIN.load(Ordering::SeqCst), 0);
+            assert_eq!(HOOK.load(Ordering::SeqCst), 0);
         }
         println!("search_hook cycles=3 interception=false clean_teardown=true");
+    }
+    #[test]
+    #[ignore = "armed native hook lifecycle only; no hardware keys generated"]
+    fn search_hook_armed_teardown() {
+        for _ in 0..3 {
+            let input = Input::new(true).unwrap();
+            assert_ne!(input.id, 0);
+            assert_ne!(HOOK.load(Ordering::Acquire), 0);
+            assert!(ARMED.load(Ordering::Acquire));
+            drop(input);
+            assert_eq!(HOOK.load(Ordering::Acquire), 0);
+            assert_eq!(OWNER.load(Ordering::Acquire), 0);
+            assert_eq!(FORWARDED_WIN.load(Ordering::Acquire), 0);
+            assert_eq!(ACTIVE.load(Ordering::Acquire), 0);
+            assert!(!ARMED.load(Ordering::Acquire));
+        }
+        println!(
+            "search_hook cycles=3 armed_install=true hardware_keys_generated=false clean_teardown=true"
+        );
+    }
+    #[test]
+    #[ignore = "native quit/shutdown dispatch with synthetic open state; hook unarmed"]
+    fn search_quit_shutdown_and_emergency_teardown_unarmed() {
+        crate::register_class().unwrap();
+        let b = awl_core::Rect {
+            x: 0,
+            y: 0,
+            width: 640,
+            height: 480,
+        };
+        let overlay = crate::Overlay::new(crate::Monitor {
+            name: "Awl synthetic shutdown fixture".into(),
+            bounds: b,
+            work: b,
+        })
+        .unwrap();
+        for scenario in 0..4 {
+            let input = Input::new(false).unwrap();
+            ACTIVE.store(overlay.hwnd.0 as usize, Ordering::Release);
+            assert!(active());
+            assert_ne!(HOOK.load(Ordering::Acquire), 0);
+            if scenario == 0 {
+                unsafe {
+                    PostThreadMessageW(
+                        GetCurrentThreadId(),
+                        WM_HOTKEY,
+                        WPARAM(crate::QUIT_ID as usize),
+                        LPARAM(0),
+                    )
+                    .unwrap();
+                }
+                crate::message_loop_motion(|| panic!("quit must bypass search update")).unwrap();
+            } else if scenario == 1 {
+                message(overlay.hwnd, WM_ENDSESSION, WPARAM(1), LPARAM(0));
+                assert!(!active());
+                assert_eq!(HOOK.load(Ordering::Acquire), 0);
+            } else if scenario == 2 {
+                emergency_unhook(); // Same lock-free cleanup used by main's panic hook.
+                assert_eq!(HOOK.load(Ordering::Acquire), 0);
+            } else {
+                assert!(message(
+                    overlay.hwnd,
+                    WM_KEYDOWN,
+                    WPARAM(VK_ESCAPE.0 as usize),
+                    LPARAM(0)
+                ));
+                assert!(!active());
+                assert!(!crate::pointer::owns_capture(overlay.hwnd.0 as usize));
+                assert!(take().iter().any(|event| matches!(event, Event::Key(hwnd, key, _) if *hwnd == overlay.hwnd.0 as usize && *key == VK_ESCAPE.0)));
+                // Closed search no longer consumes ordinary typing messages.
+                assert!(!message(overlay.hwnd, WM_CHAR, WPARAM(0x78), LPARAM(0)));
+            }
+            drop(input);
+            assert_eq!(HOOK.load(Ordering::Acquire), 0);
+            assert_eq!(OWNER.load(Ordering::Acquire), 0);
+            assert!(!active());
+            assert!(!ARMED.load(Ordering::Acquire));
+        }
+        println!(
+            "search_shutdown scenarios=4 interception=false hook_removed=true reinstall=true escape_releases_input=true"
+        );
     }
 }
 impl Drop for Input {
     fn drop(&mut self) {
-        ARMED.store(false, Ordering::Relaxed);
+        emergency_unhook();
         end();
         unsafe {
             let _ = PostThreadMessageW(self.id, WM_QUIT, WPARAM(0), LPARAM(0));
@@ -587,17 +753,10 @@ impl Drop for Input {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
-        let keys: Vec<_> = SENT
-            .lock()
-            .unwrap()
-            .iter()
-            .enumerate()
-            .filter(|(_, down)| **down)
-            .map(|(vk, _)| (vk as u16, false))
-            .collect();
-        replay(&keys);
+        release_forwarded_win();
         OWNER.store(0, Ordering::SeqCst);
-        *ROUTER.lock().unwrap() = None;
+        ROUTER.with(|slot| slot.set(None));
+        CONTROL.store(0, Ordering::Release);
         EVENTS.lock().unwrap().clear();
     }
 }

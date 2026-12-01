@@ -1,3 +1,17 @@
+# Current step: system panel UI overhaul — mock-up for owner review — 2026-12-02
+
+Branch `main`, no product code changed this turn. The owner asked for a mock-up before any implementation. An interactive design canvas is published (private) at https://claude.ai/artifact/AxzyBfnmhsPZfchpizSrVc:
+- the 1600×900 screen with the drawer open and the sidebar tray;
+- the 512×884 drawer, with the Notifications/System tabs, three swappable tray slots (Wi-Fi, Bluetooth, Battery by default), Sound/Brightness sliders, a controls grid and a Settings list.
+
+Tweaks: accent, filled/outline tiles, 3/4 columns, sliders on/off. Controls with an arrow are Settings-only in the real app, per SYSTEM_CONFIGURATION_FEASIBILITY.md. Mobile hotspot is shown as a toggle, but a native hotspot toggle needs a new owner-approved capability.
+
+Identity spike: ACL before/after/rollback files exist in the spike folder and the package is not registered now. The spike's own output (commands C/E) was not shared, so the results are not recorded.
+
+Exact next step: the owner reviews and adjusts the mock-up. Then freeze gates for the overhaul slice and implement. Do not implement before the owner approves the design.
+
+Earlier checkpoints follow.
+
 # Current checkpoint: section growth, detail rings/X, detail close — 2026-12-01 (owner: "All good", accepted)
 
 Branch `main`. Three owner bugs fixed (DECISIONS.md):

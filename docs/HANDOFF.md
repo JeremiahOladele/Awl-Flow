@@ -10,6 +10,12 @@ Identity spike: ACL before/after/rollback files exist in the spike folder and th
 
 Exact next step: the owner reviews and adjusts the mock-up. Then freeze gates for the overhaul slice and implement. Do not implement before the owner approves the design.
 
+Revision 2026-12-02 (owner feedback "too busy, like the Windows tray"):
+- The drawer now has tabs, the three tray slots, and six Windows-style quick tiles (Airplane mode, Mobile hotspot, Cellular, Cast, Project, Nearby sharing), plus an "All settings" footer.
+- Removed: Location, Microphone, Camera, VPN, Do not disturb, Night light, Energy saver, Accessibility, the Settings list and the horizontal sliders.
+- The slim volume/brightness strip stays attached to the drawer's left edge and slides out with it instead of collapsing.
+Still awaiting owner approval before implementation.
+
 Earlier checkpoints follow.
 
 # Current checkpoint: section growth, detail rings/X, detail close — 2026-12-01 (owner: "All good", accepted)

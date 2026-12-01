@@ -1,4 +1,4 @@
-# Current checkpoint: drawer stays open + animation lag checkpoint 2 — 2026-12-01
+# Current checkpoint: drawer stays open + animation lag checkpoint 2 — 2026-12-01 (owner: "smooth now", accepted by eye)
 
 Branch `main`. Drawer: an open drawer holds the right edge until an outside click or a drag back (unit-tested; owner desktop check open). Animation: attempts 1–3 used, see ANIMATION_REPAIR.md "Attempt 3 result":
 - exact adaptive extractor gives identical outlines;

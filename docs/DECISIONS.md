@@ -1563,3 +1563,7 @@ thread draws from the GPU field and the single latest-wins worker computes
 the same exact input (no superset, no simplification); live results newer
 than the last live install and not older than any synchronous/settled request
 are installed during motion; the final state's result is exact.
+
+2026-12-01 - Owner desktop check: release target/animation-lag-build feels
+"smooth now". Owner accepts animation checkpoint 2 by eye, including the
+recorded first-frame vsync p95 miss (AGENTS.md: owner judges by eye).

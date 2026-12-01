@@ -1607,3 +1607,8 @@ safety rule (a slider hold exists only during a captured gesture; a stale hold,
 e.g. a release consumed by search closing, made the panel ignore the edge until
 restart; repair is logged as quick_held_repaired) and quick_edge diagnostics
 (pointer DIP and decision only, near the right edge, on change).
+
+2026-12-01 - Owner desktop check of target/focus-edge-build: "Both work now"
+(search takes focus from any app; slim controls open reliably from the edge).
+Accepted by eye. The quick_edge diagnostics stay in place (change-only, no
+personal content) until the owner asks to remove them.

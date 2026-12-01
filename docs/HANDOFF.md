@@ -1,4 +1,4 @@
-# Current checkpoint: search focus from any app + edge activation diagnostics — 2026-12-01
+# Current checkpoint: search focus from any app + edge activation diagnostics — 2026-12-01 (owner: "both work now", accepted)
 
 Branch `main`.
 - Search now takes keyboard focus even when another app (such as Discord) owns the foreground. The fix was reproduced and passes a native cross-process test 5/5.

@@ -89,6 +89,26 @@ pub fn settled_focus_loss(window: usize, session: usize) -> bool {
 fn request_focus(hwnd: HWND) -> bool {
     unsafe {
         let _ = SetForegroundWindow(hwnd);
+        // Owner decision 2026-12-01: search always takes the keyboard. When
+        // another process owns the foreground, Windows refuses the request
+        // above; briefly share that thread's input state, take foreground and
+        // focus, then detach. Closing returns foreground to that app.
+        let foreground = GetForegroundWindow();
+        if foreground != hwnd && !foreground.0.is_null() {
+            let theirs = GetWindowThreadProcessId(foreground, None);
+            let ours = GetCurrentThreadId();
+            if theirs != 0 && theirs != ours {
+                let attached =
+                    windows::Win32::System::Threading::AttachThreadInput(ours, theirs, true)
+                        .as_bool();
+                let _ = BringWindowToTop(hwnd);
+                let _ = SetForegroundWindow(hwnd);
+                if attached {
+                    let _ =
+                        windows::Win32::System::Threading::AttachThreadInput(ours, theirs, false);
+                }
+            }
+        }
         // Local focus alone is not keyboard ownership while another process
         // remains foreground. Do not manufacture remembered local focus.
         if GetForegroundWindow() == hwnd {
@@ -441,6 +461,67 @@ impl Input {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "native cross-process focus: generated fixture process owns foreground; set AWL_CLOSE_FIXTURE"]
+    fn native_search_takes_focus_from_another_process() {
+        let _a = crate::Apartment::new().unwrap();
+        crate::register_class().unwrap();
+        let _input = Input::new(false).unwrap();
+        let exe = std::env::var_os("AWL_CLOSE_FIXTURE").expect("generated fixture required");
+        struct Child(std::process::Child);
+        impl Drop for Child {
+            fn drop(&mut self) {
+                let _ = self.0.kill();
+            }
+        }
+        let child = Child(
+            std::process::Command::new(exe)
+                .arg("normal")
+                .spawn()
+                .unwrap(),
+        );
+        let pid = child.0.id();
+        let owner = || unsafe {
+            let mut p = 0u32;
+            GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut p));
+            p
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while owner() != pid {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "fixture never became foreground"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let fixture = unsafe { GetForegroundWindow() };
+        let b = awl_core::Rect {
+            x: 0,
+            y: 0,
+            width: 640,
+            height: 480,
+        };
+        let overlay = crate::Overlay::new(crate::Monitor {
+            name: "Awl synthetic cross-process focus".into(),
+            bounds: b,
+            work: b,
+        })
+        .unwrap();
+        for round in 0..3 {
+            let ready = begin(overlay.hwnd);
+            assert!(
+                ready && focused(overlay.hwnd.0 as usize),
+                "round {round}: search did not take keyboard focus from another process"
+            );
+            end();
+            assert_eq!(
+                unsafe { GetForegroundWindow() },
+                fixture,
+                "round {round}: closing returns focus to the previous app"
+            );
+        }
+        println!("CROSS_PROCESS_FOCUS rounds=3 focused=true restored=true");
+    }
     #[test]
     #[ignore = "native search reopen and stale-focus regression; synthetic windows, unarmed hook"]
     fn native_search_reopen_without_retained_focus() {

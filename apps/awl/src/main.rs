@@ -522,6 +522,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut drawer_views: Vec<Option<awl_core::system_panel::DrawerView>> =
         vec![None; overlays.len()];
+    let mut quick_diagnostics: Vec<Option<(bool, bool, bool, bool, bool, bool)>> =
+        vec![None; overlays.len()];
     let mut edge_reveals: Vec<awl_core::auto_hide::Reveal> =
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut opening = awl_core::ui_motion::Ease::new(0., 0.24);
@@ -1031,20 +1033,63 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         let b = o.monitor.bounds;
                         let scale = o.dpi as f32 / 96.;
                         let was = quick_panels[i].growth.value;
+                        // A slider hold exists only during a captured gesture. If its
+                        // release was consumed elsewhere, the stale hold would make the
+                        // slim panel ignore the edge until restart.
+                        if quick_panels[i].held.is_some()
+                            && drawer_monitors[i].drawer.gesture.is_none()
+                        {
+                            quick_panels[i].held = None;
+                            let _ = writeln!(log, "quick_held_repaired monitor={i}");
+                        }
+                        let entered = quick_entered & 1u32.checked_shl(i as u32).unwrap_or(0) != 0;
+                        let exact_edge = (x == b.right() - 1
+                            || (entered
+                                && x >= b.right()
+                                    - ((awl_core::quick_controls::WIDTH + 12.) * scale).ceil()
+                                        as i32
+                                && x < b.right()))
+                            && y >= b.y
+                            && y < b.bottom();
                         let changed = quick_panels[i].observe(
                             (x - b.x) as f32 / scale,
                             (y - b.y) as f32 / scale,
                             b.width as f32 / scale,
                             b.height as f32 / scale,
-                            (x == b.right() - 1
-                                || (quick_entered & 1u32.checked_shl(i as u32).unwrap_or(0) != 0
-                                    && x >= b.right()
-                                        - ((awl_core::quick_controls::WIDTH + 12.) * scale).ceil()
-                                            as i32
-                                    && x < b.right()))
-                                && y >= b.y
-                                && y < b.bottom(),
+                            exact_edge,
                         );
+                        // Edge-activation diagnostics (pointer DIP and decision only),
+                        // written near the right edge and only when the decision changes.
+                        let h_dip = b.height as f32 / scale;
+                        let y_dip = (y - b.y) as f32 / scale;
+                        let in_span = (y_dip - h_dip / 2.).abs()
+                            <= awl_core::quick_controls::half_height(f64::from(h_dip)) as f32;
+                        let near = x >= b.right() - (120. * scale) as i32 && x < b.right();
+                        let state = (
+                            x == b.right() - 1,
+                            entered,
+                            exact_edge,
+                            in_span,
+                            quick_panels[i].held.is_some(),
+                            quick_panels[i].growth.value > 0.,
+                        );
+                        if near && quick_diagnostics[i] != Some(state) {
+                            let _ = writeln!(
+                                log,
+                                "quick_edge monitor={i} x_from_right={} y_dip={:.0} h_dip={:.0} at_edge={} entered={} exact_edge={} in_span={} held={} open={} drawer_gesture={}",
+                                b.right() - 1 - x,
+                                y_dip,
+                                h_dip,
+                                state.0,
+                                state.1,
+                                state.2,
+                                state.3,
+                                state.4,
+                                state.5,
+                                drawer_monitors[i].drawer.gesture.is_some()
+                            );
+                        }
+                        quick_diagnostics[i] = near.then_some(state);
                         if changed {
                             quick_activity = true;
                             if was == 0. {

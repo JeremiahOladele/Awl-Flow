@@ -1,3 +1,20 @@
+# Current checkpoint: search focus from any app + edge activation diagnostics — 2026-12-01
+
+Branch `main`.
+- Search now takes keyboard focus even when another app (such as Discord) owns the foreground. The fix was reproduced and passes a native cross-process test 5/5.
+- Slim-control edge failures were not reproduced. The stale-hold repair and quick_edge diagnostics are added. Owner: reproduce once and share target/focus-edge-owner.log lines containing quick_edge / quick_held_repaired.
+- Workspace 243/0/99; CPU 8/8 and GPU 8/8 identical.
+- Not verified on the owner's desktop.
+
+Release: target/focus-edge-build/release/Awl-Rust-Dev.exe, SHA-256 62D33E984F259094981B70E7D891E17D99788DAD04849E626375AC851D1FD834.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\focus-edge-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/focus-edge-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: drawer release + covered-panel clipping fixes — 2026-12-01
 
 Branch `main`. Two owner-reported bugs fixed (DECISIONS.md):

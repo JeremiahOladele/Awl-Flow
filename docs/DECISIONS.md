@@ -1586,3 +1586,24 @@ extent clear of ordinary windows and opaque cuts, the same mechanism the
 detail and category-overflow panels already used. Ordinary border sections
 keep their push/yield behaviour. The detail panel already had this protection;
 if it still cuts, the cause is different and needs an owner screenshot.
+
+2026-12-01 - Owner: app search must always take the keyboard when it opens,
+from any foreground app, until it closes. This reverses the 2026-11-28
+APP_SEARCH_REFOCUS "no queue attachment" choice. Cause: Windows refuses
+SetForegroundWindow from a background process; opening from a click on Awl
+worked because Awl had the last input. Fix: if refused, AttachThreadInput to
+the foreground thread, BringWindowToTop + SetForegroundWindow, detach; closing
+still returns foreground to the previous app. No injected keys, lock changes
+or new privileges. New native cross-process test (generated fixture process
+owns the foreground): 5/5 runs, 3 open/close rounds each. The older
+native_search_focus_for_both_origins test failed on unmodified code in this
+agent environment (Claude app foreground); with the fix its first opening
+passes and its second fails when the Claude app re-takes foreground right
+after the test restores it. Reported, not loosened.
+
+2026-12-01 - Owner: slim volume/brightness controls sometimes do not open
+when pushing the middle of the right edge. Not reproduced in software. Added a
+safety rule (a slider hold exists only during a captured gesture; a stale hold,
+e.g. a release consumed by search closing, made the panel ignore the edge until
+restart; repair is logged as quick_held_repaired) and quick_edge diagnostics
+(pointer DIP and decision only, near the right edge, on change).

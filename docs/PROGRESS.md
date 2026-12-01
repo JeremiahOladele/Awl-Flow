@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-01 search takes keyboard focus from any foreground app (AttachThreadInput fallback; cross-process native test 5/5). Edge activation: stale slider-hold repair plus quick_edge diagnostics; not yet reproduced. Release target/focus-edge-build (SHA-256 62D33E984F259094981B70E7D891E17D99788DAD04849E626375AC851D1FD834); owner check open.
+
 2026-12-01 owner bugs fixed: drawer no longer closes on the capture-release Cancel after a pull; open runtime panels (drawer, search, background, power) are no longer sliced by covering windows. Regression tests reproduce both. All checks and CPU8/GPU8 pass. Release target/drawer-fix-build (SHA-256 81438E9204DD5161181FC1AA2EB009BA688C7843645DF6D43D01ADA3EDD75590). Owner desktop check open; the detail panel was already protected (screenshot needed if it still cuts).
 
 2026-12-01 OWNER ACCEPTED BY EYE ("smooth now"). Drawer stays open until outside click (hold_reveal). Animation checkpoint 2: three attempts used and STOPPED as reported. Exact adaptive extractor (identical outlines, 1.5–6x faster synchronous prep) plus owner-approved draw-first/live exact input while moving. Visual frame work is 1–2 ms median (from 29–165 ms); the frozen p95 gate was missed only by the first frame's vsync wait (17 ms) in 2–5 of 8 cases. All correctness gates and CPU8/GPU8 pass. Release target/animation-lag-build (SHA-256 FDBF81777F079F45E58E4389815C51D421203BC7FE5F2CA16EA2E8546887E00B). Owner judges feel.

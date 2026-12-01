@@ -1631,3 +1631,7 @@ window by executable path when that window declares a different app ID
 closes as soon as the window is gone or hidden (apps that close to the tray),
 and stays closed while the pointer remains on that target. A cancelled close
 (e.g. a save prompt) keeps it open.
+
+2026-12-01 - Owner desktop check of target/section-fix-build: "All good"
+(edge-opened panels grow reliably; detail rings/X only for running apps;
+detail dismisses after its app closes). Accepted by eye.

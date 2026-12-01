@@ -1,4 +1,4 @@
-# Current checkpoint: section growth, detail rings/X, detail close — 2026-12-01
+# Current checkpoint: section growth, detail rings/X, detail close — 2026-12-01 (owner: "All good", accepted)
 
 Branch `main`. Three owner bugs fixed (DECISIONS.md):
 1. Edge-opened panels sometimes didn't grow. An edge-contact change discarded the final live input region, and the stale window region clipped the panel. Fixed, with a regression test.

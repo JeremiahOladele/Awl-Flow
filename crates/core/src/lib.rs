@@ -19,6 +19,13 @@ pub struct ContourProfile {
     pub calls: u64,
 }
 thread_local! {static PROFILE:std::cell::RefCell<Option<ContourProfile>>=const {std::cell::RefCell::new(None)};}
+static REFERENCE_EXTRACTOR: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+/// Tests only: select the unmodified contour extractor for exact comparison.
+#[doc(hidden)]
+pub fn use_reference_extractor(on: bool) {
+    REFERENCE_EXTRACTOR.store(on, std::sync::atomic::Ordering::SeqCst);
+}
 pub fn profile_start() {
     PROFILE.with(|p| *p.borrow_mut() = Some(ContourProfile::default()));
 }
@@ -890,6 +897,10 @@ impl BorderField {
         {
             return 1e9;
         }
+        self.sample_smooth(x, y)
+    }
+    /// The field without opaque overrides; `sample` is exactly this outside them.
+    fn sample_smooth(&self, x: f64, y: f64) -> f64 {
         let mut db = 1e9;
         for &b in &self.boxes {
             db = smooth_min(
@@ -954,6 +965,10 @@ impl BorderField {
         if !self.opaque.is_empty() {
             return None;
         }
+        Some(self.smooth_lipschitz_bound())
+    }
+    /// Bound for `sample_smooth`, valid with or without opaque overrides.
+    fn smooth_lipschitz_bound(&self) -> f64 {
         let slope = self
             .guard_spans
             .iter()
@@ -962,7 +977,7 @@ impl BorderField {
             .fold(0f64, f64::max);
         // Constant-k smooth min/max has convex-combination gradients. Variable k has
         // |df/dk| <= 1/4; each C1 guard product has derivative <= 3/taper.
-        Some(1. + self.fillet_cap() * slope / 4.)
+        1. + self.fillet_cap() * slope / 4.
     }
     fn band_depths(&self) -> [f64; 4] {
         let mut depths = self
@@ -1313,8 +1328,10 @@ impl FrameGeometry {
             }
         }
         cache.rebuilt_tiles = jobs.len();
+        let smooth_bound = field.smooth_lipschitz_bound();
+        let reference = REFERENCE_EXTRACTOR.load(std::sync::atomic::Ordering::SeqCst);
         let extract = |band: Rect| -> Result<Vec<Vec<Point>>, &'static str> {
-            let loops = contours(band, field.lipschitz_bound(), |x, y| {
+            let sample = |x: f64, y: f64| {
                 let raw = field.sample((x - outer.x as f64) / scale, (y - outer.y as f64) / scale)
                     * scale;
                 let outside = (-x + band.x as f64)
@@ -1322,7 +1339,46 @@ impl FrameGeometry {
                     .max(x - band.right() as f64)
                     .max(y - band.bottom() as f64);
                 (raw.max(outside), raw < 0. && outside <= 0.)
-            })?;
+            };
+            // Uniform sign of `sample` over every grid point in node [x0,y0,x1,y1],
+            // or None when it cannot be proven. Mirrors `sample` term by term.
+            let classify = |r: [f64; 4]| -> Option<bool> {
+                let (bx0, by0) = (band.x as f64, band.y as f64);
+                let (bx1, by1) = (band.right() as f64, band.bottom() as f64);
+                if r[2] < bx0 || r[0] > bx1 || r[3] < by0 || r[1] > by1 {
+                    return Some(false); // outside > 0 at every point
+                }
+                if r[0] < bx0 || r[2] > bx1 || r[1] < by0 || r[3] > by1 {
+                    return None; // straddles the band edge
+                }
+                let q = [
+                    (r[0] - outer.x as f64) / scale,
+                    (r[1] - outer.y as f64) / scale,
+                    (r[2] - outer.x as f64) / scale,
+                    (r[3] - outer.y as f64) / scale,
+                ];
+                let mut touches = false;
+                for w in &field.opaque {
+                    if q[0] >= w.x0 && q[2] <= w.x1 && q[1] >= w.y0 && q[3] <= w.y1 {
+                        return Some(false); // 1e9 at every point
+                    }
+                    touches |= q[2] >= w.x0 && q[0] <= w.x1 && q[3] >= w.y0 && q[1] <= w.y1;
+                }
+                if touches {
+                    return None;
+                }
+                let (cx, cy) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+                let d = field
+                    .sample_smooth((cx - outer.x as f64) / scale, (cy - outer.y as f64) / scale)
+                    * scale;
+                let radius = (r[2] - cx).hypot(r[3] - cy);
+                (d.is_finite() && d.abs() > smooth_bound * radius).then_some(d < 0.)
+            };
+            let loops = if reference {
+                contours(band, field.lipschitz_bound(), sample)?
+            } else {
+                contours_adaptive(band, classify, sample)?
+            };
             let loops = loops
                 .into_iter()
                 .map(|mut p| {
@@ -1530,6 +1586,239 @@ type Key = (i64, i64);
 fn key(p: Point) -> Key {
     ((p.x * 1e6).round() as i64, (p.y * 1e6).round() as i64)
 }
+/// Join marching-square segments into closed loops (shared by both extractors).
+fn stitch(
+    adjacency: HashMap<Key, Vec<Key>>,
+    points: HashMap<Key, Point>,
+) -> Result<Vec<Vec<Point>>, &'static str> {
+    if adjacency.values().any(|v| v.len() != 2) {
+        return Err("unclosed/branching contour");
+    }
+    let mut visited = HashSet::new();
+    let mut output = Vec::new();
+    let mut starts: Vec<Key> = adjacency.keys().copied().collect();
+    starts.sort();
+    for start in starts {
+        if visited.contains(&start) {
+            continue;
+        }
+        let mut ring = Vec::new();
+        let mut current = start;
+        let mut previous = None;
+        loop {
+            if !visited.insert(current) {
+                if current == start {
+                    break;
+                } else {
+                    return Err("self-touching contour");
+                }
+            }
+            ring.push(points[&current]);
+            let edges = &adjacency[&current];
+            let next = if Some(edges[0]) != previous {
+                edges[0]
+            } else {
+                edges[1]
+            };
+            previous = Some(current);
+            current = next;
+            if ring.len() > 262144 {
+                return Err("contour loop budget exceeded");
+            }
+        }
+        if ring.len() >= 3 {
+            output.push(ring)
+        }
+    }
+    Ok(output)
+}
+/// Same output as `contours` on the same 0.5 px grid: only sample-sign
+/// discovery differs. Nodes proven uniform by `classify` are filled with that
+/// sign; all others subdivide to single real-field samples. Cell marching,
+/// real-field bisection, saddle tests and loop stitching are shared.
+fn contours_adaptive(
+    b: Rect,
+    classify: impl Fn([f64; 4]) -> Option<bool>,
+    f: impl Fn(f64, f64) -> (f64, bool),
+) -> Result<Vec<Vec<Point>>, &'static str> {
+    const STEP: f64 = 0.5;
+    let nx = (b.width as f64 / STEP).ceil() as usize + 4;
+    let ny = (b.height as f64 / STEP).ceil() as usize + 4;
+    if nx.checked_mul(ny).is_none_or(|n| n > 4_000_000) {
+        return Err("contour sample budget exceeded");
+    }
+    let ox = b.x as f64 - 1.;
+    let oy = b.y as f64 - 1.;
+    let profiling = PROFILE.with(|p| p.borrow().is_some());
+    let whole = std::time::Instant::now();
+    let calls = std::cell::Cell::new(0u64);
+    let f = |x: f64, y: f64| {
+        if profiling {
+            calls.set(calls.get() + 1);
+        }
+        f(x, y)
+    };
+    let width = nx + 1;
+    // Indices 0, 1 and nx-1, nx (likewise rows) lie strictly outside the band,
+    // so `outside > 0` and their sign is false: they are filled, not sampled.
+    // Every point in [2, nx-2] x [2, ny-2] has outside <= 0.
+    let mut signs = vec![false; width * (ny + 1)];
+    // Explicit stack of inclusive index ranges [i0, i1] x [j0, j1].
+    let mut stack = vec![(2usize, nx - 2, 2usize, ny - 2)];
+    while let Some((i0, i1, j0, j1)) = stack.pop() {
+        if (i1 - i0 + 1) * (j1 - j0 + 1) <= 4 {
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    let v = f(ox + i as f64 * STEP, oy + j as f64 * STEP);
+                    if !v.0.is_finite() {
+                        return Err("nonfinite field");
+                    }
+                    signs[j * width + i] = v.1;
+                }
+            }
+            continue;
+        }
+        let node = [
+            ox + i0 as f64 * STEP,
+            oy + j0 as f64 * STEP,
+            ox + i1 as f64 * STEP,
+            oy + j1 as f64 * STEP,
+        ];
+        if profiling {
+            calls.set(calls.get() + 1);
+        }
+        if let Some(sign) = classify(node) {
+            for j in j0..=j1 {
+                signs[j * width + i0..=j * width + i1].fill(sign);
+            }
+            continue;
+        }
+        let im = (i0 + i1) / 2;
+        let jm = (j0 + j1) / 2;
+        let xs: &[(usize, usize)] = if i1 > i0 {
+            &[(i0, im), (im + 1, i1)]
+        } else {
+            &[(i0, i1)]
+        };
+        let ys: &[(usize, usize)] = if j1 > j0 {
+            &[(j0, jm), (jm + 1, j1)]
+        } else {
+            &[(j0, j1)]
+        };
+        for &(a, c) in xs {
+            for &(d, e) in ys {
+                stack.push((a, c, d, e));
+            }
+        }
+    }
+    let mut adjacency: HashMap<Key, Vec<Key>> = HashMap::new();
+    let mut points: HashMap<Key, Point> = HashMap::new();
+    let mut segments = HashSet::new();
+    let mut shared: HashMap<(usize, bool), Point> = HashMap::new();
+    for j in 0..ny {
+        for i in 0..nx {
+            let x = ox + i as f64 * STEP;
+            let y = oy + j as f64 * STEP;
+            let vs = [
+                signs[j * width + i],
+                signs[j * width + i + 1],
+                signs[(j + 1) * width + i + 1],
+                signs[(j + 1) * width + i],
+            ];
+            if vs.iter().all(|v| *v == vs[0]) {
+                continue;
+            }
+            let ps = [
+                Point { x, y },
+                Point { x: x + STEP, y },
+                Point {
+                    x: x + STEP,
+                    y: y + STEP,
+                },
+                Point { x, y: y + STEP },
+            ];
+            let mut hits = Vec::new();
+            // Edge ids shared with neighbouring cells: (row-major point, vertical).
+            let edges = [
+                (j * width + i, false),
+                (j * width + i + 1, true),
+                ((j + 1) * width + i, false),
+                (j * width + i, true),
+            ];
+            for e in 0..4 {
+                let n = (e + 1) % 4;
+                if vs[e] == vs[n] {
+                    continue;
+                }
+                // The neighbour bisected this edge from the other end; the
+                // bracket {a, c} evolves identically, so the midpoint is equal.
+                if let Some(hit) = shared.get(&edges[e]) {
+                    hits.push(*hit);
+                    continue;
+                }
+                let mut a = ps[e];
+                let mut c = ps[n];
+                let sign = vs[e];
+                // Bisection of the actual field, not a linear-distance approximation.
+                for _ in 0..8 {
+                    let m = Point {
+                        x: (a.x + c.x) / 2.,
+                        y: (a.y + c.y) / 2.,
+                    };
+                    if f(m.x, m.y).1 == sign { a = m } else { c = m }
+                }
+                let hit = Point {
+                    x: (a.x + c.x) / 2.,
+                    y: (a.y + c.y) / 2.,
+                };
+                shared.insert(edges[e], hit);
+                hits.push(hit);
+            }
+            let pairs: Vec<(usize, usize)> = match hits.len() {
+                0 => Vec::new(),
+                2 => vec![(0, 1)],
+                4 => {
+                    let center = f(x + STEP / 2., y + STEP / 2.).1;
+                    if center == vs[0] {
+                        vec![(0, 1), (2, 3)]
+                    } else {
+                        vec![(0, 3), (1, 2)]
+                    }
+                }
+                _ => return Err("invalid marching-square topology"),
+            };
+            for (a, c) in pairs {
+                let (pa, pc) = (hits[a], hits[c]);
+                let (ka, kc) = (key(pa), key(pc));
+                if ka == kc {
+                    continue;
+                }
+                let pair = if ka < kc { (ka, kc) } else { (kc, ka) };
+                if !segments.insert(pair) {
+                    continue;
+                }
+                points.insert(ka, pa);
+                points.insert(kc, pc);
+                if points.len() > 262144 {
+                    return Err("contour vertex budget exceeded during extraction");
+                }
+                adjacency.entry(ka).or_default().push(kc);
+                adjacency.entry(kc).or_default().push(ka);
+            }
+        }
+    }
+    let output = stitch(adjacency, points)?;
+    if profiling {
+        let total = whole.elapsed().as_nanos();
+        PROFILE.with(|p| {
+            if let Some(p) = p.borrow_mut().as_mut() {
+                p.extraction_ns += total;
+                p.calls += calls.get();
+            }
+        });
+    }
+    Ok(output)
+}
 fn contours(
     b: Rect,
     lipschitz: Option<f64>,
@@ -1655,45 +1944,7 @@ fn contours(
         prev = next;
     }
     let assembly = std::time::Instant::now();
-    if adjacency.values().any(|v| v.len() != 2) {
-        return Err("unclosed/branching contour");
-    }
-    let mut visited = HashSet::new();
-    let mut output = Vec::new();
-    let mut starts: Vec<Key> = adjacency.keys().copied().collect();
-    starts.sort();
-    for start in starts {
-        if visited.contains(&start) {
-            continue;
-        }
-        let mut ring = Vec::new();
-        let mut current = start;
-        let mut previous = None;
-        loop {
-            if !visited.insert(current) {
-                if current == start {
-                    break;
-                } else {
-                    return Err("self-touching contour");
-                }
-            }
-            ring.push(points[&current]);
-            let edges = &adjacency[&current];
-            let next = if Some(edges[0]) != previous {
-                edges[0]
-            } else {
-                edges[1]
-            };
-            previous = Some(current);
-            current = next;
-            if ring.len() > 262144 {
-                return Err("contour loop budget exceeded");
-            }
-        }
-        if ring.len() >= 3 {
-            output.push(ring)
-        }
-    }
+    let output = stitch(adjacency, points)?;
     if profiling {
         let polygon_ns = assembly.elapsed().as_nanos();
         let total = whole.elapsed().as_nanos();

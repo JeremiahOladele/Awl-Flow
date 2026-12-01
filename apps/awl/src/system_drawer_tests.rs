@@ -336,3 +336,23 @@ fn support_values_and_slot_text_follow_setting_identity() {
         crate::hover_detail::status_text(1, &snapshot)
     );
 }
+
+#[test]
+fn open_drawer_holds_right_edge_until_outside_click() {
+    let mut r = Rig::new(1., None);
+    assert_eq!(hold_reveal([false; 4], &r.m.drawer), [false; 4]);
+    r.open();
+    // Pointer left every edge: the drawer still holds the right edge.
+    assert_eq!(
+        hold_reveal([false; 4], &r.m.drawer),
+        [false, true, false, false]
+    );
+    // Hover elsewhere does not close it.
+    r.ev(Kind::Leave, 10., 10.);
+    assert!(r.m.drawer.open);
+    assert!(r.m.outside_press(W, H, 10., 10.));
+    // Closing animation keeps the edge until the drawer is gone.
+    assert!(hold_reveal([false; 4], &r.m.drawer)[1]);
+    r.settle();
+    assert_eq!(hold_reveal([false; 4], &r.m.drawer), [false; 4]);
+}

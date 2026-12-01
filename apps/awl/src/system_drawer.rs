@@ -422,6 +422,15 @@ impl Devices for Windows<'_> {
     }
 }
 
+/// An open (or closing) drawer keeps the right edge revealed until it is
+/// dismissed by an outside click or drag back, not when the pointer leaves.
+pub fn hold_reveal(mut contacts: [bool; 4], drawer: &Drawer) -> [bool; 4] {
+    if drawer.visible() {
+        contacts[1] = true;
+    }
+    contacts
+}
+
 #[cfg(test)]
 #[path = "system_drawer_tests.rs"]
 mod tests;

@@ -1,3 +1,16 @@
+# Drawer stays open + animation lag — 2026-12-01
+
+Release SHA-256 FDBF81777F079F45E58E4389815C51D421203BC7FE5F2CA16EA2E8546887E00B. Quit the previous Awl with Ctrl+Alt+Shift+Q, then:
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\animation-lag-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/animation-lag-owner.log
+```
+
+1. Pull the drawer open, then move the pointer far away, including over a maximized window: it must stay open. Click outside it: it closes. Dragging it back right also closes it.
+2. Judge smoothness by eye: app search opening, dock icons and category expansion, hover detail, border reveal and the drawer. With the old build these ran at about 7–18 fps on your desktop.
+3. While something animates, clicks right at the moving edge may use the shape from a few frames earlier. Once motion stops, clicks must hit exactly the drawn shape.
+
 # Right-edge system drawer — 2026-12-01
 
 Release SHA-256 1D7C6C53F4B0F1BB41A294A87544FCFE51B54513081747282E11EFAFE1C08C80. Quit the previous Rust Awl with Ctrl+Alt+Shift+Q, then:

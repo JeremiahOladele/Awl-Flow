@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+#[cfg(test)]
+mod animation_lag_tests;
 mod app_search;
 #[cfg(test)]
 mod app_search_tests;
@@ -175,6 +177,11 @@ fn startup<T>(
     result.map_err(|error| format!("startup call={call} error={error}").into())
 }
 
+/// A live input result is installed only if it is newer than the last live
+/// install and not older than the last synchronous/settled request.
+fn accept_live(generation: u64, floor: u64, installed: u64) -> bool {
+    generation >= floor && generation > installed
+}
 fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     if let Some(path) = &options.switch_wallpaper {
         return wallpaper_switch::run(path, options.monitor, log);
@@ -553,6 +560,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         vec![None; overlays.len()];
     let mut exact_generation = 0u64;
     let mut exact_requested = vec![0u64; overlays.len()];
+    // Live input results older than this (any synchronous/settled request) or
+    // than the last installed live result are never installed.
+    let mut live_floor = vec![0u64; overlays.len()];
+    let mut live_installed = vec![0u64; overlays.len()];
     let exact_regions = awl_platform::ExactRegionWorker::new(overlays[0].hwnd);
     let mut last_tick: std::time::Instant;
     for overlay in &overlays {
@@ -1002,9 +1013,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             search_activity |=
                 app_search.poll(&overlays, awl_platform::edge_reveal::take_search_entries());
             if edge_changed {
-                for generation in &mut exact_requested {
+                for (generation, floor) in exact_requested.iter_mut().zip(&mut live_floor) {
                     exact_generation += 1;
                     *generation = exact_generation;
+                    *floor = exact_generation;
                 }
                 // A previously conservative region may still subtract the old
                 // window coverage. Replace it once when edge contact changes.
@@ -1485,6 +1497,28 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             while let Some(completion) = exact_regions.try_recv() {
                 completion_activity = true;
                 match completion {
+                    awl_platform::ExactRegionCompletion::Ready(prepared) if prepared.live => {
+                        let monitor = prepared.monitor;
+                        if accept_live(
+                            prepared.generation,
+                            live_floor[monitor],
+                            live_installed[monitor],
+                        ) {
+                            let install =
+                                overlays[monitor].install_prepared_region(prepared.region)?;
+                            live_installed[monitor] = prepared.generation;
+                            region_conservative[monitor] = false;
+                            input_geometry_keys[monitor] = None;
+                            let _ = writeln!(
+                                log,
+                                "live_input monitor={monitor} generation={} requested={} contour_us={} build_us={} install_us={install}",
+                                prepared.generation,
+                                exact_requested[monitor],
+                                prepared.contour_micros,
+                                prepared.build_micros
+                            );
+                        }
+                    }
                     awl_platform::ExactRegionCompletion::Ready(prepared) => {
                         if prepared.is_current(
                             &exact_requested,
@@ -2041,7 +2075,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         drags[i].return_home(index);
                     }
                 }
-                let contacts = edge_contacts[i];
+                let contacts =
+                    system_drawer::hold_reveal(edge_contacts[i], &drawer_monitors[i].drawer);
 
                 let edge_changed_now = edge_reveals[i].update(
                     contacts,
@@ -2519,19 +2554,35 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 // superset. Reuse the CPU contour path on geometry updates;
                 // rendering keeps its fixed composition surfaces.
                 let live_ui_input = config.home_dock;
+                let geometry_moving = section_moving
+                    || tracker.move_size_active()
+                    || drag_active
+                    || opening.active()
+                    || ui_active;
                 if renderer.gpu_active() {
-                    exact_regions.set_motion_active(
-                        section_moving
-                            || tracker.move_size_active()
-                            || drag_active
-                            || opening.active()
-                            || ui_active,
-                    );
+                    exact_regions.set_motion_active(geometry_moving && !live_ui_input);
                     let region_started = std::time::Instant::now();
                     if !content_only {
-                        if live_ui_input {
+                        if live_ui_input && geometry_moving {
+                            // Draw first, input follows (owner decision 2026-12-01):
+                            // the worker computes the same exact input and the
+                            // newest generation is installed as soon as it is ready.
                             exact_generation += 1;
                             exact_requested[i] = exact_generation;
+                            exact_regions.submit_live(
+                                i,
+                                exact_generation,
+                                b,
+                                overlays[i].dpi,
+                                field.clone(),
+                                opaque.clone(),
+                            );
+                            input_geometry_keys[i] = None;
+                            region_conservative[i] = false;
+                        } else if live_ui_input {
+                            exact_generation += 1;
+                            exact_requested[i] = exact_generation;
+                            live_floor[i] = exact_generation;
                             let input_frame = FrameGeometry::input_from_field_cached(
                                 b,
                                 overlays[i].dpi,
@@ -2587,6 +2638,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     {
                         exact_generation += 1;
                         exact_requested[i] = exact_generation;
+                        live_floor[i] = exact_generation;
                         exact_regions.submit(
                             i,
                             exact_generation,
@@ -2744,6 +2796,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             cpu_frames.push(replacement_frame);
                             exact_generation += 1;
                             exact_requested[j] = exact_generation;
+                            live_floor[j] = exact_generation;
                             region_conservative[j] = false;
                             drag_regions[j].clear();
                         }

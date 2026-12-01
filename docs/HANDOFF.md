@@ -1,3 +1,23 @@
+# Current checkpoint: drawer stays open + animation lag checkpoint 2 — 2026-12-01
+
+Branch `main`. Drawer: an open drawer holds the right edge until an outside click or a drag back (unit-tested; owner desktop check open). Animation: attempts 1–3 used, see ANIMATION_REPAIR.md "Attempt 3 result":
+- exact adaptive extractor gives identical outlines;
+- owner-approved "draw first, input follows" while moving;
+- visual frame work is 1–2 ms median, down from 29–165 ms;
+- the frozen p95 gate was missed only by the first frame's vsync wait, and the checkpoint is STOPPED as reported;
+- all correctness gates pass.
+
+New release: target/animation-lag-build/release/Awl-Rust-Dev.exe, SHA-256 FDBF81777F079F45E58E4389815C51D421203BC7FE5F2CA16EA2E8546887E00B. Earlier releases untouched.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\animation-lag-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/animation-lag-owner.log
+```
+
+Exact next step: the owner quits Awl (Ctrl+Alt+Shift+Q), runs the line above, and judges search, dock, borders and the drawer by eye. Then the owner decides whether to accept or redirect the first-frame gate miss. The live_input log lines show real install timing. Identity spike C–F are still owner-only and not run.
+
+Earlier checkpoints follow.
+
 # Current checkpoint: right-edge panel slice 2 (drawer on screen) — 2026-12-01
 
 Branch `main`, no remote. Slice 2 is software-complete, and all frozen gates pass (see RIGHT_SYSTEM_PANEL.md "Slice 2 results"). Owner desktop acceptance is OPEN.

@@ -183,3 +183,48 @@ refresh-rate/display setting, idle timer or renderer/device architecture is adde
 
 Git remains read-only; earlier dirty changes/builds retained. Suggested commit:
 `perf: cache exact animation input and remove redundant frame waits`
+
+## Checkpoint 2: adaptive exact contour traversal — gates frozen 2026-12-01 before measurement
+
+Owner request 2026-12-01: animation lag in every scene (search opening "in chunks", dock icons/borders, drawer). This authorizes the proposed next checkpoint above. Evidence before any change: the owner's desktop log (target/system-drawer-owner.log, release a1b0122) shows 239 geometry-changing frames. Total update time is 56.6 ms median and 140.1 ms p95; contour extraction is 47.8 ms median and 127.0 ms p95; region build+install is 2.8/11.1 ms; 28 median/55 p95 rebuilt tiles. 1–4 opaque window rectangles were present. Opaque rectangles disable today's row skipping, so every 0.5 px sample is evaluated.
+
+Change (bug-fix slice, at most three bounded attempts):
+- Replace per-row sample skipping with a 2D subdivision over the same 0.5 px sample grid. A node is filled with one sign only when the node is provably uniform:
+  - entirely outside the tile band;
+  - entirely inside an opaque rectangle;
+  - or entirely clear of every opaque rectangle and inside the band, with |d(center)| > L × node radius, using the existing Lipschitz bound of the smooth field.
+- Everything else subdivides to single samples. Cell processing, real-field bisection (8 steps), saddle handling, stitching order, budgets, input fringe, one HWND and the GPU renderer are unchanged. There is no asynchronous or superset input and no new dependency. Memory: one sign grid per tile worker (≤ about 70 KB per 128 px tile).
+
+Frozen gates:
+1. Exactness: for every fixture state below, the candidate polygons, strips and full label clips equal those from the unmodified extractor (kept selectable in tests only) exactly, and native region containment matches on a 5 px grid.
+2. Performance on 1600×900 at 96 DPI with a warm cache: paths are search, detail, category overflow and drawer; each runs plain and with a covering maximized window plus its opaque rectangle; 6 intermediate states each. Synchronous input preparation (exact input frame plus region build/install) must have **p95 ≤ 16.67 ms per path and case**. Medians are reported. Total frame time is reported honestly; the physical feel stays owner-run.
+3. Unchanged: workspace tests and format; existing native regressions (panel 72, staged detail 48, usage 342, B4 short viewport, drawer native 88, detail close); 10 s closed idle 0/0; CPU8/GPU8/pre-blur CPU8 byte identity; fresh offline release in a new directory.
+
+No threshold, budget or precision change. If all three attempts miss gate 2, stop and report.
+
+### Checkpoint 2 attempts 1–2 (exact extractor), recorded before attempt 3
+
+Attempt 1 (2D uniform-sign subdivision with opaque-aware classification) and attempt 2 (fill the two always-outside sample rings; reuse shared-edge bisections) keep polygons, strips, labels and native regions exactly equal to the unmodified extractor at all 48 states. Gate 2 was still missed. After attempt 2, synchronous preparation in ms, median/p95: search 31.9/33.5 (covered 10.3/12.7 PASS); detail 14.9/17.9 (covered 12.6/15.2 PASS); category 28.0/31.3 (covered 24.0/26.8); drawer 34.1/51.2 (covered 18.2/20.0). Baseline before attempt 1: 29–165 ms medians. Region build alone is 6–14 ms in plain cases.
+
+### Owner decision 2026-12-01 and attempt 3 gate (frozen before attempt 3 measurement)
+
+The owner chose "draw first, input follows", explicitly reversing the 2026-11-28 "synchronous exact input during home UI motion" decision, **only while geometry is moving**.
+
+While moving, the main thread draws from the GPU field and submits the exact input job (same `input_from_field_cached` plus the same `Region::for_frame` and opaque subtraction as the synchronous path) to the existing single latest-wins worker. The newest completion for the latest requested generation is installed during motion. Older completions are discarded by generation. No superset and no simplified region are used for live input. The final motion state's completion is exact; any later synchronous recompute supersedes older generations.
+
+Attempt-3 gates, replacing gate 2 above for this attempt; gates 1 and 3 still apply:
+
+- **2a.** Main-thread visual frame preparation (field, shader snapshot, scene update, job submission) has p95 ≤ 16.67 ms for every path and case of gate 2.
+- **2b.** The worker's installed region for each step and the settled state equals the synchronous exact region (5 px containment grid); a stale generation is never installed.
+- **2c.** Worker job time per step is reported (not gated). Physical feel stays owner-run.
+
+### Attempt 3 result — 2026-12-01: gate 2a MISSED by the first-frame vsync wait; all correctness gates PASS
+
+Three bounded attempts are used; checkpoint stopped and reported per AGENTS.md. Gate unchanged.
+
+- 2a, main-thread visual frame (field, shader snapshot, scene update, live job submit): median **1.0–1.9 ms** in every path and case, from 29–165 ms. The frozen p95 over 6 frames is the single slowest frame, which is always the first frame after a scene attach. That frame is almost entirely present wait (vsync). Two runs: 3/8 then 6/8 cases pass; misses are 17.6–21.2 ms, of which 16.9–17.3 ms is present wait. Every non-first frame is 1.0–2.3 ms of work.
+- 2b PASS: at every step and at settle, the live worker region equals the synchronous exact region (5 px grid) and its polygons equal the unmodified extractor's. The stale-generation acceptance rule is unit-tested.
+- 2c: live worker job median 11–37 ms, max 72 ms. Input therefore trails the visible edge by about 1–4 frames during motion and is exact once the last job lands.
+- Gate 1 PASS (identical outlines, 48 states). Gate 3 PASS: workspace 241/0/98, fmt; drawer native 88; panel 72; staged detail 48; usage 342; B4 short viewport; detail close; 10 s idle 0/0; CPU 8/8, GPU 8/8, pre-blur CPU 8/8. The old synchronous timing gate (2) still fails by design; that path now runs only when geometry is not moving.
+
+Not tested: the real app loop's live install timing on the owner desktop, physical feel and refresh rates (owner-run). Release target/animation-lag-build/release/Awl-Rust-Dev.exe SHA-256 FDBF81777F079F45E58E4389815C51D421203BC7FE5F2CA16EA2E8546887E00B.

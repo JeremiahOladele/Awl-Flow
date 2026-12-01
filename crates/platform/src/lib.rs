@@ -301,15 +301,7 @@ impl Overlay {
         excluded: &[Rect],
     ) -> Result<(u128, u128)> {
         let start = std::time::Instant::now();
-        let expanded = Region::for_frame(frame)?;
-        for b in excluded {
-            let cut = Region::new(unsafe { CreateRectRgn(b.x, b.y, b.right(), b.bottom()) })?;
-            if unsafe { CombineRgn(Some(expanded.0), Some(expanded.0), Some(cut.0), RGN_DIFF) }
-                == RGN_ERROR
-            {
-                return Err(Error::from_thread());
-            }
-        }
+        let expanded = exact_input_region(frame, excluded)?;
         let build = start.elapsed().as_micros();
         let install = std::time::Instant::now();
         if unsafe { SetWindowRgn(self.hwnd, Some(expanded.0), false) } == 0 {
@@ -802,6 +794,21 @@ fn simplify_closed_ring(
 
 pub const EXACT_REGION_READY_MESSAGE: u32 = WM_APP + 17;
 
+/// The exact input region for a frame minus opaque cuts. Shared by the
+/// synchronous path and the live worker so both install identical regions.
+pub fn exact_input_region(frame: &FrameGeometry, excluded: &[Rect]) -> Result<Region> {
+    let expanded = Region::for_frame(frame)?;
+    for b in excluded {
+        let cut = Region::new(unsafe { CreateRectRgn(b.x, b.y, b.right(), b.bottom()) })?;
+        if unsafe { CombineRgn(Some(expanded.0), Some(expanded.0), Some(cut.0), RGN_DIFF) }
+            == RGN_ERROR
+        {
+            return Err(Error::from_thread());
+        }
+    }
+    Ok(expanded)
+}
+
 struct ExactRegionRequest {
     monitor: usize,
     generation: u64,
@@ -809,8 +816,12 @@ struct ExactRegionRequest {
     dpi: u32,
     field: BorderField,
     excluded: Vec<Rect>,
+    /// Live input during motion (owner decision 2026-12-01): exact cached input
+    /// frame and the synchronous path's region, installable while moving.
+    live: bool,
 }
 pub struct PreparedRegion {
+    pub live: bool,
     pub frame: FrameGeometry,
     pub monitor: usize,
     pub generation: u64,
@@ -823,7 +834,7 @@ pub struct PreparedRegion {
 }
 impl PreparedRegion {
     pub fn is_current(&self, requested: &[u64], moving: bool) -> bool {
-        !moving && requested.get(self.monitor) == Some(&self.generation)
+        (self.live || !moving) && requested.get(self.monitor) == Some(&self.generation)
     }
 }
 pub struct ExactRegionFailure {
@@ -865,6 +876,8 @@ impl ExactRegionWorker {
         let (sender, receiver) = mpsc::channel();
         let thread = std::thread::spawn(move || {
             let mut lowered = false;
+            let mut live_caches: std::collections::HashMap<usize, awl_core::ContourCache> =
+                Default::default();
             loop {
                 let (request, lower_priority) = {
                     let (lock, condition) = &*worker_state;
@@ -895,29 +908,58 @@ impl ExactRegionWorker {
                     lowered = lower_priority;
                 }
                 let started = std::time::Instant::now();
-                let result = FrameGeometry::from_field(request.outer, request.dpi, &request.field)
+                let result = if request.live {
+                    let cache = live_caches.entry(request.monitor).or_default();
+                    FrameGeometry::input_from_field_cached(
+                        request.outer,
+                        request.dpi,
+                        &request.field,
+                        cache,
+                    )
                     .map_err(str::to_owned)
                     .and_then(|frame| {
                         let contour_micros = frame.contour_micros;
-                        Region::for_frame_simplified(&frame, 0.25)
+                        exact_input_region(&frame, &request.excluded)
                             .map_err(|error| error.to_string())
-                            .and_then(|(mut region, original, simplified, fallback)| {
-                                region
-                                    .subtract_rects(&request.excluded)
-                                    .map_err(|error| error.to_string())?;
-                                Ok(PreparedRegion {
-                                    monitor: request.monitor,
-                                    generation: request.generation,
-                                    region,
-                                    frame,
-                                    contour_micros,
-                                    build_micros: started.elapsed().as_micros(),
-                                    original_vertices: original,
-                                    simplified_vertices: simplified,
-                                    simplification_fallback: fallback,
-                                })
+                            .map(|region| PreparedRegion {
+                                live: true,
+                                monitor: request.monitor,
+                                generation: request.generation,
+                                region,
+                                frame,
+                                contour_micros,
+                                build_micros: started.elapsed().as_micros(),
+                                original_vertices: 0,
+                                simplified_vertices: 0,
+                                simplification_fallback: false,
                             })
-                    });
+                    })
+                } else {
+                    FrameGeometry::from_field(request.outer, request.dpi, &request.field)
+                        .map_err(str::to_owned)
+                        .and_then(|frame| {
+                            let contour_micros = frame.contour_micros;
+                            Region::for_frame_simplified(&frame, 0.25)
+                                .map_err(|error| error.to_string())
+                                .and_then(|(mut region, original, simplified, fallback)| {
+                                    region
+                                        .subtract_rects(&request.excluded)
+                                        .map_err(|error| error.to_string())?;
+                                    Ok(PreparedRegion {
+                                        live: false,
+                                        monitor: request.monitor,
+                                        generation: request.generation,
+                                        region,
+                                        frame,
+                                        contour_micros,
+                                        build_micros: started.elapsed().as_micros(),
+                                        original_vertices: original,
+                                        simplified_vertices: simplified,
+                                        simplification_fallback: fallback,
+                                    })
+                                })
+                        })
+                };
                 let newer_pending = {
                     let (lock, _) = &*worker_state;
                     lock.lock()
@@ -926,7 +968,9 @@ impl ExactRegionWorker {
                         .as_ref()
                         .is_some_and(|pending| pending.generation > request.generation)
                 };
-                if newer_pending {
+                // Settle jobs are superseded by newer requests. A live result is
+                // still delivered: it is newer than the last installed live input.
+                if newer_pending && !request.live {
                     continue;
                 }
                 let completion = match result {
@@ -993,7 +1037,33 @@ impl ExactRegionWorker {
             dpi,
             field,
             excluded,
+            live: false,
         });
+        condition.notify_one();
+    }
+    /// Live exact input while geometry moves; latest-wins like `submit`.
+    pub fn submit_live(
+        &self,
+        monitor: usize,
+        generation: u64,
+        outer: Rect,
+        dpi: u32,
+        field: BorderField,
+        excluded: Vec<Rect>,
+    ) {
+        let (lock, condition) = &*self.state;
+        let mut state = lock.lock().unwrap_or_else(|p| p.into_inner());
+        state.pending = Some(ExactRegionRequest {
+            monitor,
+            generation,
+            outer,
+            dpi,
+            field,
+            excluded,
+            live: true,
+        });
+        // Live input must not be starved by the below-normal motion priority.
+        state.lower_priority = false;
         condition.notify_one();
     }
     pub fn try_recv(&self) -> Option<ExactRegionCompletion> {

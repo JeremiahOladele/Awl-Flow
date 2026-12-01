@@ -1548,3 +1548,18 @@ capture-scoped hotkey); no global keyboard hook was added. Mouse-wheel scroll
 is not implemented (pointer layer has no wheel events); the list scrolls by
 vertical drag. Sidebar slot icons use Segoe Fluent Icons glyphs for settings
 other than Wi-Fi/Bluetooth/Battery, which keep their existing drawn icons.
+
+2026-12-01 - Owner: the side drawer stays open after it is dragged out until
+an outside click or a drag back; it does not close when the pointer leaves.
+Cause found: right-edge reveal was only retained while the pointer was over the
+control rectangles, so covering windows took the frame (and drawer) back.
+Fix: an open or closing drawer holds the right-edge contact (hold_reveal).
+
+2026-12-01 - Animation checkpoint 2 authorized by the owner ("fix the lag").
+Attempts 1-2: adaptive exact contour traversal (identical polygons). Owner
+then chose "draw first, input follows" (attempt 3), explicitly reversing the
+2026-11-28 synchronous-input decision ONLY while geometry moves: the main
+thread draws from the GPU field and the single latest-wins worker computes
+the same exact input (no superset, no simplification); live results newer
+than the last live install and not older than any synchronous/settled request
+are installed during motion; the final state's result is exact.

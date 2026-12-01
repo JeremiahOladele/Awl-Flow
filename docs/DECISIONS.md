@@ -1506,3 +1506,19 @@ input supersets violate owner desktop pass-through requirement. Keep fixed GPU
 surfaces, invalidate stale asynchronous input completions, retain budgets and
 idle event behavior. Higher visible-motion CPU cost is reported; no performance
 threshold relaxed. No extra HWND, renderer architecture or geometry oracle.
+
+2026-12-01 - Owner: rename branch master→main (no remote yet), keep the
+unmerged codex/b2-raster-experiments branch, commit all outstanding work.
+Repo-local core.autocrlf=false so .gitattributes LF rules govern the working
+copy; the index was already LF. Reason: CRLF working files produced warnings
+on every git command.
+
+2026-12-01 - Owner authorized right-edge panel slice 1 only: pure awl-core
+model plus tests, gates frozen in RIGHT_SYSTEM_PANEL.md before code. Design
+choices: assigning a setting already shown in another slot swaps the two, so
+the three slots stay distinct. Slot file is a versioned plain-text list of
+enum IDs (awl-core has no serde; no new dependency). Gesture slop 6 DIP;
+open/close commit at 35% of drawer width. While the drawer is open the slim
+sliders take no vertical drags. A radio click with Unknown actual state goes
+straight to the Settings fallback instead of guessing a target. Cellular stays
+Settings-only per the feasibility table.

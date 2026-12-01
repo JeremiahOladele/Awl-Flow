@@ -1,3 +1,43 @@
+# Current checkpoint: right-edge panel slice 1 (core model) — 2026-12-01
+
+Branch `main` (renamed from `master` on 2026-12-01 at owner request; older entries below say master). No remote is configured. Experiment branch `codex/b2-raster-experiments` kept unmerged at owner request.
+
+Git housekeeping done this turn (owner request):
+- All prior uncommitted work is committed in three commits: AGENTS.md; product code plus `assets/`; docs. `assets/` was referenced by build.rs and tests but had never been committed, so a clean checkout could not build before.
+- Repo-local `core.autocrlf=false`, so `.gitattributes` (LF) governs. 295 CRLF/mixed working files were re-checked-out as LF; the index was already LF.
+- Removed four partial temp objects (about 117 MB) left by interrupted git writes, then ran a normal `git gc`. fsck is clean apart from dangling objects, which were kept.
+
+Last completed: slice 1 of RIGHT_SYSTEM_PANEL.md (gates frozen in that file before code). New `crates/core/src/system_panel.rs`:
+- setting catalog (38 entries, URIs checked against SYSTEM_CONFIGURATION_FEASIBILITY.md)
+- three distinct sidebar slots with swap-on-assign and versioned, bounded persistence
+- pull-versus-slider gesture arbitration
+- CPU f64 drawer geometry and configuration layout with scrolling
+- radio toggle state machine (fake backend only)
+- ephemeral notification feed model (default NotEnabled, capped at 256, redacted Debug)
+
+All 8 slice-1 gates PASS: 7 new tests, workspace 230 passed/0 failed/92 ignored (baseline exit 0), `cargo fmt --check` clean. No dependency, Windows feature, HWND or architecture change.
+
+NOT done or NOT tested: no drawing, main-loop wiring, Windows radio backend or slot file use in the app, so nothing is visible yet. No native, idle or legacy CPU8/GPU8 gates were run (nothing native changed). No release. The four-surface byte budget still needs to be frozen from an approved allocation before slice 2 measures it.
+
+Identity spike (sibling folder `C:\Users\jerem\Desktop\Awl-Identity-Spike`, outside this repo): its own HANDOFF records that the owner approved ten Windows features and the executable was built offline. This file previously said "unbuilt"; that was stale. SHA-256 `F14C87BEC6DE4FCA761E5BFDCA198145B7432B3AE356084E73D7F84DAC862DE7` re-verified 2026-12-01; package not registered. Commands C–F in its OWNER_COMMANDS.md have NOT been run. They are owner-only: standalone baseline, ACL save + register + ACL compare, identity/consent/count run, rollback. Agents must not run them. A failed spike stops/reports. The panel shows "Notification access not enabled" regardless until a later feed checkpoint.
+
+Exact next step: owner runs spike commands C–F (optional; they do not block the panel) and authorizes panel slice 2. Slice 2 is the platform radio backend plus slot file wiring, drawing of the drawer/tabs/config list in the existing right strip, and the full checkpoint1 frozen gates (matrix, native input, idle, CPU8/GPU8, fresh release).
+
+Commands for the owner:
+
+```powershell
+cargo test -p awl-core --offline --lib system_panel
+```
+
+Latest delivered release is unchanged (no new release this turn):
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\dock-detail-actions-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/detail-actions-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: identity spike artifacts prepared — 2026-11-30
 
 Branch master/HEAD56a2a53; Git read-only. Current owner STOP is after step4 review artifacts/commands, BEFORE enabling Cargo features, building, registration or access. Sparse identity in principle and artifact preparation are already approved; do not ask again. Exact Windows feature set needs approval before enabling/building. Registration/access remain separate owner-run approvals.

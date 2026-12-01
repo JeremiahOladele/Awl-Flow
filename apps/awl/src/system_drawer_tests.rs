@@ -245,10 +245,10 @@ fn drawer_clicks_release_off_target_dismissal_and_escape() {
         "press inside keeps it"
     );
     assert!(r.m.drawer.open);
-    let esc = r.ev(Kind::Cancel, 0., 0.);
-    assert!(esc.handled);
+    // A cancel with no gesture (capture change) keeps it open.
+    r.ev(Kind::Cancel, 0., 0.);
     r.settle();
-    assert!(!r.m.drawer.open);
+    assert!(r.m.drawer.open);
     assert!(r.fake.levels.is_empty());
 }
 
@@ -355,4 +355,139 @@ fn open_drawer_holds_right_edge_until_outside_click() {
     assert!(hold_reveal([false; 4], &r.m.drawer)[1]);
     r.settle();
     assert_eq!(hold_reveal([false; 4], &r.m.drawer), [false; 4]);
+}
+
+#[test]
+fn release_beyond_the_drawer_edge_then_capture_change_keeps_it_open() {
+    // Owner repro: pull further than the drawer is wide so the pointer is
+    // past its left edge, release there; Windows then sends WM_CAPTURECHANGED.
+    let mut r = Rig::new(1., None);
+    let [x, y] = r.track(0);
+    r.ev(Kind::Down, x, y);
+    r.ev(Kind::Move, x - 300., y);
+    r.ev(Kind::Move, x - 900., y + 40.);
+    let up = r.ev(Kind::Up, x - 900., y + 40.);
+    assert!(up.release);
+    r.ev(Kind::Cancel, x - 900., y + 40.);
+    r.ev(Kind::Leave, x - 900., y + 40.);
+    r.settle();
+    assert!(r.m.drawer.open, "drawer must stay open after release");
+    assert_eq!(hold_reveal([false; 4], &r.m.drawer)[1], true);
+    // Only a later, separate press outside closes it.
+    assert!(r.m.outside_press(W, H, 100., 100.));
+}
+
+#[test]
+fn covering_window_never_slices_an_open_drawer_or_search_panel() {
+    // Owner repro: with a window open, the drawer/search stopped at a hard line
+    // (the fixed 74 DIP right / search reserves cut by the opaque window).
+    use crate::shell_geometry as sg;
+    use awl_core::{BorderField, WindowBite, WindowSpec};
+    let _apartment = awl_platform::Apartment::new().unwrap();
+    let tracker = awl_platform::tracking::Tracker::new();
+    let mut c = awl_config::Config::load(None).unwrap();
+    c.home_dock = true;
+    let mut sections =
+        crate::hover_detail::sections(&c, W, H, &crate::hover_detail::Detail::default()).unwrap();
+    crate::system_drawer::reserve(&mut sections, W, H, 1.);
+    let quick = sections
+        .iter()
+        .position(|s| s.id == quick_controls::ID)
+        .unwrap();
+    let search = sections
+        .iter()
+        .position(|s| s.id == awl_core::app_search::ID)
+        .unwrap();
+    let mut depths = vec![0.; sections.len()];
+    depths[quick] = quick_controls::depth(0., 1., W);
+    depths[search] = sections[search].depth;
+    let reveal = [0., 1., 1., 0.];
+    let build = |protect: bool| {
+        let bite = WindowBite {
+            creation_id: 7,
+            piece_index: 0,
+            x0: -8.,
+            y0: -8.,
+            x1: W + 8.,
+            y1: H + 8.,
+        };
+        let mut windows = sg::windows_search(&c, vec![bite], W, H, reveal, 1.);
+        let monitor = awl_core::Rect {
+            x: 0,
+            y: 0,
+            width: 1600,
+            height: 900,
+        };
+        let mut opaque = sg::opaque_search(&c, vec![monitor], 96, 1600, 900, reveal, 1.);
+        if protect {
+            sg::protect_runtime_panels(
+                &c,
+                &tracker,
+                &mut windows,
+                &mut opaque,
+                96,
+                &sections,
+                &depths,
+                |_| false,
+                [W, H],
+            );
+        }
+        BorderField::new(W, H, c.border_spec(W, H).unwrap())
+            .unwrap()
+            .with_sections(sections.clone(), c.frame.merge_blend_radius)
+            .unwrap()
+            .with_section_depths(&depths)
+            .unwrap()
+            .with_windows(
+                windows,
+                WindowSpec {
+                    margin: c.frame.window_margin,
+                    smoothing: c.frame.window_smoothing,
+                    corner_radius: c.frame.window_corner_radius,
+                },
+            )
+            .unwrap()
+            .with_straight_edge_guard()
+            .without_rects(
+                opaque
+                    .iter()
+                    .map(|r| WindowBite {
+                        creation_id: 0,
+                        piece_index: 0,
+                        x0: r.x as f64,
+                        y0: r.y as f64,
+                        x1: r.right() as f64,
+                        y1: r.bottom() as f64,
+                    })
+                    .collect(),
+            )
+            .unwrap()
+    };
+    // Drawer content points (tabs, slots, rows) and the search panel interior.
+    let mut drawer = Drawer::default();
+    drawer.growth.value = 1.;
+    let layout = drawer.layout(W, H, Setting::ALL);
+    let mut points: Vec<[f64; 2]> = Vec::new();
+    for r in layout
+        .tabs
+        .iter()
+        .chain(&layout.slots)
+        .chain(layout.rows.iter().map(|r| &r.1))
+    {
+        if r[3] <= layout.viewport[3] {
+            points.push([(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.]);
+            points.push([r[0] + 2., (r[1] + r[3]) / 2.]);
+        }
+    }
+    let sb = sections[search].bounds(W, H, 0.);
+    points.push([sb[0], H - depths[search] / 2.]);
+    let before = build(false);
+    assert!(
+        points.iter().any(|p| before.sample(p[0], p[1]) > 0.),
+        "reproduction: the unprotected field cuts the open panels"
+    );
+    let after = build(true);
+    for p in &points {
+        assert!(after.sample(p[0], p[1]) < 0., "panel cut at {p:?}");
+    }
 }

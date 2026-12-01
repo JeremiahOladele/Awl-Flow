@@ -1,3 +1,22 @@
+# Current checkpoint: drawer release + covered-panel clipping fixes — 2026-12-01
+
+Branch `main`. Two owner-reported bugs fixed (DECISIONS.md):
+1. The drawer closed right after a pull. Our own capture release (WM_CAPTURECHANGED → Cancel) was treated as Escape. Now only an outside press or a drag back closes it.
+2. Open panels were cut by a hard line under a covering window. The drawer/slim controls, app search, background and power panels now keep their live extent clear of windows and opaque cuts, as detail and overflow already did.
+
+Regression tests reproduce both bugs. All checks pass: workspace tests, drawer native 88, panel 72, staged detail 48, short B4, exact outlines, idle 0/0, CPU 8/8, GPU 8/8. The draw-first timing shows the same owner-accepted first-frame vsync miss. Not verified: the owner's desktop and virtual-desktop case. The detail panel already had this protection, so if it still cuts, a screenshot is needed.
+
+Release: target/drawer-fix-build/release/Awl-Rust-Dev.exe, SHA-256 81438E9204DD5161181FC1AA2EB009BA688C7843645DF6D43D01ADA3EDD75590.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\drawer-fix-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/drawer-fix-owner.log
+```
+
+Exact next step: the owner quits Awl (Ctrl+Alt+Shift+Q), runs the line above, pulls the drawer past its edge and releases, and opens the drawer, search, background and detail panels with a window open. Identity spike C–F are still owner-only.
+
+Earlier checkpoints follow.
+
 # Current checkpoint: drawer stays open + animation lag checkpoint 2 — 2026-12-01 (owner: "smooth now", accepted by eye)
 
 Branch `main`. Drawer: an open drawer holds the right edge until an outside click or a drag back (unit-tested; owner desktop check open). Animation: attempts 1–3 used, see ANIMATION_REPAIR.md "Attempt 3 result":

@@ -1567,3 +1567,22 @@ are installed during motion; the final state's result is exact.
 2026-12-01 - Owner desktop check: release target/animation-lag-build feels
 "smooth now". Owner accepts animation checkpoint 2 by eye, including the
 recorded first-frame vsync p95 miss (AGENTS.md: owner judges by eye).
+
+2026-12-01 - Owner bug: the drawer closed right after a pull. Root cause: the
+WM_CAPTURECHANGED from releasing our own capture arrives as a pointer Cancel;
+with no gesture and the drawer open, the slice-2 handler treated it as Escape
+and closed the drawer. Fix: a Cancel without a gesture never closes the drawer
+(only an outside press or a drag back does). The slice-2 test that asserted
+"Cancel closes an idle drawer" encoded this bug and was replaced by a
+regression test of the owner's sequence; Escape-to-close was already known
+not to reach an idle drawer natively.
+
+2026-12-01 - Owner bug: open panels cut off by a hard line when a window
+covers the screen. Root cause: covering windows are subtracted from the frame
+except fixed reveal reserves (right 74 DIP for the slim controls, search
+reserve), so wider runtime panels were sliced. Fix: every open runtime panel
+(drawer/slim controls, app search, background, power) now keeps its current
+extent clear of ordinary windows and opaque cuts, the same mechanism the
+detail and category-overflow panels already used. Ordinary border sections
+keep their push/yield behaviour. The detail panel already had this protection;
+if it still cuts, the cause is different and needs an owner screenshot.

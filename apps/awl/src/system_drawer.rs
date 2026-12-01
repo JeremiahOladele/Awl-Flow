@@ -360,12 +360,9 @@ impl Monitor {
                         capture: false,
                     };
                 }
-                if self.drawer.open {
-                    // Escape with the drawer open closes it.
-                    self.drawer.settle(false);
-                    r.changed = true;
-                    r.handled = true;
-                }
+                // No gesture: this is WM_CAPTURECHANGED from releasing our own
+                // capture after a pull (or focus loss). It must not close an
+                // open drawer; only an outside press or a drag back does.
                 r
             }
             Kind::Hover | Kind::Leave => {

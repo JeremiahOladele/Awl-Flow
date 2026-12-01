@@ -2375,6 +2375,17 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         bounds,
                     );
                 }
+                shell_geometry::protect_runtime_panels(
+                    &config,
+                    &tracker,
+                    &mut windows,
+                    &mut opaque,
+                    overlays[i].dpi,
+                    &nominal,
+                    &section_depths[i],
+                    |index| drags[i].free[index].is_some(),
+                    [b.width as f64 / scale, b.height as f64 / scale],
+                );
                 motion_active |= section_moving;
                 let content_only = (dock_changed || ui_changed)
                     && !pointer_changed[i]

@@ -314,6 +314,43 @@ pub fn protect_detail(
         })
         .collect();
 }
+/// Every open runtime panel (drawer/slim controls, app search, background
+/// and power) keeps its current extent clear of ordinary windows and opaque
+/// cuts, exactly like the detail/overflow panels; otherwise a covering window
+/// slices it off at the fixed reveal reserve with a hard straight edge.
+#[allow(clippy::too_many_arguments)]
+pub fn protect_runtime_panels(
+    c: &Config,
+    tracker: &awl_platform::tracking::Tracker,
+    windows: &mut Vec<WindowBite>,
+    opaque: &mut Vec<Rect>,
+    dpi: u32,
+    sections: &[awl_core::Section],
+    depths: &[f64],
+    detached: impl Fn(usize) -> bool,
+    [w, h]: [f64; 2],
+) {
+    for (index, section) in sections.iter().enumerate() {
+        let runtime = [
+            awl_core::quick_controls::ID,
+            awl_core::app_search::ID,
+            super::background::ID,
+            super::power_section::ID,
+        ]
+        .contains(&section.id.as_str());
+        let depth = depths.get(index).copied().unwrap_or(0.);
+        if !runtime || depth <= 0. || detached(index) {
+            continue;
+        }
+        let bounds = match section.edge {
+            awl_core::Edge::Right => [w - depth, section.from, w, section.to],
+            awl_core::Edge::Left => [0., section.from, depth, section.to],
+            awl_core::Edge::Top => [section.from, 0., section.to, depth],
+            awl_core::Edge::Bottom => [section.from, h - depth, section.to, h],
+        };
+        protect_detail(c, tracker, windows, opaque, dpi, Some(bounds));
+    }
+}
 pub fn opaque(
     c: &Config,
     rects: Vec<Rect>,

@@ -1,5 +1,21 @@
 # Custom descriptions and default list - 2026-11-28
 
+Current owner follow-up: launch identity repair passes on attempt1. Stored
+identities remain byte-identical; all96 mixed live targets resolve through
+SHCreateItemFromParsingName, with failed direct lookups qualified in AppsFolder.
+NEW search-launch-identity-build passes workspace193/format/static idle0/0 and
+CPU8/GPU8. Generated helper launch passes; real installed-app launches remain
+owner-run. Current CMD start line and next step: HANDOFF.md. Earlier validation
+results below retain their original software-only scope.
+
+Latest continuation: keyboard/dwell amendments now compile and pass workspace191,
+format, unarmed/armed hook lifecycle, synthetic quit/shutdown/Escape, native
+motion/10s idle0/0 and CPU8/GPU8 identity on NEW search-hook-final-build. Fourteen
+generated frames privacy-reviewed. Ready for owner hardware verification, not
+full desktop acceptance. APP_SEARCH.md and HANDOFF.md have current commands and
+scope; historical results below refer to earlier builds. Pre-hook
+search-handoff-build remains untouched as the last validated pre-hook build.
+
 Owner closed the native focus gate on2026-11-28: both tests PASS in a normal
 interactive session. The prior sandbox failure was environmental. Remaining
 acceptance now resumes with a fresh release; assertions remain unchanged.

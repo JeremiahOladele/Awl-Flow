@@ -447,3 +447,350 @@ gate then FAILED: Native focus refused on dedicated fixture, platform/app_search
 :517. Exact foreground/local-focus cause not diagnosed; focus logic unchanged in
 this slice. STOP: no retries/repairs, reopen regression/new release/legacy gates
 and privacy preview review NOT RUN. All assertions retained. APP_SEARCH_DESCRIPTIONS.md.
+
+## Handoff continuation — frozen before new measurements, 2026-11-28
+
+Owner closes both native foreground gates with normal-session PASS, recorded in
+OWNER_VERIFICATION.md and DECISIONS.md. Do not rerun those gates in the sandbox.
+Run in this order: fresh offline release NEW target/search-handoff-build, existing
+complete-input CPU8/GPU8 byte identity, generated-only native search preview and
+privacy review, then the authorized keyboard/dwell amendments. No baseline,
+threshold or assertion relaxation; stop at any failed gate.
+
+Safety acceptance remains: no keys/queries in logs or hook event history; tiny
+callback with bounded first-chord forwarding only (already owner-approved),
+other input native pass-through, native foreground text input, Win tap primary,
+Escape releases capture/restores typing, quit chord remains available while open.
+Unhook on quit, shutdown, recovery and unwinding. Test teardown with interception
+unarmed; distinguish it from owner physical Win/Start/chord acceptance. Document
+UIPI/elevated-window and secure-desktop limitations.
+
+Bottom contact requires 300 ms continuous dwell within the shared centered span;
+leave cancels. Revealed Explorer taskbar or a covering window owning that edge
+blocks activation, independently of carving preference; collapsed taskbar follows
+D075. One-shot deadline wake, never idle polling. Tests must distinguish 299 ms
+from 300 ms, cancellation/reentry, blockers and collapsed/revealed taskbar. After
+product changes run the existing workspace/format/native motion/10s idle gates,
+unarmed teardown, rebuild and repeat byte identity. Owner hardware checks remain
+explicitly open until reported; no real power actions or personal desktop capture.
+
+## Continuation result — STOP at workspace compilation, 2026-11-28
+
+Before keyboard/dwell amendments:
+
+| Check | Result / receipt |
+| --- | --- |
+| New offline release | PASS, NEW target/search-handoff-build, 2m50s; target/search-handoff-release.log |
+| CPU8/GPU8 | PASS byte-identical, plus pre-blur CPU8; target/search-handoff-legacy/receipt.json |
+| Generated native fit preview | PASS six exports, stable IDs, zero rebuilds/empty commits; target/search-handoff-preview.log |
+| Privacy | All six frames reviewed, generated-only; target/search-handoff-review/review-sheet.png |
+
+Release SHA256: D739C2AA12E78C8D194281D51385E68922A34295E46806FEE064259735C5961C.
+Preview SHA256: D170B8E6651195584A8426F43CF11AB7BEC35BAB554F5946F9347172DD5B8211.
+Exact commands:
+```cmd
+cargo build --offline --release -p awl --target-dir target/search-handoff-build
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-wallpaper-blur-legacy.ps1 -Binary target/search-handoff-build/release/Awl-Rust-Dev.exe -Output target/search-handoff-legacy
+```
+CMD launch for this PRE-AMENDMENT snapshot only, not safety acceptance:
+```cmd
+start "" ".\target\search-handoff-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-handoff-owner.log
+```
+
+Source audit found queued callback replay, immediate edge opening and retained
+recovery hook. Owner said continue. Drafts use BareWin flags in callback-local
+Cell, atomic payload-free controls, fixed two-event first-chord forwarding and
+native subsequent keys. No callback mutex, heap queue, logging, query conversion,
+renderer or filesystem work. Native foreground WM_CHAR remains text input.
+Edge deadline is one-shot with epoch-based leave/reentry cancellation and exact
+tracked edge ownership. Revealed taskbar blocks independently of carving policy;
+D075 <=8 px collapsed-taskbar exception retained. Recovery removes/reinstalls the
+hook; WM_ENDSESSION and payload-free panic handler explicitly unhook.
+
+| Post-amendment gate | Result |
+| --- | --- |
+| Core search plus actual routing/dwell | PASS15, target/search-safety-core.log |
+| Collapsed/revealed taskbar and covering-window blockers | PASS1, target/search-safety-edge.log |
+| Format | PASS, target/search-safety-format.log |
+| Workspace | COMPILE FAIL E0277, target/search-safety-workspace.log |
+| Native unarmed teardown/quit/shutdown/emergency | NOT EXECUTED |
+| Native motion/10s idle, amended release and repeat byte identity | NOT RUN |
+
+Failure introduced here: main.rs:2532 uses resume_input()? in a Windows-error
+closure but resume_input returns Box<dyn Error>. STOP per AGENTS; no type repair,
+rerun or later measurements. Source unfinished, NOT DONE. No new crates/features,
+baseline/threshold changes or Git writes. Existing core assertions unchanged;
+native teardown assertions translated to replacement state, adding zero-HOOK.
+Old WinKeys tests remain unchanged; new tests exercise production BareWin.
+Both owner-run focus gates remain closed. Physical Win/Start/chords, outside
+click, real launch, Escape typing, quit and actual taskbar remain owner checks.
+OWNER_VERIFICATION.md has the short checklist and elevated/UIPI limitations.
+
+Changed: apps/awl/src/{app_search,main}.rs; crates/core/src/app_search.rs;
+crates/platform/src/{app_search,edge_reveal,tracking}.rs; AGENTS.md;
+docs/{APP_SEARCH,APP_SEARCH_DESCRIPTIONS,OWNER_VERIFICATION,PROGRESS,DECISIONS,HANDOFF}.md.
+Pre-existing Cargo.lock and assets/ preserved. Suggested commit:
+`WIP: bound search keyboard routing and edge dwell; record compile stop`.
+
+## Owner stop-rule clarification and final acceptance — frozen 2026-11-28
+
+Compilation errors are implementation work, not failed acceptance gates. Fix
+the fixed-message platform-boundary conversion and finish this slice. Existing
+core/workspace/format, 300 ms/blocker, native lifecycle and motion/10s idle,
+CPU8/GPU8 identity thresholds remain unchanged. Native armed install/teardown:
+three clean cycles, hook/owner/forwarding flags zero after each; no generated
+hardware keys. Unarmed quit/shutdown/emergency and Escape dispatch must release
+active search state without needing real foreground permission. Distinguish
+these native fixtures from owner physical typing/Start/chords checks. No new
+oracle/certification machinery. Stop for any failed acceptance assertion.
+
+Keep search-handoff-build and its exact run command as last validated pre-hook
+build. NEW final release target: target/search-hook-final-build. No overwrite of
+the pre-hook build or its logs. Owner checklist includes actual Win+E/R/D, Start
+suppression, outside click, real launch and the real auto-hidden Explorer taskbar.
+
+## Final software result — 2026-11-28, OWNER HARDWARE ACCEPTANCE OPEN
+
+The compile/type mismatch is fixed at the existing platform boundary, with the
+constant message "Search input restart failed". No key codes, query text or
+owner descriptions enter product error/log strings. No product source changed
+after the final release. Pre-hook snapshot/command above remain unchanged.
+
+| Check | Result | Receipt |
+| --- | --- | --- |
+| Workspace | PASS191,0 failed,72 ignored (includes core15 and edge-blocker1) | target/search-hook-final-workspace.log |
+| Format | PASS | target/search-hook-final-format.log |
+| Fresh offline release | PASS, NEW search-hook-final-build,2m10s | target/search-hook-final-release.log |
+| Native hook unarmed | PASS3 clean install/teardown cycles | target/search-hook-final-unarmed.log |
+| Native hook armed | PASS3 clean install/teardown cycles; no hardware keys generated | target/search-hook-final-armed.log |
+| Native quit/shutdown/emergency/Escape | PASS4 unarmed scenarios; zero hook/owner/active markers; reinstall works | target/search-hook-final-shutdown.log |
+| Search motion/marked10s idle | PASS stable IDs,0 rebuilds/empty commits; presents/commits delta0/0 from204/51 | target/search-hook-final-idle.log |
+| CPU8/GPU8 legacy identity | PASS byte-identical, plus pre-blur CPU8 | target/search-hook-final-legacy/receipt.json |
+| Generated preview privacy | All14 motion frames reviewed; UI design unchanged | target/search-hook-final-review/motion-review.png |
+
+Build SHA256: 220D550FA4F245DB871C352889CD241350E359CC0EF5F98EE943FF93BD661136.
+Review sheet SHA256: 5E8FA931E3E7E4525B76007CF1F970433E3B184DA62C1576588F9CBF334C38B0.
+Existing release warning remains unused shell_geometry::reach.
+
+Callback: fixed Win classification flags in thread-local Cell; no locks, heap
+queue, I/O, renderer calls or text collection. The already-approved first-chord
+two-event batch is the sole forwarding exception. Subsequent keys/repeats/up
+events pass natively. A single atomic control snapshot preserves tap/chord order
+without a key queue. Failed/partial forwarding disarms interception and passes
+the physical event, with bounded Win-up cleanup after partial insertion; native
+failure injection was NOT run. Native window messages alone feed search editing.
+
+Win tap is primary. Centered edge uses >=300 ms uninterrupted contact, cancelled
+on leave/reentry or blockers. Revealed Explorer/covering windows own the edge
+regardless of carving policy; collapsed <=8 px follows D075. One-shot timer has
+no idle polling. Escape releases native input immediately, then controller closes.
+Quit removes hook/deadline before exit work and HWND destruction. Shutdown and
+panic explicitly disarm/unhook; Search drop unhooks before catalog-worker drop.
+Recovery suspends before renderer resources are replaced and reinstalls afterward.
+
+Limits: armed lifecycle does not prove physical Win/Start/chord delivery or
+foreground acquisition. Synthetic WM_HOTKEY dispatch proves the open-search quit
+path, not a physical chord. Escape fixture proves native search consumption ends;
+real cross-process typing/capture recovery remains owner-run. No real application
+launch, power action, desktop capture, OS setting or secure-desktop action occurred.
+Full renderer device-loss recovery with active search was source-reviewed but
+NOT exercised end to end; Input teardown/reinstall was exercised. Static10s scene
+idle is not clock-aware full-shell ETW or leak certification. Both owner-reported
+focus gates remain closed and were not rerun. No weaker gate, new oracle, crate,
+feature or extra product HWND. Stop here; wallpaper blur stays on hold.
+
+Reproduce from repository root (the release target was NEW on this run):
+```cmd
+cargo test --offline --workspace
+cargo fmt --all -- --check
+cargo build --offline --release -p awl --target-dir target/search-hook-final-build
+cargo test --offline -p awl-platform --lib app_search::tests::search_hook_unarmed_teardown -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_search::tests::search_hook_armed_teardown -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_search::tests::search_quit_shutdown_and_emergency_teardown_unarmed -- --ignored --exact --nocapture
+cargo test --offline -p awl --bin Awl-Rust-Dev app_search_tests::app_search_native_growth_idle_preview -- --ignored --exact --nocapture
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-wallpaper-blur-legacy.ps1 -Binary target/search-hook-final-build/release/Awl-Rust-Dev.exe -Output target/search-hook-final-legacy
+```
+
+Close the prior Rust Awl with Ctrl+Alt+Shift+Q. Owner verification CMD:
+```cmd
+start "" ".\target\search-hook-final-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-hook-final-owner.log
+```
+Owner hardware checklist: OWNER_VERIFICATION.md. Last validated pre-hook build,
+unchanged exact command, branch and next step: HANDOFF.md. Changed files remain
+the source/docs listed in the preceding continuation. Suggested commit:
+`Harden app search keyboard routing, lifecycle and edge dwell`.
+
+## Launch repair — acceptance frozen before measurements, 2026-11-28
+
+Owner reports click and Enter both reach the generic launch failure. Shared
+launch function currently treats Shell parsing identities as file paths and
+tries packaged activation for desktop IDs. Repair only selected-item default
+command dispatch, preserving the catalog identity/shortcut arguments. Use
+existing IShellItem/IContextMenu APIs, not new crate/features or query execution.
+No owner app names, launch identities or descriptions in logs/evidence.
+
+Frozen gates: empty/NUL targets fail with fixed generic error; native generated
+shortcut invokes a dedicated helper, preserving its Unicode/space path argument
+and writing the generated receipt within5s; first32 live AppsFolder defaults
+resolve without launching (counts only, every examined item must resolve);
+workspace/format; native static10s idle0/0; fresh offline release in NEW
+target/search-launch-fix-build and unchanged CPU8/GPU8 byte identity. Stop on a
+failed acceptance assertion; fix compilation errors normally. Real installed-app
+launches, mouse/Enter and foreground behavior remain owner verification. No UI
+design change, screenshots, real power actions or OS settings changes.
+
+## Launch repair result — STOP, 2026-11-28
+
+Current draft replaces file-oriented ShellExecuteW/blanket packaged activation
+with selected IShellItem -> BHID_SFUIObject/IContextMenu -> registered default
+command. An unshown native menu obtains the default command offset; RAII destroys
+it on all paths. No new HWND, dependency or Windows feature. Only catalog target
+is used; query text is never executable. Public errors remain fixed/generic.
+
+| Gate | Result | Receipt |
+| --- | --- | --- |
+| Compile preflight | PASS | target/search-launch-fix-check.log |
+| Dedicated helper build | PASS | target/search-launch-fix-fixture-build.log |
+| Invalid empty/NUL targets | PASS, fixed error only | target/search-launch-fix-invalid.log |
+| Generated shortcut actual launch | PASS, arguments and Unicode/space receipt preserved | target/search-launch-fix-native.log |
+| First32 live AppsFolder default commands, read-only | FAIL HRESULT0x80070002, file not found | target/search-launch-fix-catalog.log |
+| Workspace/format-check/native idle/release/CPU8/GPU8 after repair | NOT RUN after failed gate | None |
+
+No installed application, power action or personal desktop capture was invoked.
+The fixture helper only writes its generated receipt and exits. Failure occurred
+inside default_command; whether parsing, binding or default-command discovery
+failed is unconfirmed. No additional instrumentation, fixes or retries after
+the failed gate. Source incomplete; no new release or start line for this draft.
+Existing release start lines remain preserved in HANDOFF.md and are not a fix.
+
+Exact executed commands:
+```cmd
+cargo build --offline -p awl-platform --example search_launch_fixture
+cargo test --offline -p awl-platform --lib app_catalog::tests::invalid_launch_targets_return_only_fixed_error -- --exact --nocapture
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_launch_generated_shortcut -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_apps_folder_default_commands -- --ignored --exact --nocapture
+```
+Changed in this repair: crates/platform/src/app_catalog.rs,
+crates/platform/examples/search_launch_fixture.rs, AGENTS.md,
+docs/{APP_SEARCH,APP_SEARCH_DESCRIPTIONS,DECISIONS,OWNER_VERIFICATION,PROGRESS,HANDOFF}.md.
+Pre-existing search changes, Cargo.lock and assets retained; no Git writes.
+Suggested commit: `WIP: dispatch search launches through Shell defaults; record namespace gate failure`.
+
+Primary API references used for the bounded implementation:
+- https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishellitem-bindtohandler
+- https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icontextmenu-invokecommand
+- https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmenudefaultitem
+
+## Bounded launch repair continuation — frozen 2026-11-28
+
+Owner permits up to three distinct fix attempts for this targeted failure;
+unrelated acceptance failures still stop. First diagnose with boolean-only
+identity comparison/normalization flags, kind/API/HRESULT/counts. Check display
+transformation leakage, identity reconstruction, then Shell API per kind.
+Generated packaged-style, brace-GUID desktop-style and Unicode/space/parenthesis
+identities must survive actual production name handling byte-identically.
+Final read-only live resolution sample >=20 and >=2 present kinds, no launches:
+SHCreateItemFromParsingName succeeds for every sampled launch target, report
+success/failure counts per kind. Workspace/format/generated fixture/static10s
+idle0/0/CPU8/GPU8 thresholds unchanged. Fresh offline NEW release target
+search-launch-identity-build, exact CMD start line in final report and handoff.
+
+## Launch identity repair result - 2026-11-28, ready for OWNER real-launch check
+
+Attempt1 succeeded; attempts2/3 were unnecessary. Before changing launch logic,
+boolean-only diagnosis compared stored targets to each original enumerated
+SIGDN_DESKTOPABSOLUTEPARSING value. All96 were byte-identical. Brace/backslash
+trimming, case change, .exe stripping, trailing-character change, double escaping
+and identity reconstruction flags were all false. Display-name formatting did
+not leak into launch identities. No real app names/paths/AUMIDs/queries exported.
+
+Initial diagnosis,32 enumerated items per kind:
+
+| Kind | Stored equals enumerated | Normalization/rebuild touched | Direct SHCreateItemFromParsingName success/failure | Failure HRESULT | Original IShellItem context bind |
+| --- | --- | --- | --- | --- | --- |
+| Packaged-style AUMID containing ! | true | false | 0/32 | 0x80070002 | 32/32 |
+| Desktop parsing identity beginning { | true | false | 0/32 | 0x80070002 | 32/32 |
+| Other | true | false | 12/20 | 0x80070002 | 32/32 |
+
+Cause within the diagnosed sample: AppsFolder child identities were being
+reparsed against the desktop namespace. The stored identity is now explicitly
+separated from display formatting by the production catalog_names helper.
+Resolution first tries the exact string unchanged, then qualifies that lookup
+as shell:AppsFolder followed by the exact child identity. It never rewrites the
+stored target. SHCreateItemFromParsingName succeeds on the resolved target.
+Both click and Enter use the same fixed app_catalog::launch path.
+
+Packaged activation is attempted only for an AUMID containing !. If it does not
+succeed, the resolved Shell item's registered default command is invoked. Only
+after Shell dispatch fails is the owner-approved explorer.exe namespace fallback
+used, with one quoted exact-identity argument. No command interpreter or typed
+query is executed. Product errors are fixed generic messages. Existing APIs
+suffice; no PIDL feature/dependency addition, architectural change or extra HWND.
+
+Final sorted live sample (different enumeration order from the initial audit):
+
+| Kind | SHCreateItemFromParsingName resolved success | Failure | Raw desktop-namespace parse failures retained in output |
+| --- | --- | --- | --- |
+| Packaged | 32 | 0 | 32 |
+| Desktop brace | 32 | 0 | 32 |
+| Other | 32 | 0 | 26 |
+
+The distinction is explicit: raw desktop parsing still fails for relative
+identities; final namespace-qualified resolution passes96/96. No Windows app was
+launched by the live check. A second post-fix audit again proves96/96 exact stored
+bytes and no normalization/rebuild; current default-command dispatch resolves
+all those audit items. Earlier first32 default-command gate passes unchanged.
+
+| Check | Result | Receipt |
+| --- | --- | --- |
+| Initial boolean-only diagnosis | PASS96, no installed launches | target/search-launch-identity-diagnosis.log |
+| Generated identity tests | PASS, three requested kinds plus double-backslash case | target/search-launch-identity-generated.log |
+| Mixed live target resolution | PASS96/96,32 per kind | target/search-launch-identity-attempt1.log |
+| Prior default-command reproduction | PASS32/32 | target/search-launch-identity-defaults.log |
+| Generated shortcut/helper actual launch | PASS, Unicode/space path and arguments preserved | target/search-launch-identity-native.log |
+| Post-fix identity audit | PASS96 exact, no transforms | target/search-launch-identity-final-audit.log |
+| Workspace | PASS193,0 failed,76 ignored | target/search-launch-identity-workspace.log |
+| Format | PASS | target/search-launch-identity-format.log |
+| Static10s search idle | PASS presents/commits0/0, stable IDs, no rebuilds/empty commits | target/search-launch-identity-idle.log |
+| Fresh offline release | PASS NEW search-launch-identity-build,2m10s | target/search-launch-identity-release.log |
+| CPU8/GPU8 identity | PASS byte-identical, plus pre-blur CPU8 | target/search-launch-identity-legacy/receipt.json |
+| Synthetic privacy | All14 generated frames reviewed, no UI design change | target/search-launch-identity-review/motion-review.png |
+
+Release SHA256: 5E8DF57BD9DF2619017601FD4A41AE654EB3889148F7249B9AE24729557BC5CC.
+No product code changed after release. Existing unused shell_geometry::reach
+warning remains. No thresholds/baselines were changed and no Git writes occurred.
+
+Exact commands from repository root:
+```cmd
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_launch_identity_diagnosis -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_catalog::tests::generated_catalog_identities_are_byte_identical -- --exact --nocapture
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_mixed_launch_target_resolution -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_apps_folder_default_commands -- --ignored --exact --nocapture
+cargo build --offline -p awl-platform --example search_launch_fixture
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_launch_generated_shortcut -- --ignored --exact --nocapture
+cargo test --offline --workspace
+cargo fmt --all -- --check
+cargo test --offline -p awl --bin Awl-Rust-Dev app_search_tests::app_search_native_growth_idle_preview -- --ignored --exact --nocapture
+cargo build --offline --release -p awl --target-dir target/search-launch-identity-build
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-wallpaper-blur-legacy.ps1 -Binary target/search-launch-identity-build/release/Awl-Rust-Dev.exe -Output target/search-launch-identity-legacy
+```
+The first diagnosis ran before attempt1; the post-fix repeat uses the same command
+with its output captured separately. Live commands only resolve; real installed
+launches, packaged activation and Explorer fallback remain owner-run. The only
+automated actual launch is the dedicated generated helper, which writes a receipt
+and exits. Static scene idle is not full-shell clock-aware idle/leak certification.
+
+Close prior Rust Awl with Ctrl+Alt+Shift+Q. **Command Prompt start line:**
+```cmd
+start "" ".\target\search-launch-identity-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-launch-identity-owner.log
+```
+Owner checks: launch installed desktop and packaged apps via click and Enter;
+verify successful activation closes search, ordinary typing resumes, and failures
+remain generic without leaking identity. Preserve all earlier release commands
+in HANDOFF.md. No other feature/checkpoint is started; wallpaper blur remains ON HOLD.
+
+Files changed in this repair: crates/platform/src/app_catalog.rs,
+crates/platform/examples/search_launch_fixture.rs (from preceding repair stage),
+AGENTS.md, docs/{APP_SEARCH,APP_SEARCH_DESCRIPTIONS,DECISIONS,OWNER_VERIFICATION,
+PROGRESS,HANDOFF}.md. Earlier unrelated dirty files preserved. Suggested commit:
+`Fix AppsFolder search launch identity resolution`.

@@ -1,5 +1,105 @@
 # Awl decisions
 
+2026-11-30 OWNER AMENDMENT: sparse spike plan/settings feasibility APPROVED WITH CHANGES. Current stop is after artifacts/commands/expected-output preparation (step4), not after runtime registration or UI work.
+
+- Spike is ONLY Awl-Identity-Spike.exe, in the sibling C:/Users/jerem/Desktop/Awl-Identity-Spike crate, physically outside the product workspace with its own [workspace]. Product Cargo.toml/Cargo.lock/dependencies stay unchanged. No spike reuse/patch/copy of the product executable.
+- Before enabling Cargo features, list exact pinned windows0.62.2 feature names and ask. Nine direct and seven implied parent features are listed in IDENTITY_SPIKE_REVIEW.md; none enabled. The optional dependency has default-features=false and no API feature list; spike-api crate gate disabled. No Cargo build/metadata run, lockfile or binary yet. Source prepared and rustfmt-parsed only; Windows type/link/runtime checks deferred until feature approval.
+- Review artifacts prepared: Rust source, Appx and embedded Win32 manifests with matching name/publisher/AwlIdentitySpike application ID, three generated PNG assets, owner-run build and ACL scripts, exact command blocks and expected output. uap3/rescap namespaces confirmed. SDK mt validation and MakeAppx /nv sanity pass, not installability proof. No registration, consent, certificates, trust, Developer Mode or elevation changes.
+- Checkpoint1 must attempt inline Wi-Fi and Bluetooth with Windows.Devices.Radios permission request on explicit user action, confirmed actual StateChanged; explicit matching Settings fallback on rejected/denied/unknown/unconfirmed requests. Unpackaged support/consent is runtime-dependent, not promised by adding notification identity. No radio capability is added to the identity spike. Other configuration items may initially be clearly labeled Settings actions.
+- HARD RULE: no automated test ever mutates any real device setting (radio, hotspot, airplane mode or otherwise). Fake backends for all action tests; real mutations owner-run only. Added to AGENTS.md.
+- Panel/settings work can proceed independently of the pending spike in a later turn; Notifications remains access not enabled. Real feed still needs spike success and a later checkpoint. This supersedes the earlier blanket UI-waits-for-spike sequencing; no UI implementation in this artifact-only turn. Failed spike still stops/reports. All original frozen RIGHT_SYSTEM_PANEL.md gates remain unchanged.
+
+Current review packet: IDENTITY_SPIKE_REVIEW.md and sibling crate README.md (same content). Owner feature approval/build is separate from owner approval/execution of registration/access commands. No new release. Product Cargo baseline hashes verified unchanged.
+
+
+2026-11-30 OWNER DECISION: right-edge panel APPROVED WITH CONDITIONS (supersedes the earlier package/source question).
+
+1. Only a SPARSE/package-with-external-location identity for Awl-Rust-Dev, including userNotificationListener. Standalone Win32 operation must remain complete without identity; real notifications opt-in. No renderer/HWND-count/data-folder/installer-scope change and no full MSIX installer.
+2. SPIKE FIRST: current checkpoint is research and an exact identity-spike plan only, then STOP. A later throwaway test-only native tool must verify GetCurrentPackageFullName, RequestAccessAsync and a bounded count, with boolean/count-only output and no custom UI. No registration, certificate or trust changes before separate approval of exact owner-run commands. Owner executes registration. A failed spike stops work; no UI built on failure.
+3. Notification contents only in bounded owned memory, never logged/persisted/transmitted; clear on panel close, revocation and easy off. NotificationChanged plus worker refresh, no polling/private database/scraping. Denied/revoked/unavailable shown truthfully.
+4. After the spike prerequisite, implement drawer/two tabs/configurable three sidebar slots/system configuration FIRST, with Notifications showing access not enabled and feed off. Real feed is a later checkpoint, even if the test spike grants access.
+5. Report each setting's inline native API or explicit matching ms-settings action and support/off/unknown/permission distinctions. Shortcuts cannot impersonate toggles. Persist only validated enum IDs, bounded reads; invalid data defaults to Wi-Fi/Bluetooth/Battery.
+6. All RIGHT_SYSTEM_PANEL.md frozen acceptance remains: surfaces/allocation reporting, shared geometry/input/reveal, zero writes on horizontal/cancelled pulls, matrices, idle, legacy identity, new release target and exact CMD start line. Git read-only; print changed files and suggested commit.
+
+Research outcome: Windows26300.9974/26H2, Developer Mode already enabled, non-elevated process, local RegisterSet supports ExternalLocation, SDK10.0.28000.0 present; proposed isolated test identity absent. No registration/trust/settings/notification access performed. Proposed certificate-free loose development registration and rollback, unresolved native UI-thread consent feasibility, count API limitation and spike stop gates are in NOTIFICATION_IDENTITY_SPIKE.md. Settings coverage: SYSTEM_CONFIGURATION_FEASIBILITY.md. Runtime spike NOT passed or attempted. Current stop is the owner's explicit research boundary, not a renewed request to approve sparse identity in principle.
+
+
+2026-11-30 right-edge panel: source/API diagnosis and concrete review draft in RIGHT_SYSTEM_PANEL.md. No implementation/release yet. Real Windows notification access needs a package identity/capability plus user grant; ask owner under AGENTS.md architecture rule before changing distribution. Alternative Awl-only events must be an explicit scope choice. Native one-HWND panel, configurable three status slots and frozen gates are specified; no private notification inspection or device changes.
+
+2026-11-30 portable discovery: use Windows app registration via a current-user Start-menu shortcut for the supplied Godot executable, preserving the existing AppsFolder source and exact launch identity. Do not broaden this request into recursive Downloads/drive indexing. The supplied path is an .exe-suffixed directory; selected its sole non-console GUI executable. Native target/presence/resolution checks pass without launch. Existing registrations/builds unchanged; running catalog refresh requires an Awl restart.
+
+2026-11-30 staged application details: icon dwell opens the name only; entering the actual painted detail body starts the existing 180 ms ease to compact usage rings. The retention bridge never triggers expansion. Expansion remains until close/retarget to prevent pointer oscillation; 200 ms source dwell and 150 ms leave grace remain. Usage sampling stays off for name-only details. A tiny red header X shares CPU geometry with native hit testing and posts normal WM_CLOSE to the saved, revalidated HWND lifecycle; no forced termination and no close on the Awl logo or a non-running entry. Successful Pinned/Favorites selection collapses only that selected category, preserving its pagination state; failed activation leaves it open.
+
+The close fixture initially selected its HWND before ShowWindow completed; the expected lifecycle rejection exposed a fixture startup race. Waiting for current_dock_window before exercising close fixes the precondition; stale/dead rejection and normal-exit assertions are unchanged. This is distinct from changing a gate threshold. Final222 workspace tests, native staged/usage/panel/lifecycle/idle andCPU8/GPU8 legacy gates pass; fresh release and owner-run normal-close checks are recorded in HANDOFF.md.
+
+2026-11-29 animation checkpoint after three bounded attempts: relative50% gates
+and correctness pass, but geometry-changing preparation remains47–87ms p95.
+Report partial improvement, not full60Hz or solved stutter. Prepared bounds and
+region reuse stay exact; single compositor pace passes isolated16.6ms check.
+219 workspace tests, native panel/B4/idle and CPU8/GPU8 identity pass. Adaptive
+traversal proposal requires a new owner-authorized checkpoint; none started.
+Final record and commands: ANIMATION_REPAIR.md and HANDOFF.md.
+
+2026-11-29 animation repair: reuse per-monitor contour cache; omit unused CPU text
+masks only for GPU native-input preparation. Preserve full CPU rendering masks.
+Attempt1 failed the targeted search performance bound; continue within three fixes.
+Attempt2 keeps exact math/region coverage while reducing redundant hypot, smooth-min
+and hash/sort work. Frozen bounds remain unchanged; no asynchronous stale input or
+invisible superset is introduced. ANIMATION_REPAIR.md.
+
+2026-11-29 crash diagnosis: runtime search/quick reveal offsets can move attached
+section bounds outside the monitor. The label extraction rectangle was cropped,
+but its field remained unbounded for attached sections, producing an open contour
+and a fatal E_FAIL. Apply the existing detached-label clipping rule when attached
+bounds extend outside the monitor; keep all topology checks/thresholds. Earlier
+search rendering fixtures did not extract CPU/input contours at partial opening.
+Add that missing regression path. Attempt1 passed36 core cases,216 workspace tests,
+native72 states/10s0/0 and CPU8/GPU8/pre-blur CPU8 identity. Eight generated frames
+reviewed. Software repair complete; real input/device checks remain owner-run.
+Full record: PANEL_CRASH_REPAIR.md. No thresholds/assertions weakened.
+
+2026-11-29 compact usage details: reduce only presentation dimensions, per owner
+request.28DIP rings,8DIP labels,11DIP title in236x94DIP body. Preserve all three
+readings and the existing cadence/input/lifecycle. Frozen gates before measurement:
+COMPACT_USAGE_DETAILS.md. No dependency, architecture or threshold changes.
+Final acceptance:215 workspace tests, native18/342 and10s0/0, nine generated frames
+reviewed, CPU8/GPU8/pre-blur CPU8 identity PASS. Previous releases preserved; owner
+readability/desktop acceptance remains OPEN.
+
+2026-11-29 usage slice accepted automatically:215 workspace tests pass, native
+18/342 and closed10s0/0, four/five/four surface invariants, nine generated frames
+reviewed, CPU8/GPU8/pre-blur CPU8 identity. Owner desktop acceptance remains OPEN.
+Bind process identity with title at dwell-open to prevent slot reordering from
+changing the sampled application under an old title. Coalesce retargets under the
+same one-second sampling cadence. No threshold or baseline changes. Final record:
+USAGE_DETAILS.md; release and next owner step: HANDOFF.md.
+
+2026-11-29 usage details: read-only rings; CPU normalized to all logical CPU
+capacity, RAM working set/physical RAM, GPU busiest valid process engine via
+documented PDH counters. Track owning PID plus creation time, without executable
+name inference or launch. Unknown/warm-up/exited/protected -> N/A. Visible details
+request at most one sample/second; closed worker blocks on a condition variable.
+Use existing narrow OS ABI pattern, no new Cargo dependency/feature, HWND, permanent
+strip or architecture change. Extended body stays in existing reserve; status
+details remain compact. Gates frozen in USAGE_DETAILS.md before implementation.
+
+Previous slice status,2026-11-29: Favorites/overflow/retention software acceptance
+complete; owner desktop acceptance OPEN. Historical checkpoint notices below
+are retained and superseded for this owner-authorized slice.209 workspace tests
+pass,84 ignored; format/diff/native/B4/text/idle and CPU8/GPU8/pre-blur CPU8 PASS.
+All enum categories/requested heights/four DPIs tested. Core clock/status modes
+and actual80%-scaled runtime modes reported separately. Original bounds/clearance/
+clock/hit/paging/reachability assertions retained; fixture universe repaired.
+106 generated frames reviewed, no personal evidence or Git writes.
+
+Release favorites-final-build SHA256:
+A629326F905E82A37716D055F4CA12A7AFD1A41CDD580A6CE856EA8CEC177D15.
+No product code changed after final build; later edits extended tests/reporting.
+Exact CMD command and open owner gates in HANDOFF.md/OWNER_VERIFICATION.md.
+Real installed launches/focus/taskbar/pointer remain owner-run.96/96 read-only
+AppsFolder resolution covers the shared Favorites resolver, not actual clicks.
+Stop at this slice; no next checkpoint. Earlier releases/commands preserved.
+
 Updated: 2026-11-13. B2 owner accepted DONE with limits under D062. B3 remains IN PROGRESS after frozen CPU gate (D067) and frozen GPU device-loss gate (D070). Narrow recovery fix and fresh round authorized under D071. B4 onward remains unauthorized.
 
 
@@ -1152,3 +1252,257 @@ descriptions/default-list slice. Keep assertions unchanged; do not rerun these
 foreground gates in the sandbox or turn them into unarmed-hook certification.
 Continue authorized order: new offline release, CPU8/GPU8 identity, generated-only
 privacy-reviewed preview, keyboard/dwell/safety audit and owner checklist.
+
+2026-11-28 - Resume on master at 56a2a53. Owner reaffirms feature freeze outside
+the search slice; strict gates concern input correctness, crashes/leaks and idle,
+while visual acceptance belongs to the owner. No new crates or windows features
+without asking and naming the feature. No personal titles, app names, SSIDs,
+queries or descriptions in logs/evidence; generated fixtures only. No real power
+actions in tests. D016/D075 taskbar policy and the minute-aligned single clock
+timer/recovery plus two-run idle decision remain in force. System stats are
+opt-in and at most 1 Hz while visible. No Windows settings/work-area changes.
+
+Blur stays ON HOLD: Wallpaper Engine source first, fade near windows,
+dominant-colors mode, live-capture research and the blur_radius texture-versus-
+screen-pixel units question are pending owner direction, not authorized search
+work. The old bottom-pushed mismatch was subsequently resolved by the recorded
+complete-input investigation; preserve both historical results.
+
+Process: maintain docs/HANDOFF.md at the end of every turn with slice, last
+completed step, exact next step, open owner gates, branch and commands. Step 0
+finds clock/status and blur source already committed in master via 916e058;
+there is no local wip/clock-status ref. Clock's dedicated verification report
+still stops at the native category gate; this is not full clock acceptance.
+
+2026-11-28 - Owner says continue after the source-safety audit found the existing
+queued replay, immediate edge activation and retained recovery hook. Continue
+the already-authorized bounded first-chord rewrite and 300 ms blocked-edge dwell;
+preserve existing acceptance assertions. The preceding fresh offline build in
+search-handoff-build passed CPU8/GPU8/pre-blur CPU8 and the generated six-frame
+preview was privacy-reviewed. These results precede the input amendments.
+
+2026-11-28 - STOP at frozen workspace gate, without repairing/retrying: E0277 at
+main.rs:2532, boxed resume_input error cannot convert to the Windows error
+required by the event-loop closure. Core15, tracked blocker1 and format passed.
+Existing core assertions retained; new tests exercise production BareWin/dwell.
+Native teardown checks were translated to replacement thread-local router and
+Win-only forwarding state, adding a zero-native-HOOK requirement; no cleanup
+criterion relaxed. Ignored native tests compiled in platform-only run but were
+NOT executed. No later native/release/identity gates or amended acceptance claim.
+Hardware checks remain owner-run; source incomplete, no Git writes.
+
+2026-11-28 - Owner clarifies stop applies to failed acceptance gates (tests,
+parity, idle, input, image identity), not compile/type/borrow errors during
+implementation. Fix compilation and continue without prompting. Convert the
+resume_input error at the existing platform boundary with a fixed non-sensitive
+message. Preserve target/search-handoff-build and its exact CMD command as the
+last validated pre-hook build; final hook release uses NEW target/search-hook-final-build.
+Existing acceptance thresholds remain frozen; native armed lifecycle is allowed
+where available, with no hardware key injection or personal desktop capture.
+
+2026-11-28 - Search keyboard/dwell implementation and available software checks
+complete, owner hardware acceptance OPEN. Fixed error conversion at the existing
+platform boundary using a constant non-sensitive message. Combined tap/chord
+control into one atomic snapshot so a later chord cancels pending opening; no
+key history. Escape releases native input before controller animation. Quit
+explicitly suspends input before exit work/HWND destruction; Search drop removes
+the hook before worker destruction on error paths. Recovery removal/reinstall
+wiring retained. No dependencies/features/threshold or architecture changes.
+Workspace191/format, unarmed3/armed3 lifecycle, four unarmed synthetic native
+quit/shutdown/emergency/Escape scenarios, search native motion/10s idle0/0 and
+NEW offline release search-hook-final-build CPU8/GPU8/pre-blur CPU8 pass. All14
+generated preview frames privacy-reviewed. Physical input/Start/taskbar/launch,
+end-to-end renderer recovery with active search and full-shell idle remain
+explicitly outside those fixture claims. Keep last validated pre-hook directory
+and command untouched. No Git writes; stop/report at search boundary.
+
+2026-11-28 - Owner reports search launches fail for multiple installed apps from
+both click and Enter. Authorized scope: fix that shared launch path only. Every
+release report and HANDOFF must include its exact Command Prompt start line.
+Current code hands a desktop-absolute Shell parsing identity to file-oriented
+ShellExecuteW after attempting packaged activation even for desktop IDs. Use
+the selected IShellItem's registered default command through IContextMenu,
+already covered by current Windows features. No new feature/crate or architecture.
+Freeze tests before measurement: invalid targets return only fixed generic error;
+generated shortcut launches dedicated helper and preserves its argument/Unicode
+path, receipt within5s; first32 live AppsFolder entries resolve default commands
+without launching, counts only; workspace/format; new offline search-launch-fix-build,
+CPU8/GPU8 unchanged; existing static search idle. No installed-app launches in
+automated tests, no settings/registry/work-area changes or personal evidence.
+
+2026-11-28 - Launch repair STOP at native acceptance gate. Invalid-target fixed
+error test PASS; generated shortcut/helper actual launch PASS (arguments and
+Unicode/space path preserved). Read-only native_apps_folder_default_commands
+then FAILS while resolving the frozen first32 catalog entries: HRESULT0x80070002,
+file not found. No identities exported or installed apps launched. The exact
+failing internal Shell step/cause is unconfirmed; no added diagnostics, repair,
+retry or later gates after failure. No release built. Do not present source as
+a working installed-app fix. All prior builds/commands preserved; every future
+release report must include its start line. Git remains read-only.
+
+2026-11-28 - Owner authorizes diagnosis first and up to three distinct bounded
+launch fixes. A targeted bug reproduction is not a stop gate; stop after three
+failed fixes or unrelated acceptance failure. AGENTS updated. Diagnosis logs
+only kind, equality/normalization booleans, API, HRESULT and counts, never names,
+paths, AUMIDs or queries. Check display transformation leakage, rebuilt identity,
+then API/namespace handling in that order. Preserve exact enumerated identity.
+Frozen final gates: generated three-kind identities byte-identical through the
+production name handling; read-only mixed live sample >=20, all resolved through
+SHCreateItemFromParsingName, success/failure counts by kind; existing workspace,
+format, generated-only launch fixture, static idle and CPU8/GPU8 unchanged.
+Real installed-app launches stay OWNER-RUN. NEW release target:
+target/search-launch-identity-build. No crate/Windows feature additions authorized.
+
+2026-11-28 - Diagnosis before fixes:96 entries,32 per kind. Stored identities
+equal enumerated bytes for all96; every normalization/rebuild flag false.
+Direct SHCreateItemFromParsingName: desktop_brace32 failures, packaged32 failures,
+other20 failures/12 successes; failing HRESULT0x80070002. Original item context
+binding succeeds96/96. Thus display formatting/reconstruction are ruled out in
+this sample; wrong parsing namespace is the bounded next hypothesis. Attempt1:
+direct exact identity first, then AppsFolder-relative resolution preserving the
+stored string; packaged activation only for AUMIDs containing '!'; default Shell
+dispatch, then the owner-approved Explorer namespace fallback if dispatch fails.
+No PIDL/new Windows feature required. Raw parsing failures remain reported,
+separately from final resolved target success; no installed-app launches in tests.
+
+2026-11-28 - Attempt1 succeeded; no attempts2/3 needed. Live mixed resolution
+passes96/96,32 per kind, zero final failures. The sorted live sample reports raw
+desktop parse failures32 desktop_brace,26 other,32 packaged, all resolved by
+the AppsFolder-relative lookup. Baseline diagnosis used enumeration order;
+final sample uses sorted catalog order, both bounded32 per kind. Post-fix audit
+again finds all96 stored identities byte-identical, no normalization/rebuild,
+and all default-command wrappers succeed. Previous first32 default-command gate
+now passes unchanged; generated shortcut actual launch still passes. Generated
+four fixtures cover the three requested identity kinds plus double backslashes.
+Workspace193/0failed/76ignored, format and native10s idle0/0 pass. Fresh release
+and legacy image comparisons pending. No real installed-app launch certification.
+
+2026-11-28 - Launch repair software checks complete on attempt1. Fresh offline
+release in NEW target/search-launch-identity-build completed2m10s. CPU8/GPU8 and
+pre-blur CPU8 byte identity PASS on that exact binary. No product source change
+after release. All14 synthetic idle-fixture frames privacy-reviewed; no UI design
+change or personal capture. AGENTS now permits up to3 targeted bug fixes and
+still stops on unrelated acceptance failures. Real desktop/packaged launches
+via click and Enter remain OWNER-RUN; packaged activation and Explorer fallback
+were not exercised on real apps. No identity-bearing diagnostic output, new
+dependency/feature, OS mutation, power operation or Git write. Preserve earlier
+release directories and exact commands. Stop at the search-launch slice boundary.
+
+2026-11-28 - Owner authorizes full-edge reveal clipping bug fix. Covering-window
+reveal reserves currently leave guarded end caps which clip dock/system/power
+content. Freeze zero coverage mismatch/full production-control coverage and
+unchanged midpoint/search isolation, native exact/input/idle, workspace/format
+and CPU8/GPU8 before measuring (EDGE_REVEAL_REPAIR.md). Active rails may own their
+shared corners; wider panel reserves stay guarded. Replace the earlier
+rectangle-only ban on all corner overlap with this explicit full-span contract;
+retain existing field/input midpoint assertions and all numeric thresholds.
+Preserve native taskbar influences rather than carving them during reveal,
+reusing Tracker's existing D075 policy. One shared CPU geometry source, no new
+dependency/feature/HWND or architecture. Up to3 bounded fixes. Owner screenshots
+stay outside repo/evidence; generated fixtures only. New release target:
+target/full-edge-reveal-build; report its exact Command Prompt start line.
+
+2026-11-28 - Border attempt1 passes original full-rail/control/isolation tests
+and native input/idle, but the targeted8-DIP overhang reproduction fails at the
+top endpoint. Window pieces outside the monitor gain margin/smoothing and bleed
+back into the viewport. Continue attempt2 under the bounded bug-fix rule: derive
+outside-only extrusion from existing margin+smoothing+4 when a shared reserve
+touches the viewport boundary. Visible reservations/thresholds unchanged. Extend
+the covering-window fixtures to8/64-DIP overhang, and native fixture to8 DIP.
+No failed unrelated acceptance gate; no baseline, oracle or architecture change.
+
+2026-11-28 - Attempt2 succeeds on all eight geometry tests, including8/64-DIP
+overhang; original field/input midpoint and centered search bounds unchanged.
+Native generated preview checks production control centers; exact worker checks
+full-span endpoints through112 updates with0 rebuilds/empty commits. Marked10s
+idle presents/commits remain452/113 (delta0/0). Workspace197/0failed/77ignored and
+format pass. Fourteen generated images privacy-reviewed; raw owner screenshots
+not copied. Shared corner appearance is intentionally owner visual acceptance,
+not a claim of pixel identity to the complete uncovered four-edge frame. Fresh
+offline release/CPU8/GPU8 pending; do not start the next checkpoint.
+
+2026-11-28 - Border slice software checks complete after bounded attempt2.
+Fresh offline release target/full-edge-reveal-build (2m37s), SHA256
+C5EE766F6507EF4F88F01548714A085D8FC934C96F9B4296E0D0D4D3A4152766.
+Unchanged legacy CPU8/GPU8/pre-blur CPU8 all byte-identical; receipt hash verified.
+No product code changed after release, no earlier target overwritten. Stop at
+this slice with owner desktop/taskbar/corner/launch gates open. Preserve the
+pre-hook last validated build and all earlier CMD commands in HANDOFF.md.
+
+2026-11-28 - Authorized detail clipping repair; frozen metrics in DETAIL_REVEAL_REPAIR.md before measurement. Reserve the actual current hover detail, preserving taskbar policy and closed coverage. Generated fixtures only.
+
+2026-11-28 - STOP detail slice after native fixed-surface acceptance failure,
+4-to5 surface handles at detached transition. CPU geometry10/10 passes; native
+idle not reached. No assertion weakening, renderer rescue or additional attempt;
+no new release/workspace/legacy checks. Owner direction required before further
+work on this unrelated gate. Prior border release/commands remain preserved.
+
+2026-11-28 - Owner-authorized native diagnosis confirms case(a): before and after
+reservation have identical rectangles, bytes and allocation timing. Closed/open
+attached4; detached5 with one populated swap; reattach4 with second populated
+swap. Buffer1416384/1636464 bytes; labels708192/818232. No permanent strip.
+The prior unconditional identity/zero-total-rebuild assertion was stale across
+B4 detach/reattach. Strengthen to exact4/5/4, one populated swap per transition,
+stable phase identities, zero position-only rebuilds and zero empty-root commits.
+Keep all coverage/input/idle assertions; no renderer product changes required.
+
+2026-11-28 - Dense native input fixture compared paint centers with GDI integer
+coordinates and failed outside-fringe at a rounded edge. Correct the CPU sample
+to PtInRegion's coordinate; keep2-pixel tolerance and every assertion. Paint
+coverage remains center-sampled. Rerun complete90-case/2430-step matrix; product
+and release binary unchanged. This resolves a test-coordinate defect, without
+relaxing the region gate or adding renderer machinery.
+
+2026-11-28 - First optimized native lifecycle matrix PASS90 cases/2430 steps,
+397.41s,10s static presents/commits11160/2520 unchanged. Exact4/5/4 phase counts,
+identities and180 populated swaps across90 cases pass; no empty commits. Added
+dense-input assertions keep the same cases/thresholds; complete corrected rerun
+pending. Product release remains unchanged, CPU8/GPU8/pre-blur CPU8 pass.
+
+2026-11-28 - Final corrected dense-input matrix PASS90 cases/2430 steps360.92s;
+prepared input body raster uses GDI integer coordinates, paint uses centers,
+existing2-pixel fringe unchanged. Expected4/5/4 lifecycle, stable phase IDs,
+180 populated allocation swaps, no position-only rebuilds/empty-root commits;
+10s idle11160/2520 unchanged. Existing edge regression112 updates/0 rebuilds/
+empty commits and idle0/0 PASS14.25s. Workspace200/0failed/80ignored, format,
+text30/30, fresh offline release and CPU8/GPU8/pre-blur CPU8 PASS.90 generated
+frames reviewed. Stop at completed software slice; real desktop acceptance open.
+Runtime left-only and absent clock-hover limitations reported, not silently
+turned into new product features. AppsFolder read-only resolution96/96 passes;
+real launches remain owner-run. Preserve all earlier releases and CMD commands.
+
+2026-11-28 - Authorized Favorites dock plus source-to-detail retention bridge. Frozen gates in FAVORITE_DOCK_BRIDGE.md before measurement. Reuse exact catalog launch identities, existing event notifications and shared layout/field; no new dependency or HWND.
+
+2026-11-28 - STOP Favorites/bridge slice at existing dock height acceptance gate.
+The six-category fixture compares full mode against expanded ALL7, causing a
+compact classification failure at480DIP. Retain threshold/assertions and stop;
+do not silently weaken the test. cargo check/four new focused tests PASS; native
+fixture was written before failure observed and remains uncompiled/unrun. No new
+release/legacy run. Next requires owner direction on fixture-universe correction
+and Favorites-specific coverage. Earlier releases/CMD lines preserved.
+
+2026-11-28 - Owner authorizes dock overflow rule: fit all possible rows, arrows
+for overflow, existing Section sideways when no rows fit. Frozen DOCK_OVERFLOW.md
+before measurement. Retain old six-category height/clearance/reachability tests;
+correct only stale enum-universe comparison. Complete Favorites and bridge slice.
+
+2026-11-28 - Dock rule layout checks PASS, including3-of8 inline then arrows and
+zero-row sideways. Original height tests3/3 retain480DIP/clearance/reachability;
+fixture-universe assumption corrected under owner continuation. STOP at native
+800x300DIP nominal frame: existing search bottom reservation287DIP plus top reserve
+consumes opening. New left Section does not alter that axis. No guard relaxation
+or allocation rescue, no release/legacy checks; owner direction required on
+short-height allocation. All earlier release commands/directories preserved.
+
+2026-11-28 - Owner approves Favorites/bridge drafts and enum-based fixture repair,
+empty-hidden Favorites, running-window activation,150ms leave grace and complete
+gates. Frozen FAVORITES_FINAL.md. Short-height allocation keeps existing four
+surfaces/budgets and exact CPU input; viewport partition only when nominal border
+bands cannot fit. No added HWND, dependency, oracle or budget relaxation.
+
+2026-11-28 - Exact input during home UI motion uses existing synchronous CPU
+contour/SetWindowRgn path on geometry changes; conservative maximum-section
+input supersets violate owner desktop pass-through requirement. Keep fixed GPU
+surfaces, invalidate stale asynchronous input completions, retain budgets and
+idle event behavior. Higher visible-motion CPU cost is reported; no performance
+threshold relaxed. No extra HWND, renderer architecture or geometry oracle.

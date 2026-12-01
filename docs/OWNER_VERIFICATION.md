@@ -1,3 +1,413 @@
+# Identity spike artifact review — 2026-11-30
+
+Current packet: IDENTITY_SPIKE_REVIEW.md and C:/Users/jerem/Desktop/Awl-Identity-Spike/README.md. Actual manifests, exact commands and expected output are included. Source/executable name is exclusively Awl-Identity-Spike.exe. Package name/publisher/application ID and capability namespaces match; three synthetic PNGs/scripts/source prepared. No executable or lockfile built, no Cargo features enabled or Cargo command run; product Cargo files hash-checked unchanged.
+
+Review/approve the exact nine Windows features and implied parents before configuration/build. Artifact-only static checks passed, but no Windows type/link/runtime or installability proof. Commands are not instructions to register now. Registration, ACL before/after, identity/consent/count and rollback remain owner-run only after exact-command approval and successful build/review. No cert/trust/Developer Mode/elevation changes. Source performs no content enumeration, output is boolean/count only. Full snapshot allocation and native consent-context limits remain explicit.
+
+Panel/settings may advance separately later, with Notifications access not enabled. Checkpoint1 attempts Wi-Fi/Bluetooth inline only on explicit owner clicks with permission and StateChanged confirmation; Settings fallback. Automated tests use fakes and must NEVER mutate any real radio/hotspot/airplane/device setting. No new release; earlier product commands/evidence below remain historical.
+
+# Sparse identity spike plan review — 2026-11-30
+
+Research only. See NOTIFICATION_IDENTITY_SPIKE.md for exact proposed commands and rollback; artifacts are not built yet and those commands were NOT executed. Owner approval is still required before registration, and owner runs it. No certificate/trust/Developer Mode/policy changes are proposed. Current local Developer Mode is already enabled and the non-elevated Appx command supports loose sparse development registration syntax; runtime success is unproven.
+
+After review, prepare the isolated test-only executable/layout in a later authorized turn; then the owner-approved register/identity/consent/count/rollback sequence is the spike gate. Windows consent may appear, but no custom UI is built. Native request-context support remains to be proven; count output is capped32 without materializing contents, while Windows' internal snapshot size is not bounded by the API. Any spike failure stops work. No real feed or UI is enabled now. Settings feasibility is in SYSTEM_CONFIGURATION_FEASIBILITY.md; original frozen RIGHT_SYSTEM_PANEL.md gates still stand. No new release; previous commands/results below are historical and not evidence for the unrun spike.
+
+# Portable Godot discovery — 2026-11-30
+
+Godot is now registered by a user Start-menu shortcut to its actual GUI executable. Native AppsFolder presence and Shell resolution passed without launching it. No new release. Restart Rust Awl with the existing command below (Ctrl+Alt+Shift+Q first), search Godot and verify real launch. Files in portable folders do not automatically become Windows registered apps. Full diagnosis:PORTABLE_APP_REGISTRATION.md. Earlier app-detail checks below remain open for real owner interaction.
+
+# Current dock/detail actions — 2026-11-30
+
+Automated and synthetic native gates PASS:222 workspace tests;48 staged detail states;342 expanded detail/lifecycle frames;72 panel regression states;B4/closed idle;CPU8/GPU8 legacy byte identity. Generated previews reviewed. SHA256369914903A4CD425F819B8015A722204595BB954E4C9F4C3BE877083382D4C0D. See DETAIL_ACTIONS.md for exact verification commands/evidence. Real app interactions below remain owner-run. Previous commands below are historical.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\dock-detail-actions-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/detail-actions-owner.log
+```
+
+Owner checks: close the previous Rust Awl with Ctrl+Alt+Shift+Q before starting this candidate. Choose a running and a closed app in Favorites and Pinned: successful selection collapses the chosen category; failed launch leaves it open; other categories keep their behavior. Hover an app icon: name only, no rings. Cross the bridge onto the actual detail body: compact CPU/RAM/GPU rings expand; returning to the source retains expansion until close/retarget. A different icon starts again with name only. Test top/bottom/left placements at100/125/150% DPI and with a maximized/normal window covering the left rail. Click the tiny red X on a dedicated app with unsaved work: its normal close prompt must appear; cancel preserves the app. Click-drag-release off the X must neither close nor start a detail drag. Non-running entries and Awl logo have no X. Test real launch/focus/minimize/restore, Win-key tap/chords, Escape restoring typing, outside-click dismissal and taskbar-sensitive edge dwell. No real installed-app launches or unsaved-work prompts are claimed from synthetic checks.
+
+AppsFolder repair remains in place: exact stored catalog identity and shell launch path, prior96/96 live resolutions (32 per packaged/desktop/other kind), no real installed launch in that check. Favorites uses the same catalog launch path. No launch code changed in this checkpoint. Animation repair remains partial (geometry-changing p95 previously47–87ms); adaptive contour work has not begun.
+
+# Animation improvement checkpoint — current candidate, 2026-11-29
+
+Relative performance and correctness checks passed; choppiness is NOT fully solved.
+Geometry-changing input preparation still reaches47–87ms p95. Content-only pacing
+measured16.6ms median in a separate synthetic test. Three bounded attempts used;
+next-checkpoint proposal/measurements: ANIMATION_REPAIR.md. Older commands below
+are historical. Close previous Rust Awl using Ctrl+Alt+Shift+Q, then CMD:
+
+~~~cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\animation-input-cache-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/animation-input-cache-owner.log
+~~~
+
+Check search open/close, app/battery detail reveal, category expansion/paging,
+right-edge controls, actual refresh rate/DPI, covering windows, pointer bridge,
+desktop clicks, Escape/typing, Win-key chords, shutdown/recovery and idle. Record
+remaining visible jumps honestly; automated timing does not certify this desktop.
+Real device slider writes and installed launches remain owner-run. The smaller
+rings and partial-panel contour crash fix are retained. No taskbar/display changes
+are needed. Owner decision on adaptive traversal is separate from trying this build.
+
+---
+
+# Search/controls crash repair — current release, 2026-11-29
+
+Automatic repair checks passed; physical input/device checks remain OPEN.
+Older release commands below are historical. Close previous Rust Awl using
+Ctrl+Alt+Shift+Q. Command Prompt:
+
+~~~cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\panel-contour-repair-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/panel-contour-repair-owner.log
+~~~
+
+- On the desktop, tap the bare Win key: search opens and the process stays running.
+  Close with Escape, reopen repeatedly, and verify typing returns to the prior app.
+- Check Win+E/Win+R/Win+D still pass through and Start suppression on a bare tap.
+- Reveal volume/brightness at the right edge, open/close repeatedly, drag both
+  sliders and confirm actual device behavior. Automated fixtures never write settings.
+- Repeat with a normal and maximized covering window; check125/150% DPI where used.
+- Verify Ctrl+Alt+Shift+Q works while search is open; existing launch/usage checks
+  below remain applicable. No installed launches were automated in this repair.
+
+If it exits, retain `target/panel-contour-repair-owner.log` for diagnosis.
+Exact evidence and commands: PANEL_CRASH_REPAIR.md. The smaller rings are retained.
+
+---
+
+# Compact usage details — current release, 2026-11-29
+
+Automatic gates passed; physical readability remains owner-run. Rings28DIP,
+labels8DIP, title11DIP in236x94DIP panel. Close prior Rust Awl using
+Ctrl+Alt+Shift+Q, then Command Prompt:
+
+~~~cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\compact-usage-rings-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/compact-usage-rings-owner.log
+~~~
+
+Check readability at100/125/150% DPI, icon-to-panel hover retention, covering
+windows, attach/detach and closure. All three readings/units and N/A should fit.
+Underlying process readings and sampling are unchanged; real-app/driver checks
+below remain applicable. Previous larger-ring release commands below are historical.
+Exact evidence/commands/change list: COMPACT_USAGE_DETAILS.md.
+
+---
+
+# Usage details owner checks — 2026-11-29
+
+The new candidate is `target/process-usage-rings-build`; automatic gates/results and
+binary hash are recorded in HANDOFF.md and USAGE_DETAILS.md. Previous release
+commands below remain historical. Close the previous Rust Awl with Ctrl+Alt+Shift+Q.
+Automatic gates passed; physical desktop acceptance remains open. Command Prompt:
+
+~~~cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\process-usage-rings-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/process-usage-rings-owner.log
+~~~
+
+- Check all category icons are filled, including Home, Media, Music, Games, Social,
+  Favorites and Pinned. Existing category selection/page/launch behavior should work.
+- Hover the top-left Awl logo: its name and current process CPU/RAM appear; the GPU
+  ring also reports a reading when the Windows provider supplies one. Allow two
+  samples for rate counters. Compare owning-process CPU and Working set (memory),
+  rather than the total for an application process tree.
+- Hover running dock/Favorites/background entries: name above three read-only rings,
+  CPU/RAM/GPU labels below. RAM displays working-set MiB and physical-RAM percentage;
+  GPU is the busiest valid process engine. These are displays, not resource limits.
+- Hover a closed app: N/A, with no launch. Move between different apps: no stale
+  readings from the previous target. Exited/inaccessible processes and unsupported
+  GPU providers show N/A. No app names, paths or queries are added to logs.
+- Check top/bottom rail positions, a covering maximized or overlapping normal window,
+  100/125/150% DPI, detach/re-attach and monitor changes. The title and all ring labels
+  should remain visible. Cross from icon to panel; retain the bridge and 150ms grace.
+- Check battery/Wi-Fi/Bluetooth details stay compact, and existing click/drag,
+  application focus/minimize/restore and real app launches still work. The AppsFolder
+  repair is retained; its last mixed-kind read-only resolution was96/96. It was not
+  re-run for this display-only slice. Real installed launches remain owner-run.
+- Leave/close all usage panels: sampling stops; the closed desktop should not redraw
+  once per second. Check Ctrl+Alt+Shift+Q, shutdown/recovery and input restoration.
+
+Exact automated commands are in USAGE_DETAILS.md. Physical checks above remain OPEN;
+automated generated fixtures cannot certify real application attribution or every
+GPU driver/provider. No taskbar/display settings or work-area changes are requested.
+
+---
+
+# Favorites and hover bridge - current owner checks, 2026-11-29
+
+Available software gates PASS: workspace209/0failed/84ignored, format, native
+field/input/B4/idle, text and CPU8/GPU8/pre-blur CPU8. Physical acceptance OPEN.
+SHA256: A629326F905E82A37716D055F4CA12A7AFD1A41CDD580A6CE856EA8CEC177D15.
+Close prior Rust Awl with Ctrl+Alt+Shift+Q. Command Prompt:
+
+~~~cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\favorites-final-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/favorites-final-owner.log
+~~~
+
+- Favorite desktop and packaged catalog entries in search. Confirm heart category
+  between Home and Pin in saved order; unfavorite/hide updates, empty hides,
+  restart preserves. Dock shows first128 visible saved favorites; extras stay in
+  search. Malformed/missing/oversize handling tested on generated files; no manual
+  corruption of real preferences needed.
+- Running favorite: focus from another app, click active favorite to minimize,
+  click minimized favorite to restore. Closed desktop/packaged favorites: launch.
+  Check name hover. Automation launched only the dedicated helper; real actions
+  remain owner-run.
+- No cover, then maximized and normal overlapping window: reveal left rail; hover
+  apps/Favorites/battery/Wi-Fi/Bluetooth. Travel straight/diagonally into details,
+  slowly/quickly. Another icon retargets after200ms; leave waits150ms then retracts
+  over180ms; reentry cancels grace. Check source/bridge/body crossing.
+- Bridge gap does not launch/drag; adjacent icons still click, desktop outside
+  visible contour remains clickable during motion. Detach/move/reattach and
+  check hits/coverage. Do not invoke real power actions.
+- Expand Home/Favorites/Pin: fit all possible rows, arrows reach remaining items,
+  zero rows opens sideways and closes cleanly. Check clock/status/power clearance.
+- Existing100/125/150/200% configurations: check monitors/taskbar without changing
+  Windows settings. Runtime80% dock scale: compact300/360DIP, full headers480+
+  among requested samples. Full headers can still page or open sideways.
+- Previous Win tap/Start suppression, Win+E/Win+R/Win+D, outside-click close,
+  Escape typing restoration and Ctrl+Alt+Shift+Q while search is open remain
+  open unless already reported. Real recovery/secure-desktop behavior is not
+  newly certified by generated field fixtures.
+
+Runtime entry points remain on the left rail. Native generic top/bottom Section
+tests cover geometry/retention, not a new placement option. Clock has no hover
+action; clock-like text is a render fixture. More CPU may be used during visible
+motion by synchronous exact input; no idle polling/FPS certification. Full
+protocol, results and exact automated commands: FAVORITES_FINAL.md, HANDOFF.md.
+106 generated frames reviewed; no personal evidence.
+
+## Historical records - current release above supersedes drafts
+
+# Dock overflow rule - draft status (2026-11-28)
+
+Fit/page/sideways layout tests PASS, including8 Favorites with3 slots and zero-row
+sideways fallback. Native validation is blocked by the existing short-height
+nominal allocation guard at800x300DIP, before input/preview. No new release exists
+for this draft. The earlier Favorites stale fixture-count gate is resolved.
+Await owner scope on the four-strip short-height reservation problem; exact
+failure/commands in HANDOFF.md and DOCK_OVERFLOW.md. Historical releases below
+do not contain Favorites, the bridge or new overflow behavior.
+
+# Favorites dock/detail bridge - draft status (2026-11-28)
+
+STOP: the draft passed cargo check and four focused tests, but the existing
+height-matrix gate fails because its six-category fixture compares against
+ALL now7. Native checks and new release are not completed. Await owner direction
+on correcting that fixture assumption without relaxing thresholds/assertions.
+The historical release commands below do NOT contain this draft. Once validated,
+owner checks must cover search favorite add/remove/hide/restart, favorite dock
+clicks and app/status-to-detail crossing/leave/re-target/drag with covering windows.
+Details and exact reproduction command: HANDOFF.md, FAVORITE_DOCK_BRIDGE.md.
+
+# Detail reveal repair - current owner checks (2026-11-28)
+
+New release: target/detail-reveal-final-build. Native90-case/2430-step dense-input
+matrix and B4 lifecycle PASS;10s idle0/0. Workspace200/0failed/80ignored, format,
+text30/30 and CPU8/GPU8/pre-blur CPU8 PASS.90 generated frames reviewed.
+SHA256 and exact commands: HANDOFF.md. Software checks complete; physical owner
+acceptance remains OPEN.
+Earlier STOP was resolved by the owner-authorized before/after B4 diagnosis.
+Earlier builds below are historical and remain unchanged.
+
+Close prior Rust Awl with Ctrl+Alt+Shift+Q. In Command Prompt:
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\detail-reveal-final-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/detail-reveal-final-owner.log
+```
+
+- With a maximized covering window, then a normal window overlapping the left
+  rail, reveal by hover. Open app-icon, battery, Wi-Fi and Bluetooth details.
+  Verify text and body during growth, hold, retraction, detach, position moves
+  near left/top/bottom edges and reattach; hover targets follow the visible body.
+- Close the detail: its extra input/paint region retracts, while the rail remains
+  consistent with current pointer reveal. Check actual taskbar priority without
+  changing Windows settings. Do not invoke real power actions.
+- Repeat at existing100/125/150 percent DPI/monitor configurations. Automated
+  native fixtures simulate cover/hover motion; actual desktop pointer/focus and
+  tracking need these owner checks. Runtime hover details attach LEFT only.
+  The clock currently has no hover-detail trigger; top/bottom attachment is not
+  an existing runtime flow. Generated clock-like text is only a rendering test.
+- AppsFolder repair: test installed desktop and packaged applications via click
+  and Enter, then foreground typing. Latest read-only resolution96/96 passes;
+  real launches remain unreported. Win tap/Start suppression/Win+E/Win+R/Win+D,
+  outside click, Escape typing restoration and Ctrl+Alt+Shift+Q in search remain
+  open unless already reported.
+
+# Full-edge reveal repair - owner verification (2026-11-28)
+
+Current border build: target/full-edge-reveal-build. Attempt2 passes eight
+geometry tests, native endpoint/control input, fixed surfaces and static idle
+0/0; workspace197/0failed/77ignored and format PASS. Generated-only previews
+refreshed. Real desktop behavior and shared corner appearance remain NOT RUN.
+Full protocol/commands: EDGE_REVEAL_REPAIR.md. Legacy receipt follows in HANDOFF.
+
+Close prior Rust Awl with Ctrl+Alt+Shift+Q. In Command Prompt:
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\full-edge-reveal-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/full-edge-reveal-owner.log
+```
+
+SHA256: C5EE766F6507EF4F88F01548714A085D8FC934C96F9B4296E0D0D4D3A4152766.
+Earlier release directories/commands remain unchanged in HANDOFF.md.
+
+- Compare no-window baseline, then normal, maximized and snapped covering
+  windows, including windows extending past monitor bounds. Reveal each of the
+  four edges: the selected rail should reach both ends.
+- On the left, verify the whole dock, system/status controls and power button
+  are visible; check hover and harmless click targets. Do not invoke power actions.
+- Review shared corner joins by eye. Unopened edge interiors should stay hidden.
+- With your existing auto-hidden taskbar, check collapsed and revealed states;
+  a revealed Explorer taskbar retains priority. Do not change taskbar settings.
+- Repeat on your monitor/DPI combinations. Actual pointer tracking, edge dwell,
+  foreground focus and real taskbar interactions need these owner-run checks.
+- Prior launch repair acceptance is still unreported: check installed desktop
+  and packaged app click/Enter launches and ordinary typing afterward. Win tap,
+  Win+E/Win+R/Win+D, Start suppression, outside-click close, Escape typing restore,
+  and Ctrl+Alt+Shift+Q while search is open remain open unless already reported.
+
+The earlier launch repair record and its historical commands follow.
+
+# Launch identity repair - owner verification build (2026-11-28)
+
+Attempt1 passed. Diagnosis showed stored identities byte-identical to enumeration
+for96/96 entries; all normalization/rebuild flags false. Failed raw desktop
+lookups needed the AppsFolder namespace, not display-name cleanup. The selected
+identity stays unchanged. Final live resolution uses SHCreateItemFromParsingName:
+
+| Kind | Success | Failure | Installed apps launched by check |
+| --- | --- | --- | --- |
+| Packaged-style AUMID | 32 | 0 | false |
+| Desktop brace parsing name | 32 | 0 | false |
+| Other | 32 | 0 | false |
+
+Generated identities and actual shortcut/helper launch PASS; previous failing
+first32 default-command check PASS; workspace193/0failed/76ignored, format,
+static search10s idle0/0, fresh offline release and CPU8/GPU8 identity PASS.
+No real app identity, path, name, AUMID or query was exported in diagnostics.
+Raw desktop failures and HRESULTs are retained in APP_SEARCH.md/diagnostic logs;
+final lookup success is reported separately. No installed application was
+launched by automated checks. Packaged activation/Explorer fallback on real
+apps remain owner-run. Available checks passed, not full owner acceptance.
+
+## Historical launch repair Command Prompt launch
+
+Close prior Rust Awl using Ctrl+Alt+Shift+Q. From the repository root:
+```cmd
+start "" ".\target\search-launch-identity-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-launch-identity-owner.log
+```
+SHA256: 5E8DF57BD9DF2619017601FD4A41AE654EB3889148F7249B9AE24729557BC5CC.
+Earlier release directories and commands remain preserved in HANDOFF.md.
+
+## Owner launch checklist - all NOT RUN on this repair build
+
+- Launch an installed desktop app by clicking its result, then by selecting it
+  and pressing Enter. The app opens and successful launch closes search.
+- Repeat for an installed packaged app. Check activation of already-running and
+  closed apps as applicable; no real power actions.
+- After launch/close, confirm ordinary typing goes to the expected foreground
+  app. Failed/uninstalled targets should show only the generic failure message.
+- Existing Win tap/Start/chords, outside click, Escape/quit and actual auto-hidden
+  taskbar checks remain open unless already reported. Both native focus fixtures
+  retain the owner's PASS and were not rerun in the sandbox.
+
+## Exact automated commands
+
+All commands below already ran; real installed-app launching stays owner-run.
+The helper build was completed in the preceding repair stage and its receipt
+was regenerated successfully in this continuation. Final release directory
+was NEW on this run. Do not rebuild preserved earlier targets.
+```cmd
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_launch_identity_diagnosis -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_catalog::tests::generated_catalog_identities_are_byte_identical -- --exact --nocapture
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_mixed_launch_target_resolution -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_apps_folder_default_commands -- --ignored --exact --nocapture
+cargo build --offline -p awl-platform --example search_launch_fixture
+cargo test --offline -p awl-platform --lib app_catalog::tests::native_launch_generated_shortcut -- --ignored --exact --nocapture
+cargo test --offline --workspace
+cargo fmt --all -- --check
+cargo test --offline -p awl --bin Awl-Rust-Dev app_search_tests::app_search_native_growth_idle_preview -- --ignored --exact --nocapture
+cargo build --offline --release -p awl --target-dir target/search-launch-identity-build
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-wallpaper-blur-legacy.ps1 -Binary target/search-launch-identity-build/release/Awl-Rust-Dev.exe -Output target/search-launch-identity-legacy
+```
+Static idle is a generated renderer fixture, not full-shell clock-aware ETW or
+leak certification. No real GPU recovery/secure-desktop behavior is newly
+certified by this launch repair. No Windows settings were changed.
+
+## Historical launch failure and earlier builds
+
+The following records refer to older source/builds and are preserved for audit.
+
+# Launch failure reported by owner — repair STOPPED (2026-11-28)
+
+Owner reports real installed-app launch fails from both click and Enter in the
+hook build below. This is a FAILED owner launch check. Draft repair dispatches
+the selected Shell item's default command. Generated shortcut/helper launch and
+argument/Unicode preservation PASS, but live AppsFolder default resolution FAILS
+with HRESULT0x80070002 (file not found). No installed app was launched by tests.
+STOP per acceptance rule; no new release, workspace/idle/identity rerun or extra
+investigation after failure. HANDOFF.md records the next bounded step.
+Do not treat the existing start line below as a launch fix; it is preserved for
+the prior build only. No repeat owner launch test requested until repair passes.
+
+# Prior search hook build (2026-11-28)
+
+Available software checks PASS: workspace191/0failed/72ignored, format, three
+unarmed and three armed hook install/teardown cycles, four unarmed native
+quit/shutdown/emergency/Escape scenarios, search motion/10s static idle0/0,
+fresh offline release and CPU8/GPU8 byte identity. The armed lifecycle test
+emitted no hardware keys; it does not certify Start suppression/chord delivery.
+All14 generated motion frames privacy-reviewed. Receipts: APP_SEARCH.md.
+
+Current owner-verification build: target/search-hook-final-build/release/Awl-Rust-Dev.exe.
+SHA256: 220D550FA4F245DB871C352889CD241350E359CC0EF5F98EE943FF93BD661136.
+Close the prior Rust Awl with Ctrl+Alt+Shift+Q. From the repo in **Command Prompt**:
+```cmd
+start "" ".\target\search-hook-final-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-hook-final-owner.log
+```
+Last validated pre-hook build and its unchanged exact command remain in HANDOFF.md.
+
+One short owner checklist (no elevation/settings changes; all hardware results
+NOT RUN for this build):
+
+| Check | Owner action | Result |
+| --- | --- | --- |
+| Win tap / Start | Tap either Win key, type immediately; repeat close/reopen from another dedicated test app. Search opens and native Start stays closed. | NOT RUN |
+| Native chords | Win+E, Win+R, Win+D; pre-held Ctrl/Alt/Shift and Win+Shift+S/Tab. Native shortcuts continue, search closes, no stuck modifier. | NOT RUN |
+| Outside / Escape | Click outside into a dedicated test app, type there; reopen search, Escape, type normally. Repeat both opening origins. | NOT RUN |
+| Edge dwell / ownership | Brief contact must not open; hold centered bottom >=300 ms. Leave/reentry resets. A covering test window and revealed real Explorer taskbar block opening; repeat with the owner's existing auto-hidden taskbar collapsed/revealed, without changing its settings. | NOT RUN |
+| Real launch | Filter/scroll and launch one harmless installed app with Enter and click; favorite/hide/restore still work. No power actions. | NOT RUN |
+| Quit | With search open, Ctrl+Alt+Shift+Q exits; native Win behavior returns. | NOT RUN |
+
+UIPI/elevated/secure-desktop limits: ordinary Awl cannot promise foreground focus
+or first-chord delivery to elevated targets. Zero/partial SendInput failure
+passes the physical event and disarms interception; partial insertion attempts
+bounded Win release. This failure branch was NOT exercised natively. No
+cross-desktop capture/elevation workaround. Physical ordering, Start suppression
+and lock/UAC return remain owner checks. Full renderer device-loss recovery with
+active search was source-reviewed but NOT exercised end to end; native Input
+teardown/reinstall passed. Static scene idle is not full-shell clock-aware ETW
+or a leak certification. Both foreground-focus gates below retain the owner's
+PASS; they were not rerun in the sandbox.
+
+Exact automated commands (already run; no owner rerun required):
+```cmd
+cargo test --offline --workspace
+cargo fmt --all -- --check
+cargo build --offline --release -p awl --target-dir target/search-hook-final-build
+cargo test --offline -p awl-platform --lib app_search::tests::search_hook_unarmed_teardown -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_search::tests::search_hook_armed_teardown -- --ignored --exact --nocapture
+cargo test --offline -p awl-platform --lib app_search::tests::search_quit_shutdown_and_emergency_teardown_unarmed -- --ignored --exact --nocapture
+cargo test --offline -p awl --bin Awl-Rust-Dev app_search_tests::app_search_native_growth_idle_preview -- --ignored --exact --nocapture
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-wallpaper-blur-legacy.ps1 -Binary target/search-hook-final-build/release/Awl-Rust-Dev.exe -Output target/search-hook-final-legacy
+```
+
 # OWNER-RUN native focus gates - PASS (2026-11-28)
 
 Run in a normal interactive session; the sandbox cannot reliably obtain real

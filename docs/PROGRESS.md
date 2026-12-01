@@ -1,5 +1,103 @@
 # Awl progress
 
+2026-11-30 identity spike artifacts REVIEW-READY, unbuilt/unrun. New isolated sibling crate/source/manifests/assets/scripts; exact commands/output/feature inventory in IDENTITY_SPIKE_REVIEW.md. Executable exclusively Awl-Identity-Spike.exe; nine Windows features await approval, none enabled. Product Cargo unchanged; SDK manifest/static/parser checks pass with limits; no registration/access/trust/policy/device changes. STOP after owner step4. Parallel panel/settings later allowed with no feed; inline Wi-Fi/Bluetooth amendment and fake-only device mutation tests recorded in AGENTS/DECISIONS/feasibility. No product release.
+
+2026-11-30 sparse identity research/plan checkpoint COMPLETE; runtime spike and UI NOT started. Owner sparse-only/standalone/opt-in/privacy/staging conditions recorded in DECISIONS.md. Read-only machine checks and four syntax-parsed, unexecuted command blocks; no registration/trust/cert/policy/notification access or product/build changes. NOTIFICATION_IDENTITY_SPIKE.md contains exact proposed commands, rollback, future tool contract and unresolved native consent/count-bound limits; SYSTEM_CONFIGURATION_FEASIBILITY.md maps every setting. STOP at owner-requested research boundary before registration. Real feed remains a later checkpoint.
+
+2026-11-30 right-edge panel: source/API diagnosis and concrete review draft in RIGHT_SYSTEM_PANEL.md. No implementation/release yet. Real Windows notification access needs a package identity/capability plus user grant; ask owner under AGENTS.md architecture rule before changing distribution. Alternative Awl-only events must be an explicit scope choice. Native one-HWND panel, configurable three status slots and frozen gates are specified; no private notification inspection or device changes.
+
+2026-11-30 portable Godot discovery repair complete: registered the unique GUI executable inside the owner-supplied .exe-named folder using a user Start-menu shortcut. AppsFolder changed from absent to present, exact target preserved and Shell item resolution passed; no launch. No Rust changes/new build. Owner restarts Awl and checks search/launch; see PORTABLE_APP_REGISTRATION.md.
+
+2026-11-30 dock/detail actions checkpoint complete: Pinned/Favorites successful selection collapses its category; application icon hover shows name only, actual detail hover expands compact usage; red X posts validated normal close.222 workspace tests,48 staged native states,342 detail/lifecycle frames,72 panel states,B4/idle andCPU8/GPU8/pre-blurCPU8 PASS. Fresh offline release/hash/CMD command in HANDOFF.md; real application/unsaved-work checks remain owner-run. Prior animation repair remains partial; adaptive contour proposal has not started.
+
+2026-11-29 animation three-attempt checkpoint FINISHED; overall stutter OPEN.
+Relative performance/geometry/input/image/idle gates pass;219 workspace tests,
+88ignored, native72 states, B4/10s0/0 and CPU8/GPU8/pre-blur CPU8 PASS. Active-loop
+pacing16.6ms median; geometry-changing preparation still47–87ms p95, not60Hz.
+No claim that lag is fully solved. Improved release/commands/hash in HANDOFF.md.
+Adaptive exact contour-traversal proposal in ANIMATION_REPAIR.md needs owner
+approval for a new checkpoint; not implemented. Three bounded fixes used.
+
+2026-11-29 search/controls crash software repair COMPLETE; owner desktop OPEN.
+Attempt1 fixes monitor-cropped attached label contour domains. Reproduced E_FAIL
+before repair;36 core cases,216 workspace tests/86ignored, format/diff, native72
+open/close/input/lifecycle states and10s idle0/0 PASS. Eight generated frames
+reviewed. Fresh offline release CPU8/GPU8/pre-blur CPU8 identity PASS. Earlier
+native fixtures missed CPU extraction during partial opening; new regression
+covers it. No threshold/architecture/hook changes. Commands/hash/next owner step:
+HANDOFF.md and PANEL_CRASH_REPAIR.md. No next checkpoint begun.
+
+2026-11-29 compact usage software slice COMPLETE; owner readability OPEN.
+28DIP rings,8DIP labels,11DIP title;236x94DIP panel.215 workspace tests pass,
+85ignored; format/diff, native18/342 coverage/input/B4/10s idle, nine-frame review,
+fresh offline release and CPU8/GPU8/pre-blur CPU8 PASS. Assertions unchanged.
+Final hash, exact start line and owner next step: HANDOFF.md. No next slice begun.
+
+2026-11-29 usage details software slice COMPLETE; owner desktop acceptance OPEN.
+Filled category glyphs, logo/app CPU/RAM/GPU rings, title-bound lifetime-validated
+process targets and visible-only/coalesced sampling implemented. Workspace215/0,
+85ignored; format/diff, native18/342 coverage/input/B4/10s idle, nine-frame privacy
+review and fresh offline release CPU8/GPU8/pre-blur CPU8 PASS. No threshold changes.
+Real app attribution/GPU providers and physical interactions remain owner-run.
+Final commands/hash/change list: HANDOFF.md, USAGE_DETAILS.md. Earlier entries below
+are historical; no next checkpoint begun.
+
+2026-11-29 Favorites/overflow/bridge software slice COMPLETE; owner desktop
+acceptance OPEN. Empty-hidden/saved-order Favorites, activation/catalog launch,
+fit/page/sideways,150ms grace and exact moving input implemented. Workspace
+209/0failed/84ignored, format, native field/input/B4/idle, text, fresh offline
+release and CPU8/GPU8/pre-blur CPU8 PASS.106 generated frames reviewed. AppsFolder
+96/96 resolution/helper matching+launch pass; real installed launches/focus,
+physical pointer/taskbar checks remain owner-run. Prior STOPs below historical
+and resolved. Current commands/hash/next step: HANDOFF.md, OWNER_VERIFICATION.md.
+
+2026-11-28 dock overflow continuation STOP: fit/page/sideways implementation
+compiles; original height matrix3/3 and new three-DPI/five-height paging/overlap
+matrix PASS. Native800x300DIP allocation fails existing top+bottom reservation
+guard before sideways input checks. No guard/threshold change, no new release.
+Next scope needs owner direction on short-height nominal allocation. Evidence:
+DOCK_OVERFLOW.md and HANDOFF.md. Prior Favorites stale-count gate is resolved.
+
+2026-11-28 Favorites dock/detail bridge slice STOP: cargo check and four focused
+tests pass, workspace fails existing height matrix (six fixture categories vs
+Category::ALL now7). No assertion/threshold change. Native fixture written but
+not run; no new release or legacy certification. Await owner direction on the
+stale fixture assumption. Evidence/next step: FAVORITE_DOCK_BRIDGE.md, HANDOFF.md.
+
+2026-11-28 detail slice: software checks complete, OWNER DESKTOP ACCEPTANCE OPEN.
+Owner-authorized diagnosis confirms expected4/5/4 B4 lifecycle before/after;
+no extra attached strip. Strengthened90-case/2430-step native gate PASS360.92s,
+10s idle11160/2520 unchanged; existing edge regression112 updates/0 rebuilds/
+empty commits and idle0/0 PASS. Text BGRA30/30, workspace200/0failed/80ignored,
+format, NEW offline detail release and CPU8/GPU8/pre-blur CPU8 PASS.90 generated
+frames reviewed. AppsFolder resolution96/96 PASS; actual launches, hover/focus/
+taskbar remain owner-run. Clock-hover/top-bottom attachment are not implemented;
+only renderer fixtures and top/bottom-adjacent positions are tested. Earlier STOP
+is historical and resolved. HANDOFF.md has exact commands/CMD start line.
+
+Current border slice - 2026-11-28: attempt2 repair ready for OWNER DESKTOP CHECKS.
+Eight geometry tests, native endpoint/control input, stable surfaces and static
+10s idle0/0 PASS. Workspace197/0failed/77ignored, format, NEW offline release
+full-edge-reveal-build and CPU8/GPU8/pre-blur CPU8 identity PASS. Fourteen generated
+frames privacy-reviewed. Real covering-window/taskbar/corner/DPI and earlier
+launch/hardware checks remain open. EDGE_REVEAL_REPAIR.md records protocol;
+HANDOFF.md contains exact commands and CMD start line. No next checkpoint begun.
+
+Current launch repair - 2026-11-28: attempt1 resolves96/96 mixed live targets
+(32 per kind), preserving all stored identity bytes. Display formatting and
+identity reconstruction were ruled out; the fix qualifies failed desktop
+lookups within AppsFolder. Generated helper launch/default-command32, workspace193,
+format, static idle0/0, NEW offline release and CPU8/GPU8 PASS. Ready for OWNER
+real-launch checks, not a claim that installed apps were launched in the sandbox.
+Exact release/start line and receipts: HANDOFF.md and APP_SEARCH.md. Historical
+STOP records below remain preserved. No new features/dependencies or Git writes.
+
+Latest search checkpoint — 2026-11-28: implementation and available software checks
+complete, OWNER HARDWARE ACCEPTANCE OPEN. Workspace191/0failed/72ignored, format,
+unarmed/armed hook lifecycle, synthetic quit/shutdown/Escape, native search
+motion/10s idle0/0 and fresh release CPU8/GPU8 pass. Build/commands/limits:
+[HANDOFF.md](HANDOFF.md). Historical milestone and STOP records below are preserved.
+
 Updated: 2026-11-14. **B2 DONE by owner acceptance with documented limits. B3 CLOSED NOT DONE under D073/D076; D0Dock spike is IN PROGRESS.** The frozen Round 3 WPR + PresentMon trace has 435 active updates and 289/271/254/247 above-2x chain intervals. WPR/PresentMon observer overhead on this Intel iGPU is likely but unproven; the analyzer's refresh-counter deltas also reflect event cadence, so the result does not alone prove a presentation stall untraced. D076's bounded no-wait/single-commit/lower-priority-worker change was compared untraced without a new pacing-gate claim and did not improve every distribution. Owner observation after D076: normal use smooth and the fast-drag hitch is gone. [Trace and closeout](B3_GPU_REPORT.md). B4 remains deferred and unauthorized.
 
 ### D075 auto-hide taskbar correction — 2026-11-14
@@ -1398,3 +1496,46 @@ focus logic unchanged this slice. No retry, new release or legacy run. Owner
 verification build remains search-refocus-build (does not include new features).
 APP_SEARCH_DESCRIPTIONS.md records changes, editable database format and STOP.
 No Git/dependency/feature/baseline changes.
+
+## Search continuation — 2026-11-28, STOP at workspace compilation
+
+Both owner-run focus PASS results already recorded, not rerun. Before amendments:
+NEW offline search-handoff-build PASS2m50s, CPU8/GPU8/pre-blur CPU8 byte identity
+PASS, generated native fit preview PASS (stable IDs, zero rebuilds/empty commits,
+six frames privacy-reviewed). Owner then said continue after safety audit.
+Drafted bounded callback/native subsequent keys, 300 ms one-shot centered dwell,
+tracked edge blockers, recovery hook removal/reinstall, shutdown/panic unhooking.
+Current core15 PASS, blocker1 PASS, format PASS. Workspace FAILS TO COMPILE:
+E0277 at main.rs:2532, boxed resume_input error cannot convert to Windows Error
+required by event-loop closure. This error was introduced here. STOP: no repair,
+retry or later measurements. Native unarmed lifecycle/quit/shutdown and amended
+release/legacy/idle NOT RUN; slice NOT DONE. No new crates/features/HWNDs, settings
+changes, weakened thresholds or Git writes. Current details/commands: HANDOFF.md.
+
+## Search keyboard/dwell completion — 2026-11-28, ready for owner checks
+
+Owner clarified compilation is not an acceptance gate. Fixed the boundary error
+with the constant message "Search input restart failed". Callback uses only
+Win classification flags, fixed first-chord forwarding and payload-free control
+state; no low-level key history, mutex queue, query logging or filesystem work.
+Ordinary keys and subsequent chord keys pass natively. Native foreground input
+handles search text; Escape immediately releases input. Centered 300 ms dwell
+uses one-shot wakes, continuous-contact epochs and tracked edge ownership with
+D075's collapsed-taskbar exception. Quit, shutdown, recovery and error/panic
+paths remove interception; normal quit does so before exit work/HWND destruction.
+
+PASS: workspace191/0failed/72ignored; format; three unarmed and three armed hook
+cycles (no hardware keys generated); four unarmed native quit/shutdown/emergency/
+Escape scenarios; native stable surfaces/no rebuilds/empty commits and marked
+10s idle0/0. NEW offline release target/search-hook-final-build,2m10s, passes
+CPU8/GPU8/pre-blur CPU8 byte identity. All14 generated motion frames reviewed for
+privacy. No UI design change. Last validated pre-hook search-handoff-build and
+its exact command/hash preserved. No new crates/features/HWNDs, OS changes,
+threshold relaxation, real power/launch actions or Git writes. Both owner-run
+focus PASS results remain recorded and were not rerun.
+
+Physical Win/Start/chords, real outside click/typing/launch/taskbar and real
+foreground permissions remain owner checks. Lifecycle checks do not certify
+hardware routing, full renderer recovery with active search, end-to-end leak
+freedom or clock-aware full-shell ETW idle. Stop at this authorized slice; blur
+and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.

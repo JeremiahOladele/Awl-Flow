@@ -535,7 +535,12 @@ impl BorderField {
         if self.sections[index].id == quick_controls::ID && self.free_sections[index].is_none() {
             // A zero-depth shape still contributes to the smooth union. Retract
             // this runtime right-edge section beyond its blend support at rest.
-            let progress = self.sections[index].depth / self.section_nominal[index].max(1.);
+            // Slim growth, not the drawer reservation, retracts the blend support.
+            let progress = (self.sections[index].depth
+                / self.section_nominal[index]
+                    .min(quick_controls::WIDTH as f64)
+                    .max(1.))
+            .min(1.);
             bounds[0] +=
                 (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
         }
@@ -1422,23 +1427,31 @@ impl FrameGeometry {
                 labels.push(label.clone());
                 continue;
             }
-            let mut clip = contours(rect, field.lipschitz_bound(), |x, y| {
-                let outside = (rect.x as f64 - x)
-                    .max(rect.y as f64 - y)
-                    .max(x - rect.right() as f64)
-                    .max(y - rect.bottom() as f64);
-                let x = x / scale;
-                let y = y / scale;
-                let d = field
-                    .sample(x, y)
-                    .max(rounded_box(x, y, b, section.corner_radius))
-                    * scale;
-                if clip_to_rect {
-                    (d.max(outside), d < 0. && outside <= 0.)
-                } else {
-                    (d, d < 0.)
-                }
-            })?;
+            // The right-edge quick-controls/drawer section never carries text;
+            // its content is drawn under the frame mask. Skip its unused text
+            // clip (owner-approved 2026-12-01) but keep the entry for ordering.
+            let skip_clip = section.id == quick_controls::ID && section.label.is_empty();
+            let mut clip = if skip_clip {
+                Vec::new()
+            } else {
+                contours(rect, field.lipschitz_bound(), |x, y| {
+                    let outside = (rect.x as f64 - x)
+                        .max(rect.y as f64 - y)
+                        .max(x - rect.right() as f64)
+                        .max(y - rect.bottom() as f64);
+                    let x = x / scale;
+                    let y = y / scale;
+                    let d = field
+                        .sample(x, y)
+                        .max(rounded_box(x, y, b, section.corner_radius))
+                        * scale;
+                    if clip_to_rect {
+                        (d.max(outside), d < 0. && outside <= 0.)
+                    } else {
+                        (d, d < 0.)
+                    }
+                })?
+            };
             for poly in &mut clip {
                 for point in poly {
                     if clip_to_rect {

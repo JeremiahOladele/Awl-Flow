@@ -305,6 +305,9 @@ impl Renderer {
         }) {
             return true;
         }
+        if self.drawer_for_band(band).is_some() {
+            return true;
+        }
         self.quick_controls.as_ref().is_some_and(|v| {
             v.bounds[0] < band.right() as f32
                 && v.bounds[2] > band.x as f32
@@ -645,8 +648,27 @@ impl Renderer {
                     let s = s * 1.7 * ((r[2] - r[0]) / (35. * s)).min(1.);
                     let x = (r[0] + r[2]) / 2.;
                     let y = (r[1] + r[3]) / 2.;
+                    use awl_core::system_panel::Setting;
                     use awl_core::system_status::{Battery, Radio, Wifi};
                     let state = &layout.status_values;
+                    let setting = layout.status_slots[index];
+                    // Slots follow the chosen setting; the three originals keep
+                    // their drawn icons, every other setting uses its glyph.
+                    let index = match setting {
+                        Setting::Wifi => 0,
+                        Setting::Bluetooth => 1,
+                        Setting::Battery => 2,
+                        other => {
+                            let glyph = brush(0.9)?;
+                            self.setting_glyph(
+                                other,
+                                [x - 7. * s, y - 7. * s, x + 7. * s, y + 7. * s],
+                                9.5 * s,
+                                &glyph,
+                            )?;
+                            continue;
+                        }
+                    };
                     let unavailable = match index {
                         0 => state.wifi == Wifi::Unknown,
                         1 => state.bluetooth == Radio::Unknown,

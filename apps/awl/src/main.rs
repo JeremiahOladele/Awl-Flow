@@ -19,6 +19,9 @@ mod power_section;
 mod search_descriptions;
 mod search_preferences;
 mod shell_geometry;
+mod system_drawer;
+#[cfg(test)]
+mod system_drawer_native_tests;
 mod wallpaper_blur;
 #[cfg(test)]
 mod wallpaper_blur_tests;
@@ -505,6 +508,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         .map(|o| o.monitor.clone())
         .map(awl_platform::quick_controls::Worker::new)
         .collect::<Result<Vec<_>, _>>()?;
+    let mut drawer_shared = system_drawer::Shared::load(system_drawer::Shared::default_path());
+    // Outcome only; slot contents are enum IDs and never logged.
+    writeln!(log, "system_drawer slots_load={:?}", drawer_shared.load)?;
+    let mut drawer_monitors: Vec<system_drawer::Monitor> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut drawer_views: Vec<Option<awl_core::system_panel::DrawerView>> =
+        vec![None; overlays.len()];
     let mut edge_reveals: Vec<awl_core::auto_hide::Reveal> =
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut opening = awl_core::ui_motion::Ease::new(0., 0.24);
@@ -569,12 +579,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             [0.; 4],
         );
         let fullscreen = tracker.fullscreen(overlay.monitor.bounds);
-        let nominal = hover_detail::sections(
+        let mut nominal = hover_detail::sections(
             &config,
             b.width as f64 / scale,
             b.height as f64 / scale,
             &details[frames.len()],
         )?;
+        system_drawer::reserve(
+            &mut nominal,
+            b.width as f64 / scale,
+            b.height as f64 / scale,
+            0.,
+        );
         let mut reserve = nominal.clone();
         if config.home_dock {
             let index = reserve.len() - 2;
@@ -910,6 +926,27 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 status_changed = status_values != values;
                 home_changed |= status_changed;
                 status_values = values;
+                drawer_shared.status(&status_values);
+                quick_activity |= status_changed;
+            }
+            {
+                let mut devices = system_drawer::Windows {
+                    hwnd: overlays[0].hwnd.0 as usize,
+                    quick: &quick_workers,
+                    log: &mut *log,
+                };
+                for outcome in awl_platform::radio_control::take() {
+                    match outcome {
+                        awl_platform::radio_control::Outcome::Access(kind, access) => {
+                            drawer_shared.access(kind, access, &mut devices)
+                        }
+                        awl_platform::radio_control::Outcome::Queued(kind, queued) => {
+                            drawer_shared.queued(kind, queued)
+                        }
+                    }
+                    quick_activity = true;
+                }
+                quick_activity |= drawer_shared.expire(std::time::Instant::now());
             }
             for state in &mut backgrounds {
                 home_changed |= state.ready();
@@ -920,6 +957,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             for point in outside_presses {
                 for i in 0..overlays.len() {
                     let b = overlays[i].frame_bounds();
+                    let s = f64::from(overlays[i].dpi) / 96.;
+                    quick_activity |= drawer_monitors[i].outside_press(
+                        b.width as f64 / s,
+                        b.height as f64 / s,
+                        f64::from(point[0] - b.x) / s,
+                        f64::from(point[1] - b.y) / s,
+                    );
                     let hit = home_views[i]
                         .as_ref()
                         .and_then(|v| v.hit((point[0] - b.x) as f32, (point[1] - b.y) as f32));
@@ -1034,50 +1078,38 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     search_activity = true;
                     continue;
                 }
-                if let Some(view) = &quick_views[i] {
-                    use awl_platform::pointer::Kind;
-                    if event.kind == Kind::Down {
-                        if let Some(lane) = view.hit(event.x as f32, event.y as f32) {
-                            if quick_panels[i].values[lane].is_some()
-                                && awl_platform::pointer::capture(event.hwnd, true)
-                            {
-                                quick_panels[i].held = Some(lane);
-                                let value = view.value_at(lane, event.y as f32);
-                                quick_panels[i].values[lane] = Some(value);
-                                quick_workers[i].set(lane, value);
-                                quick_activity = true;
-                                continue;
-                            }
-                        }
-                        if event.x as f32 >= view.bounds[0]
-                            && event.y as f32 >= view.bounds[1]
-                            && event.y as f32 <= view.bounds[3]
-                        {
-                            continue;
-                        }
+                if config.home_dock {
+                    let b = overlays[i].frame_bounds();
+                    let rows = drawer_shared.rows(&status_values);
+                    let slim = quick_views[i].clone();
+                    let mut devices = system_drawer::Windows {
+                        hwnd: overlays[i].hwnd.0 as usize,
+                        quick: &quick_workers,
+                        log: &mut *log,
+                    };
+                    let response = drawer_monitors[i].pointer(
+                        i,
+                        event.kind,
+                        event.x,
+                        event.y,
+                        scale,
+                        b.width as f64 / scale,
+                        b.height as f64 / scale,
+                        &mut quick_panels[i],
+                        slim.as_ref(),
+                        &rows,
+                        &mut drawer_shared,
+                        &mut devices,
+                    );
+                    if response.capture {
+                        awl_platform::pointer::capture(event.hwnd, true);
                     }
-                    if let Some(lane) = quick_panels[i].held {
-                        match event.kind {
-                            Kind::Move | Kind::Up => {
-                                let value = view.value_at(lane, event.y as f32);
-                                quick_panels[i].values[lane] = Some(value);
-                                quick_workers[i].set(lane, value);
-                                quick_activity = true;
-                                if event.kind == Kind::Up {
-                                    quick_panels[i].held = None;
-                                    awl_platform::pointer::release(event.hwnd);
-                                }
-                                continue;
-                            }
-                            Kind::Cancel => {
-                                quick_panels[i].held = None;
-                                awl_platform::pointer::release(event.hwnd);
-                                quick_activity = true;
-                                continue;
-                            }
-                            Kind::Leave | Kind::Hover => continue,
-                            _ => {}
-                        }
+                    if response.release {
+                        awl_platform::pointer::release(event.hwnd);
+                    }
+                    quick_activity |= response.changed;
+                    if response.handled {
+                        continue;
                     }
                 }
                 if config.home_dock {
@@ -1485,6 +1517,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     )
                                     .map_err(|e| windows_error(e.into()))?;
                                 renderer.quick_controls = quick_views[monitor].clone();
+                                renderer.system_drawer = drawer_views[monitor].clone();
                                 renderer.theme = theme_motions[monitor].current;
                                 app_search.sync(monitor, &mut renderer);
                                 if let Err(e) = renderer.set_wallpaper(
@@ -1616,7 +1649,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 }
                             }
                             awl_core::home_dock::Hit::Status(index) => {
-                                let accepted = awl_platform::system_status::open_settings(index);
+                                let accepted = awl_platform::radio_control::open_settings(
+                                    drawer_shared.slots.0[index.min(2)].settings_uri(),
+                                );
                                 let _ = writeln!(
                                     log,
                                     "status_settings index={index} physical_hold_seconds=1 accepted={accepted}"
@@ -1656,7 +1691,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             }
             search_activity |= app_search.observe_edge(&overlays, &tracker);
             awl_platform::edge_reveal::watch_presses(
-                home_states.iter().any(|s| s.power_open)
+                drawer_monitors.iter().any(|m| m.drawer.open)
+                    || home_states.iter().any(|s| s.power_open)
                     || backgrounds.iter().any(|s| s.open)
                     || app_search.any_open(),
             );
@@ -1779,9 +1815,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             .as_ref()
                             .and_then(|d| d.name(slot))
                             .unwrap_or_else(|| "Application".into()),
-                        awl_core::home_dock::Hit::Status(index) => {
-                            hover_detail::status_text(index, &status_values)
-                        }
+                        awl_core::home_dock::Hit::Status(index) => system_drawer::slot_text(
+                            drawer_shared.slots.0[index.min(2)],
+                            &status_values,
+                            quick_panels[i].values,
+                        ),
                         _ => String::new(),
                     };
                     // Bind the process at the same moment as the title. Catalog/window
@@ -1824,7 +1862,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     home_changed = true;
                 }
                 if let Some(awl_core::home_dock::Hit::Status(index)) = details[i].shown {
-                    let text = hover_detail::status_text(index, &status_values);
+                    let text = system_drawer::slot_text(
+                        drawer_shared.slots.0[index.min(2)],
+                        &status_values,
+                        quick_panels[i].values,
+                    );
                     home_changed |= details[i].text != text;
                     details[i].text = text;
                 }
@@ -1919,6 +1961,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             }
             for i in 0..overlays.len() {
                 renderer.quick_controls = quick_views[i].clone();
+                renderer.system_drawer = drawer_views[i].clone();
                 renderer.theme = theme_motions[i].current;
                 app_search.sync(i, &mut renderer);
                 if let Err(e) = renderer.set_wallpaper(
@@ -1946,17 +1989,38 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     overlays[i].frame_bounds(),
                 );
                 motion_active |= quick_panels[i].advance(dt);
+                drawer_monitors[i].drawer.advance(dt);
+                motion_active |= drawer_monitors[i].drawer.active();
                 let b = overlays[i].frame_bounds();
                 let panel_scale = overlays[i].dpi as f32 / 96.;
-                let new_quick = quick_panels[i].view(
-                    b.width as f32 / panel_scale,
-                    b.height as f32 / panel_scale,
-                    panel_scale,
-                );
-                let quick_changed = quick_views[i] != new_quick;
+                let new_quick = if drawer_monitors[i].drawer.visible() {
+                    None
+                } else {
+                    quick_panels[i].view(
+                        b.width as f32 / panel_scale,
+                        b.height as f32 / panel_scale,
+                        panel_scale,
+                    )
+                };
+                let new_drawer = {
+                    let rows = drawer_shared.rows(&status_values);
+                    let levels = quick_panels[i].values;
+                    drawer_monitors[i].drawer.view(
+                        b.width as f64 / f64::from(panel_scale),
+                        b.height as f64 / f64::from(panel_scale),
+                        panel_scale,
+                        &rows,
+                        &drawer_shared.slots,
+                        drawer_shared.feed.state(),
+                        |s| drawer_shared.value(s, &status_values, levels),
+                    )
+                };
+                let quick_changed = quick_views[i] != new_quick || drawer_views[i] != new_drawer;
 
                 quick_views[i] = new_quick;
+                drawer_views[i] = new_drawer;
                 renderer.quick_controls = quick_views[i].clone();
+                renderer.system_drawer = drawer_views[i].clone();
                 let (search_changed, search_active) = app_search.frame(
                     i,
                     b,
@@ -2050,6 +2114,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     view.logo_offset = [logo_dx * view.scale, 0.];
                     motion_active |= logo_vibrations[i].active();
                     view.status_values = status_values.clone();
+                    view.status_slots = drawer_shared.slots.0;
                     view.clock_time = view.clock.and(clock_time);
                     view.hold = holds[i].progress();
                     motion_active |= backgrounds[i].place(&mut view, b.width as f32, dt);
@@ -2120,6 +2185,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     &details[i],
                 )
                 .map_err(|e| windows_error(e.to_string()))?;
+                system_drawer::reserve(
+                    &mut nominal,
+                    b.width as f64 / scale,
+                    b.height as f64 / scale,
+                    drawer_monitors[i].drawer.progress(),
+                );
                 if let Some(panel) = home_views[i].as_ref().and_then(|v| v.background.as_ref()) {
                     if let Some(section) = nominal.iter_mut().find(|s| s.id == background::TITLE_ID)
                     {
@@ -2179,7 +2250,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         continue;
                     }
                     if section.id == awl_core::quick_controls::ID {
-                        *depth = section.depth * f64::from(quick_panels[i].growth.value);
+                        *depth = awl_core::quick_controls::depth(
+                            quick_panels[i].growth.value,
+                            drawer_monitors[i].drawer.progress(),
+                            b.width as f64 / scale,
+                        );
                         section_moving |= old_depths[section_index] != *depth;
                         continue;
                     }
@@ -2373,6 +2448,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     }
                                 })
                                 .collect::<Vec<_>>();
+                            if let Some(view) = &drawer_views[i] {
+                                let mon = overlays[i].monitor.bounds;
+                                let x = mon.x + view.rect[0].floor() as i32 - 6;
+                                rectangles.push(Rect {
+                                    x,
+                                    y: mon.y,
+                                    width: mon.right() - x,
+                                    height: mon.height,
+                                });
+                            }
                             if quick_views[i].is_some() {
                                 let mon = overlays[i].monitor.bounds;
                                 let scale = overlays[i].dpi as f64 / 96.;
@@ -2577,6 +2662,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         let mut cpu_frames = Vec::with_capacity(overlays.len());
                         for j in 0..overlays.len() {
                             renderer.quick_controls = quick_views[j].clone();
+                            renderer.system_drawer = drawer_views[j].clone();
                             renderer.theme = theme_motions[j].current;
                             app_search.sync(j, &mut renderer);
                             if let Err(e) = renderer.set_wallpaper(
@@ -2696,6 +2782,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 let mut gpu_scenes = Vec::with_capacity(overlays.len());
                                 for j in 0..overlays.len() {
                                     renderer.quick_controls = quick_views[j].clone();
+                                    renderer.system_drawer = drawer_views[j].clone();
                                     renderer.theme = theme_motions[j].current;
                                     app_search.sync(j, &mut renderer);
                                     if let Err(e) = renderer.set_wallpaper(

@@ -33,6 +33,29 @@ impl Default for Panel {
         }
     }
 }
+/// The app's right-edge section. At rest it is the slim span; as the drawer
+/// opens it widens to the drawer's full height. Nominal depth reserves the
+/// full drawer (owner-approved permanent reservation, 2026-12-01), so a pull
+/// never resizes the right strip. Actual depth comes from [`depth`].
+pub fn reserved_section(w: f64, h: f64, drawer: f64) -> Section {
+    let slim = Panel::section(w, h);
+    // Reach full height early so drawer content is never clipped by the span.
+    let t = (drawer * 3.).clamp(0., 1.);
+    let t = t * t * (3. - 2. * t);
+    let top = crate::system_panel::DRAWER_MARGIN;
+    let bottom = (h - top).max(top + 1.);
+    Section {
+        from: slim.from + (top - slim.from) * t,
+        to: slim.to + (bottom - slim.to) * t,
+        depth: crate::system_panel::drawer_width(w).max(slim.depth),
+        ..slim
+    }
+}
+/// Actual depth of the reserved section for slim growth and drawer openness.
+pub fn depth(growth: f32, drawer: f64, w: f64) -> f64 {
+    (WIDTH as f64 * f64::from(growth))
+        .max(crate::system_panel::drawer_width(w) * drawer.clamp(0., 1.))
+}
 impl Panel {
     pub fn section(w: f64, h: f64) -> Section {
         let half = half_height(h);

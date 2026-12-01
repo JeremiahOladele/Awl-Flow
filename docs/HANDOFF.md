@@ -1,3 +1,27 @@
+# Current checkpoint: right-edge panel slice 2 (drawer on screen) — 2026-12-01
+
+Branch `main`, no remote. Slice 2 is software-complete, and all frozen gates pass (see RIGHT_SYSTEM_PANEL.md "Slice 2 results"). Owner desktop acceptance is OPEN.
+
+Last completed:
+- Drawer pulled left from the slim volume/brightness strip, with Notifications ("Notification access not enabled") and System tabs.
+- Three sidebar slot selectors and all 38 settings rows.
+- Inline Wi-Fi/Bluetooth toggles confirmed by actual StateChanged, with a Settings fallback.
+- Sidebar slots drawn by setting.
+- Owner decisions this slice: permanent right-strip reservation; 512 DIP drawer cap; skip of the unused text clip.
+
+New release: target/system-drawer-build/release/Awl-Rust-Dev.exe, SHA-256 1D7C6C53F4B0F1BB41A294A87544FCFE51B54513081747282E11EFAFE1C08C80. Earlier release directories are untouched.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\system-drawer-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/system-drawer-owner.log
+```
+
+Exact next step: the owner quits the running Awl (Ctrl+Alt+Shift+Q), starts the command above, and runs the checks in OWNER_VERIFICATION.md. Real Wi-Fi/Bluetooth toggles and Settings launches are owner-run only. Identity spike commands C–F remain owner-only and not run. The notification feed is a later checkpoint after a successful spike.
+
+Commands: `cargo test --workspace --offline`; native gates are listed in RIGHT_SYSTEM_PANEL.md slice-2 results; `powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-wallpaper-blur-legacy.ps1 -Binary target/system-drawer-build/release/Awl-Rust-Dev.exe -Output target/system-drawer-legacy`.
+
+Earlier checkpoints follow.
+
 # Current checkpoint: right-edge panel slice 1 (core model) — 2026-12-01
 
 Branch `main` (renamed from `master` on 2026-12-01 at owner request; older entries below say master). No remote is configured. Experiment branch `codex/b2-raster-experiments` kept unmerged at owner request.

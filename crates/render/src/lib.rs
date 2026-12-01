@@ -5,6 +5,8 @@ mod backdrop_prototype;
 mod gpu;
 mod home;
 mod quick_controls;
+mod system_drawer;
+pub use system_drawer::glyph as setting_glyph;
 pub mod wallpaper_blur;
 mod wipe;
 use awl_core::{FrameGeometry, Point, Rect, ShaderField, ShaderLabel};
@@ -104,6 +106,7 @@ pub struct Renderer {
     wallpaper_index: usize,
     pub reveal: f32,
     pub quick_controls: Option<awl_core::quick_controls::View>,
+    pub system_drawer: Option<awl_core::system_panel::DrawerView>,
     pub theme: awl_core::theme::Theme,
     pub theme_wipe: Option<ThemeWipe>,
     paint_theme: std::cell::Cell<Option<awl_core::theme::Theme>>,
@@ -160,6 +163,7 @@ struct StripScene {
             u64,
             Option<awl_core::home_dock::Layout>,
             Option<awl_core::quick_controls::View>,
+            Option<awl_core::system_panel::DrawerView>,
         )>,
     >,
 }
@@ -330,6 +334,7 @@ impl Renderer {
                 last_present_wait_ns: 0,
                 last_gpu_ns: None,
                 quick_controls: None,
+                system_drawer: None,
                 theme: Default::default(),
                 theme_wipe: None,
                 paint_theme: std::cell::Cell::new(None),
@@ -706,6 +711,7 @@ impl Renderer {
                         self.dock_revision,
                         self.home_dock.clone(),
                         self.quick_for_band(*band),
+                        self.drawer_for_band(*band),
                     ))),
                 });
             }
@@ -775,6 +781,7 @@ impl Renderer {
                     self.dock_revision,
                     self.home_dock.clone(),
                     self.quick_for_band(strip.band),
+                    self.drawer_for_band(strip.band),
                 );
                 let mut old_label = strip.old_label.borrow_mut();
                 let changed = strip.label_revision.borrow().as_ref() != Some(&revision)
@@ -1070,6 +1077,7 @@ impl Renderer {
             if self.home_intersects(band) {
                 self.draw_home_dock()?;
                 self.draw_quick_controls()?;
+                self.draw_system_drawer()?;
                 self.draw_app_search()?;
             }
 
@@ -1681,6 +1689,7 @@ impl Renderer {
                 let result = self
                     .draw_themed_home()
                     .and_then(|_| self.draw_quick_controls())
+                    .and_then(|_| self.draw_system_drawer())
                     .and_then(|_| self.draw_app_search());
                 self.d2d.PopLayer();
                 result?;

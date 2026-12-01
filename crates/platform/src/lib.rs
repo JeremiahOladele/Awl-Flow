@@ -6,6 +6,7 @@ pub mod edge_reveal;
 pub mod motion;
 pub mod pointer;
 pub mod power;
+pub mod radio_control;
 pub mod system_status;
 pub mod taskbar_guard;
 pub mod taskbar_pins;

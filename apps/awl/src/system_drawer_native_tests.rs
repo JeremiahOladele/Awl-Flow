@@ -1,0 +1,355 @@
+//! Slice-2 native gates for the right-edge drawer (RIGHT_SYSTEM_PANEL.md).
+//! Synthetic monitors and HWNDs only; no device, radio or Settings action.
+use super::*;
+use awl_core::system_panel::{self as sp, Drawer, FeedState, Setting, Slots, Tab};
+
+fn sections(c: &Config, w: f64, h: f64, drawer: Option<f64>) -> Vec<awl_core::Section> {
+    let mut s = hover_detail::sections(c, w, h, &Default::default()).unwrap();
+    if let Some(p) = drawer {
+        system_drawer::reserve(&mut s, w, h, p);
+    }
+    s
+}
+fn base(c: &Config, w: f64, h: f64, sections: Vec<awl_core::Section>) -> BorderField {
+    BorderField::new(w, h, c.border_spec(w, h).unwrap())
+        .unwrap()
+        .with_sections(sections, c.frame.merge_blend_radius)
+        .unwrap()
+}
+fn depths(sections: &[awl_core::Section], growth: f32, drawer: f64, w: f64) -> Vec<f64> {
+    sections
+        .iter()
+        .map(|s| {
+            if s.id == awl_core::quick_controls::ID {
+                awl_core::quick_controls::depth(growth, drawer, w)
+            } else {
+                0.
+            }
+        })
+        .collect()
+}
+fn bytes(strips: &[Rect]) -> u64 {
+    strips
+        .iter()
+        .map(|r| r.width as u64 * r.height as u64 * 8)
+        .sum()
+}
+
+#[test]
+#[ignore = "release-mode CPU allocation matrix; writes target/system-drawer/allocation.csv"]
+fn drawer_allocation_budget_matrix_report() {
+    let mut c = Config::load(None).unwrap();
+    c.home_dock = true;
+    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/system-drawer");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut csv = String::from(
+        "width_dip,height_dip,dpi,partitioned,before_right_px,after_right_px,before_bytes,after_bytes,detached_bytes,right_budget_bytes,right_after_bytes\n",
+    );
+    let mut cases = 0;
+    let mut preexisting = 0;
+    for w in [640., 800., 1280., 1600.] {
+        for h in [300., 360., 480., 600., 768., 900., 1080.] {
+            for dpi in [96u32, 120, 144, 192] {
+                let scale = f64::from(dpi) / 96.;
+                let b = Rect {
+                    x: 0,
+                    y: 0,
+                    width: (w * scale).round() as i32,
+                    height: (h * scale).round() as i32,
+                };
+                // Field extent must match the physical monitor exactly.
+                let (fw, fh) = (b.width as f64 / scale, b.height as f64 / scale);
+                let before = FrameGeometry::from_field(
+                    b,
+                    dpi,
+                    &base(&c, fw, fh, sections(&c, fw, fh, None)),
+                );
+                let after_sections = sections(&c, fw, fh, Some(0.));
+                let after_base = base(&c, fw, fh, after_sections.clone());
+                let after = FrameGeometry::from_field(b, dpi, &after_base);
+                // A size the unchanged geometry already rejects is recorded, not
+                // rescued; the drawer must not add a new rejection.
+                let (before, after) = match (before, after) {
+                    (Ok(before), Ok(after)) => (before, after),
+                    (Err(e), Err(_)) => {
+                        csv.push_str(&format!(
+                            "{w},{h},{dpi},preexisting_reject:{e}
+"
+                        ));
+                        preexisting += 1;
+                        continue;
+                    }
+                    (Ok(_), Err(e)) => panic!("drawer regression {w}x{h}@{dpi}: {e}"),
+                    (Err(e), Ok(_)) => panic!("unexpected before-only reject {w}x{h}@{dpi}: {e}"),
+                };
+                assert_eq!(after.strips.len(), 4, "{w}x{h}@{dpi}");
+                // Allocation is independent of slim/drawer state (nominal reservation).
+                for (growth, drawer) in [(1., 0.), (1., 0.5), (0., 1.)] {
+                    let s = sections(&c, fw, fh, Some(drawer));
+                    let f = base(&c, fw, fh, s.clone())
+                        .with_section_depths(&depths(&s, growth, drawer, fw))
+                        .unwrap();
+                    let g = FrameGeometry::from_field(b, dpi, &f)
+                        .unwrap_or_else(|e| panic!("state {w}x{h}@{dpi} {drawer}: {e}"));
+                    assert_eq!(g.strips, after.strips, "{w}x{h}@{dpi} drawer={drawer}");
+                }
+                let partitioned = after.strips.iter().all(|r| r.width == b.width);
+                let right = |g: &FrameGeometry| {
+                    if partitioned { 0 } else { g.strips[3].width }
+                };
+                let budget =
+                    ((sp::drawer_width(fw) + 31.) * scale).ceil() as u64 * b.height as u64 * 8;
+                let right_bytes = if partitioned {
+                    0
+                } else {
+                    after.strips[3].width as u64 * after.strips[3].height as u64 * 8
+                };
+                if !partitioned {
+                    assert!(
+                        right_bytes <= budget,
+                        "{w}x{h}@{dpi}: {right_bytes} > {budget}"
+                    );
+                }
+                assert!(bytes(&after.strips) <= 64 * 1024 * 1024);
+                let power = after_sections.len() - 1;
+                let detached = after_base
+                    .clone()
+                    .with_free_section(power, [fw / 2., fh / 2.], [120., 44.])
+                    .unwrap();
+                let motion = detached.motion_frame(b, dpi, &after.strips).unwrap();
+                csv.push_str(&format!(
+                    "{w},{h},{dpi},{partitioned},{},{},{},{},{},{budget},{right_bytes}\n",
+                    right(&before),
+                    right(&after),
+                    bytes(&before.strips),
+                    bytes(&after.strips),
+                    bytes(&motion.strips),
+                ));
+                cases += 1;
+            }
+        }
+    }
+    std::fs::write(out.join("allocation.csv"), csv).unwrap();
+    println!(
+        "DRAWER_ALLOCATION cases={cases} preexisting_rejects={preexisting} strips=4 budget=PASS"
+    );
+}
+
+#[test]
+#[ignore = "native synthetic HWND: drawer progress exact input, stable surfaces, exports, 10 s idle"]
+fn drawer_native_progress_exact_input_stable_surfaces() {
+    let _a = Apartment::new().unwrap();
+    awl_platform::register_class().unwrap();
+    let mut c = Config::load(None).unwrap();
+    c.home_dock = true;
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active());
+    renderer.frame_underlay = true;
+    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/system-drawer");
+    std::fs::create_dir_all(&out).unwrap();
+    let rows: Vec<Setting> = Setting::ALL.to_vec();
+    let mut slots = Slots::default();
+    let mut cases = 0;
+    let fixtures: [(f64, f64, u32, bool); 7] = [
+        (1600., 900., 96, false),
+        (1600., 900., 96, true),
+        (1600., 900., 120, false),
+        (1600., 900., 144, false),
+        (1600., 900., 192, false),
+        (640., 300., 96, false),
+        (1280., 1080., 144, false),
+    ];
+    for (w, h, dpi, covered) in fixtures {
+        let scale = f64::from(dpi) / 96.;
+        let b = Rect {
+            x: 0,
+            y: 0,
+            width: (w * scale).round() as i32,
+            height: (h * scale).round() as i32,
+        };
+        let (fw, fh) = (b.width as f64 / scale, b.height as f64 / scale);
+        let overlay = Overlay::new(awl_platform::Monitor {
+            name: "Awl generated drawer fixture".into(),
+            bounds: b,
+            work: b,
+        })
+        .unwrap();
+        let build = |p: f64, growth: f32| {
+            let s = sections(&c, fw, fh, Some(p));
+            let mut f = base(&c, fw, fh, s.clone())
+                .with_section_depths(&depths(&s, growth, p, fw))
+                .unwrap();
+            if covered {
+                // A maximized window covering the whole work area.
+                let windows = shell_geometry::windows(
+                    &c,
+                    vec![WindowBite {
+                        creation_id: 1,
+                        piece_index: 0,
+                        x0: -8.,
+                        y0: -8.,
+                        x1: fw + 8.,
+                        y1: fh + 8.,
+                    }],
+                    fw,
+                    fh,
+                    // The app keeps the right edge revealed while the pointer is
+                    // on the slim controls or the drawer (hook control rects).
+                    [0., 1., 0., 0.],
+                );
+                f = f
+                    .with_windows(
+                        windows,
+                        WindowSpec {
+                            margin: c.frame.window_margin,
+                            smoothing: c.frame.window_smoothing,
+                            corner_radius: c.frame.window_corner_radius,
+                        },
+                    )
+                    .unwrap()
+                    .with_straight_edge_guard();
+            }
+            f
+        };
+        let closed = build(0., 0.);
+        let allocation = FrameGeometry::from_field(b, dpi, &closed).unwrap();
+        assert_eq!(allocation.strips.len(), 4);
+        let mut scene = renderer
+            .attach_field(
+                overlay.hwnd,
+                &allocation,
+                &closed.shader_snapshot(b, dpi).unwrap(),
+                c.color().unwrap(),
+            )
+            .unwrap();
+        let ids = scene.surface_ids();
+        let before = (renderer.scene_rebuilds, renderer.populated_swaps);
+        let steps: [(f32, f64); 12] = [
+            (0.5, 0.),
+            (1., 0.),
+            (1., 0.000001),
+            (1., 0.01),
+            (1., 0.1),
+            (1., 0.35),
+            (0.6, 0.6),
+            (0., 1.),
+            (0., 0.75),
+            (0., 0.3),
+            (0., 0.01),
+            (0., 0.),
+        ];
+        for (step, (growth, p)) in steps.into_iter().enumerate() {
+            let field = build(p, growth);
+            let exact = FrameGeometry::from_field(b, dpi, &field)
+                .unwrap_or_else(|e| panic!("{w}x{h}@{dpi} p={p}: {e}"));
+            assert_eq!(exact.strips, allocation.strips, "allocation moved at p={p}");
+            let region = awl_platform::Region::for_frame(&exact).unwrap();
+            for y in (0..b.height).step_by(37) {
+                for x in (0..b.width).step_by(29) {
+                    let d = field.sample(x as f64 / scale, y as f64 / scale);
+                    if d < -2. / scale {
+                        assert!(region.contains(x, y), "{w}x{h}@{dpi} p={p} inside {x},{y}");
+                    }
+                    if d > 2. / scale {
+                        assert!(
+                            !region.contains(x, y),
+                            "{w}x{h}@{dpi} p={p} outside {x},{y}"
+                        );
+                    }
+                }
+            }
+            // Every drawer content rect lies inside the field once fully open.
+            let mut drawer = Drawer::default();
+            drawer.growth.value = p as f32;
+            drawer.open = p > 0.;
+            if p == 1. {
+                let layout = drawer.layout(fw, fh, &rows);
+                for r in layout.tabs.iter().chain(layout.slots.iter()) {
+                    for [x, y] in [[r[0], r[1]], [r[2], r[3]], [r[0], r[3]], [r[2], r[1]]] {
+                        assert!(
+                            field.sample(x, y) < 0.,
+                            "{w}x{h}@{dpi} content outside {x},{y}"
+                        );
+                    }
+                }
+            }
+            overlay.apply_region(&exact).unwrap();
+            let mut quick = awl_core::quick_controls::Panel::default();
+            quick.values = [Some(55), Some(70)];
+            quick.growth.value = growth;
+            renderer.quick_controls = if drawer.visible() {
+                None
+            } else {
+                quick.view(fw as f32, fh as f32, scale as f32)
+            };
+            let variants: &[(&str, Tab, Option<usize>)] = if p == 1. && dpi == 96 && !covered {
+                &[
+                    ("system", Tab::Configuration, None),
+                    ("assign", Tab::Configuration, Some(2)),
+                    ("notifications", Tab::Notifications, None),
+                ]
+            } else {
+                &[("plain", Tab::Configuration, None)]
+            };
+            for &(name, tab, selected) in variants {
+                drawer.tab = tab;
+                drawer.selected_slot = selected;
+                drawer.hovered = selected.map(|_| sp::Item::Row(Setting::Vpn));
+                slots = Slots::default();
+                renderer.system_drawer = drawer.view(
+                    fw,
+                    fh,
+                    scale as f32,
+                    &rows,
+                    &slots,
+                    FeedState::NotEnabled,
+                    |s| match s {
+                        Setting::Wifi => sp::Value::Toggle {
+                            actual: awl_core::system_status::Radio::On,
+                            busy: false,
+                            fallback: false,
+                        },
+                        Setting::Bluetooth => sp::Value::Toggle {
+                            actual: awl_core::system_status::Radio::Off,
+                            busy: false,
+                            fallback: false,
+                        },
+                        Setting::Volume => sp::Value::Text("55%".into()),
+                        Setting::Battery => sp::Value::Text("80%".into()),
+                        _ => sp::Value::OpenSettings,
+                    },
+                );
+                let motion = field.motion_frame(b, dpi, &allocation.strips).unwrap();
+                let snapshot = field.shader_snapshot(b, dpi).unwrap();
+                renderer
+                    .update_scene(&mut scene, &motion, &snapshot, c.color().unwrap())
+                    .unwrap();
+                assert_eq!(scene.content_surfaces(), 4);
+                assert_eq!(scene.surface_ids(), ids);
+                assert_eq!((renderer.scene_rebuilds, renderer.populated_swaps), before);
+                assert_eq!(renderer.empty_content_commits, 0);
+                if dpi == 96 && w == 1600. && !covered && [1, 5, 7, 9].contains(&step) {
+                    renderer
+                        .export_shader_frame(
+                            &motion,
+                            &snapshot,
+                            c.color().unwrap(),
+                            &out.join(format!("drawer-{name}-step-{step}.bgra")),
+                        )
+                        .unwrap();
+                }
+                cases += 1;
+            }
+        }
+        renderer.system_drawer = None;
+        renderer.release_scene(scene);
+        println!("DRAWER_CYCLE {w}x{h}@{dpi} covered={covered} stable_surfaces=true rebuilds=0");
+    }
+    let _ = &mut slots;
+    let idle = (renderer.presents, renderer.commits);
+    std::thread::sleep(std::time::Duration::from_secs(10));
+    assert_eq!(idle, (renderer.presents, renderer.commits));
+    println!(
+        "DRAWER_NATIVE cases={cases} surfaces=4 rebuilds=0 empty_commits=0 closed_idle_delta=0/0"
+    );
+}

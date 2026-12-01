@@ -271,6 +271,12 @@ impl Gesture {
     pub fn decision(&self) -> Decision {
         self.decision
     }
+    pub fn was_open(&self) -> bool {
+        self.was_open
+    }
+    pub fn lane(&self) -> Option<usize> {
+        self.lane
+    }
     /// The only lane a caller may write device levels for during this gesture.
     pub fn slider_lane(&self) -> Option<usize> {
         match self.decision {
@@ -304,10 +310,13 @@ impl Gesture {
 }
 
 pub const DRAWER_MIN_WIDTH: f64 = 280.;
+/// Existing core section-depth limit (owner decision 2026-12-01: cap, not raise).
+pub const DRAWER_MAX_WIDTH: f64 = 512.;
 pub const DRAWER_MARGIN: f64 = 8.;
 pub fn drawer_width(w: f64) -> f64 {
     (w / 3.)
         .max(DRAWER_MIN_WIDTH)
+        .min(DRAWER_MAX_WIDTH)
         .min(w - 2. * DRAWER_MARGIN)
         .max(1.)
 }
@@ -653,6 +662,238 @@ impl Feed {
     }
 }
 
+/// Something in the drawer the pointer can hit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Item {
+    Tab(Tab),
+    Slot(usize),
+    Row(Setting),
+}
+/// What a click asks the app to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    None,
+    /// Slots changed; persist them.
+    SlotsChanged,
+    /// Inline radio toggle click (the app routes it through `RadioToggle`).
+    Toggle(RadioKind),
+    /// Explicit Windows Settings page.
+    OpenSettings(&'static str),
+}
+/// Displayed value on the right of a configuration row.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Toggle {
+        actual: Radio,
+        busy: bool,
+        fallback: bool,
+    },
+    Text(String),
+    OpenSettings,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowView {
+    pub setting: Setting,
+    pub rect: [f32; 4],
+    pub value: Value,
+}
+/// Physical-pixel drawer snapshot for the renderer (monitor-local).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawerView {
+    pub scale: f32,
+    pub rect: [f32; 4],
+    pub tab: Tab,
+    pub tabs: [[f32; 4]; 2],
+    pub viewport: [f32; 4],
+    pub slots: [[f32; 4]; SLOT_COUNT],
+    pub slot_settings: [Setting; SLOT_COUNT],
+    pub selected_slot: Option<usize>,
+    /// Rows intersecting the viewport, already offset by scroll.
+    pub rows: Vec<RowView>,
+    pub feed: FeedState,
+    pub hovered: Option<Item>,
+    /// Scroll thumb [top, bottom] as fractions of the viewport, when scrollable.
+    pub scroll_thumb: Option<[f32; 2]>,
+}
+
+pub const DRAWER_SECONDS: f64 = 0.22;
+/// Per-monitor drawer state. Geometry is CPU f64 DIP, shared by drawing and input.
+#[derive(Clone, Copy, Debug)]
+pub struct Drawer {
+    pub growth: crate::ui_motion::Ease,
+    pub open: bool,
+    pub gesture: Option<Gesture>,
+    pub tab: Tab,
+    pub scroll: f64,
+    pub selected_slot: Option<usize>,
+    pub hovered: Option<Item>,
+}
+impl Default for Drawer {
+    fn default() -> Self {
+        Self {
+            growth: crate::ui_motion::Ease::new(0., DRAWER_SECONDS),
+            open: false,
+            gesture: None,
+            // Notification access is not enabled yet, so open on settings.
+            tab: Tab::Configuration,
+            scroll: 0.,
+            selected_slot: None,
+            hovered: None,
+        }
+    }
+}
+impl Drawer {
+    /// Openness to draw now: follows the finger during a drawer drag.
+    pub fn progress(&self) -> f64 {
+        match self.gesture {
+            Some(g) if g.decision() == Decision::Drawer => g.progress(),
+            _ => f64::from(self.growth.value),
+        }
+    }
+    pub fn visible(&self) -> bool {
+        self.progress() > 0.
+    }
+    pub fn active(&self) -> bool {
+        self.growth.active()
+    }
+    /// Animate from the current openness to open/closed.
+    pub fn settle(&mut self, open: bool) {
+        let from = self.progress() as f32;
+        self.gesture = None;
+        self.open = open;
+        self.growth = crate::ui_motion::Ease::new(from, DRAWER_SECONDS);
+        self.growth.target(if open { 1. } else { 0. });
+        if !open {
+            self.selected_slot = None;
+            self.hovered = None;
+        }
+    }
+    pub fn advance(&mut self, dt: f64) -> bool {
+        self.growth.advance(dt)
+    }
+    pub fn layout(&self, w: f64, h: f64, rows: &[Setting]) -> ConfigLayout {
+        ConfigLayout::new(drawer_rect(w, h, self.progress()), rows)
+    }
+    pub fn contains(&self, w: f64, h: f64, x: f64, y: f64) -> bool {
+        let r = drawer_rect(w, h, self.progress());
+        self.visible() && x >= r[0] && x < r[2] && y >= r[1] && y < r[3]
+    }
+    pub fn hit(&self, layout: &ConfigLayout, x: f64, y: f64) -> Option<Item> {
+        let inside = |r: [f64; 4], y: f64| x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
+        for (i, &r) in layout.tabs.iter().enumerate() {
+            if inside(r, y) {
+                return Some(Item::Tab(TABS[i]));
+            }
+        }
+        if self.tab != Tab::Configuration || !inside(layout.viewport, y) {
+            return None;
+        }
+        let y = y + self.scroll;
+        if let Some(i) = layout.slots.iter().position(|&r| inside(r, y)) {
+            return Some(Item::Slot(i));
+        }
+        layout
+            .rows
+            .iter()
+            .find(|(_, r)| inside(*r, y))
+            .map(|(s, _)| Item::Row(*s))
+    }
+    pub fn scroll_by(&mut self, layout: &ConfigLayout, dy: f64) -> bool {
+        let next = layout.clamp_scroll(self.scroll + dy);
+        let changed = next != self.scroll;
+        self.scroll = next;
+        changed
+    }
+    /// A completed click (press and release on the same item).
+    pub fn activate(&mut self, item: Item, slots: &mut Slots) -> Action {
+        match item {
+            Item::Tab(tab) => {
+                self.tab = tab;
+                self.selected_slot = None;
+                Action::None
+            }
+            Item::Slot(i) => {
+                self.selected_slot = if self.selected_slot == Some(i) {
+                    None
+                } else {
+                    Some(i)
+                };
+                Action::None
+            }
+            Item::Row(setting) => {
+                if let Some(slot) = self.selected_slot.take() {
+                    slots.assign(slot, setting);
+                    return Action::SlotsChanged;
+                }
+                match setting {
+                    Setting::Wifi => Action::Toggle(RadioKind::Wifi),
+                    Setting::Bluetooth => Action::Toggle(RadioKind::Bluetooth),
+                    s => Action::OpenSettings(s.settings_uri()),
+                }
+            }
+        }
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn view(
+        &self,
+        w: f64,
+        h: f64,
+        scale: f32,
+        rows: &[Setting],
+        slots: &Slots,
+        feed: FeedState,
+        value: impl Fn(Setting) -> Value,
+    ) -> Option<DrawerView> {
+        if !self.visible() {
+            return None;
+        }
+        let layout = self.layout(w, h, rows);
+        let s = f64::from(scale);
+        let px = |r: [f64; 4], dy: f64| {
+            [
+                (r[0] * s) as f32,
+                ((r[1] - dy) * s) as f32,
+                (r[2] * s) as f32,
+                ((r[3] - dy) * s) as f32,
+            ]
+        };
+        let vp = layout.viewport;
+        let visible = |r: &[f64; 4]| r[3] - self.scroll > vp[1] && r[1] - self.scroll < vp[3];
+        let max = layout.max_scroll();
+        let span = vp[3] - vp[1];
+        let scroll_thumb = (max > 0.).then(|| {
+            let total = span + max;
+            [
+                (self.scroll / total) as f32,
+                ((self.scroll + span) / total) as f32,
+            ]
+        });
+        Some(DrawerView {
+            scale,
+            rect: px(drawer_rect(w, h, self.progress()), 0.),
+            tab: self.tab,
+            tabs: layout.tabs.map(|r| px(r, 0.)),
+            viewport: px(vp, 0.),
+            slots: layout.slots.map(|r| px(r, self.scroll)),
+            slot_settings: slots.0,
+            selected_slot: self.selected_slot,
+            rows: layout
+                .rows
+                .iter()
+                .filter(|(_, r)| visible(r))
+                .map(|(setting, r)| RowView {
+                    setting: *setting,
+                    rect: px(*r, self.scroll),
+                    value: value(*setting),
+                })
+                .collect(),
+            feed,
+            hovered: self.hovered,
+            scroll_thumb,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -885,7 +1126,8 @@ mod tests {
                 let rect = drawer_rect(w, h, 1.);
                 let width = rect[2] - rect[0];
                 assert!(width >= DRAWER_MIN_WIDTH.min(w - 16.) && width <= w - 16.);
-                assert!((width - (w / 3.).max(DRAWER_MIN_WIDTH)).abs() < 1e-9);
+                let third = (w / 3.).max(DRAWER_MIN_WIDTH).min(DRAWER_MAX_WIDTH);
+                assert!((width - third).abs() < 1e-9);
                 assert_eq!([rect[1], h - rect[3]], [DRAWER_MARGIN, DRAWER_MARGIN]);
                 assert_eq!(rect[2], w);
                 assert_eq!(drawer_rect(w, h, 0.)[0], w);

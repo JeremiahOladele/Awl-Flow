@@ -126,6 +126,8 @@ pub struct Layout {
     pub clock_time: Option<crate::system_status::Clock>,
     pub status: Option<[[f32; 4]; 3]>,
     pub status_values: crate::system_status::Snapshot,
+    /// Setting shown in each sidebar status slot (Wi-Fi, Bluetooth, Battery by default).
+    pub status_slots: [crate::system_panel::Setting; 3],
     pub hold: Option<(Hit, f32)>,
     // Single-Home aliases retained for existing fixture/export consumers.
     pub selection: f32,
@@ -501,6 +503,7 @@ impl Groups {
                 })
             }),
             status_values: Default::default(),
+            status_slots: crate::system_panel::Slots::default().0,
             hold: None,
             selection: 0.,
             outer: rect([left, top, right, y]),

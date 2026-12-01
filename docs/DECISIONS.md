@@ -1522,3 +1522,29 @@ open/close commit at 35% of drawer width. While the drawer is open the slim
 sliders take no vertical drags. A radio click with Unknown actual state goes
 straight to the Settings fallback instead of guessing a target. Cellular stays
 Settings-only per the feasibility table.
+
+2026-12-01 - Owner authorized right-edge panel slice 2. Allocation: owner chose
+permanent reservation (right strip always sized for the full drawer, like the
+left 400 DIP detail), not resize-on-demand, to avoid swap-chain recreation
+during pulls. Budget frozen in RIGHT_SYSTEM_PANEL.md before measurement.
+
+2026-12-01 - Drawer width capped at 512 DIP (owner chose cap over raising the
+core 512 DIP section-depth validator). Width = one third of the monitor,
+min 280, max 512, max width-16. Slice-1 gate 5 amended accordingly.
+
+2026-12-01 - Gate failure during slice-2 native run: at 1280x600 DIP at 200%
+the open drawer exceeded the existing 4M contour-sample cap because core
+computed an unused text-clip contour for the text-less quick-controls section.
+Owner approved a bounded fix: skip that clip only for the quick-controls
+section when its label is empty; the label entry is kept (empty clip) so
+section/label ordering is unchanged. No cap or threshold changed.
+
+2026-12-01 - Slice-2 design choices: the slim panel's track press no longer
+writes on press; it waits for the 6 DIP arbitration (vertical = slider, tap
+release = set level, leftward pull = drawer). Drawer opens on the System tab
+because notification access is not enabled. Opening a Settings page closes the
+drawer. Escape closes the drawer only while a press is held (existing
+capture-scoped hotkey); no global keyboard hook was added. Mouse-wheel scroll
+is not implemented (pointer layer has no wheel events); the list scrolls by
+vertical drag. Sidebar slot icons use Segoe Fluent Icons glyphs for settings
+other than Wi-Fi/Bluetooth/Battery, which keep their existing drawn icons.

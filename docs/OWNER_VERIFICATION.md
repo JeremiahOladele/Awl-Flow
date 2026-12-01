@@ -1,3 +1,23 @@
+# Right-edge system drawer — 2026-12-01
+
+Release SHA-256 1D7C6C53F4B0F1BB41A294A87544FCFE51B54513081747282E11EFAFE1C08C80. Quit the previous Rust Awl with Ctrl+Alt+Shift+Q, then:
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\system-drawer-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/system-drawer-owner.log
+```
+
+Owner checks:
+1. Touch the right screen edge near the middle; the slim controls appear. Drag a slider up or down: the level changes. A tap on a track sets the level. A small wiggle under 6 px does nothing.
+2. Press on the slim strip and pull left: the drawer follows. Release past about a third of its width and it opens; release before that and it closes. Pulling left must never change volume or brightness.
+3. In the drawer: switch tabs. Drag the list to scroll to "All settings". Drag the drawer right to close it, or click outside it.
+4. Click a slot, then a row: the slot and the left sidebar icon change. Restart Awl: the choice persists. Hover and hold-click the sidebar icon: the text and the Settings page match that setting.
+5. OWNER-ONLY real device change: click the Wi-Fi or Bluetooth toggle. Windows may ask for consent. The switch changes only after Windows reports the new state. On denial or a 5 s timeout it shows "Open settings".
+6. Rows with a chevron open the matching Windows Settings page and close the drawer.
+7. Also check at 125/150% DPI and with a maximized window.
+
+Known limits: Escape closes the drawer only while a press is held; there is no mouse-wheel scrolling; Notifications shows "access not enabled" only.
+
 # Identity spike artifact review — 2026-11-30
 
 Current packet: IDENTITY_SPIKE_REVIEW.md and C:/Users/jerem/Desktop/Awl-Identity-Spike/README.md. Actual manifests, exact commands and expected output are included. Source/executable name is exclusively Awl-Identity-Spike.exe. Package name/publisher/application ID and capability namespaces match; three synthetic PNGs/scripts/source prepared. No executable or lockfile built, no Cargo features enabled or Cargo command run; product Cargo files hash-checked unchanged.

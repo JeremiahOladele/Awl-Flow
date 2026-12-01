@@ -1,0 +1,436 @@
+//! Right-edge system drawer wiring (RIGHT_SYSTEM_PANEL.md slice 2).
+//!
+//! Routes pointer events for the slim volume/brightness controls and the drawer
+//! through one arbitration path, so a pull or a cancel can never write a device
+//! level. Every side effect goes through [`Devices`]; the app passes [`Windows`],
+//! tests pass a recording fake. Geometry comes from `awl_core::system_panel`.
+use awl_core::{
+    quick_controls,
+    system_panel::*,
+    system_status::{Battery, Radio, Snapshot, Wifi},
+};
+use awl_platform::pointer::Kind;
+use std::path::PathBuf;
+
+/// One-shot radio confirmation deadline.
+pub const RADIO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Device side effects. Automated tests must only ever use a fake.
+pub trait Devices {
+    fn level(&mut self, monitor: usize, lane: usize, value: u8);
+    fn radio(&mut self, effect: Effect);
+}
+
+/// State shared by every monitor: slots, radio toggles, notification feed.
+pub struct Shared {
+    pub slots: Slots,
+    pub load: LoadOutcome,
+    path: Option<PathBuf>,
+    pub toggles: [RadioToggle; 2],
+    deadlines: [Option<std::time::Instant>; 2],
+    pub feed: Feed,
+    pub save_error: bool,
+}
+impl Shared {
+    pub fn default_path() -> Option<PathBuf> {
+        std::env::var_os("LOCALAPPDATA").map(|p| Slots::path(std::path::Path::new(&p)))
+    }
+    pub fn load(path: Option<PathBuf>) -> Self {
+        let (slots, load) = path
+            .as_deref()
+            .map_or((Slots::default(), LoadOutcome::Missing), Slots::load);
+        Self {
+            slots,
+            load,
+            path,
+            toggles: [
+                RadioToggle::new(RadioKind::Wifi),
+                RadioToggle::new(RadioKind::Bluetooth),
+            ],
+            deadlines: [None; 2],
+            feed: Feed::default(),
+            save_error: false,
+        }
+    }
+    fn index(kind: RadioKind) -> usize {
+        match kind {
+            RadioKind::Wifi => 0,
+            RadioKind::Bluetooth => 1,
+        }
+    }
+    /// Actual radio states from the status watcher (the only confirmation source).
+    pub fn status(&mut self, snapshot: &Snapshot) {
+        self.toggles[0].state_changed(wifi_radio(snapshot.wifi));
+        self.toggles[1].state_changed(snapshot.bluetooth);
+        for i in 0..2 {
+            if !matches!(self.toggles[i].state(), ToggleState::Applying { .. }) {
+                self.deadlines[i] = None;
+            }
+        }
+    }
+    fn effects(&mut self, effects: Vec<Effect>, dev: &mut impl Devices) {
+        for e in effects {
+            if let Effect::ArmTimeout(kind) = e {
+                self.deadlines[Self::index(kind)] = Some(std::time::Instant::now() + RADIO_TIMEOUT);
+            }
+            dev.radio(e);
+        }
+    }
+    pub fn access(&mut self, kind: RadioKind, access: Access, dev: &mut impl Devices) {
+        let effects = self.toggles[Self::index(kind)].access(access);
+        self.effects(effects, dev);
+    }
+    pub fn queued(&mut self, kind: RadioKind, queued: bool) {
+        self.toggles[Self::index(kind)].set_result(queued);
+    }
+    /// Expire confirmation deadlines that have passed; returns true if any did.
+    pub fn expire(&mut self, now: std::time::Instant) -> bool {
+        let mut changed = false;
+        for i in 0..2 {
+            if self.deadlines[i].is_some_and(|d| now >= d) {
+                self.deadlines[i] = None;
+                self.toggles[i].timeout();
+                changed = true;
+            }
+        }
+        changed
+    }
+    /// Run a drawer action. Returns true if the drawer should close.
+    pub fn run(&mut self, action: Action, dev: &mut impl Devices) -> bool {
+        match action {
+            Action::None => false,
+            Action::SlotsChanged => {
+                self.save_error = self
+                    .path
+                    .as_deref()
+                    .is_some_and(|p| self.slots.save(p).is_err());
+                false
+            }
+            Action::Toggle(kind) => {
+                let t = &mut self.toggles[Self::index(kind)];
+                let effects = if t.fallback_uri().is_some() {
+                    t.open_settings()
+                } else {
+                    t.click()
+                };
+                let opens = effects.iter().any(|e| matches!(e, Effect::OpenSettings(_)));
+                self.effects(effects, dev);
+                opens
+            }
+            Action::OpenSettings(uri) => {
+                dev.radio(Effect::OpenSettings(uri));
+                true
+            }
+        }
+    }
+    pub fn rows(&self, snapshot: &Snapshot) -> Vec<Setting> {
+        choices(|s| support(s, snapshot))
+    }
+    pub fn value(&self, s: Setting, snapshot: &Snapshot, levels: [Option<u8>; 2]) -> Value {
+        let toggle = |t: &RadioToggle| Value::Toggle {
+            actual: t.actual(),
+            busy: matches!(
+                t.state(),
+                ToggleState::Requesting { .. } | ToggleState::Applying { .. }
+            ),
+            fallback: t.state() == ToggleState::Fallback,
+        };
+        let percent =
+            |v: Option<u8>| v.map_or(Value::OpenSettings, |v| Value::Text(format!("{v}%")));
+        match s {
+            Setting::Wifi => toggle(&self.toggles[0]),
+            Setting::Bluetooth => toggle(&self.toggles[1]),
+            Setting::Battery => Value::Text(
+                snapshot
+                    .charge
+                    .map_or_else(|| "Unknown".into(), |c| format!("{c}%")),
+            ),
+            Setting::Power => Value::Text(
+                match snapshot.battery {
+                    Battery::Charging => "Charging",
+                    Battery::PluggedIn | Battery::Absent => "Plugged in",
+                    Battery::Discharging => "On battery",
+                    Battery::Idle => "Idle",
+                    Battery::Unknown => "Unknown",
+                }
+                .into(),
+            ),
+            Setting::Volume => percent(levels[0]),
+            Setting::Brightness => percent(levels[1]),
+            _ => Value::OpenSettings,
+        }
+    }
+}
+pub fn wifi_radio(wifi: Wifi) -> Radio {
+    match wifi {
+        Wifi::Unknown => Radio::Unknown,
+        Wifi::Off => Radio::Off,
+        _ => Radio::On,
+    }
+}
+/// Hardware support. Unknown stays listed; only known-unsupported is hidden.
+pub fn support(s: Setting, snapshot: &Snapshot) -> Support {
+    match s {
+        Setting::Battery if snapshot.battery == Battery::Absent => Support::Unsupported,
+        Setting::Battery if snapshot.battery == Battery::Unknown => Support::Unknown,
+        Setting::Wifi if snapshot.wifi == Wifi::Unknown => Support::Unknown,
+        Setting::Bluetooth if snapshot.bluetooth == Radio::Unknown => Support::Unknown,
+        Setting::Cellular | Setting::Touchpad | Setting::Ethernet => Support::Unknown,
+        _ => Support::Supported,
+    }
+}
+/// Hover text for a sidebar slot, following the slot's setting identity.
+pub fn slot_text(s: Setting, snapshot: &Snapshot, levels: [Option<u8>; 2]) -> String {
+    match s {
+        Setting::Wifi => crate::hover_detail::status_text(0, snapshot),
+        Setting::Bluetooth => crate::hover_detail::status_text(1, snapshot),
+        Setting::Battery => crate::hover_detail::status_text(2, snapshot),
+        Setting::Volume | Setting::Brightness => {
+            let v = levels[usize::from(s == Setting::Brightness)];
+            v.map_or_else(|| s.label().into(), |v| format!("{} {v}%", s.label()))
+        }
+        _ => format!("{} · Open settings", s.label()),
+    }
+}
+
+/// Result of one pointer event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Response {
+    /// The event belongs to the drawer/slim controls; other handlers skip it.
+    pub handled: bool,
+    pub capture: bool,
+    pub release: bool,
+    pub changed: bool,
+}
+
+/// Per-monitor drawer input state.
+#[derive(Default)]
+pub struct Monitor {
+    pub drawer: Drawer,
+    pressed: Option<Item>,
+    last: [f64; 2],
+}
+impl Monitor {
+    /// `x`, `y` in monitor-local physical pixels; `w`, `h` in DIP.
+    #[allow(clippy::too_many_arguments)]
+    pub fn pointer(
+        &mut self,
+        monitor: usize,
+        kind: Kind,
+        x: i32,
+        y: i32,
+        scale: f64,
+        w: f64,
+        h: f64,
+        quick: &mut quick_controls::Panel,
+        slim: Option<&quick_controls::View>,
+        rows: &[Setting],
+        shared: &mut Shared,
+        dev: &mut impl Devices,
+    ) -> Response {
+        let p = [f64::from(x) / scale, f64::from(y) / scale];
+        let (xf, yf) = (x as f32, y as f32);
+        let mut r = Response::default();
+        let width = drawer_width(w);
+        match kind {
+            Kind::Down => {
+                if self.drawer.contains(w, h, p[0], p[1]) {
+                    let layout = self.drawer.layout(w, h, rows);
+                    self.pressed = self.drawer.hit(&layout, p[0], p[1]);
+                    self.drawer.gesture =
+                        Some(Gesture::press(p[0], p[1], width, self.drawer.open, None));
+                    self.last = p;
+                    return Response {
+                        handled: true,
+                        capture: true,
+                        ..r
+                    };
+                }
+                if let Some(v) = slim.filter(|_| !self.drawer.visible())
+                    && xf >= v.bounds[0]
+                    && yf >= v.bounds[1]
+                    && yf <= v.bounds[3]
+                {
+                    let lane = v.hit(xf, yf).filter(|&l| quick.values[l].is_some());
+                    self.pressed = None;
+                    self.drawer.gesture = Some(Gesture::press(p[0], p[1], width, false, lane));
+                    self.last = p;
+                    return Response {
+                        handled: true,
+                        capture: true,
+                        ..r
+                    };
+                }
+                if self.drawer.visible() && self.drawer.open {
+                    // Click on the overlay outside the drawer dismisses it.
+                    self.drawer.settle(false);
+                    r.changed = true;
+                }
+                r
+            }
+            Kind::Move => {
+                let Some(g) = self.drawer.gesture.as_mut() else {
+                    return r;
+                };
+                let decision = g.motion(p[0], p[1]);
+                r.handled = true;
+                match decision {
+                    Decision::Slider(lane) => {
+                        if let Some(v) = slim {
+                            let value = v.value_at(lane, yf);
+                            quick.held = Some(lane);
+                            quick.values[lane] = Some(value);
+                            dev.level(monitor, lane, value);
+                            r.changed = true;
+                        }
+                    }
+                    Decision::Drawer => r.changed = true,
+                    Decision::Ignored if g.was_open() => {
+                        let layout = self.drawer.layout(w, h, rows);
+                        r.changed |= self.drawer.scroll_by(&layout, self.last[1] - p[1]);
+                    }
+                    _ => {}
+                }
+                if decision != Decision::Undecided {
+                    self.pressed = None;
+                }
+                self.last = p;
+                r
+            }
+            Kind::Up => {
+                let Some(g) = self.drawer.gesture.take() else {
+                    return r;
+                };
+                r = Response {
+                    handled: true,
+                    release: true,
+                    changed: true,
+                    capture: false,
+                };
+                match g.decision() {
+                    Decision::Slider(lane) => {
+                        if let Some(v) = slim {
+                            let value = v.value_at(lane, yf);
+                            quick.values[lane] = Some(value);
+                            dev.level(monitor, lane, value);
+                        }
+                        quick.held = None;
+                    }
+                    Decision::Drawer => {
+                        let open = g.release().open;
+                        self.drawer.gesture = Some(g);
+                        self.drawer.settle(open);
+                    }
+                    Decision::Undecided if g.was_open() => {
+                        let layout = self.drawer.layout(w, h, rows);
+                        let here = self.drawer.hit(&layout, p[0], p[1]);
+                        if let Some(item) = self.pressed.take().filter(|&i| Some(i) == here) {
+                            let action = self.drawer.activate(item, &mut shared.slots);
+                            if shared.run(action, dev) {
+                                self.drawer.settle(false);
+                            }
+                        }
+                    }
+                    Decision::Undecided => {
+                        // Tap on a slim track sets that level (a click, not motion).
+                        if let (Some(lane), Some(v)) = (g.lane(), slim) {
+                            let value = v.value_at(lane, yf);
+                            quick.values[lane] = Some(value);
+                            dev.level(monitor, lane, value);
+                        }
+                    }
+                    Decision::Ignored => {}
+                }
+                self.pressed = None;
+                r
+            }
+            Kind::Cancel => {
+                self.pressed = None;
+                quick.held = None;
+                if let Some(g) = self.drawer.gesture.take() {
+                    if g.decision() == Decision::Drawer {
+                        self.drawer.gesture = Some(g);
+                        let open = g.cancel();
+                        self.drawer.settle(open);
+                    }
+                    return Response {
+                        handled: true,
+                        release: true,
+                        changed: true,
+                        capture: false,
+                    };
+                }
+                if self.drawer.open {
+                    // Escape with the drawer open closes it.
+                    self.drawer.settle(false);
+                    r.changed = true;
+                    r.handled = true;
+                }
+                r
+            }
+            Kind::Hover | Kind::Leave => {
+                let hovered = (kind == Kind::Hover && self.drawer.contains(w, h, p[0], p[1]))
+                    .then(|| {
+                        let layout = self.drawer.layout(w, h, rows);
+                        self.drawer.hit(&layout, p[0], p[1])
+                    })
+                    .flatten();
+                r.changed = self.drawer.hovered != hovered;
+                self.drawer.hovered = hovered;
+                r.handled = self.drawer.contains(w, h, p[0], p[1]);
+                r
+            }
+        }
+    }
+    /// A press elsewhere on the desktop (global hook) dismisses an open drawer.
+    pub fn outside_press(&mut self, w: f64, h: f64, x: f64, y: f64) -> bool {
+        if self.drawer.open && self.drawer.gesture.is_none() && !self.drawer.contains(w, h, x, y) {
+            self.drawer.settle(false);
+            return true;
+        }
+        false
+    }
+}
+
+/// Real side effects for the running app.
+pub struct Windows<'a> {
+    /// Overlay window that receives the one-shot timeout wake.
+    pub hwnd: usize,
+    pub quick: &'a [awl_platform::quick_controls::Worker],
+    pub log: &'a mut dyn std::io::Write,
+}
+impl Devices for Windows<'_> {
+    fn level(&mut self, monitor: usize, lane: usize, value: u8) {
+        if let Some(worker) = self.quick.get(monitor) {
+            worker.set(lane, value);
+        }
+    }
+    fn radio(&mut self, effect: Effect) {
+        use awl_platform::radio_control as rc;
+        match effect {
+            Effect::RequestAccess(kind) => rc::request_access(kind),
+            Effect::SetState(kind, on) => rc::set_state(kind, on),
+            Effect::ArmTimeout(_) => rc::arm_timeout(self.hwnd, RADIO_TIMEOUT.as_millis() as u32),
+            Effect::OpenSettings(uri) => {
+                let accepted = rc::open_settings(uri);
+                let _ = writeln!(self.log, "system_drawer open_settings accepted={accepted}");
+            }
+        }
+        if !matches!(effect, Effect::OpenSettings(_)) {
+            let _ = writeln!(self.log, "system_drawer radio_effect={effect:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "system_drawer_tests.rs"]
+mod tests;
+
+/// Replace the slim quick-controls section with the drawer-reserving one.
+pub fn reserve(sections: &mut [awl_core::Section], w: f64, h: f64, drawer: f64) {
+    for s in sections.iter_mut() {
+        if s.id == quick_controls::ID {
+            *s = quick_controls::reserved_section(w, h, drawer);
+        }
+    }
+}

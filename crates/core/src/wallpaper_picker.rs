@@ -42,6 +42,8 @@ pub enum Activate {
     Add,
     /// Apply wallpaper entry `n` (an index into the library, not a card).
     Apply(usize),
+    /// Remove wallpaper entry `n` from the list (WALLPAPER_DELETE.md).
+    Delete(usize),
     /// Edit the name of wallpaper entry `n`.
     Rename(usize),
 }
@@ -184,6 +186,18 @@ impl Picker {
     pub fn card(&self, entry: usize) -> usize {
         entry + self.leading as usize
     }
+    /// Entry `entry` was removed; `remaining` entries are left. Select the
+    /// wallpaper that was on its right, else the one on its left, else the
+    /// "+" card (WALLPAPER_DELETE.md).
+    pub fn removed(&mut self, entry: usize, remaining: usize) {
+        let cards = remaining + 1 + self.leading as usize;
+        let card = if remaining == 0 {
+            self.leading as usize
+        } else {
+            self.card(entry.min(remaining - 1))
+        };
+        self.select(card, cards);
+    }
     /// Add or remove the leading "+" card. The selection and the row shift
     /// with it, so the same wallpaper stays in the middle.
     pub fn set_leading(&mut self, on: bool) {
@@ -237,6 +251,7 @@ impl Picker {
             0x23 => self.select(count, count),
             0x0d => return Some(self.activate(count)),
             0x71 => return self.entry(self.selected, count).map(Activate::Rename),
+            0x2e => return self.entry(self.selected, count).map(Activate::Delete),
             _ => {}
         }
         None
@@ -460,6 +475,39 @@ mod tests {
             p.press(x);
             assert_eq!(p.release(x, y, panel(s), 1, s), Some(Activate::Add));
             assert_eq!(p.key(0x0d, 1), Some(Activate::Add));
+        }
+    }
+    /// WALLPAPER_DELETE.md gate W2.
+    #[test]
+    fn delete_key_reports_the_entry_and_selection_goes_right_then_left_then_plus() {
+        for leading in [false, true] {
+            let mut p = Picker::default();
+            p.set_leading(leading);
+            let l = leading as usize;
+            let cards = |n: usize| n + 1 + l;
+            // Middle of four: the right neighbour takes its place.
+            p.snap(l + 1, cards(4));
+            assert_eq!(p.key(0x2e, cards(4)), Some(Activate::Delete(1)));
+            p.removed(1, 3);
+            assert_eq!(p.selected, l + 1);
+            assert_eq!(p.entry(p.selected, cards(3)), Some(1));
+            // The last one: the left neighbour.
+            p.snap(l + 2, cards(3));
+            assert_eq!(p.key(0x2e, cards(3)), Some(Activate::Delete(2)));
+            p.removed(2, 2);
+            assert_eq!(p.entry(p.selected, cards(2)), Some(1));
+            // The first one: the right neighbour (now entry 0).
+            p.snap(l, cards(2));
+            p.removed(0, 1);
+            assert_eq!(p.entry(p.selected, cards(1)), Some(0));
+            // The only one: the "+" card, which ignores Delete.
+            p.removed(0, 0);
+            assert_eq!(p.entry(p.selected, cards(0)), None);
+            assert_eq!(p.key(0x2e, cards(0)), None);
+            if leading {
+                p.snap(0, cards(3));
+                assert_eq!(p.key(0x2e, cards(3)), None, "leading +");
+            }
         }
     }
     #[test]

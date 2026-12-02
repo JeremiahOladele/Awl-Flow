@@ -299,6 +299,33 @@ impl Library {
         self.titles = Arc::new(self.titles());
         Ok(())
     }
+    /// Remove entry `index` from the list only; files on disk are never
+    /// touched (WALLPAPER_DELETE.md). A failed save restores the list.
+    pub fn remove(&mut self, index: usize) -> Result<(), String> {
+        if index >= self.entries.len() {
+            return Err("No such wallpaper".into());
+        }
+        if self.load_error {
+            return Err("The wallpaper list couldn't be loaded".into());
+        }
+        let source = self.entries.remove(index);
+        let name = self.names.remove(index);
+        let current = self.current;
+        self.current = match current {
+            Some(c) if c == index => None,
+            Some(c) if c > index => Some(c - 1),
+            c => c,
+        };
+        if !self.store() {
+            self.entries.insert(index, source);
+            self.names.insert(index, name);
+            self.current = current;
+            return Err("Couldn't save the wallpaper list".into());
+        }
+        self.titles = Arc::new(self.titles());
+        self.publish_thumbs();
+        Ok(())
+    }
     /// The name shown for entry `index` (custom or default).
     pub fn display_name(&self, index: usize) -> String {
         self.titles.get(index).cloned().unwrap_or_default()
@@ -757,6 +784,66 @@ pub mod tests {
         assert!(library.rename(1, "Other").is_err());
         assert_eq!(library.titles[1], "n".repeat(NAME_LIMIT));
         assert_eq!(library.names[1], Some("n".repeat(NAME_LIMIT)));
+    }
+    /// WALLPAPER_DELETE.md gate W1.
+    #[test]
+    fn remove_deletes_the_entry_shifts_current_and_never_touches_files() {
+        let dir = fixture("remove");
+        let image = dir.join("generated.png");
+        std::fs::write(&image, b"generated").unwrap();
+        let store = dir.join("wallpapers.json");
+        save_list(
+            &store,
+            &List {
+                entries: vec![
+                    Source::Workshop(1),
+                    Source::Local(image.clone()),
+                    Source::Workshop(3),
+                    Source::Workshop(4),
+                ],
+                names: vec![
+                    Some("One".into()),
+                    Some("Two".into()),
+                    None,
+                    Some("Four".into()),
+                ],
+                current: Some(2),
+            },
+        )
+        .unwrap();
+        let mut library = Library::new(Some(store.clone()), Vec::new(), false);
+        library.remove(1).unwrap();
+        assert!(image.exists(), "files on disk are untouched");
+        let saved = load_list(&store).unwrap();
+        assert_eq!(
+            saved.entries,
+            vec![
+                Source::Workshop(1),
+                Source::Workshop(3),
+                Source::Workshop(4)
+            ]
+        );
+        assert_eq!(
+            saved.names,
+            vec![Some("One".into()), None, Some("Four".into())]
+        );
+        assert_eq!(saved.current, Some(1), "current shifts down");
+        assert_eq!(library.titles.len(), 3);
+        assert_eq!(library.titles[2], "Four");
+        // Removing the current one clears it.
+        library.remove(1).unwrap();
+        assert_eq!(load_list(&store).unwrap().current, None);
+        assert!(library.remove(9).is_err());
+        // A failed save restores the list.
+        library.path = Some(store.join("not-a-directory.json"));
+        assert!(library.remove(0).is_err());
+        assert_eq!(library.count(), 2);
+        assert_eq!(library.titles[0], "One");
+        // A list that failed to load refuses.
+        library.load_error = true;
+        library.path = Some(store.clone());
+        assert!(library.remove(0).is_err());
+        assert_eq!(library.count(), 2);
     }
     #[test]
     fn queue_runs_one_job_at_a_time_and_the_latest_waiting_job_wins() {

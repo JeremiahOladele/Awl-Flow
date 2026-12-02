@@ -1,27 +1,29 @@
-# Current checkpoint: frosted hover and Update command stub — 2026-12-02
+# Current checkpoint: wallpaper delete and selected-card plate — 2026-12-03
 
-Branch `main`. Last completed step: the frosted hover at every hover site and the Update Awl stub. All gates pass (GLASS_HOVER_AND_UPDATE.md "Result"). Committed. Next step: owner look check. No further slice is authorized; the real updater is not designed.
+Branch `main`. Last completed step: Delete in the wallpaper picker and the frosted plate behind the selected card. All gates pass (WALLPAPER_DELETE.md "Result"). Committed. Next step: owner check. No further slice is authorized.
 
 Update the identity copy first (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\glass-hover-release\release\Awl-Rust-Dev.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\wallpaper-delete-release\release\Awl-Rust-Dev.exe
 ```
 
-Open owner-run checks:
-1. Hover over search rows, dock apps, drawer tiles and Settings rows, and notification buttons: each shows the frosted glass pane, more opaque than the panel.
-2. Type `>` and scroll down once: Update Awl (does nothing yet) and Quit Awl are the last two rows.
+Open owner-run checks (from `>wallpaper`):
+1. Delete on a middle wallpaper: it disappears, the one on its right moves into the middle and is applied.
+2. Delete on the right-most wallpaper: the one on its left is selected and applied.
+3. The image or project file is still on disk afterwards (only Awl's list changed).
+4. The middle card sits on a frosted plate that fades as you scroll.
 
-Release: target/glass-hover-release/release/Awl-Rust-Dev.exe, SHA-256 DBCC3DA428B89B0B10A096B78D981EAD23FDEA74C4013CFF08B02FB644B30E55.
+Release: target/wallpaper-delete-release/release/Awl-Rust-Dev.exe, SHA-256 1E553368556981CD8A1FA23A14521376074B39181B0598F7C67301ECAA4AD3A0.
 
 Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/glass-hover-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/wallpaper-delete-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/glass-hover-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/wallpaper-delete-owner.log'
 ```
 
 Earlier checkpoints follow.

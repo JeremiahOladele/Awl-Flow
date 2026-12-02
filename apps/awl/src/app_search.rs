@@ -493,6 +493,73 @@ mod tests {
         assert!(!settle(&mut search));
         assert_eq!(calls.borrow().len(), 3);
     }
+    /// WALLPAPER_DELETE.md gate W3.
+    #[test]
+    fn delete_removes_the_middle_wallpaper_and_applies_its_neighbour() {
+        use super::super::wallpaper_library::{self as lib, Source, tests as fx};
+        use std::{cell::RefCell, rc::Rc};
+        let dir = fx::fixture("delete");
+        let steam = fx::steam(&dir, 42);
+        fx::steam(&dir, 44);
+        let image = dir.join("generated.png");
+        std::fs::write(&image, b"generated").unwrap();
+        let store = dir.join("wallpapers.json");
+        lib::save_list(
+            &store,
+            &lib::List {
+                entries: vec![
+                    Source::Workshop(42),
+                    Source::Workshop(44),
+                    Source::Local(image.clone()),
+                ],
+                names: vec![None; 3],
+                current: Some(1),
+            },
+        )
+        .unwrap();
+        let calls: Calls = Rc::new(RefCell::new(Vec::new()));
+        let mut search = Search::new(1, false).unwrap();
+        search.library = Library::new(Some(store.clone()), vec![steam], false);
+        search.backend = Box::new(Recorder(calls.clone()));
+        search.states[0].show();
+        search.states[0].text(">wall");
+        search.action(0, Action::Command(3), &[]);
+        assert_eq!(search.pickers[0].selected, 1);
+        assert!(!settle(&mut search));
+        // Pretend 44 was applied by the picker, as when the row settled on it.
+        search.applied[0] = Some(1);
+        // Delete while renaming edits the name; nothing is removed.
+        search.picker_key(0, 0x71, false, &[]);
+        search.picker_key(0, 0x2e, false, &[]);
+        assert_eq!(search.library.count(), 3);
+        search.picker_key(0, 0x1b, false, &[]);
+        assert!(search.pickers[0].renaming.is_none() && search.states[0].open);
+        // Delete: 44 goes, the image on its right is selected and applied once.
+        search.picker_key(0, 0x2e, false, &[]);
+        assert_eq!(search.library.count(), 2);
+        assert_eq!(
+            lib::load_list(&store).unwrap().entries,
+            vec![Source::Workshop(42), Source::Local(image.clone())]
+        );
+        assert_eq!(search.pickers[0].selected, 1);
+        assert!(settle(&mut search));
+        assert_eq!(*calls.borrow(), vec![("local".into(), image.clone(), 0)]);
+        assert!(!settle(&mut search), "applied once");
+        assert!(image.exists(), "the file stays on disk");
+        // Delete the last one: the left neighbour (42) is selected and applied.
+        search.picker_key(0, 0x2e, false, &[]);
+        assert_eq!(search.library.count(), 1);
+        assert_eq!(search.pickers[0].selected, 0);
+        assert!(settle(&mut search));
+        assert_eq!(calls.borrow().len(), 2);
+        assert!(calls.borrow()[1].1.ends_with("42/project.json"));
+        // Delete the only one: the "+" card, no call.
+        search.picker_key(0, 0x2e, false, &[]);
+        assert_eq!(search.library.count(), 0);
+        assert!(!settle(&mut search));
+        assert_eq!(calls.borrow().len(), 2);
+        assert!(search.states[0].open && search.states[0].error.is_none());
+    }
     #[test]
     fn picker_stays_open_when_its_own_switch_moves_focus_to_the_desktop_or_engine() {
         let mut search = Search::new(1, false).unwrap();
@@ -1085,7 +1152,34 @@ impl Search {
                 }
             }
             Activate::Rename(entry) => self.start_rename(i, entry),
+            Activate::Delete(entry) => self.delete_wallpaper(i, entry),
         }
+    }
+    /// Delete key on the middle card: remove it from the list, then select
+    /// its right (else left) neighbour; the settle applies it as usual.
+    fn delete_wallpaper(&mut self, i: usize, entry: usize) {
+        if let Err(e) = self.library.remove(entry) {
+            self.states[i].error = Some(e);
+            return;
+        }
+        let shift = |slot: &mut Option<usize>| {
+            *slot = match *slot {
+                Some(a) if a == entry => None,
+                Some(a) if a > entry => Some(a - 1),
+                other => other,
+            }
+        };
+        self.applied.iter_mut().for_each(shift);
+        self.failed.iter_mut().for_each(shift);
+        let remaining = self.library.count();
+        self.pickers[i].removed(entry, remaining);
+        for j in 0..self.pickers.len() {
+            let cards = self.cards(j);
+            if j != i && self.pickers[j].selected >= cards {
+                self.pickers[j].select(cards - 1, cards);
+            }
+        }
+        self.states[i].error = None;
     }
     fn added(&mut self, i: usize, result: Result<usize, String>) {
         match result {

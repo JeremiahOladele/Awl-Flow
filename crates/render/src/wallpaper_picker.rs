@@ -43,6 +43,16 @@ impl Renderer {
                 let e = card.emphasis;
                 let alpha = 0.55 + 0.45 * e;
                 let shape = rounded(r, 12. * (1. + 0.3 * e));
+                if e > 0. {
+                    // The selected card's own frosted plate (WALLPAPER_DELETE.md).
+                    let p = 8. * s;
+                    self.glass(
+                        [r[0] - p, r[1] - p, r[2] + p, r[3] + p],
+                        (12. * (1. + 0.3 * e)) * s + p,
+                        e,
+                        s,
+                    )?;
+                }
                 let Some(entry) = picker.entry(card.index) else {
                     self.d2d.FillRoundedRectangle(&shape, &brush(0.94, 0.07)?);
                     self.d2d.DrawRoundedRectangle(
@@ -105,10 +115,6 @@ impl Renderer {
                             true,
                         )?;
                     }
-                }
-                if e > 0. {
-                    self.d2d
-                        .DrawRoundedRectangle(&shape, &brush(0.94, 0.85 * e)?, 2. * s, None);
                 }
             }
             // The middle card's name under it, or the name being edited.
@@ -173,7 +179,7 @@ impl Renderer {
                     if picker.renaming.is_some() {
                         "Type a name · Enter to save · Esc to cancel · empty restores the default"
                     } else {
-                        "Drag, scroll or use ← → to browse · the middle wallpaper is applied · click its name or F2 to rename"
+                        "Drag, scroll or ← → to browse · the middle one is applied · F2 renames · Delete removes"
                     },
                     footer,
                     12. * s,

@@ -1825,3 +1825,7 @@ Reason: owner report (the trigger rarely works) and owner decision "Only fullscr
 Reason: owner asked for a frosted, more opaque hover "everywhere", and for an update command left unused for now.
 - Every hover now draws through `Renderer::glass`: a lightened hover tint at 0.55 alpha, a top sheen and a light rim, scaled by each site's existing hover fade, so no motion changed.
 - Update Awl only records itself; a real updater needs its own design and approval.
+
+## 2026-12-03: deleting a wallpaper removes it from Awl's list only
+
+Reason: owner asked for a Delete key in the picker. The entry leaves `wallpapers.json`; image files, Wallpaper Engine projects and Workshop items on disk are never deleted, so a wallpaper can be added back. The right neighbour (else left) is selected and applied by the usual settle. The selected card's outline became the shared frosted plate.

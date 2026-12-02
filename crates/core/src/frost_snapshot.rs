@@ -28,6 +28,10 @@ impl Capture {
 pub struct Planner<K> {
     key: Option<K>,
     stale: bool,
+    /// Windows changed since the last capture taken at a reveal (or at
+    /// startup). A settle capture can land mid-animation, so the next panel
+    /// opening still captures once (owner report 2026-12-02).
+    unseen: bool,
     visible: bool,
 }
 impl<K> Default for Planner<K> {
@@ -35,6 +39,7 @@ impl<K> Default for Planner<K> {
         Self {
             key: None,
             stale: true,
+            unseen: true,
             visible: false,
         }
     }
@@ -45,6 +50,7 @@ impl<K: PartialEq> Planner<K> {
         if self.key.as_ref() != Some(&key) {
             self.key = Some(key);
             self.stale = true;
+            self.unseen = true;
         }
         let was_visible = std::mem::replace(&mut self.visible, visible);
         self.take(was_visible)
@@ -52,7 +58,18 @@ impl<K: PartialEq> Planner<K> {
     /// The wallpaper changed: the snapshot is stale regardless of windows.
     pub fn invalidate(&mut self) -> Option<Capture> {
         self.stale = true;
+        self.unseen = true;
         self.take(self.visible)
+    }
+    /// A panel or section starts opening (edge reveal, drawer, strip, app
+    /// search): capture now if windows changed since the last such capture.
+    pub fn reveal(&mut self) -> Option<Capture> {
+        if !self.unseen {
+            return None;
+        }
+        self.stale = false;
+        self.unseen = false;
+        Some(Capture::Now)
     }
     fn take(&mut self, was_visible: bool) -> Option<Capture> {
         if !self.visible || !self.stale {
@@ -62,6 +79,7 @@ impl<K: PartialEq> Planner<K> {
         Some(if was_visible {
             Capture::Settle
         } else {
+            self.unseen = false;
             Capture::Now
         })
     }
@@ -101,6 +119,30 @@ mod tests {
         assert_eq!(p.invalidate(), None);
         assert_eq!(p.observe(4, true), Some(Capture::Now));
         assert_eq!(p.observe(4, true), None);
+    }
+    #[test]
+    fn first_panel_opening_after_a_change_captures_once() {
+        let mut p = Planner::default();
+        // Startup capture: nothing unseen, so opening a panel does nothing.
+        assert_eq!(p.observe(1, true), Some(Capture::Now));
+        assert_eq!(p.reveal(), None);
+        // A window change settles and captures, possibly mid-animation...
+        assert_eq!(p.observe(2, true), Some(Capture::Settle));
+        // ...so the first panel opening retakes it once, at once.
+        assert_eq!(p.reveal(), Some(Capture::Now));
+        assert_eq!(p.reveal(), None);
+        assert_eq!(p.observe(2, true), None);
+        // A change whose settle capture has not fired yet: the reveal covers it.
+        assert_eq!(p.observe(3, true), Some(Capture::Settle));
+        assert_eq!(p.reveal(), Some(Capture::Now));
+        // Hidden changes: shown again captures Now and leaves nothing unseen.
+        assert_eq!(p.observe(4, false), None);
+        assert_eq!(p.observe(4, true), Some(Capture::Now));
+        assert_eq!(p.reveal(), None);
+        // A wallpaper change is unseen too.
+        assert_eq!(p.invalidate(), Some(Capture::Settle));
+        assert_eq!(p.reveal(), Some(Capture::Now));
+        assert_eq!(p.reveal(), None);
     }
     #[test]
     fn startup_while_hidden_waits_for_the_first_reveal() {

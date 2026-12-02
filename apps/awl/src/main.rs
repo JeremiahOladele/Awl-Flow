@@ -495,6 +495,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     // the screen snapshot is stale; only window or wallpaper changes count.
     let mut frost_plans: Vec<awl_core::frost_snapshot::Planner<shell_geometry::FrostKey>> =
         (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut frost_opening = vec![false; overlays.len()];
     let mut blurred_wallpapers: Vec<Option<wallpaper_blur::Texture>> = vec![None; overlays.len()];
     let wallpaper_worker = if config.theme.wallpaper && !options.diagnose {
         Some(wallpaper_theme::Worker::new(
@@ -941,6 +942,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
             }
             if let Some(completion) = blur_worker.as_ref().and_then(|w| w.take()) {
+                for e in &completion.snapshot_errors {
+                    let _ = writeln!(log, "frost_snapshot keep=previous error={e}");
+                }
                 for (i, value) in completion.textures.into_iter().enumerate() {
                     if let Some(value) = value {
                         let old = blurred_wallpapers[i].as_ref().map(|v| v.id);
@@ -2319,6 +2323,23 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         worker.snapshot(i, c.delay_ms());
                         let _ = writeln!(log, "frost_snapshot monitor={i} capture={c:?}");
                     }
+                    // A panel or section starts opening: retake the snapshot
+                    // now if windows changed since the last reveal capture,
+                    // since a settle capture can land mid-animation.
+                    let opening = edge_reveals[i].visible()
+                        || drawer_monitors[i].drawer.progress() > 0.
+                        || app_search.visible(i)
+                        || quick_panels[i].growth.value > 0.;
+                    if opening && !frost_opening[i] {
+                        if let Some(c) = frost_plans[i].reveal() {
+                            worker.snapshot(i, c.delay_ms());
+                            let _ = writeln!(
+                                log,
+                                "frost_snapshot monitor={i} capture={c:?} reason=reveal"
+                            );
+                        }
+                    }
+                    frost_opening[i] = opening;
                 }
                 let detail_was_active = details[i].growth.active() || details[i].metrics.active();
                 let old_detail_depth = details[i].depth;

@@ -477,11 +477,15 @@ fn snapshot_worker_reuses_coalesces_and_falls_back() {
     // A newer capture gets a new serial (new fingerprint).
     let second = snaps.source(0, bounds, true).unwrap().2;
     assert_ne!(second, first);
-    // A failed capture falls back to the wallpaper source.
+    // A failed capture keeps the previous snapshot and reports the failure
+    // (repair 2026-12-02); a monitor never captured still falls back.
     *fail.lock().unwrap() = true;
-    assert!(snaps.source(0, bounds, true).is_none());
-    assert!(snaps.source(0, bounds, false).is_none());
-    assert_eq!(snaps.captures, 3);
+    assert_eq!(snaps.source(0, bounds, true).unwrap().2, second);
+    assert_eq!(snaps.source(0, bounds, false).unwrap().2, second);
+    assert_eq!(snaps.errors, ["monitor=0 capture failed"]);
+    assert!(snaps.source(1, bounds, true).is_none());
+    assert_eq!(snaps.errors.len(), 2);
+    assert_eq!(snaps.captures, 4);
 
     // A burst of requests captures once, after the last one settles.
     let t0 = Instant::now();

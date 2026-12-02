@@ -274,3 +274,51 @@ Known limits:
 - The power button backing is now frosted too, so during the power menu's opening slide the action circles show faintly under it.
 
 Release: target/snapshot-frost-build/release/Awl-Rust-Dev.exe, SHA-256 7A8A17529AF6BB7F0226C00190B2EF99C238F782C6EF07E55BC60BC5D7E1D442.
+
+## Snapshot on reveal and a stale-frost repair — owner report 2026-12-02, gates frozen before code
+
+Owner report: inside a fullscreen app, revealing the left dock, side panel or app search shows the frost blurred from the wallpaper, not from the app.
+
+Diagnosis (native, test windows only):
+- GDI capture includes GPU flip-model windows (magenta=1.000).
+- It also includes windows under a full-monitor, topmost, excluded overlay (magenta=1.000).
+- The owner log shows snapshots firing and textures being applied.
+
+So the snapshot is stale, not wrong. The window-change capture fires 300 ms after the last change, which can land during the Windows open or maximize animation, or before the app has painted, so it catches mostly wallpaper. Nothing retakes it afterwards, and opening a panel never captures. The owner's model is "the snapshot is taken when the panel opens".
+
+Repair:
+1. A window change also marks the snapshot unseen. The first panel or section opening after it captures at once:
+   - an edge reveal starting;
+   - the drawer, the slim strip or app search opening.
+   A settle capture does not clear the unseen mark. A reveal with no window change since the last reveal capture does nothing.
+2. A capture failure keeps the previous snapshot; only a monitor never captured falls back to the wallpaper. Failures are logged as error text, never pixels. This supersedes the earlier gate "a failed capture falls back to the wallpaper source".
+3. The settle delay stays at 300 ms (no threshold change).
+
+Gates (all must PASS):
+1. Planner unit tests:
+   - After a change and its settle capture, the first reveal captures Now exactly once. A second reveal does not.
+   - A reveal with no change does not capture. A startup capture leaves nothing unseen.
+   - Wallpaper invalidation marks it unseen.
+   - The existing planner tests still pass, unchanged.
+2. Worker unit test: a failed capture keeps the previous snapshot (same serial), and the failure is reported. A monitor that was never captured still falls back.
+3. Unchanged: workspace and fmt; drawer native 2/2; identity CPU 8/8 and GPU 8/8; fresh release.
+
+### Snapshot on reveal result: 2026-12-02, all gates PASS
+
+1. Planner: new test `first_panel_opening_after_a_change_captures_once` passes. It covers:
+   - the first reveal after a change and its settle capture captures Now once, and a second reveal does not;
+   - a reveal with no change does nothing, and the startup capture leaves nothing unseen;
+   - wallpaper invalidation is unseen too.
+   The two existing planner tests pass unchanged.
+2. Worker: `snapshot_worker_reuses_coalesces_and_falls_back` now asserts that a failed capture keeps the previous snapshot (same serial) and reports `monitor=0 capture failed`, and that a never-captured monitor still falls back. It passes. Failures are logged as `frost_snapshot keep=previous error=...`.
+3. Unchanged gates:
+   - Workspace 264 passed, 0 failed, 102 ignored; fmt is clean.
+   - Drawer native 2/2.
+   - Identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+   - Fresh release built.
+
+Wiring: per monitor, the frame loop tracks whether a panel or section is opening (edge reveal visible, drawer progress > 0, app search visible, strip growth > 0). On the rising edge it calls `reveal()` and logs `frost_snapshot ... reason=reveal`.
+
+Not tested: the real fullscreen-app case (owner-run). The first frame of an opening still shows the old frost until the capture and blur finish (one worker pass).
+
+Release: target/reveal-frost-release/release/Awl-Rust-Dev.exe, SHA-256 237559D94EEE8EDE1393460F9D3F26D3F4EF1D2DD12929D98AD6075E3E05A5F3.

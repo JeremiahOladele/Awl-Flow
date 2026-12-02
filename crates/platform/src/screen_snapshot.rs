@@ -173,6 +173,134 @@ mod tests {
             .count();
         near as f64 / (image.size[0] * image.size[1]) as f64
     }
+    /// A test window whose pixels come from a D3D11 flip-model swap chain
+    /// (how browsers, Electron apps and games draw), cleared to `rgba`.
+    fn flip_window(
+        rect: Rect,
+        rgba: [f32; 4],
+    ) -> (HWND, windows::Win32::Graphics::Dxgi::IDXGISwapChain1) {
+        use windows::Win32::Graphics::{
+            Direct3D::D3D_DRIVER_TYPE_HARDWARE,
+            Direct3D11::*,
+            Dxgi::{Common::*, *},
+        };
+        let hwnd = window(0x0000FF00, rect);
+        unsafe {
+            let mut device = None;
+            let mut context = None;
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                None,
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                None,
+                Some(&mut context),
+            )
+            .unwrap();
+            let (device, context): (ID3D11Device, ID3D11DeviceContext) =
+                (device.unwrap(), context.unwrap());
+            let factory: IDXGIFactory2 = CreateDXGIFactory1().unwrap();
+            let chain = factory
+                .CreateSwapChainForHwnd(
+                    &device,
+                    hwnd,
+                    &DXGI_SWAP_CHAIN_DESC1 {
+                        Width: rect.width as u32,
+                        Height: rect.height as u32,
+                        Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        SampleDesc: DXGI_SAMPLE_DESC {
+                            Count: 1,
+                            Quality: 0,
+                        },
+                        BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                        BufferCount: 2,
+                        SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+                        ..Default::default()
+                    },
+                    None,
+                    None,
+                )
+                .unwrap();
+            let buffer: ID3D11Texture2D = chain.GetBuffer(0).unwrap();
+            let mut view = None;
+            device
+                .CreateRenderTargetView(&buffer, None, Some(&mut view))
+                .unwrap();
+            context.ClearRenderTargetView(&view.unwrap(), &rgba);
+            chain.Present(0, DXGI_PRESENT(0)).ok().unwrap();
+            (hwnd, chain)
+        }
+    }
+    #[test]
+    #[ignore = "native diagnosis: GPU-drawn test window only; boolean/share output, never saved"]
+    fn flip_model_window_in_snapshot_diagnosis() {
+        let _ = unsafe {
+            windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+                windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+            )
+        };
+        let rect = Rect {
+            x: 160,
+            y: 160,
+            width: 200,
+            height: 140,
+        };
+        let (hwnd, _chain) = flip_window(rect, [1., 0., 1., 1.]);
+        pump(500);
+        let gdi = capture(rect).unwrap();
+        println!(
+            "FLIP_DIAG gdi magenta={:.3} green={:.3} black={:.3}",
+            share(&gdi, [255, 0, 255]),
+            share(&gdi, [0, 255, 0]),
+            share(&gdi, [0, 0, 0])
+        );
+        // Awl's case: a full-monitor, topmost, excluded overlay above it.
+        let monitor = unsafe {
+            let m =
+                windows::Win32::Graphics::Gdi::MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            let _ = GetMonitorInfoW(m, &mut info);
+            info.rcMonitor
+        };
+        let overlay = window(
+            0x00000000,
+            Rect {
+                x: monitor.left,
+                y: monitor.top,
+                width: monitor.right - monitor.left,
+                height: monitor.bottom - monitor.top,
+            },
+        );
+        unsafe {
+            // Fully transparent to the eye; still a full-monitor topmost window.
+            let style = GetWindowLongW(overlay, GWL_EXSTYLE);
+            SetWindowLongW(
+                overlay,
+                GWL_EXSTYLE,
+                style | WS_EX_LAYERED.0 as i32 | WS_EX_TRANSPARENT.0 as i32,
+            );
+            SetLayeredWindowAttributes(overlay, COLORREF(0), 1, LWA_ALPHA).unwrap();
+        }
+        exclude_from_capture(overlay, true).unwrap();
+        pump(500);
+        let under = capture(rect).unwrap();
+        println!(
+            "FLIP_DIAG under_full_excluded_overlay magenta={:.3} green={:.3} black={:.3}",
+            share(&under, [255, 0, 255]),
+            share(&under, [0, 255, 0]),
+            share(&under, [0, 0, 0])
+        );
+        unsafe {
+            let _ = DestroyWindow(overlay);
+            let _ = DestroyWindow(hwnd);
+        }
+    }
     #[test]
     #[ignore = "native: dedicated test windows only; snapshot covers only their rectangle, never saved"]
     fn excluded_window_is_absent_from_the_snapshot() {

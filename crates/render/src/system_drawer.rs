@@ -569,7 +569,7 @@ impl Renderer {
                 },
                 &edge,
             );
-            // Icon-only gear, bottom left: Windows Settings home.
+            // Icon-only gear, bottom right: Windows Settings home.
             let a = view.all_settings;
             self.d2d
                 .FillRoundedRectangle(&rounded(a, 10. * s), &surface);

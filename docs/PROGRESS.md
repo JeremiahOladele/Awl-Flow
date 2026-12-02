@@ -1576,3 +1576,11 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - The attached strip shows percentages.
 - All frozen gates pass (RIGHT_SYSTEM_PANEL.md). Owner look check is open.
 - Release SHA-256 268984783B6487B03126173F60988E64EC78686C888E35061D34D83D79C6A0B1.
+
+## Snapshot on reveal + gear at the bottom right — 2026-12-02
+
+- Opening a panel or section (edge reveal, drawer, strip, app search) now retakes the frost snapshot once if windows changed since the last such capture. This fixes frost that showed the wallpaper inside a maximized app.
+- A failed capture keeps the previous snapshot instead of falling back to the wallpaper.
+- The drawer's gear moved to the bottom right.
+- All frozen gates pass. The owner check in a real fullscreen app is open.
+- Release SHA-256 237559D94EEE8EDE1393460F9D3F26D3F4EF1D2DD12929D98AD6075E3E05A5F3.

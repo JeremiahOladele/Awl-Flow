@@ -412,7 +412,7 @@ pub struct ConfigLayout {
     /// One row per `LINKS` entry.
     pub links: [[f64; 4]; LINKS.len()],
     pub footer: [f64; 4],
-    /// The footer's icon-only gear button (bottom left): Windows Settings home.
+    /// The footer's icon-only gear button (bottom right): Windows Settings home.
     pub all_settings: [f64; 4],
     pub content_bottom: f64,
 }
@@ -486,7 +486,8 @@ impl ConfigLayout {
         ];
         let content_bottom = links_box[3];
         let gear_top = footer[1] + (FOOTER_H - GEAR) / 2.;
-        let all_settings = [l + PAD, gear_top, l + PAD + GEAR, gear_top + GEAR];
+        // Bottom right, against the right edge (owner, 2026-12-02).
+        let all_settings = [r - PAD - GEAR, gear_top, r - PAD, gear_top + GEAR];
         Self {
             panel,
             tabs,
@@ -838,7 +839,7 @@ impl Value {
         let _ = s;
         match self {
             Value::Toggle { fallback: true, .. } => "Open settings".into(),
-            Value::Toggle { busy: true, .. } => "Working…".into(),
+            Value::Toggle { busy: true, .. } => "Workingâ€¦".into(),
             Value::Toggle { actual, status, .. } => match actual {
                 Radio::On => status.unwrap_or("On").into(),
                 Radio::Off => "Off".into(),
@@ -984,8 +985,8 @@ impl Default for Drawer {
     }
 }
 /// Swap semantics of dropping `source` onto `target`. Returns true if the
-/// slots changed: slot↔slot swap; quick→slot assigns (the old one returns to
-/// the grid); slot→quick puts that tile in the slot. Anything else: no change.
+/// slots changed: slotâ†”slot swap; quickâ†’slot assigns (the old one returns to
+/// the grid); slotâ†’quick puts that tile in the slot. Anything else: no change.
 pub fn drop_tile(source: Item, target: Item, slots: &mut Slots) -> bool {
     match (source, target) {
         (Item::Slot(i), Item::Slot(j)) if i != j && i < SLOT_COUNT && j < SLOT_COUNT => {
@@ -1659,14 +1660,14 @@ mod tests {
                     assert!(r[1] >= layout.links_box[1] && r[3] <= layout.links_box[3]);
                 }
                 assert_eq!(layout.content_bottom, layout.links_box[3]);
-                // The gear: footer, bottom left, square.
+                // The gear: footer, bottom right, square.
                 let g = layout.all_settings;
                 assert!(g[1] >= layout.footer[1] && g[3] <= layout.footer[3]);
                 assert!(
-                    (g[0] - (p[0] + PAD)).abs() < 1e-9,
-                    "gear at the left {w}x{h}"
+                    (g[2] - (p[2] - PAD)).abs() < 1e-9,
+                    "gear at the right {w}x{h}"
                 );
-                assert!(g[2] < (p[0] + p[2]) / 2.);
+                assert!(g[0] > (p[0] + p[2]) / 2.);
                 assert_eq!(g[2] - g[0], g[3] - g[1]);
                 for pair in layout.slots.windows(2) {
                     assert!(pair[0][2] <= pair[1][0], "slot overlap {w}x{h}");

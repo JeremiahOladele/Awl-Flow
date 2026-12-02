@@ -77,6 +77,8 @@ pub(crate) struct Snapshots {
     images: Vec<Option<(u64, Arc<awl_core::wallpaper_blur::Image>)>>,
     serial: u64,
     pub(crate) captures: u64,
+    /// Capture failures since the last completion (error text only).
+    pub(crate) errors: Vec<String>,
 }
 impl Snapshots {
     pub(crate) fn new(monitors: usize, capture: CaptureFn) -> Self {
@@ -85,10 +87,11 @@ impl Snapshots {
             images: vec![None; monitors],
             serial: 0,
             captures: 0,
+            errors: Vec::new(),
         }
     }
     /// The snapshot source for a monitor, or None to fall back to the
-    /// wallpaper (never captured yet, or the capture failed).
+    /// wallpaper (never captured). A failed capture keeps the previous one.
     pub(crate) fn source(
         &mut self,
         monitor: usize,
@@ -101,10 +104,13 @@ impl Snapshots {
     )> {
         if due && monitor < self.images.len() {
             self.captures += 1;
-            self.images[monitor] = (self.capture)(bounds).ok().map(|image| {
-                self.serial += 1;
-                (self.serial, Arc::new(image))
-            });
+            match (self.capture)(bounds) {
+                Ok(image) => {
+                    self.serial += 1;
+                    self.images[monitor] = Some((self.serial, Arc::new(image)));
+                }
+                Err(e) => self.errors.push(format!("monitor={monitor} {e}")),
+            }
         }
         let (serial, image) = self.images.get(monitor)?.clone()?;
         Some((
@@ -122,6 +128,8 @@ impl Snapshots {
 }
 pub struct Completion {
     pub textures: Vec<Option<Result<Texture, String>>>,
+    /// Snapshot capture failures in this pass (error text only, no pixels).
+    pub snapshot_errors: Vec<String>,
     pub generation: u64,
     pub elapsed_ms: u128,
 }
@@ -282,9 +290,15 @@ impl Worker {
                             Some(prepared)
                         })
                         .collect();
+                    let snapshot_errors = snaps
+                        .as_mut()
+                        .map(|s| std::mem::take(&mut s.errors))
+                        .unwrap_or_default();
+                    let any = any || !snapshot_errors.is_empty();
                     let mut packet = result.lock().unwrap();
                     if any && job == current.load(Ordering::Acquire) {
                         *packet = Some(Completion {
+                            snapshot_errors,
                             textures,
                             generation: job,
                             elapsed_ms: started.elapsed().as_millis(),

@@ -249,3 +249,7 @@ Gates (all must PASS):
 Not tested: the real look over frost and real Settings pages opening (owner-run; tests record the URI only and never launch it).
 
 Release: target/drawer-redesign-release/release/Awl-Rust-Dev.exe, SHA-256 268984783B6487B03126173F60988E64EC78686C888E35061D34D83D79C6A0B1.
+
+### Gear moved to the bottom right: 2026-12-02 (owner request)
+
+Gate, frozen before code: the layout matrix asserts the gear's right edge is at the panel's right edge minus PAD, its left edge is right of the panel centre, and it stays square inside the footer. The app input test clicks it at the new place and expects `ms-settings:`. Both pass.

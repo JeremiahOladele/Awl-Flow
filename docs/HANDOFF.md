@@ -1,3 +1,20 @@
+# Current checkpoint: snapshot on reveal + gear at the bottom right — 2026-12-02
+
+Branch `main`. Last completed step: both changes are implemented, all frozen gates pass (WALLPAPER_BLUR_PROTOTYPE.md "Snapshot on reveal result", RIGHT_SYSTEM_PANEL.md "Gear moved"), and they are committed. Next step: owner check. No further slice is authorized.
+
+Open owner-run checks:
+1. In a maximized or fullscreen app, reveal the left dock, the drawer and app search. The frost should show the app, not the wallpaper. The log shows `frost_snapshot ... reason=reveal` on the first opening after a window change.
+2. The gear sits at the bottom right of the drawer and opens Windows Settings.
+
+Release: target/reveal-frost-release/release/Awl-Rust-Dev.exe, SHA-256 237559D94EEE8EDE1393460F9D3F26D3F4EF1D2DD12929D98AD6075E3E05A5F3.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\reveal-frost-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/reveal-frost-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: drawer redesign (in-between mock-up + settings gear) — 2026-12-02
 
 Branch `main`. Last completed step: the drawer redesign is implemented, all frozen gates pass (RIGHT_SYSTEM_PANEL.md "Drawer redesign result"), and it is committed. Next step: owner look check. No further slice is authorized.

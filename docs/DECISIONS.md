@@ -1697,3 +1697,11 @@ left of the drawer that opens Windows Settings home; it replaces the footer's
 percentage; the label room eases in over the drawer's first 40 DIP, so the
 slim strip alone is unchanged. Removed items (location, mic, camera, VPN,
 DND, night light) stay removed.
+
+## 2026-12-02: frost snapshot is also taken when a panel opens
+
+Reason: the owner saw wallpaper frost over a maximized app. Diagnosis showed GDI capture is correct, but the 300 ms settle capture can land during the Windows open/maximize animation and nothing retook it. The owner's model is "capture when the panel opens". So the first opening after a window or wallpaper change captures at once, and a failed capture keeps the previous snapshot. The settle delay is unchanged.
+
+## 2026-12-02: drawer gear at the bottom right
+
+Reason: owner request.

@@ -698,12 +698,12 @@ fn settings_rows_and_gear_open_their_pages_through_input() {
         r.settle();
         r.m.drawer.scroll = 0.;
     }
-    // Gear: bottom left of the drawer footer, opens Windows Settings home.
+    // Gear: bottom right of the drawer footer, opens Windows Settings home.
     r.open();
     r.fake.radio.clear();
     let layout = r.layout();
     let g = layout.all_settings;
-    assert!(g[0] < (layout.panel[0] + layout.panel[2]) / 2.);
+    assert!(g[0] > (layout.panel[0] + layout.panel[2]) / 2.);
     r.click([(g[0] + g[2]) / 2., (g[1] + g[3]) / 2.]);
     assert_eq!(r.fake.radio, [Effect::OpenSettings("ms-settings:")]);
     assert!(r.fake.levels.is_empty());

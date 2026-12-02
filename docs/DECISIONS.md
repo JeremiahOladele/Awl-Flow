@@ -1727,3 +1727,12 @@ No new crates. Added `windows` features: `Win32_UI_Shell_Common`, `Win32_System_
 Reason: owner report. Local → Engine failed in the helper ("Current wallpaper selection unavailable"). With nothing to freeze or replay, the helper now cancels the reveal and switches plainly; the border's palette wipe still runs.
 
 The picker panel is h/3 (minimum 180 DIP, capped at the search maximum of 440, because the field's depth limit is 512). Cards scale uniformly to fit.
+
+## 2026-12-02: switch on settle, latest-wins apply queue, leading "+" decided on the full-width panel
+
+Reason: owner request ("wallpapers should switch automatically… as u cycle through it constantly swaps").
+
+- The settle ease is the debounce, so there are no timers and no idle work.
+- One apply runs at a time and a newer one replaces any still waiting. Fast cycling then ends on the last wallpaper instead of queueing every one, and Engine switch helpers never run at the same time.
+- The leading "+" is decided on the final full-width panel, so it does not flip while the section widens.
+- The last applied wallpaper is stored in the list, so reopening the picker does not re-apply it.

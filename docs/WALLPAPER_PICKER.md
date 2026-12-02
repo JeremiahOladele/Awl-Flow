@@ -149,3 +149,72 @@ Owner-run: local to Engine on the real desktop.
 Fix attempts used on the targeted bug: 1 (the plain-switch fallback). It is not tested on the real desktop; local → Engine is owner-run.
 
 Release: target/picker-repair-release/release/Awl-Rust-Dev.exe, SHA-256 AF1041809DE193E9CF819D87C0AA65EFE9DBE14931FDC9C610E74B16A7A27E8D.
+
+## Owner request 2026-12-02 — add on both sides, custom names, switch on selection; gates frozen before code
+
+Owner: "works now".
+- Put the add option on both sides once enough wallpapers fill the screen.
+- Wallpapers can be given custom names.
+- A wallpaper switches automatically when it lands in the selected (middle) slot, with no Enter or click needed, so cycling swaps it each time.
+
+Design:
+- Both-side add: when the row (wallpapers + one "+") at its fitted pitch is wider than the panel, a second "+" card is placed first. The cards are then [+, wallpapers…, +]; otherwise [wallpapers…, +]. When the leading "+" appears or disappears, the selection shifts by one, so the same wallpaper stays selected.
+- Switch on selection: when the row has settled (not dragging, position eased onto the selection) on a wallpaper that is not the last one applied, it is applied once. The 0.22 s settle ease is the debounce, so fast arrow presses, wheel notches or a drag apply only where the row comes to rest. There are no timers and no idle work. Opening the picker selects the last applied wallpaper and does not re-apply it. Search stays open after applying. A failed apply (for example, not subscribed) shows its error and is not retried until the selection changes.
+- Apply queue: the desktop backend runs one apply at a time on a worker thread. A newer request replaces a waiting one (latest wins), so overlapping Engine switches never fight over the helper lock.
+- Custom names: click the middle card's name, or press F2, to edit it inline. Enter saves, Esc cancels, and an empty name restores the default. Names are stored with the list, up to 80 characters. The list also stores the last applied wallpaper. Old list files without these fields still load.
+
+Gates (all must PASS):
+1. Core:
+   - Both-side add: off with few wallpapers, on when the row exceeds the panel. With it on, index 0 and the last index are both Add and wallpapers map to their own entries. Toggling it keeps the same wallpaper selected. Covers scale 1 to 2.
+   - Settled: None while easing or dragging, and on a "+" card. Some(entry) once the row comes to rest on a wallpaper, including after a drag release and after several quick arrow presses. Only the final resting wallpaper is reported.
+   - Clicking the middle card's name returns Rename(entry). Clicking the name of a "+" card does not rename.
+   - All existing picker tests pass.
+2. Library:
+   - Names and the last applied wallpaper round-trip.
+   - A list file without them still loads.
+   - Rename saves, an empty name clears it, a name longer than 80 characters is cut to 80, and a failed save keeps the old name.
+   - The title uses the custom name.
+3. Apply queue (unit test with a blocking fake runner): while one job runs, three more submitted leave only the last one waiting. Jobs run one at a time, in order.
+4. Controller (recording backend):
+   - Opening selects the last applied wallpaper and makes no backend call.
+   - Arrow → then settling makes exactly one call, for the new wallpaper. Three quick arrows then settling make exactly one call, for the final one. Landing on "+" makes no call.
+   - Search stays open after applying.
+   - Not subscribed: an error and no call, and settling again on the same wallpaper does not retry.
+   - Rename: F2, typing and Enter save the name. Esc cancels.
+5. Native preview: export the both-sides row and a rename frame, and review them by eye. Stable ids, 0 rebuilds and an idle delta of 0 are unchanged.
+6. Unchanged gates:
+   - workspace tests and fmt;
+   - app-search native 2/2;
+   - identity CPU 8/8 and GPU 8/8;
+   - a fresh release.
+
+Owner-run: the feel of switching while cycling, and Engine/local switching under fast cycling.
+
+### Result: add on both sides, custom names, switch on selection — 2026-12-02
+
+1. Core: PASS.
+   - `both_side_add_appears_when_the_row_is_wider_than_the_panel` covers scales 1 to 2. Off at 0 and 3 wallpapers; it switches on exactly where the row stops fitting. Index 0 and the last index are Add, and wallpapers map to their own entries. Toggling it (also mid-ease) keeps the same wallpaper selected.
+   - `settled_reports_only_where_the_row_comes_to_rest`: None while easing or dragging and on "+". After three quick arrows only the final wallpaper is reported; after a drag release, the nearest one.
+   - `clicking_the_middle_name_or_f2_renames_wallpapers_only`: Rename(entry), shifted correctly with a leading "+"; the "+" card's name line does nothing.
+   - The existing picker tests pass (11/11 in the module).
+2. Library: PASS. `names_and_current_round_trip_and_old_lists_still_load` (a duplicate row drops its name and `current` follows it) and `rename_saves_clears_cuts_and_keeps_the_old_name_on_failure`.
+3. Apply queue: PASS. `queue_runs_one_job_at_a_time_and_the_latest_waiting_job_wins` (blocking fake runner: jobs 2, 3 and 4 submitted while 1 runs leave only 4 waiting; the run order is 1, 4, 5).
+4. Controller: PASS. `wallpapers_switch_when_the_row_settles_and_names_can_be_edited`, with a recording backend:
+   - Opening selects the last applied wallpaper with no call.
+   - One arrow makes one call, and none before the row settles. Three quick arrows make one call, for the final wallpaper. "+" makes no call.
+   - Search stays open.
+   - Not subscribed shows the error with no call and no retry.
+   - F2, typing and Enter save the name. Esc cancels. Renaming never applies.
+   - Reopening starts on the last applied wallpaper.
+   - The older controller test now asserts that search stays open after applying.
+5. Native preview: PASS.
+   - Exports picker-both and picker-rename, 20 synthetic exports in total. Stable ids; 0 rebuilds; 0 empty commits; idle presents and commits delta 0.
+   - Both frames were reviewed by eye: the leading "+" sits at the left end, and the inline name field sits under the middle card. Generated gradients only.
+6. Unchanged gates: PASS.
+   - Workspace 287 passed, 0 failed, 102 ignored; fmt is clean.
+   - App-search native 2/2 (each run alone).
+   - Identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+
+Not tested (owner-run): real switching while cycling fast (Engine and local), and how switching on settle feels. The queue runs Engine switches one at a time, waiting for each helper to exit; a local set waits for Engine's closeWallpaper. When Engine is not running, openWallpaper is started directly without the queue, as before.
+
+Release: target/picker-auto-release/release/Awl-Rust-Dev.exe, SHA-256 BE1AE9039BB2CB2869D28F553F46ABC979D561F40AC41DE04110C3AE6FB13F08.

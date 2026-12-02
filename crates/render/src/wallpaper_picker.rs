@@ -3,7 +3,7 @@
 use super::system_drawer::Align;
 use super::*;
 use awl_core::app_search::View;
-use awl_core::wallpaper_picker::{PickerView, THUMB_H, THUMB_W};
+use awl_core::wallpaper_picker::{PickerView, THUMB_H, THUMB_W, title_rect};
 
 const PLUS: u16 = 0xE710;
 const PICTURE: u16 = 0xE91B;
@@ -43,7 +43,7 @@ impl Renderer {
                 let e = card.emphasis;
                 let alpha = 0.55 + 0.45 * e;
                 let shape = rounded(r, 12. * (1. + 0.3 * e));
-                if card.index == picker.plus {
+                let Some(entry) = picker.entry(card.index) else {
                     self.d2d.FillRoundedRectangle(&shape, &brush(0.94, 0.07)?);
                     self.d2d.DrawRoundedRectangle(
                         &shape,
@@ -61,8 +61,8 @@ impl Renderer {
                         true,
                     )?;
                     continue;
-                }
-                match self.wallpaper_thumbs.get(card.index).cloned().flatten() {
+                };
+                match self.wallpaper_thumbs.get(entry).cloned().flatten() {
                     Some(pixels) if pixels.len() == (THUMB_W * THUMB_H * 4) as usize => {
                         let bitmap = self.d2d.CreateBitmap(
                             D2D_SIZE_U {
@@ -111,31 +111,47 @@ impl Renderer {
                         .DrawRoundedRectangle(&shape, &brush(0.94, 0.85 * e)?, 2. * s, None);
                 }
             }
-            // The middle card's name under it.
+            // The middle card's name under it, or the name being edited.
             if let Some(mid) = picker.cards.last().filter(|c| c.emphasis > 0.5) {
-                let title = if mid.index == picker.plus {
-                    "Add a wallpaper".to_owned()
+                let entry = picker.entry(mid.index);
+                let line = title_rect(mid.rect, s);
+                let renaming = picker.renaming.as_ref().filter(|_| entry.is_some());
+                if let Some(name) = renaming {
+                    let field = self
+                        .d2d
+                        .CreateSolidColorBrush(&self.frost_color(0.13, 0, 0.), None)?;
+                    let f = [line[0], line[1] - 3. * s, line[2], line[3] + 3. * s];
+                    self.d2d.FillRoundedRectangle(&rounded(f, 8.), &field);
+                    self.d2d.DrawRoundedRectangle(
+                        &rounded(f, 8.),
+                        &brush(0.94, 0.6)?,
+                        1. * s,
+                        None,
+                    );
+                    self.drawer_text(
+                        &format!("{name}|"),
+                        [f[0] + 10. * s, f[1], f[2] - 10. * s, f[3]],
+                        13. * s,
+                        true,
+                        Align::Center,
+                        &brush(0.94, 1.)?,
+                        false,
+                    )?;
                 } else {
-                    self.wallpaper_titles
-                        .get(mid.index)
-                        .cloned()
-                        .unwrap_or_default()
-                };
-                let r = mid.rect;
-                self.drawer_text(
-                    &title,
-                    [
-                        r[0] - 60. * s,
-                        r[3] + 8. * s,
-                        r[2] + 60. * s,
-                        r[3] + 30. * s,
-                    ],
-                    13. * s,
-                    true,
-                    Align::Center,
-                    &brush(0.94, (mid.emphasis - 0.5) * 2.)?,
-                    false,
-                )?;
+                    let title = match entry {
+                        None => "Add a wallpaper".to_owned(),
+                        Some(e) => self.wallpaper_titles.get(e).cloned().unwrap_or_default(),
+                    };
+                    self.drawer_text(
+                        &title,
+                        line,
+                        13. * s,
+                        true,
+                        Align::Center,
+                        &brush(0.94, (mid.emphasis - 0.5) * 2.)?,
+                        false,
+                    )?;
+                }
             }
             let footer = [
                 b[0] + 24. * s,
@@ -154,7 +170,11 @@ impl Renderer {
                     false,
                 )?,
                 _ => self.drawer_text(
-                    "Drag, scroll or use ← → to browse · Enter or click the middle card to apply",
+                    if picker.renaming.is_some() {
+                        "Type a name · Enter to save · Esc to cancel · empty restores the default"
+                    } else {
+                        "Drag, scroll or use ← → to browse · the middle wallpaper is applied · click its name or F2 to rename"
+                    },
                     footer,
                     12. * s,
                     false,

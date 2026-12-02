@@ -27,6 +27,8 @@ pub const LINK_LIMIT: usize = 512;
 /// Thumbnail size (16:9), decoded cover-cropped.
 pub const THUMB_W: u32 = 320;
 pub const THUMB_H: u32 = 180;
+/// Longest custom wallpaper name, in characters.
+pub const NAME_LIMIT: usize = 80;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Card {
@@ -38,7 +40,10 @@ pub struct Card {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Activate {
     Add,
+    /// Apply wallpaper entry `n` (an index into the library, not a card).
     Apply(usize),
+    /// Edit the name of wallpaper entry `n`.
+    Rename(usize),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddTarget {
@@ -73,10 +78,43 @@ pub struct PickerView {
     pub cards: Vec<Card>,
     /// Index of the "+" card (always the last).
     pub plus: usize,
+    /// A second "+" card sits first (the row is wider than the panel).
+    pub leading: bool,
     pub selected: usize,
     pub adding: Option<AddView>,
+    /// The middle card's name while it is being edited.
+    pub renaming: Option<String>,
     /// The final panel the cards are laid out in (pixels).
     pub panel: [f32; 4],
+}
+
+impl PickerView {
+    /// The library entry shown by card `index`, or None for a "+" card.
+    pub fn entry(&self, index: usize) -> Option<usize> {
+        entry(index, self.plus + 1, self.leading)
+    }
+}
+
+fn entry(index: usize, count: usize, leading: bool) -> Option<usize> {
+    if index + 1 >= count || (leading && index == 0) {
+        None
+    } else {
+        Some(index - leading as usize)
+    }
+}
+/// The middle card's name line, under the card (click it to rename).
+pub fn title_rect(card: [f32; 4], scale: f32) -> [f32; 4] {
+    [
+        card[0] - 60. * scale,
+        card[3] + 8. * scale,
+        card[2] + 60. * scale,
+        card[3] + 30. * scale,
+    ]
+}
+/// Whether the row of `entries` wallpapers plus one "+" card is wider than
+/// `panel`, so a second "+" card goes first.
+pub fn needs_both(entries: usize, panel: [f32; 4], scale: f32) -> bool {
+    (entries + 1) as f32 * PITCH * scale * fit(panel, scale) > panel[2] - panel[0]
 }
 
 fn contains(r: [f32; 4], x: f32, y: f32) -> bool {
@@ -96,6 +134,10 @@ pub struct Picker {
     wheel_remainder: i32,
     pitch_fit: f32,
     pub adding: Option<AddSheet>,
+    /// A "+" card also sits first; card indices are shifted by one.
+    leading: bool,
+    /// Name being edited for the selected wallpaper.
+    pub renaming: Option<String>,
 }
 impl Default for Picker {
     fn default() -> Self {
@@ -106,6 +148,8 @@ impl Default for Picker {
             wheel_remainder: 0,
             pitch_fit: 1.,
             adding: None,
+            leading: false,
+            renaming: None,
         }
     }
 }
@@ -129,12 +173,54 @@ impl Picker {
         self.selected = index.min(count.saturating_sub(1));
         self.position = Ease::new(self.selected as f32, SETTLE_SECONDS);
     }
-    pub fn activate(&self, count: usize) -> Activate {
-        if self.selected + 1 >= count {
-            Activate::Add
-        } else {
-            Activate::Apply(self.selected)
+    pub fn leading(&self) -> bool {
+        self.leading
+    }
+    /// The library entry for card `index` of `count`, None for a "+" card.
+    pub fn entry(&self, index: usize, count: usize) -> Option<usize> {
+        entry(index, count, self.leading)
+    }
+    /// The card that shows library entry `entry`.
+    pub fn card(&self, entry: usize) -> usize {
+        entry + self.leading as usize
+    }
+    /// Add or remove the leading "+" card. The selection and the row shift
+    /// with it, so the same wallpaper stays in the middle.
+    pub fn set_leading(&mut self, on: bool) {
+        if on == self.leading {
+            return;
         }
+        self.leading = on;
+        let shift = |v: f32| if on { v + 1. } else { (v - 1.).max(0.) };
+        let active = self.position.active();
+        let value = shift(self.position.value);
+        self.selected = if on {
+            self.selected + 1
+        } else {
+            self.selected.saturating_sub(1)
+        };
+        self.position = Ease::new(value, SETTLE_SECONDS);
+        if active || value != self.selected as f32 {
+            self.position.target(self.selected as f32);
+        }
+        if let Some(drag) = &mut self.drag {
+            drag.from = shift(drag.from);
+        }
+    }
+    pub fn activate(&self, count: usize) -> Activate {
+        match self.entry(self.selected, count) {
+            Some(entry) => Activate::Apply(entry),
+            None => Activate::Add,
+        }
+    }
+    /// The wallpaper the row has come to rest on: not dragging, not easing,
+    /// and the middle card is a wallpaper (not a "+").
+    pub fn settled(&self, count: usize) -> Option<usize> {
+        (self.drag.is_none()
+            && !self.position.active()
+            && self.position.value == self.selected as f32)
+            .then(|| self.entry(self.selected, count))
+            .flatten()
     }
     pub fn advance(&mut self, dt: f64) -> bool {
         if self.drag.is_some() {
@@ -150,6 +236,7 @@ impl Picker {
             0x24 => self.select(0, count),
             0x23 => self.select(count, count),
             0x0d => return Some(self.activate(count)),
+            0x71 => return self.entry(self.selected, count).map(Activate::Rename),
             _ => {}
         }
         None
@@ -210,11 +297,16 @@ impl Picker {
             self.select(nearest, count);
             return None;
         }
-        let hit = self
-            .cards(panel, count, scale)
-            .into_iter()
-            .rev()
-            .find(|c| contains(c.rect, x, y))?;
+        let cards = self.cards(panel, count, scale);
+        if let Some(mid) = cards
+            .last()
+            .filter(|c| c.index == self.selected && c.emphasis > 0.5)
+            && contains(title_rect(mid.rect, scale), x, y)
+            && let Some(entry) = self.entry(self.selected, count)
+        {
+            return Some(Activate::Rename(entry));
+        }
+        let hit = cards.into_iter().rev().find(|c| contains(c.rect, x, y))?;
         if hit.index == self.selected {
             Some(self.activate(count))
         } else {
@@ -254,6 +346,8 @@ impl Picker {
         PickerView {
             cards: self.cards(panel, count, scale),
             plus: count.saturating_sub(1),
+            leading: self.leading,
+            renaming: self.renaming.clone(),
             selected: self.selected,
             panel,
             adding: self.adding.as_ref().map(|a| AddView {
@@ -547,6 +641,118 @@ mod tests {
                 assert!(l.sheet[0] >= pn[0] && l.sheet[2] <= pn[2]);
                 assert_eq!(add_hit(&l, l.sheet[0] - 1., l.sheet[1] - 1.), None);
             }
+        }
+    }
+    #[test]
+    fn both_side_add_appears_when_the_row_is_wider_than_the_panel() {
+        for s in SCALES {
+            let pn = panel(s);
+            assert!(!needs_both(0, pn, s));
+            assert!(!needs_both(3, pn, s));
+            assert!(needs_both(40, pn, s));
+            let k = fit(pn, s);
+            let fits = ((pn[2] - pn[0]) / (PITCH * s * k)) as usize;
+            assert!(!needs_both(fits - 1, pn, s) && needs_both(fits, pn, s));
+            // 6 wallpapers, both "+" cards: [+, 0..6, +].
+            let mut p = Picker::default();
+            p.snap(2, 7);
+            p.set_leading(true);
+            let count = 8;
+            assert!(p.leading());
+            assert_eq!(p.selected, 3, "same wallpaper stays selected");
+            assert_eq!(p.position(), 3.);
+            assert!(!p.active());
+            assert_eq!(p.entry(0, count), None);
+            assert_eq!(p.entry(7, count), None);
+            for e in 0..6 {
+                assert_eq!(p.entry(p.card(e), count), Some(e));
+            }
+            assert_eq!(p.activate(count), Activate::Apply(2));
+            p.key(0x24, count);
+            assert_eq!(p.activate(count), Activate::Add);
+            p.key(0x23, count);
+            assert_eq!(p.activate(count), Activate::Add);
+            let v = p.view(pn, count, s);
+            assert!(v.leading && v.entry(0).is_none() && v.entry(7).is_none());
+            assert_eq!(v.entry(1), Some(0));
+            // Off again: the selection shifts back.
+            p.snap(4, count);
+            p.set_leading(false);
+            assert_eq!(p.selected, 3);
+            assert_eq!(p.activate(7), Activate::Apply(3));
+            // Mid-ease toggling keeps easing onto the same wallpaper.
+            p.select(1, 7);
+            p.advance(0.05);
+            p.set_leading(true);
+            assert!(p.active());
+            while p.advance(1. / 60.) {}
+            assert_eq!(p.settled(8), Some(1));
+        }
+    }
+    #[test]
+    fn settled_reports_only_where_the_row_comes_to_rest() {
+        let s = 1.;
+        let pn = panel(s);
+        let count = 6; // 5 wallpapers and "+"
+        let mut p = Picker::default();
+        assert_eq!(p.settled(count), Some(0));
+        p.select(1, count);
+        assert_eq!(p.settled(count), None, "easing");
+        while p.advance(1. / 60.) {
+            assert_eq!(p.settled(count), None);
+        }
+        assert_eq!(p.settled(count), Some(1));
+        // Three quick arrows: nothing until the row stops, then the last.
+        let mut seen = vec![];
+        for _ in 0..3 {
+            p.key(0x27, count);
+            p.advance(0.03);
+            seen.extend(p.settled(count));
+        }
+        while p.advance(1. / 60.) {
+            seen.extend(p.settled(count));
+        }
+        assert!(seen.is_empty());
+        assert_eq!(p.settled(count), Some(4));
+        // The "+" card never settles as a wallpaper.
+        p.key(0x27, count);
+        while p.advance(1. / 60.) {}
+        assert_eq!(p.settled(count), None);
+        // Dragging: nothing while held, the nearest card after release.
+        p.snap(1, count);
+        p.press(500.);
+        p.drag_to(500. - PITCH * fit(pn, s) * 1.2, count, s);
+        assert_eq!(p.settled(count), None);
+        p.release(0., 0., pn, count, s);
+        assert_eq!(p.settled(count), None);
+        while p.advance(1. / 60.) {}
+        assert_eq!(p.settled(count), Some(2));
+    }
+    #[test]
+    fn clicking_the_middle_name_or_f2_renames_wallpapers_only() {
+        for s in SCALES {
+            let pn = panel(s);
+            let mut p = Picker::default();
+            p.snap(2, 5);
+            let mid = middle(&p, pn, 5, s);
+            let t = title_rect(mid.rect, s);
+            let (x, y) = ((t[0] + t[2]) / 2., (t[1] + t[3]) / 2.);
+            p.press(x);
+            assert_eq!(p.release(x, y, pn, 5, s), Some(Activate::Rename(2)));
+            assert_eq!(p.key(0x71, 5), Some(Activate::Rename(2)));
+            // With a leading "+", the entry (not the card) is reported.
+            p.set_leading(true);
+            assert_eq!(p.key(0x71, 6), Some(Activate::Rename(2)));
+            p.set_leading(false);
+            // On a "+" card the name line does nothing.
+            p.snap(4, 5);
+            let mid = middle(&p, pn, 5, s);
+            let t = title_rect(mid.rect, s);
+            let (x, y) = ((t[0] + t[2]) / 2., (t[1] + t[3]) / 2.);
+            p.press(x);
+            assert_eq!(p.release(x, y, pn, 5, s), None);
+            assert_eq!(p.selected, 4);
+            assert_eq!(p.key(0x71, 5), None);
         }
     }
     #[test]

@@ -1,3 +1,22 @@
+# Current checkpoint: wallpaper picker, both-side add, names, switch on selection — 2026-12-02
+
+Branch `main`. Last completed step: the slice is implemented and all frozen gates pass (WALLPAPER_PICKER.md, "Result: add on both sides…"). Committed. Next step: owner check. No further slice is authorized.
+
+Open owner-run checks:
+1. Cycle with ← → or the wheel. Each wallpaper the row stops on is applied, with no Enter needed. Cycling fast applies only where you stop.
+2. With enough wallpapers to fill the screen, there is a "+" at both ends.
+3. Click the middle wallpaper's name, or press F2. Type a name and press Enter; Esc cancels; an empty name restores the default.
+4. Engine ↔ local switching still works while cycling.
+
+Release: target/picker-auto-release/release/Awl-Rust-Dev.exe, SHA-256 BE1AE9039BB2CB2869D28F553F46ABC979D561F40AC41DE04110C3AE6FB13F08.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\picker-auto-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/picker-auto-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: wallpaper picker repair — 2026-12-02
 
 Branch `main`. Last completed step: the local → Engine fallback and the one-third panel are implemented. Gates pass, with one gate defect reported (a 2160 DIP screen is capped at 440, WALLPAPER_PICKER.md "Repair result"). Committed. Next step: owner check. No further slice is authorized.

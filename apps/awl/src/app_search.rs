@@ -50,6 +50,10 @@ pub struct Search {
     pub(crate) library: Library,
     pickers: Vec<Picker>,
     add_pressed: Vec<Option<Option<AddTarget>>>,
+    /// Per monitor: the wallpaper entry applied last, and one whose apply
+    /// failed (not retried until the row settles somewhere else).
+    applied: Vec<Option<usize>>,
+    failed: Vec<Option<usize>>,
     pub(crate) backend: Box<dyn Backend>,
 }
 /// Backend for builds without the shell (tests): never touches the desktop.
@@ -229,21 +233,29 @@ mod tests {
         assert!(before == search.preferences);
         assert!(!search.hidden_view[0]);
     }
+    type Calls = std::rc::Rc<std::cell::RefCell<Vec<(String, std::path::PathBuf, usize)>>>;
+    struct Recorder(Calls);
+    impl Backend for Recorder {
+        fn engine(&mut self, p: &std::path::Path, m: usize) -> Result<(), String> {
+            self.0.borrow_mut().push(("engine".into(), p.to_owned(), m));
+            Ok(())
+        }
+        fn local(&mut self, p: &std::path::Path, m: usize) -> Result<(), String> {
+            self.0.borrow_mut().push(("local".into(), p.to_owned(), m));
+            Ok(())
+        }
+    }
+    /// Let the row come to rest, checking nothing applies while it moves.
+    fn settle(search: &mut Search) -> bool {
+        while search.pickers[0].advance(1. / 60.) {
+            assert!(!search.auto_apply(0), "nothing applies while moving");
+        }
+        search.auto_apply(0)
+    }
     #[test]
     fn wallpaper_command_opens_picker_adds_links_and_applies_through_backend() {
         use super::super::wallpaper_library::{self as lib, tests as fx};
-        use std::{cell::RefCell, path::PathBuf, rc::Rc};
-        struct Recorder(Rc<RefCell<Vec<(String, PathBuf, usize)>>>);
-        impl Backend for Recorder {
-            fn engine(&mut self, p: &std::path::Path, m: usize) -> Result<(), String> {
-                self.0.borrow_mut().push(("engine".into(), p.to_owned(), m));
-                Ok(())
-            }
-            fn local(&mut self, p: &std::path::Path, m: usize) -> Result<(), String> {
-                self.0.borrow_mut().push(("local".into(), p.to_owned(), m));
-                Ok(())
-            }
-        }
+        use std::{cell::RefCell, rc::Rc};
         let dir = fx::fixture("controller");
         let steam = fx::steam(&dir, 42);
         let store = dir.join("wallpapers.json");
@@ -287,14 +299,17 @@ mod tests {
         search.picker_key(0, 0x0d, false, &[]);
         assert_eq!(search.states[0].error.as_deref(), Some(lib::NOT_SUBSCRIBED));
         assert!(calls.borrow().is_empty() && search.states[0].open);
-        // Subscribed: one engine call with its project; search closes.
+        // Subscribed: one engine call with its project; search stays open.
         search.picker_key(0, 0x25, false, &[]);
         search.picker_key(0, 0x0d, false, &[]);
         assert_eq!(calls.borrow().len(), 1);
         assert!(calls.borrow()[0].1.ends_with("42/project.json"));
-        assert!(!search.states[0].open);
+        assert!(search.states[0].open && search.states[0].error.is_none());
+        // Settling there afterwards does not apply it again.
+        assert!(!settle(&mut search));
+        assert_eq!(calls.borrow().len(), 1);
         // Backspace returns to the command list; Esc closes search.
-        search.states[0].show();
+        search.states[0].query.clear();
         search.states[0].text(">wall");
         search.action(0, Action::Command(3), &[]);
         search.picker_key(0, 0x08, false, &[]);
@@ -305,6 +320,100 @@ mod tests {
         search.action(0, Action::Command(3), &[]);
         search.picker_key(0, 0x1b, false, &[]);
         assert!(!search.states[0].open);
+    }
+    #[test]
+    fn wallpapers_switch_when_the_row_settles_and_names_can_be_edited() {
+        use super::super::wallpaper_library::{self as lib, Source, tests as fx};
+        use std::{cell::RefCell, rc::Rc};
+        let dir = fx::fixture("auto-apply");
+        let steam = fx::steam(&dir, 42);
+        fx::steam(&dir, 44);
+        let image = dir.join("generated.png");
+        std::fs::write(&image, b"generated").unwrap();
+        let store = dir.join("wallpapers.json");
+        lib::save_list(
+            &store,
+            &lib::List {
+                entries: vec![
+                    Source::Workshop(42),
+                    Source::Workshop(44),
+                    Source::Local(image.clone()),
+                    Source::Workshop(43),
+                ],
+                names: vec![None; 4],
+                current: Some(1),
+            },
+        )
+        .unwrap();
+        let calls: Calls = Rc::new(RefCell::new(Vec::new()));
+        let mut search = Search::new(1, false).unwrap();
+        search.library = Library::new(Some(store.clone()), vec![steam], false);
+        search.backend = Box::new(Recorder(calls.clone()));
+        search.states[0].show();
+        search.states[0].text(">wall");
+        search.action(0, Action::Command(3), &[]);
+        // Opening selects the wallpaper applied last, without a call.
+        assert_eq!(search.pickers[0].selected, 1);
+        assert!(!settle(&mut search));
+        assert!(calls.borrow().is_empty());
+        // One arrow, then rest: exactly one call, for the new wallpaper.
+        search.picker_key(0, 0x27, false, &[]);
+        assert!(calls.borrow().is_empty(), "nothing before it settles");
+        assert!(settle(&mut search));
+        assert_eq!(*calls.borrow(), vec![("local".into(), image.clone(), 0)]);
+        assert!(search.states[0].open);
+        assert_eq!(lib::load_list(&store).unwrap().current, Some(2));
+        // Three quick arrows, then rest: one call, for the final one.
+        for key in [0x25, 0x25, 0x25] {
+            search.picker_key(0, key, false, &[]);
+            search.pickers[0].advance(0.03);
+            assert!(!search.auto_apply(0));
+        }
+        assert!(settle(&mut search));
+        assert_eq!(calls.borrow().len(), 2);
+        assert!(calls.borrow()[1].1.ends_with("42/project.json"));
+        // Landing on "+" makes no call.
+        search.picker_key(0, 0x23, false, &[]);
+        assert!(!settle(&mut search));
+        assert_eq!(calls.borrow().len(), 2);
+        // Not subscribed: an error and no call, and no retry while it stays.
+        search.picker_key(0, 0x25, false, &[]);
+        assert!(settle(&mut search));
+        assert_eq!(search.states[0].error.as_deref(), Some(lib::NOT_SUBSCRIBED));
+        assert!(!search.auto_apply(0) && !settle(&mut search));
+        assert_eq!(calls.borrow().len(), 2);
+        // Rename the local wallpaper: F2, type, Enter.
+        search.picker_key(0, 0x25, false, &[]);
+        assert!(settle(&mut search));
+        assert_eq!(calls.borrow().len(), 3);
+        assert!(search.states[0].error.is_none());
+        search.picker_key(0, 0x71, false, &[]);
+        assert_eq!(search.pickers[0].renaming.as_deref(), Some("generated"));
+        search.picker_key(0, 0x08, true, &[]);
+        search.picker_text(0, "Beach");
+        // Arrows while typing do not move the row.
+        search.picker_key(0, 0x27, false, &[]);
+        assert_eq!(search.pickers[0].selected, 2);
+        search.picker_key(0, 0x0d, false, &[]);
+        assert!(search.pickers[0].renaming.is_none());
+        assert_eq!(search.library.titles[2], "Beach");
+        assert_eq!(
+            lib::load_list(&store).unwrap().names[2].as_deref(),
+            Some("Beach")
+        );
+        // Esc cancels an edit.
+        search.picker_key(0, 0x71, false, &[]);
+        search.picker_text(0, " more");
+        search.picker_key(0, 0x1b, false, &[]);
+        assert!(search.pickers[0].renaming.is_none() && search.states[0].open);
+        assert_eq!(search.library.titles[2], "Beach");
+        assert_eq!(calls.borrow().len(), 3, "renaming never applies");
+        // Reopening starts on the wallpaper applied last.
+        search.states[0].set_picker(false);
+        search.action(0, Action::Command(3), &[]);
+        assert_eq!(search.pickers[0].selected, 2);
+        assert!(!settle(&mut search));
+        assert_eq!(calls.borrow().len(), 3);
     }
     #[test]
     fn favorite_hide_restore_and_failed_save_preserve_choices() {
@@ -422,8 +531,10 @@ impl Search {
             ),
             pickers: (0..count).map(|_| Picker::default()).collect(),
             add_pressed: vec![None; count],
+            applied: vec![None; count],
+            failed: vec![None; count],
             backend: if enabled {
-                Box::new(library::Desktop)
+                Box::new(library::Desktop::default())
             } else {
                 Box::new(Unavailable)
             },
@@ -693,10 +804,74 @@ impl Search {
             self.pickers[i] = Picker::default();
             self.add_pressed[i] = None;
             self.pressed[i] = None;
+            self.failed[i] = None;
+            // Open on the wallpaper applied last, without applying it again.
+            let count = self.library.count();
+            let current = self.applied[i]
+                .or(self.library.current)
+                .filter(|e| *e < count);
+            self.applied[i] = current;
+            if let Some(entry) = current {
+                let card = self.pickers[i].card(entry);
+                let cards = self.cards(i);
+                self.pickers[i].snap(card, cards);
+            }
         }
     }
-    fn picker_count(&self) -> usize {
-        self.library.count() + 1
+    /// Cards in the row: the wallpapers, "+" at the end, and a second "+"
+    /// first once the row is wider than the screen.
+    fn cards(&self, i: usize) -> usize {
+        self.library.count() + 1 + self.pickers[i].leading() as usize
+    }
+    /// Apply the wallpaper the row has come to rest on, once
+    /// (WALLPAPER_PICKER.md "switch on selection"). Returns true on a change.
+    pub(crate) fn auto_apply(&mut self, i: usize) -> bool {
+        if self.pickers[i].renaming.is_some() || self.pickers[i].adding.is_some() {
+            return false;
+        }
+        let Some(entry) = self.pickers[i].settled(self.cards(i)) else {
+            return false;
+        };
+        if self.applied[i] == Some(entry) {
+            self.failed[i] = None;
+            return false;
+        }
+        if self.failed[i] == Some(entry) {
+            return false;
+        }
+        self.apply(i, entry);
+        true
+    }
+    fn apply(&mut self, i: usize, entry: usize) {
+        match self.library.apply(entry, i, self.backend.as_mut()) {
+            Ok(()) => {
+                self.applied[i] = Some(entry);
+                self.failed[i] = None;
+                self.library.set_current(entry);
+                self.states[i].error = None;
+            }
+            Err(e) => {
+                self.failed[i] = Some(entry);
+                self.states[i].error = Some(e);
+            }
+        }
+    }
+    fn start_rename(&mut self, i: usize, entry: usize) {
+        self.pickers[i].renaming = Some(self.library.display_name(entry));
+        self.states[i].error = None;
+    }
+    /// Save the name being edited (an empty name restores the default).
+    fn finish_rename(&mut self, i: usize) {
+        let Some(name) = self.pickers[i].renaming.take() else {
+            return;
+        };
+        let cards = self.cards(i);
+        let Some(entry) = self.pickers[i].entry(self.pickers[i].selected, cards) else {
+            return;
+        };
+        if let Err(e) = self.library.rename(entry, &name) {
+            self.states[i].error = Some(e);
+        }
     }
     /// The section's span for the border field this frame.
     pub fn span(&self, i: usize, w: f64, h: f64) -> (f64, f64) {
@@ -708,18 +883,23 @@ impl Search {
                 self.pickers[i].adding = Some(AddSheet::default());
                 self.states[i].error = None;
             }
-            Activate::Apply(index) => match self.library.apply(index, i, self.backend.as_mut()) {
-                Ok(()) => self.close(),
-                Err(e) => self.states[i].error = Some(e),
-            },
+            // The middle card is applied when the row settles; Enter or a
+            // click on it only retries one that failed.
+            Activate::Apply(entry) => {
+                if self.applied[i] != Some(entry) {
+                    self.apply(i, entry);
+                }
+            }
+            Activate::Rename(entry) => self.start_rename(i, entry),
         }
     }
     fn added(&mut self, i: usize, result: Result<usize, String>) {
         match result {
             Ok(index) => {
                 self.pickers[i].adding = None;
-                let count = self.picker_count();
-                self.pickers[i].select(index, count);
+                let card = self.pickers[i].card(index);
+                let count = self.cards(i);
+                self.pickers[i].select(card, count);
             }
             Err(e) => {
                 if let Some(sheet) = &mut self.pickers[i].adding {
@@ -755,6 +935,14 @@ impl Search {
         }
     }
     fn picker_text(&mut self, i: usize, text: &str) {
+        if let Some(name) = &mut self.pickers[i].renaming {
+            for c in text.chars().filter(|c| !c.is_control()) {
+                if name.chars().count() < picker::NAME_LIMIT {
+                    name.push(c);
+                }
+            }
+            return;
+        }
         if let Some(sheet) = &mut self.pickers[i].adding {
             for c in text.chars().filter(|c| !c.is_control()) {
                 if sheet.link.chars().count() < picker::LINK_LIMIT {
@@ -790,11 +978,30 @@ impl Search {
             }
             return;
         }
+        if let Some(name) = &mut self.pickers[i].renaming {
+            match key {
+                0x1b => self.pickers[i].renaming = None,
+                0x0d => self.finish_rename(i),
+                0x08 if ctrl => name.clear(),
+                0x08 => {
+                    name.pop();
+                }
+                0x56 if ctrl => {
+                    if let Some(text) = overlays.get(i).and_then(|o| {
+                        awl_platform::wallpaper_set::clipboard_text(o.hwnd, picker::NAME_LIMIT)
+                    }) {
+                        self.picker_text(i, text.trim());
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
         match key {
             0x1b => self.close(),
             0x08 => self.states[i].set_picker(false),
             _ => {
-                let count = self.picker_count();
+                let count = self.cards(i);
                 if let Some(activate) = self.pickers[i].key(key, count) {
                     self.activate(i, activate);
                 }
@@ -811,7 +1018,11 @@ impl Search {
         overlays: &[Overlay],
     ) {
         let scale = overlays.get(i).map_or(1., |o| o.dpi as f32 / 96.);
-        let count = self.picker_count();
+        let count = self.cards(i);
+        if matches!(kind, Kind::Down) {
+            // Pressing anywhere saves a name being edited.
+            self.finish_rename(i);
+        }
         if self.pickers[i].adding.is_some() {
             let layout = picker::add_layout(bounds, scale);
             match kind {
@@ -980,7 +1191,8 @@ impl Search {
                                 if app_search::contains(view.bounds, x as f32, y as f32)
                                     && self.pickers[i].adding.is_none()
                                 {
-                                    let count = self.picker_count();
+                                    self.finish_rename(i);
+                                    let count = self.cards(i);
                                     self.pickers[i].wheel(delta, count);
                                     changed = true;
                                 }
@@ -1249,14 +1461,18 @@ impl Search {
             active |= self.row_motion[i].update(v, dt);
             if picking {
                 active |= self.pickers[i].advance(dt);
-                let panel = app_search::picker_panel(
-                    b.width as f32 / scale,
-                    b.height as f32 / scale,
-                    scale,
-                    self.states[i].wide.value,
-                );
+                let (w, h) = (b.width as f32 / scale, b.height as f32 / scale);
+                // Decided on the full-width panel, so it does not flip while
+                // the section widens.
+                let full = app_search::picker_panel(w, h, scale, 1.);
+                self.pickers[i].set_leading(picker::needs_both(self.library.count(), full, scale));
+                active |= self.pickers[i].active();
+                if self.auto_apply(i) {
+                    v.error = self.states[i].error.clone();
+                }
+                let panel = app_search::picker_panel(w, h, scale, self.states[i].wide.value);
                 self.pickers[i].set_fit(picker::fit(panel, scale));
-                v.picker = Some(self.pickers[i].view(panel, self.picker_count(), scale));
+                v.picker = Some(self.pickers[i].view(panel, self.cards(i), scale));
             }
         } else {
             self.row_motion[i] = RowMotion::default();

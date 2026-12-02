@@ -467,10 +467,13 @@ fn app_search_native_growth_idle_preview() {
     wide.set_picker(true);
     let mut picker = Picker::default();
     picker.snap(1, 4);
+    let mut count = 4;
     for (step, name) in [
         (0.06, "picker-widening"),
         (1., "picker"),
         (0., "picker-add"),
+        (0., "picker-both"),
+        (0., "picker-rename"),
     ] {
         wide.wide.advance(step);
         if name == "picker-add" {
@@ -479,9 +482,40 @@ fn app_search_native_growth_idle_preview() {
                 error: None,
             });
         }
+        if name == "picker-both" {
+            // Seven wallpapers overflow the row: a "+" at both ends.
+            let colors = [
+                ([230, 150, 70], [120, 40, 90]),
+                ([40, 120, 200], [20, 200, 160]),
+                ([90, 60, 160], [230, 120, 160]),
+                ([30, 90, 60], [200, 220, 120]),
+                ([200, 60, 60], [250, 200, 90]),
+                ([20, 40, 80], [90, 150, 230]),
+                ([120, 120, 120], [230, 230, 230]),
+            ];
+            renderer.wallpaper_titles = std::sync::Arc::new(
+                (1..=7)
+                    .map(|n| format!("Generated wallpaper {n}"))
+                    .collect(),
+            );
+            renderer.wallpaper_thumbs =
+                std::sync::Arc::new(colors.iter().map(|(a, c)| gradient(*a, *c)).collect());
+            let full = search::picker_panel(800., 600., 1., 1.);
+            assert!(awl_core::wallpaper_picker::needs_both(7, full, 1.));
+            assert!(!awl_core::wallpaper_picker::needs_both(2, full, 1.));
+            picker = Picker::default();
+            picker.set_leading(true);
+            count = 9;
+            picker.snap(2, count);
+            let v = picker.view(full, count, 1.);
+            assert!(v.entry(0).is_none() && v.entry(8).is_none() && v.entry(2) == Some(1));
+        }
+        if name == "picker-rename" {
+            picker.renaming = Some("Evening dunes".into());
+        }
         let mut view = wide.view(800., 600., 1., &[], false).unwrap();
         let panel = search::picker_panel(800., 600., 1., wide.wide.value);
-        view.picker = Some(picker.view(panel, 4, 1.));
+        view.picker = Some(picker.view(panel, count, 1.));
         let mut section = search::section(800., 600.);
         (section.from, section.to) = search::span(800., 600., wide.wide.value);
         let field = BorderField::new(800., 600., awl_core::BorderSpec::default())
@@ -543,6 +577,6 @@ fn app_search_native_growth_idle_preview() {
     assert!(renderer.app_search.is_none());
     assert_eq!(renderer.scene_rebuilds, rebuilds);
     assert_eq!(renderer.empty_content_commits, 0);
-    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=18");
+    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=20");
     renderer.release_scene(scene);
 }

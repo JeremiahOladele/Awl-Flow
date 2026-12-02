@@ -1606,3 +1606,11 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - The picker panel is one third of the screen height. Cards scale to fit, and the add sheet is a single compact row.
 - Gates pass (WALLPAPER_PICKER.md "Repair result"). One gate defect is reported: the 2160 DIP height is capped at 440.
 - Release SHA-256 AF1041809DE193E9CF819D87C0AA65EFE9DBE14931FDC9C610E74B16A7A27E8D.
+
+## Wallpaper picker: both-side add, names, switch on selection — 2026-12-02
+
+- A second "+" card appears at the start once the wallpapers fill the screen width.
+- The middle wallpaper is applied when the row comes to rest (the 0.22 s settle ease is the debounce), so there's no need for Enter. Search stays open. A failed apply isn't retried until the row moves to a different wallpaper.
+- Desktop applies run through a latest-wins worker queue.
+- Custom names: click the name or press F2. They are saved with the list, together with the last applied wallpaper.
+- All gates pass (WALLPAPER_PICKER.md, "Result: add on both sides…"). Release SHA-256 BE1AE9039BB2CB2869D28F553F46ABC979D561F40AC41DE04110C3AE6FB13F08.

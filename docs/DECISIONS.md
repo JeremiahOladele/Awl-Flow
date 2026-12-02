@@ -1705,3 +1705,7 @@ Reason: the owner saw wallpaper frost over a maximized app. Diagnosis showed GDI
 ## 2026-12-02: drawer gear at the bottom right
 
 Reason: owner request.
+
+## 2026-12-02: app search command mode via a `>` prefix
+
+Reason: owner request. Commands live in `awl_core::app_search::COMMANDS` and reuse the app-row layout and ranking. Rows index the command list while the query starts with `>`. Row motion resets when the mode flips, so rows never animate between unrelated lists. Each command's action is an empty stub until its own slice. The fourth command is named "Converter" (the owner said "conversion"); a rename is a one-line change.

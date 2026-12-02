@@ -393,9 +393,54 @@ pub fn display_name(name: &str) -> String {
         format!("{}...", name.chars().take(NAME_LIMIT).collect::<String>())
     }
 }
+/// Command mode (APP_SEARCH_COMMANDS.md): a query starting with this
+/// character lists commands instead of apps.
+pub const COMMAND_PREFIX: char = '>';
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Calculator,
+    Compressor,
+    Converter,
+    Wallpaper,
+}
+pub const COMMANDS: [Command; 4] = [
+    Command::Calculator,
+    Command::Compressor,
+    Command::Converter,
+    Command::Wallpaper,
+];
+impl Command {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Calculator => "Calculator",
+            Self::Compressor => "Compressor",
+            Self::Converter => "Converter",
+            Self::Wallpaper => "Wallpaper",
+        }
+    }
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Calculator => "Type a sum and get the answer",
+            Self::Compressor => "Shrink images and files to a smaller size",
+            Self::Converter => "Convert units, currencies and file formats",
+            Self::Wallpaper => "Change your desktop background",
+        }
+    }
+}
+/// The command filter when `query` is in command mode, else None.
+pub fn command_filter(query: &str) -> Option<&str> {
+    query.strip_prefix(COMMAND_PREFIX)
+}
+/// Command indices into `COMMANDS` matching `filter`, ranked like apps.
+pub fn rank_commands(filter: &str) -> Vec<usize> {
+    let names: Vec<String> = COMMANDS.iter().map(|c| c.name().to_owned()).collect();
+    rank(&names, filter)
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Launch(usize),
+    /// Run `COMMANDS[i]` (command mode only).
+    Command(usize),
     Favorite(usize),
     Hide(usize),
     HiddenView,
@@ -632,6 +677,8 @@ pub struct View {
     pub loading: bool,
     pub error: Option<String>,
     pub catalog_revision: u64,
+    /// Command mode: rows index `COMMANDS`, no favorite/hide buttons.
+    pub commands: bool,
 }
 impl View {
     pub fn hidden_button(&self) -> [f32; 4] {
@@ -644,12 +691,15 @@ impl View {
         ]
     }
     pub fn action(&self, x: f32, y: f32) -> Option<Action> {
-        if contains(self.hidden_button(), x, y) {
+        if !self.commands && contains(self.hidden_button(), x, y) {
             return Some(Action::HiddenView);
         }
         self.rows.iter().find_map(|(i, r)| {
             if !contains(*r, x, y) {
                 return None;
+            }
+            if self.commands {
+                return Some(Action::Command(*i));
             }
             let b = buttons(*r, self.scale);
             Some(if contains(b[0], x, y) {
@@ -825,6 +875,7 @@ impl State {
             loading,
             error: self.error.clone(),
             catalog_revision: 0,
+            commands: command_filter(&self.query).is_some(),
         })
     }
 }
@@ -1143,6 +1194,62 @@ mod tests {
             let (x, y) = center(view.hidden_button());
             assert_eq!(view.action(x, y), Some(Action::HiddenView));
             assert!((r[3] - r[1] - ROW_HEIGHT * scale).abs() < 0.001);
+        }
+    }
+    #[test]
+    fn command_mode_lists_filters_and_targets_commands() {
+        assert_eq!(command_filter(">con"), Some("con"));
+        assert_eq!(command_filter("con"), None);
+        assert_eq!(command_filter(" >con"), None);
+        assert_eq!(rank_commands(""), vec![0, 1, 2, 3]);
+        assert_eq!(
+            rank_commands("")
+                .iter()
+                .map(|i| COMMANDS[*i])
+                .collect::<Vec<_>>(),
+            [
+                Command::Calculator,
+                Command::Compressor,
+                Command::Converter,
+                Command::Wallpaper
+            ]
+        );
+        assert_eq!(rank_commands("con"), vec![2]);
+        assert_eq!(rank_commands("CON"), vec![2]);
+        assert_eq!(rank_commands(" c"), vec![0, 1, 2]);
+        assert!(rank_commands("zzz").is_empty());
+        for c in COMMANDS {
+            assert!(!c.name().is_empty() && !c.description().is_empty());
+        }
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut state = State::default();
+            state.show();
+            state.growth.advance(1.);
+            state.text("generated");
+            assert!(!state.view(800., 600., scale, &[0], false).unwrap().commands);
+            state.show();
+            state.growth.advance(1.);
+            state.text(">");
+            let matches = rank_commands(command_filter(&state.query).unwrap());
+            let view = state.view(800., 600., scale, &matches, false).unwrap();
+            assert!(view.commands);
+            assert_eq!(view.rows.len(), 4);
+            let center = |r: [f32; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+            let (x, y) = center(view.hidden_button());
+            assert_eq!(view.action(x, y), None, "no hidden-apps target");
+            for (i, r) in &view.rows {
+                assert!(r[1] >= view.bounds[1] && r[3] < view.input[1]);
+                for b in buttons(*r, scale) {
+                    let (x, y) = center(b);
+                    assert_eq!(view.action(x, y), Some(Action::Command(*i)));
+                }
+                let (x, y) = center(*r);
+                assert_eq!(view.action(x, y), Some(Action::Command(*i)));
+                assert_eq!(
+                    view.action(r[0] + 20. * scale, y),
+                    Some(Action::Command(*i))
+                );
+            }
         }
     }
     #[test]

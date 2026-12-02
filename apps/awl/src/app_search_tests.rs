@@ -409,6 +409,30 @@ fn app_search_native_growth_idle_preview() {
     }
     assert_eq!(before, (renderer.presents, renderer.commits));
     println!("SEARCH_IDLE_END presents_delta=0 commits_delta=0");
+    // Command mode (APP_SEARCH_COMMANDS.md): `>` lists the commands.
+    let mut commands = State::default();
+    commands.show();
+    commands.growth.advance(1.);
+    commands.text(">");
+    let listed = search::rank_commands(search::command_filter(&commands.query).unwrap());
+    let mut command_view = commands.view(800., 600., 1., &listed, false).unwrap();
+    assert!(command_view.commands && command_view.rows.len() == 4);
+    command_view.highlight = Some(command_view.rows[1].1);
+    command_view.selected = Some(1);
+    renderer.app_search = Some(command_view);
+    renderer.invalidate_dock();
+    renderer
+        .redraw_field(&scene, &snapshot, renderer.theme.border)
+        .unwrap();
+    assert_eq!(scene.surface_ids(), ids);
+    renderer
+        .export_shader_frame(
+            &frame,
+            &snapshot,
+            renderer.theme.border,
+            &out.join("commands.bgra"),
+        )
+        .unwrap();
     let mut hidden = state.view(800., 600., 1., &[7], false).unwrap();
     hidden.hidden_view = true;
     hidden.query.clear();
@@ -446,6 +470,6 @@ fn app_search_native_growth_idle_preview() {
     assert!(renderer.app_search.is_none());
     assert_eq!(renderer.scene_rebuilds, rebuilds);
     assert_eq!(renderer.empty_content_commits, 0);
-    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=14");
+    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=15");
     renderer.release_scene(scene);
 }

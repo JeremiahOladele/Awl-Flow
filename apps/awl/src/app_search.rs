@@ -1,7 +1,7 @@
 //! App-search controller; catalog and keyboard hook have process lifetime.
 use awl_core::{
     Rect,
-    app_search::{self, Action, Highlight, OpenOrigin, RowMotion, State, View},
+    app_search::{self, Action, Command, Highlight, OpenOrigin, RowMotion, State, View},
 };
 use awl_platform::{
     Overlay,
@@ -39,6 +39,10 @@ pub struct Search {
     mode_motion: Vec<awl_core::ui_motion::Ease>,
     high: Option<u16>,
     matches_cache: Vec<std::cell::RefCell<Option<(String, u64, Vec<usize>)>>>,
+    /// Per monitor: was the last frame in command mode (resets row motion).
+    command_mode: Vec<bool>,
+    /// The last command run. Commands are stubs for now (APP_SEARCH_COMMANDS.md).
+    pub(crate) ran: Option<Command>,
 }
 
 impl Drop for Search {
@@ -163,6 +167,51 @@ mod tests {
         assert_eq!(search.matches(0), vec![2, 0, 1]);
     }
     #[test]
+    fn command_mode_replaces_apps_and_runs_stub_commands() {
+        let mut search = Search::new(1, false).unwrap();
+        search.apps = ["Alpha", "Beta"]
+            .into_iter()
+            .map(|name| awl_platform::app_catalog::App {
+                name: name.into(),
+                description: None,
+                target: format!("generated-{name}"),
+                aumid: None,
+                icon: awl_platform::dock::generic(32, 0),
+            })
+            .collect();
+        search.names = Arc::new(search.apps.iter().map(|a| a.name.clone()).collect());
+        search.ready = true;
+        search
+            .preferences
+            .toggle_favorite(super::super::search_preferences::identity(&search.apps[1]));
+        let before = search.preferences.clone();
+        search.states[0].show();
+        assert_eq!(search.matches(0), vec![1, 0]);
+        search.states[0].text(">");
+        assert_eq!(search.matches(0), vec![0, 1, 2, 3]);
+        search.states[0].text("wall");
+        assert_eq!(search.matches(0), vec![3]);
+        // Enter runs the selected command; search stays open, nothing launches.
+        search.states[0].selected = 0;
+        let rows = search.matches(0);
+        search.action(0, Action::Command(rows[0]), &[]);
+        assert_eq!(search.ran, Some(Command::Wallpaper));
+        assert!(search.states[0].open);
+        assert!(search.states[0].error.is_none());
+        search.action(0, Action::Command(0), &[]);
+        assert_eq!(search.ran, Some(Command::Calculator));
+        search.action(0, Action::Command(99), &[]);
+        assert_eq!(search.ran, Some(Command::Calculator));
+        // Backspace past the prefix returns to the app list.
+        for _ in 0..5 {
+            search.states[0].backspace();
+        }
+        assert_eq!(search.states[0].query, "");
+        assert_eq!(search.matches(0), vec![1, 0]);
+        assert!(before == search.preferences);
+        assert!(!search.hidden_view[0]);
+    }
+    #[test]
     fn favorite_hide_restore_and_failed_save_preserve_choices() {
         let mut search = Search::new(1, false).unwrap();
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -265,6 +314,8 @@ impl Search {
             pressed: vec![None; count],
             high: None,
             matches_cache: (0..count).map(|_| std::cell::RefCell::new(None)).collect(),
+            command_mode: vec![false; count],
+            ran: None,
         })
     }
     pub fn take_dock_favorites(&mut self) -> Option<Vec<awl_platform::app_catalog::App>> {
@@ -407,6 +458,10 @@ impl Search {
         }
     }
     fn matches(&self, i: usize) -> Vec<usize> {
+        // Command mode lists commands, never apps (APP_SEARCH_COMMANDS.md).
+        if let Some(filter) = app_search::command_filter(&self.states[i].query) {
+            return app_search::rank_commands(filter);
+        }
         let revision = self.revision.unwrap_or(0);
         let mut cache = self.matches_cache[i].borrow_mut();
         if cache
@@ -464,6 +519,11 @@ impl Search {
                     self.launch(i, index, overlays);
                 }
             }
+            Action::Command(index) => {
+                if let Some(command) = app_search::COMMANDS.get(index) {
+                    self.run_command(i, *command);
+                }
+            }
             Action::HiddenView => {
                 self.states[i].reset_scroll();
                 self.hidden_view[i] = !self.hidden_view[i];
@@ -512,6 +572,11 @@ impl Search {
                     .min(self.matches(i).len().saturating_sub(1));
             }
         }
+    }
+    /// Each command's behaviour is a later slice; for now running one only
+    /// records it and leaves search open.
+    fn run_command(&mut self, _i: usize, command: Command) {
+        self.ran = Some(command);
     }
     fn launch(&mut self, i: usize, index: usize, overlays: &[Overlay]) {
         if self.apps.get(index).is_some_and(|a| {
@@ -686,7 +751,11 @@ impl Search {
                                 if let Some(index) = rows
                                     .get(self.states[i].selected.min(rows.len().saturating_sub(1)))
                                 {
-                                    self.launch(i, *index, overlays);
+                                    if app_search::command_filter(&self.states[i].query).is_some() {
+                                        self.action(i, Action::Command(*index), overlays);
+                                    } else {
+                                        self.launch(i, *index, overlays);
+                                    }
                                 }
                             }
                             _ => {}
@@ -818,6 +887,14 @@ impl Search {
     ) -> (bool, bool) {
         let mut active = self.states[i].growth.advance(dt);
         let scale = dpi as f32 / 96.;
+        let commands = app_search::command_filter(&self.states[i].query).is_some();
+        if self.command_mode[i] != commands {
+            // Rows switch between apps and commands: no motion across lists.
+            self.command_mode[i] = commands;
+            self.row_motion[i] = RowMotion::default();
+            self.highlights[i] = Highlight::default();
+            self.pressed[i] = None;
+        }
         let rows = if self.states[i].growth.value > 0. {
             self.matches(i)
         } else {
@@ -828,26 +905,29 @@ impl Search {
             b.height as f32 / scale,
             scale,
             &rows,
-            !self.ready,
+            !self.ready && !commands,
         );
         if let Some(v) = &mut view {
             v.catalog_revision = self.revision.unwrap_or(0);
             v.focused = self.states[i].open && input::focused(hwnd);
-            v.hidden_view = self.hidden_view[i];
-            v.favorites = v
-                .rows
-                .iter()
-                .filter_map(|(index, _)| {
-                    self.apps
-                        .get(*index)
-                        .filter(|a| {
-                            self.preferences
-                                .favorites
-                                .contains(&super::search_preferences::identity(a))
-                        })
-                        .map(|_| *index)
-                })
-                .collect();
+            v.hidden_view = self.hidden_view[i] && !commands;
+            v.favorites = if commands {
+                Vec::new()
+            } else {
+                v.rows
+                    .iter()
+                    .filter_map(|(index, _)| {
+                        self.apps
+                            .get(*index)
+                            .filter(|a| {
+                                self.preferences
+                                    .favorites
+                                    .contains(&super::search_preferences::identity(a))
+                            })
+                            .map(|_| *index)
+                    })
+                    .collect()
+            };
             self.mode_motion[i].target(if v.hidden_view { 1. } else { 0. });
             active |= self.mode_motion[i].advance(dt);
             v.hidden_mix = Some(self.mode_motion[i].value);

@@ -1584,3 +1584,10 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - The drawer's gear moved to the bottom right.
 - All frozen gates pass. The owner check in a real fullscreen app is open.
 - Release SHA-256 237559D94EEE8EDE1393460F9D3F26D3F4EF1D2DD12929D98AD6075E3E05A5F3.
+
+## App search command mode — 2026-12-02
+
+- Typing `>` in app search lists commands instead of apps: Calculator, Compressor, Converter, Wallpaper.
+- Each command has an icon, a name and a description. Running a command is an empty stub for now.
+- All frozen gates pass (APP_SEARCH_COMMANDS.md). The owner check is open.
+- Release SHA-256 F0782EDDB60B41D96EC6A18F540E3874EF42F69D531BF52C5DD2388FBEBD1FA3.

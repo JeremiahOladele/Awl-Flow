@@ -1,5 +1,15 @@
 //! Paint-only app-search content. The field owns its rounded border/clip.
 use super::*;
+use awl_core::app_search::{COMMANDS, Command};
+/// Segoe Fluent Icons codepoint for each search command.
+pub fn command_glyph(c: Command) -> u16 {
+    match c {
+        Command::Calculator => 0xE8EF,
+        Command::Compressor => 0xF012,
+        Command::Converter => 0xE8AB,
+        Command::Wallpaper => 0xE91B,
+    }
+}
 impl Renderer {
     fn fit_search_label(&self, text: &str, width: f32, size: f32) -> Result<String> {
         let key = (width.to_bits(), size.to_bits(), text.to_owned());
@@ -216,7 +226,33 @@ impl Renderer {
                 let row_muted = self
                     .d2d
                     .CreateSolidColorBrush(&self.ui_color(0.94, 0.52 * paint.opacity), None)?;
-                if let Some(icon) = self.app_search_icons.get(*index) {
+                let command = view
+                    .commands
+                    .then(|| COMMANDS.get(*index).copied())
+                    .flatten();
+                if let Some(command) = command {
+                    // Icon tile in the app icon's place, with the command glyph.
+                    let tile = [
+                        row[0] + 8. * s,
+                        row[1] + 10. * s,
+                        row[0] + 36. * s,
+                        row[1] + 38. * s,
+                    ];
+                    let fill = self
+                        .d2d
+                        .CreateSolidColorBrush(&self.ui_color(0.94, 0.12 * paint.opacity), None)?;
+                    self.d2d.FillRoundedRectangle(&rounded(tile, 8.), &fill);
+                    let glyph = String::from_utf16_lossy(&[command_glyph(command)]);
+                    self.drawer_text(
+                        &glyph,
+                        tile,
+                        16. * s,
+                        false,
+                        super::system_drawer::Align::Center,
+                        &row_text,
+                        true,
+                    )?;
+                } else if let Some(icon) = self.app_search_icons.get(*index) {
                     let bitmap = self.d2d.CreateBitmap(
                         D2D_SIZE_U {
                             width: icon.size,
@@ -248,12 +284,19 @@ impl Renderer {
                         None,
                     );
                 }
-                if let Some(name) = self.app_search_names.get(*index) {
-                    let description = self
-                        .app_search_descriptions
-                        .get(*index)
-                        .and_then(|d| d.as_deref())
-                        .filter(|d| !d.is_empty());
+                let name = match command {
+                    Some(c) => Some(c.name()),
+                    None => self.app_search_names.get(*index).map(String::as_str),
+                };
+                if let Some(name) = name {
+                    let description = match command {
+                        Some(c) => Some(c.description()),
+                        None => self
+                            .app_search_descriptions
+                            .get(*index)
+                            .and_then(|d| d.as_deref())
+                            .filter(|d| !d.is_empty()),
+                    };
                     let name = awl_core::app_search::display_name(name);
                     let available = ((row[2] - row[0]) / s - 128.).max(1.);
                     let name = self.fit_search_label(&name, available, 15.)?;
@@ -288,6 +331,9 @@ impl Renderer {
                         )?;
                     }
                 }
+                if command.is_some() {
+                    continue;
+                }
                 let buttons = awl_core::app_search::buttons(*row, s);
                 self.draw_search_action(
                     buttons[0],
@@ -309,7 +355,9 @@ impl Renderer {
             self.d2d.PopAxisAlignedClip();
             if view.rows.is_empty() {
                 text(
-                    if view.loading {
+                    if view.commands {
+                        "No matching commands"
+                    } else if view.loading {
                         "Loading applications…"
                     } else {
                         if view.hidden_view {
@@ -363,15 +411,17 @@ impl Renderer {
             )?;
             self.d2d
                 .FillRoundedRectangle(&rounded(view.input, 12.), &input);
-            self.draw_search_action(
-                view.hidden_button(),
-                false,
-                view.hidden_mix
-                    .unwrap_or(if view.hidden_view { 1. } else { 0. }),
-                1.,
-                0.,
-                s,
-            )?;
+            if !view.commands {
+                self.draw_search_action(
+                    view.hidden_button(),
+                    false,
+                    view.hidden_mix
+                        .unwrap_or(if view.hidden_view { 1. } else { 0. }),
+                    1.,
+                    0.,
+                    s,
+                )?;
+            }
             let x = view.input[0] + 17. * s;
             let y = (view.input[1] + view.input[3]) / 2.;
             self.d2d.DrawEllipse(

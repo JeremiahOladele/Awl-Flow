@@ -1,3 +1,22 @@
+# Current checkpoint: app search command mode — 2026-12-02
+
+Branch `main`. Last completed step: command mode is implemented, all frozen gates pass (APP_SEARCH_COMMANDS.md "Result"), and it is committed. Next step: owner check. No further slice is authorized; each command's behaviour is a separate, future slice.
+
+Open owner-run checks:
+1. Open app search and type `>`. The four commands should replace the apps.
+2. Type `>con`: only Converter is listed.
+3. Clicking a command or pressing Enter does nothing yet, and search stays open.
+4. Backspace past `>` brings the apps back.
+
+Release: target/search-commands-release/release/Awl-Rust-Dev.exe, SHA-256 F0782EDDB60B41D96EC6A18F540E3874EF42F69D531BF52C5DD2388FBEBD1FA3.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\search-commands-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-commands-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: snapshot on reveal + gear at the bottom right — 2026-12-02
 
 Branch `main`. Last completed step: both changes are implemented, all frozen gates pass (WALLPAPER_BLUR_PROTOTYPE.md "Snapshot on reveal result", RIGHT_SYSTEM_PANEL.md "Gear moved"), and they are committed. Next step: owner check. No further slice is authorized.

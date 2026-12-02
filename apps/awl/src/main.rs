@@ -637,6 +637,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || s.id == background::ID
                     || s.id == background::TITLE_ID
                     || s.id == awl_core::quick_controls::ID
+                    || s.id == awl_core::quick_controls::DRAWER_ID
                     || s.id == awl_core::app_search::ID
                 {
                     return 0.;
@@ -1056,6 +1057,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 && x < b.right()))
                             && y >= b.y
                             && y < b.bottom();
+                        quick_panels[i].offset = awl_core::quick_controls::drawer_depth(
+                            drawer_monitors[i].drawer.progress(),
+                            f64::from(b.width as f32 / scale),
+                        ) as f32;
                         let changed = quick_panels[i].observe(
                             (x - b.x) as f32 / scale,
                             (y - b.y) as f32 / scale,
@@ -1142,7 +1147,6 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
                 if config.home_dock {
                     let b = overlays[i].frame_bounds();
-                    let rows = drawer_shared.rows(&status_values);
                     let slim = quick_views[i].clone();
                     let mut devices = system_drawer::Windows {
                         hwnd: overlays[i].hwnd.0 as usize,
@@ -1159,7 +1163,6 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         b.height as f64 / scale,
                         &mut quick_panels[i],
                         slim.as_ref(),
-                        &rows,
                         &mut drawer_shared,
                         &mut devices,
                     );
@@ -2092,23 +2095,22 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 motion_active |= drawer_monitors[i].drawer.active();
                 let b = overlays[i].frame_bounds();
                 let panel_scale = overlays[i].dpi as f32 / 96.;
-                let new_quick = if drawer_monitors[i].drawer.visible() {
-                    None
-                } else {
-                    quick_panels[i].view(
-                        b.width as f32 / panel_scale,
-                        b.height as f32 / panel_scale,
-                        panel_scale,
-                    )
-                };
+                // The slim strip rides on the drawer's left edge (slice 3).
+                quick_panels[i].offset = awl_core::quick_controls::drawer_depth(
+                    drawer_monitors[i].drawer.progress(),
+                    b.width as f64 / f64::from(panel_scale),
+                ) as f32;
+                let new_quick = quick_panels[i].view(
+                    b.width as f32 / panel_scale,
+                    b.height as f32 / panel_scale,
+                    panel_scale,
+                );
                 let new_drawer = {
-                    let rows = drawer_shared.rows(&status_values);
                     let levels = quick_panels[i].values;
                     drawer_monitors[i].drawer.view(
                         b.width as f64 / f64::from(panel_scale),
                         b.height as f64 / f64::from(panel_scale),
                         panel_scale,
-                        &rows,
                         &drawer_shared.slots,
                         drawer_shared.feed.state(),
                         |s| drawer_shared.value(s, &status_values, levels),
@@ -2349,6 +2351,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         section_moving |= old_depths[section_index] != *depth;
                         continue;
                     }
+                    if section.id == awl_core::quick_controls::DRAWER_ID {
+                        *depth = awl_core::quick_controls::drawer_depth(
+                            drawer_monitors[i].drawer.progress(),
+                            b.width as f64 / scale,
+                        );
+                        section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
                     if section.id == awl_core::quick_controls::ID {
                         *depth = awl_core::quick_controls::depth(
                             quick_panels[i].growth.value,
@@ -2561,7 +2571,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 .collect::<Vec<_>>();
                             if let Some(view) = &drawer_views[i] {
                                 let mon = overlays[i].monitor.bounds;
-                                let x = mon.x + view.rect[0].floor() as i32 - 6;
+                                let strip = ((awl_core::quick_controls::WIDTH + 12.) * view.scale)
+                                    .ceil() as i32;
+                                let x = mon.x + view.rect[0].floor() as i32 - strip;
                                 rectangles.push(Rect {
                                     x,
                                     y: mon.y,

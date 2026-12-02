@@ -1,3 +1,18 @@
+# System panel overhaul — 2026-12-02
+
+Release SHA-256 73C965A0FBAF51E69ACB66708893FD9DF4A3A366BFE3D0FDA933168BCE3E57CA. Quit Awl with Ctrl+Alt+Shift+Q, then:
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\panel-overhaul-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/panel-overhaul-owner.log
+```
+
+1. Pull the drawer out from the volume/brightness strip. The strip stays attached on the drawer's left edge and still works while the drawer is open.
+2. Tray: click Wi-Fi or Bluetooth to toggle it (real device change, owner-run). Battery opens Settings.
+3. Edit: click a slot, then a quick tile (or another slot); press Done. The left sidebar follows, and the choice persists after restart.
+4. Quick tiles (Airplane mode, hotspot, Cellular, Cast, Project, Nearby sharing) and All settings open Windows Settings and close the drawer.
+5. Close the drawer by clicking outside it or dragging it back.
+
 # Drawer stays open + animation lag — 2026-12-01
 
 Release SHA-256 FDBF81777F079F45E58E4389815C51D421203BC7FE5F2CA16EA2E8546887E00B. Quit the previous Awl with Ctrl+Alt+Shift+Q, then:

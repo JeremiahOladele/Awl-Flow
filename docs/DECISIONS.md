@@ -1635,3 +1635,14 @@ and stays closed while the pointer remains on that target. A cancelled close
 2026-12-01 - Owner desktop check of target/section-fix-build: "All good"
 (edge-opened panels grow reliably; detail rings/X only for running apps;
 detail dismisses after its app closes). Accepted by eye.
+
+2026-12-02 - Owner approved the revised system-panel mock-up ("Build it").
+Drawer max width 438 DIP (owner chose narrower drawer over raising the 512 DIP
+section limit) so drawer + attached 74 DIP volume/brightness strip <= 512.
+Airplane mode and Mobile hotspot tiles open Settings for now (owner choice;
+no public global airplane API, hotspot needs an unapproved capability).
+Agent design choice, stated to owner: tray tiles run their action on click; an
+Edit/Done button enters swap mode (the mock-up's click-to-swap would have made
+Wi-Fi/Bluetooth un-toggleable while in the tray). Slice-1 decision "while the
+drawer is open the slim sliders take no vertical drags" is replaced: the
+attached strip stays usable while the drawer is open.

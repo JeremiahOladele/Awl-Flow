@@ -123,9 +123,6 @@ impl Shared {
             }
         }
     }
-    pub fn rows(&self, snapshot: &Snapshot) -> Vec<Setting> {
-        choices(|s| support(s, snapshot))
-    }
     pub fn value(&self, s: Setting, snapshot: &Snapshot, levels: [Option<u8>; 2]) -> Value {
         let toggle = |t: &RadioToggle| Value::Toggle {
             actual: t.actual(),
@@ -168,17 +165,6 @@ pub fn wifi_radio(wifi: Wifi) -> Radio {
         _ => Radio::On,
     }
 }
-/// Hardware support. Unknown stays listed; only known-unsupported is hidden.
-pub fn support(s: Setting, snapshot: &Snapshot) -> Support {
-    match s {
-        Setting::Battery if snapshot.battery == Battery::Absent => Support::Unsupported,
-        Setting::Battery if snapshot.battery == Battery::Unknown => Support::Unknown,
-        Setting::Wifi if snapshot.wifi == Wifi::Unknown => Support::Unknown,
-        Setting::Bluetooth if snapshot.bluetooth == Radio::Unknown => Support::Unknown,
-        Setting::Cellular | Setting::Touchpad | Setting::Ethernet => Support::Unknown,
-        _ => Support::Supported,
-    }
-}
 /// Hover text for a sidebar slot, following the slot's setting identity.
 pub fn slot_text(s: Setting, snapshot: &Snapshot, levels: [Option<u8>; 2]) -> String {
     match s {
@@ -209,6 +195,8 @@ pub struct Monitor {
     pub drawer: Drawer,
     pressed: Option<Item>,
     last: [f64; 2],
+    /// The current press started on the attached slim strip, not the drawer.
+    from_slim: bool,
 }
 impl Monitor {
     /// `x`, `y` in monitor-local physical pixels; `w`, `h` in DIP.
@@ -224,7 +212,6 @@ impl Monitor {
         h: f64,
         quick: &mut quick_controls::Panel,
         slim: Option<&quick_controls::View>,
-        rows: &[Setting],
         shared: &mut Shared,
         dev: &mut impl Devices,
     ) -> Response {
@@ -232,11 +219,13 @@ impl Monitor {
         let (xf, yf) = (x as f32, y as f32);
         let mut r = Response::default();
         let width = drawer_width(w);
+        let tiles = quick_tiles(&shared.slots);
         match kind {
             Kind::Down => {
                 if self.drawer.contains(w, h, p[0], p[1]) {
-                    let layout = self.drawer.layout(w, h, rows);
+                    let layout = self.drawer.layout(w, h, &tiles);
                     self.pressed = self.drawer.hit(&layout, p[0], p[1]);
+                    self.from_slim = false;
                     self.drawer.gesture =
                         Some(Gesture::press(p[0], p[1], width, self.drawer.open, None));
                     self.last = p;
@@ -246,14 +235,18 @@ impl Monitor {
                         ..r
                     };
                 }
-                if let Some(v) = slim.filter(|_| !self.drawer.visible())
+                // The slim strip, alone or attached to the drawer's left edge.
+                if let Some(v) = slim
                     && xf >= v.bounds[0]
+                    && xf <= v.bounds[2] + 1.
                     && yf >= v.bounds[1]
                     && yf <= v.bounds[3]
                 {
                     let lane = v.hit(xf, yf).filter(|&l| quick.values[l].is_some());
                     self.pressed = None;
-                    self.drawer.gesture = Some(Gesture::press(p[0], p[1], width, false, lane));
+                    self.from_slim = true;
+                    self.drawer.gesture =
+                        Some(Gesture::press(p[0], p[1], width, self.drawer.open, lane));
                     self.last = p;
                     return Response {
                         handled: true,
@@ -285,8 +278,8 @@ impl Monitor {
                         }
                     }
                     Decision::Drawer => r.changed = true,
-                    Decision::Ignored if g.was_open() => {
-                        let layout = self.drawer.layout(w, h, rows);
+                    Decision::Ignored if g.was_open() && !self.from_slim => {
+                        let layout = self.drawer.layout(w, h, &tiles);
                         r.changed |= self.drawer.scroll_by(&layout, self.last[1] - p[1]);
                     }
                     _ => {}
@@ -321,8 +314,8 @@ impl Monitor {
                         self.drawer.gesture = Some(g);
                         self.drawer.settle(open);
                     }
-                    Decision::Undecided if g.was_open() => {
-                        let layout = self.drawer.layout(w, h, rows);
+                    Decision::Undecided if g.was_open() && !self.from_slim => {
+                        let layout = self.drawer.layout(w, h, &tiles);
                         let here = self.drawer.hit(&layout, p[0], p[1]);
                         if let Some(item) = self.pressed.take().filter(|&i| Some(i) == here) {
                             let action = self.drawer.activate(item, &mut shared.slots);
@@ -368,7 +361,7 @@ impl Monitor {
             Kind::Hover | Kind::Leave => {
                 let hovered = (kind == Kind::Hover && self.drawer.contains(w, h, p[0], p[1]))
                     .then(|| {
-                        let layout = self.drawer.layout(w, h, rows);
+                        let layout = self.drawer.layout(w, h, &tiles);
                         self.drawer.hit(&layout, p[0], p[1])
                     })
                     .flatten();
@@ -432,11 +425,17 @@ pub fn hold_reveal(mut contacts: [bool; 4], drawer: &Drawer) -> [bool; 4] {
 #[path = "system_drawer_tests.rs"]
 mod tests;
 
-/// Replace the slim quick-controls section with the drawer-reserving one.
-pub fn reserve(sections: &mut [awl_core::Section], w: f64, h: f64, drawer: f64) {
+/// Reserve the slim strip for drawer + strip and add the drawer's own section
+/// at the front (end-relative section indices elsewhere are unaffected).
+pub fn reserve(sections: &mut Vec<awl_core::Section>, w: f64, h: f64, drawer: f64) {
     for s in sections.iter_mut() {
         if s.id == quick_controls::ID {
             *s = quick_controls::reserved_section(w, h, drawer);
         }
+    }
+    if sections.iter().any(|s| s.id == quick_controls::ID)
+        && !sections.iter().any(|s| s.id == quick_controls::DRAWER_ID)
+    {
+        sections.insert(0, quick_controls::drawer_section(w, h));
     }
 }

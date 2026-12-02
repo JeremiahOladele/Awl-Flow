@@ -90,3 +90,43 @@ All slice-2 gates PASS after two owner-approved changes made during the run: the
 Release: target/system-drawer-build/release/Awl-Rust-Dev.exe, SHA-256 1D7C6C53F4B0F1BB41A294A87544FCFE51B54513081747282E11EFAFE1C08C80.
 
 Known limits, not tested: real Wi-Fi/Bluetooth toggling, real Settings launches, physical pointer feel and multi-monitor are owner-run. Escape closes an idle-open drawer only if a press is held; there is no mouse-wheel scrolling (drag to scroll); there is no notification feed (access not enabled).
+
+## Slice 3: drawer UI overhaul from the approved mock-up — gates frozen 2026-12-02 before code or measurement
+
+Owner approved the revised mock-up (https://claude.ai/artifact/AxzyBfnmhsPZfchpizSrVc, private) with "Build it", and decided:
+- **Narrower drawer:** maximum 438 DIP, so drawer plus the attached 74 DIP strip stays within the unchanged 512 DIP section limit.
+- **Settings tiles:** Airplane mode and Mobile hotspot open their Windows Settings pages for now (no real switches).
+
+Design:
+- **Layout:** the Notifications and System tabs; a Tray header with an Edit/Done button; three tray tiles; six quick tiles (3×2, Windows style); and an "All settings" footer.
+- **Choices:** nine panel choices: Wi-Fi, Bluetooth, Battery, Airplane mode, Mobile hotspot, Cellular, Cast, Project, Nearby sharing. The tray shows three; the grid shows the rest.
+- **Clicks:** outside Edit a click runs the tile's action: Wi-Fi/Bluetooth inline radio toggle as before; Battery and all others open Settings. In Edit, clicking a slot selects it; then a tile assigns it, or another slot switches places.
+- **Attached strip:** the slim volume/brightness strip stays attached to the drawer's left edge and slides with it.
+
+Geometry is two right-edge sections in the one field:
+- the drawer section, full height, depth = drawer width × progress;
+- the existing slim section, slim span, depth = drawer depth + 74 × slim growth, held open while the drawer is visible.
+
+Gates (all must PASS):
+
+1. Choices: the nine-entry choice list is checked against the catalog, and each choice assigns to each slot. Slot files with older non-choice IDs still load and display. Edit-mode swap and switch semantics are unit-tested.
+2. Budget, replacing slice 2's formula for this geometry: right strip ≤ ceil((drawer_width + 74 + 31 DIP) × scale) × monitor height px × 8 bytes. That equals the slice-2 allocation on the owner's 1600 DIP screen (512 + 31). The 64 MiB and 4M caps are unchanged and the allocation matrix is rerun (pre-existing rejects are recorded, no new ones). Four strips, and the allocation is identical across the closed, slim, pulling, open and closing states.
+3. Native: at every drawer progress step, exact input holds (±2 px). At p = 1, tabs, tray tiles, quick tiles, footer and both slim tracks lie inside the field. Surface IDs are stable, with 0 rebuilds, 0 populated swaps and 0 empty commits. A covered-window fixture and 10 s idle 0/0.
+4. Layout matrix (640–1600 × 300–1080 DIP): all items are inside the drawer horizontally, non-overlapping, and reachable by bounded scroll; the footer stays inside the drawer.
+5. Input (recording fake): a pull and a cancel make zero level writes. A vertical drag on the attached strip writes while the drawer is open. Release off-target does nothing. Outside press closes; capture change keeps it open. Settings tiles record OpenSettings and close the drawer; radio toggles go only through the fake.
+6. Workspace and fmt; existing native regressions; CPU8/GPU8/pre-blur CPU8 identity; exported frames reviewed (synthetic only); fresh offline release in a new target directory.
+
+## Slice 3 results — 2026-12-02: all gates PASS
+
+1. Choices and Edit semantics are unit-tested; legacy slot IDs load (nine choices, six tiles, eight when legacy IDs are in the tray).
+2. Budget matrix: 100 cases pass the frozen slice-3 formula with 4 strips and identical allocation across states. The same 12 pre-existing 200% rejects are recorded, and there are no new rejects.
+3. Drawer native: 7 fixtures and 88 states. Exact input holds; tabs, tray, quick tiles, footer and both strip tracks are inside the field at p = 1. Surfaces are stable with 0 rebuilds and 0 empty commits; 10 s idle 0/0.
+4. The layout matrix test passes.
+5. Input tests pass, including the strip usable while open, Edit swaps, and Settings tiles (Airplane mode and hotspot included) recording OpenSettings via the fake only.
+6. Workspace 247/0/99, fmt clean. Panel 72, staged detail 48, usage 342, detail close and short B4 pass. CPU 8/8, GPU 8/8 and pre-blur CPU 8/8 are identical. Exported frames reviewed: system, edit, mid-pull and notifications, all synthetic.
+
+The owner-accepted draw-first first-frame vsync miss is unchanged (7/8 cases this run).
+
+Not tested: real radio toggles and real Settings launches (owner-run), and physical feel.
+
+Release: target/panel-overhaul-build/release/Awl-Rust-Dev.exe, SHA-256 73C965A0FBAF51E69ACB66708893FD9DF4A3A366BFE3D0FDA933168BCE3E57CA.

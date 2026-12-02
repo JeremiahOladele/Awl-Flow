@@ -1,3 +1,25 @@
+# Current checkpoint: system panel UI overhaul (slice 3) — 2026-12-02
+
+Branch `main`. Built from the approved mock-up:
+- tray with Edit/Done;
+- six Windows-style quick tiles and an All settings footer;
+- the volume/brightness strip attached to the drawer's edge;
+- drawer max 438 DIP;
+- Airplane mode and hotspot open Settings.
+
+All slice-3 gates pass (RIGHT_SYSTEM_PANEL.md "Slice 3 results"). Owner desktop acceptance is open.
+
+Release: target/panel-overhaul-build/release/Awl-Rust-Dev.exe, SHA-256 73C965A0FBAF51E69ACB66708893FD9DF4A3A366BFE3D0FDA933168BCE3E57CA.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\panel-overhaul-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/panel-overhaul-owner.log
+```
+
+Exact next step: the owner checks pull/close, the attached sliders, tray actions, Edit swaps (they persist across restart), and the quick tiles opening Settings. Identity spike C–F outputs are still not recorded; the owner can paste them.
+
+Earlier checkpoints follow.
+
 # Current step: system panel UI overhaul — mock-up for owner review — 2026-12-02
 
 Branch `main`, no product code changed this turn. The owner asked for a mock-up before any implementation. An interactive design canvas is published (private) at https://claude.ai/artifact/AxzyBfnmhsPZfchpizSrVc:

@@ -551,6 +551,15 @@ impl BorderField {
             bounds[0] +=
                 (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
         }
+        if self.sections[index].id == quick_controls::DRAWER_ID
+            && self.free_sections[index].is_none()
+        {
+            // The closed drawer also retracts beyond its blend support.
+            let progress =
+                (self.sections[index].depth / self.section_nominal[index].max(1.)).min(1.);
+            bounds[0] +=
+                (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
+        }
         if self.sections[index].id == app_search::ID && self.free_sections[index].is_none() {
             let progress = self.sections[index].depth / self.section_nominal[index].max(1.);
             bounds[1] +=
@@ -1486,7 +1495,9 @@ impl FrameGeometry {
             // The right-edge quick-controls/drawer section never carries text;
             // its content is drawn under the frame mask. Skip its unused text
             // clip (owner-approved 2026-12-01) but keep the entry for ordering.
-            let skip_clip = section.id == quick_controls::ID && section.label.is_empty();
+            let skip_clip = (section.id == quick_controls::ID
+                || section.id == quick_controls::DRAWER_ID)
+                && section.label.is_empty();
             let mut clip = if skip_clip {
                 Vec::new()
             } else {

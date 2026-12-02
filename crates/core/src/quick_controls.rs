@@ -16,6 +16,9 @@ pub struct View {
     pub emphasis: [f32; 2],
 }
 pub struct Panel {
+    /// Current drawer depth in DIP: the strip rides on the drawer's left edge
+    /// and stays open while the drawer is visible (slice 3). 0 = no drawer.
+    pub offset: f32,
     pub growth: Ease,
     pub values: [Option<u8>; 2],
     pub held: Option<usize>,
@@ -25,6 +28,7 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Self {
         Self {
+            offset: 0.,
             growth: Ease::new(0., 0.16),
             values: [None, None],
             held: None,
@@ -33,28 +37,38 @@ impl Default for Panel {
         }
     }
 }
-/// The app's right-edge section. At rest it is the slim span; as the drawer
-/// opens it widens to the drawer's full height. Nominal depth reserves the
-/// full drawer (owner-approved permanent reservation, 2026-12-01), so a pull
-/// never resizes the right strip. Actual depth comes from [`depth`].
-pub fn reserved_section(w: f64, h: f64, drawer: f64) -> Section {
-    let slim = Panel::section(w, h);
-    // Reach full height early so drawer content is never clipped by the span.
-    let t = (drawer * 3.).clamp(0., 1.);
-    let t = t * t * (3. - 2. * t);
+/// The drawer's own full-height right-edge section (slice 3).
+pub const DRAWER_ID: &str = "__awl_system_drawer";
+pub fn drawer_section(w: f64, h: f64) -> Section {
     let top = crate::system_panel::DRAWER_MARGIN;
-    let bottom = (h - top).max(top + 1.);
     Section {
-        from: slim.from + (top - slim.from) * t,
-        to: slim.to + (bottom - slim.to) * t,
-        depth: crate::system_panel::drawer_width(w).max(slim.depth),
+        id: DRAWER_ID.into(),
+        edge: Edge::Right,
+        from: top,
+        to: (h - top).max(top + 2.),
+        depth: crate::system_panel::drawer_width(w),
+        corner_radius: 18.,
+        label: String::new(),
+    }
+}
+/// The app's slim volume/brightness section. It keeps its slim span and rides
+/// on the drawer's left edge, so its nominal depth reserves drawer + strip
+/// (<= 512 DIP: the drawer is capped at 438). The right strip is therefore
+/// sized once and a pull never resizes it. `_drawer` is kept for callers.
+pub fn reserved_section(w: f64, h: f64, _drawer: f64) -> Section {
+    let slim = Panel::section(w, h);
+    Section {
+        depth: (crate::system_panel::drawer_width(w) + slim.depth).max(slim.depth),
         ..slim
     }
 }
-/// Actual depth of the reserved section for slim growth and drawer openness.
+/// Slim-strip depth: the drawer's current depth plus the strip's own growth.
 pub fn depth(growth: f32, drawer: f64, w: f64) -> f64 {
-    (WIDTH as f64 * f64::from(growth))
-        .max(crate::system_panel::drawer_width(w) * drawer.clamp(0., 1.))
+    drawer_depth(drawer, w) + WIDTH as f64 * f64::from(growth)
+}
+/// Drawer section depth at openness `drawer`.
+pub fn drawer_depth(drawer: f64, w: f64) -> f64 {
+    crate::system_panel::drawer_width(w) * drawer.clamp(0., 1.)
 }
 impl Panel {
     pub fn section(w: f64, h: f64) -> Section {
@@ -75,10 +89,10 @@ impl Panel {
         if self.held.is_none() {
             let trigger = exact_edge && (y - h / 2.).abs() <= half_height(h as f64) as f32;
             let keep = (self.growth.value > 0. || self.opened)
-                && x >= w - WIDTH - 12.
+                && x >= w - self.offset - WIDTH - 12.
                 && x < w + 1.
                 && (y - h / 2.).abs() <= 168f32.min(h / 2.);
-            self.opened = trigger || keep;
+            self.opened = trigger || keep || self.offset > 0.;
             self.growth.target(if self.opened { 1. } else { 0. });
         }
         let view = self.view(w, h, 1.);
@@ -115,7 +129,7 @@ impl Panel {
         }
         let height = 320f32.min(h - 16.);
         let top = (h - height) / 2.;
-        let x = w - WIDTH * self.growth.value + WIDTH / 2.;
+        let x = w - self.offset - WIDTH * self.growth.value + WIDTH / 2.;
         let lane = (height - 44.) / 2.;
         let tracks = std::array::from_fn(|i| {
             [
@@ -127,9 +141,9 @@ impl Panel {
         });
         Some(View {
             bounds: [
-                (w - WIDTH * self.growth.value) * scale,
+                (w - self.offset - WIDTH * self.growth.value) * scale,
                 top * scale,
-                w * scale,
+                (w - self.offset) * scale,
                 (top + height) * scale,
             ],
             tracks,

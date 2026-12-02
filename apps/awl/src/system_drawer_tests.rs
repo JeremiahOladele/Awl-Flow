@@ -25,7 +25,6 @@ struct Rig {
     shared: Shared,
     fake: Fake,
     scale: f64,
-    rows: Vec<Setting>,
 }
 impl Rig {
     fn new(scale: f64, path: Option<PathBuf>) -> Self {
@@ -37,22 +36,18 @@ impl Rig {
         snapshot.wifi = Wifi::Internet;
         snapshot.bluetooth = Radio::Off;
         shared.status(&snapshot);
-        let rows = shared.rows(&snapshot);
         Self {
             m: Monitor::default(),
             quick,
             shared,
             fake: Fake::default(),
             scale,
-            rows,
         }
     }
-    fn slim(&self) -> Option<quick_controls::View> {
-        if self.m.drawer.visible() {
-            None
-        } else {
-            self.quick.view(W as f32, H as f32, self.scale as f32)
-        }
+    /// The slim strip, riding on the drawer's left edge like the app does.
+    fn slim(&mut self) -> Option<quick_controls::View> {
+        self.quick.offset = quick_controls::drawer_depth(self.m.drawer.progress(), W) as f32;
+        self.quick.view(W as f32, H as f32, self.scale as f32)
     }
     /// Send one event at DIP coordinates.
     fn ev(&mut self, kind: Kind, x: f64, y: f64) -> Response {
@@ -67,12 +62,11 @@ impl Rig {
             H,
             &mut self.quick,
             slim.as_ref(),
-            &self.rows,
             &mut self.shared,
             &mut self.fake,
         )
     }
-    fn track(&self, lane: usize) -> [f64; 2] {
+    fn track(&mut self, lane: usize) -> [f64; 2] {
         let v = self.slim().unwrap();
         let r = v.tracks[lane];
         let s = self.scale as f32;
@@ -92,17 +86,26 @@ impl Rig {
         self.settle();
         assert!(self.m.drawer.open && self.m.drawer.progress() == 1.);
     }
-    fn row(&self, s: Setting) -> [f64; 2] {
-        let layout = self.m.drawer.layout(W, H, &self.rows);
-        let r = layout.rows.iter().find(|(x, _)| *x == s).unwrap().1;
+    fn layout(&self) -> ConfigLayout {
+        self.m.drawer.layout(W, H, &quick_tiles(&self.shared.slots))
+    }
+    fn center(&self, r: [f64; 4]) -> [f64; 2] {
+        let layout = self.layout();
         assert!(
             r[3] - self.m.drawer.scroll <= layout.viewport[3],
-            "{s:?} needs scrolling"
+            "needs scrolling"
         );
         [
             (r[0] + r[2]) / 2.,
             (r[1] + r[3]) / 2. - self.m.drawer.scroll,
         ]
+    }
+    fn tile(&self, s: Setting) -> [f64; 2] {
+        let r = self.layout().quick.iter().find(|(x, _)| *x == s).unwrap().1;
+        self.center(r)
+    }
+    fn slot(&self, i: usize) -> [f64; 2] {
+        self.center(self.layout().slots[i])
     }
     fn click(&mut self, p: [f64; 2]) {
         assert!(self.ev(Kind::Down, p[0], p[1]).handled);
@@ -154,6 +157,43 @@ fn vertical_track_drag_writes_and_tap_sets_level() {
 }
 
 #[test]
+fn attached_strip_rides_the_open_drawer_and_still_works() {
+    let mut r = Rig::new(1., None);
+    r.open();
+    // The strip sits just left of the drawer and stays open while it is visible.
+    let v = r.slim().unwrap();
+    let drawer_left = drawer_rect(W, H, 1.)[0] as f32;
+    assert!(
+        (v.bounds[2] - drawer_left).abs() < 0.5,
+        "strip attached to drawer edge"
+    );
+    assert!(r.quick.observe(10., 10., W as f32, H as f32, false) || r.quick.growth.value == 1.);
+    assert_eq!(r.quick.growth.value, 1.);
+    // Vertical drag on its track writes; a tap sets a level; drawer stays open.
+    let [x, y] = r.track(1);
+    r.ev(Kind::Down, x, y);
+    r.ev(Kind::Move, x, y - 30.);
+    r.ev(Kind::Up, x, y - 30.);
+    let [x, y] = r.track(0);
+    r.ev(Kind::Down, x, y);
+    r.ev(Kind::Up, x, y);
+    assert_eq!(
+        r.fake.levels.iter().map(|l| l.1).collect::<Vec<_>>(),
+        [1, 1, 0]
+    );
+    assert!(r.m.drawer.open && r.fake.radio.is_empty());
+    // Dragging the strip right closes the drawer, with no level write.
+    r.fake.levels.clear();
+    let [x, y] = r.track(0);
+    r.ev(Kind::Down, x, y);
+    r.ev(Kind::Move, x + 300., y);
+    r.ev(Kind::Up, x + 300., y);
+    r.settle();
+    assert!(!r.m.drawer.open);
+    assert!(r.fake.levels.is_empty());
+}
+
+#[test]
 fn cancel_and_capture_loss_restore_state_without_writes() {
     let mut r = Rig::new(1., None);
     let [x, y] = r.track(0);
@@ -167,7 +207,7 @@ fn cancel_and_capture_loss_restore_state_without_writes() {
     assert!(r.fake.levels.is_empty());
     // Open drawer, start closing drag, lose capture: stays open.
     r.open();
-    let p = r.row(Setting::Vpn);
+    let p = r.tile(Setting::Cast);
     r.ev(Kind::Down, p[0], p[1]);
     r.ev(Kind::Move, p[0] + 300., p[1]);
     assert!(r.m.drawer.progress() < 0.5);
@@ -178,27 +218,46 @@ fn cancel_and_capture_loss_restore_state_without_writes() {
 }
 
 #[test]
-fn drawer_clicks_release_off_target_dismissal_and_escape() {
+fn tiles_release_off_target_dismissal_and_capture_change() {
     let mut r = Rig::new(1.5, None);
     r.open();
     // Release off-target: no action.
-    let vpn = r.row(Setting::Vpn);
-    let proxy = r.row(Setting::Proxy);
-    r.ev(Kind::Down, vpn[0], vpn[1]);
-    r.ev(Kind::Up, proxy[0], proxy[1]);
+    let cast = r.tile(Setting::Cast);
+    let project = r.tile(Setting::DisplayLayout);
+    r.ev(Kind::Down, cast[0], cast[1]);
+    r.ev(Kind::Up, project[0], project[1]);
     assert!(r.fake.radio.is_empty() && r.m.drawer.open);
-    // Settings row: recorded open, drawer closes.
-    r.click(vpn);
+    // A Settings tile: recorded open (never executed), drawer closes.
+    r.click(cast);
     assert_eq!(
         r.fake.radio,
-        [Effect::OpenSettings("ms-settings:network-vpn")]
+        [Effect::OpenSettings("ms-settings:connecteddevices")]
     );
     r.settle();
     assert!(!r.m.drawer.open);
-    // Bluetooth toggle: one access request, drawer stays open.
+    // Airplane mode and hotspot open Settings too (owner decision).
+    for (s, uri) in [
+        (Setting::Airplane, "ms-settings:network-airplanemode"),
+        (Setting::Hotspot, "ms-settings:network-mobilehotspot"),
+    ] {
+        r.open();
+        r.fake.radio.clear();
+        let p = r.tile(s);
+        r.click(p);
+        assert_eq!(r.fake.radio, [Effect::OpenSettings(uri)]);
+        r.settle();
+    }
+    // Footer "All settings".
     r.open();
     r.fake.radio.clear();
-    let bt = r.row(Setting::Bluetooth);
+    let a = r.layout().all_settings;
+    r.click([(a[0] + a[2]) / 2., (a[1] + a[3]) / 2.]);
+    assert_eq!(r.fake.radio, [Effect::OpenSettings("ms-settings:")]);
+    r.settle();
+    // Bluetooth tray tile: one access request, drawer stays open.
+    r.open();
+    r.fake.radio.clear();
+    let bt = r.slot(1);
     r.click(bt);
     assert_eq!(r.fake.radio, [Effect::RequestAccess(RadioKind::Bluetooth)]);
     assert!(r.m.drawer.open);
@@ -234,7 +293,7 @@ fn drawer_clicks_release_off_target_dismissal_and_escape() {
     );
     r.settle();
     assert!(!r.m.drawer.open);
-    // Outside press and Escape both dismiss.
+    // Outside press dismisses; a press inside keeps it; capture change keeps it.
     r.open();
     assert!(r.m.outside_press(W, H, 10., 10.));
     r.settle();
@@ -244,8 +303,6 @@ fn drawer_clicks_release_off_target_dismissal_and_escape() {
         !r.m.outside_press(W, H, W - 5., H / 2.),
         "press inside keeps it"
     );
-    assert!(r.m.drawer.open);
-    // A cancel with no gesture (capture change) keeps it open.
     r.ev(Kind::Cancel, 0., 0.);
     r.settle();
     assert!(r.m.drawer.open);
@@ -253,83 +310,93 @@ fn drawer_clicks_release_off_target_dismissal_and_escape() {
 }
 
 #[test]
-fn slot_assignment_persists_and_survives_restart() {
+fn edit_mode_swaps_persist_and_survive_restart() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/system-drawer-slots/sidebar-slots.txt");
     let _ = std::fs::remove_file(&path);
     let mut r = Rig::new(1., Some(path.clone()));
     assert_eq!(r.shared.load, LoadOutcome::Missing);
     r.open();
-    let layout = r.m.drawer.layout(W, H, &r.rows);
-    let slot = layout.slots[2];
-    r.click([(slot[0] + slot[2]) / 2., (slot[1] + slot[3]) / 2.]);
+    let e = r.layout().edit;
+    r.click([(e[0] + e[2]) / 2., (e[1] + e[3]) / 2.]);
+    assert!(r.m.drawer.editing);
+    // Slot 3 then the Cast tile: assigned, no action run.
+    let s3 = r.slot(2);
+    r.click(s3);
     assert_eq!(r.m.drawer.selected_slot, Some(2));
-    let vol = r.row(Setting::Volume);
-    r.click(vol);
-    assert_eq!(r.shared.slots.0[2], Setting::Volume);
+    let cast = r.tile(Setting::Cast);
+    r.click(cast);
+    assert_eq!(r.shared.slots.0[2], Setting::Cast);
     assert!(
         r.fake.radio.is_empty(),
-        "assigning must not run the row's action"
+        "assigning must not run the tile's action"
+    );
+    // Slot 1 then slot 2: switch places.
+    let (s1, s2) = (r.slot(0), r.slot(1));
+    r.click(s1);
+    r.click(s2);
+    assert_eq!(
+        r.shared.slots.0,
+        [Setting::Bluetooth, Setting::Wifi, Setting::Cast]
     );
     assert!(!r.shared.save_error);
     let restarted = Shared::load(Some(path));
     assert_eq!(restarted.load, LoadOutcome::Loaded);
     assert_eq!(
         restarted.slots.0,
-        [Setting::Wifi, Setting::Bluetooth, Setting::Volume]
+        [Setting::Bluetooth, Setting::Wifi, Setting::Cast]
     );
+    // Battery left the tray, so it is a quick tile now.
+    assert!(quick_tiles(&r.shared.slots).contains(&Setting::Battery));
 }
 
 #[test]
-fn drag_scroll_reaches_last_row_and_hover_follows_items() {
+fn drag_scroll_on_short_screens_and_hover_follows_items() {
+    const SHORT: f64 = 300.;
+    let mut d = Drawer::default();
+    d.settle(true);
+    d.advance(1.);
+    let tiles = quick_tiles(&Slots::default());
+    let layout = d.layout(W, SHORT, &tiles);
+    assert!(layout.max_scroll() > 0., "a 300 DIP screen needs scrolling");
+    assert!(d.scroll_by(&layout, 1e6));
+    assert_eq!(d.scroll, layout.max_scroll());
+    let last = layout.quick.last().unwrap();
+    let p = [
+        (last.1[0] + last.1[2]) / 2.,
+        (last.1[1] + last.1[3]) / 2. - d.scroll,
+    ];
+    assert_eq!(d.hit(&layout, p[0], p[1]), Some(Item::Quick(last.0)));
+    // Hover on the full-height drawer follows the pointer.
     let mut r = Rig::new(1., None);
     r.open();
-    let layout = r.m.drawer.layout(W, H, &r.rows);
-    let p = r.row(Setting::Vpn);
-    r.ev(Kind::Down, p[0], p[1]);
-    r.ev(Kind::Move, p[0], p[1] - 100.);
-    r.ev(Kind::Move, p[0], p[1] - 5000.);
-    r.ev(Kind::Up, p[0], p[1] - 5000.);
-    assert_eq!(r.m.drawer.scroll, layout.max_scroll());
-    assert!(r.fake.radio.is_empty(), "scroll is not a click");
-    let last = *r.rows.last().unwrap();
-    let q = r.row(last);
+    let q = r.tile(Setting::NearbySharing);
     r.ev(Kind::Hover, q[0], q[1]);
-    assert_eq!(r.m.drawer.hovered, Some(Item::Row(last)));
+    assert_eq!(
+        r.m.drawer.hovered,
+        Some(Item::Quick(Setting::NearbySharing))
+    );
     r.ev(Kind::Leave, q[0], q[1]);
     assert_eq!(r.m.drawer.hovered, None);
 }
 
 #[test]
-fn support_values_and_slot_text_follow_setting_identity() {
+fn values_and_slot_text_follow_setting_identity() {
     let mut snapshot = Snapshot::default();
-    snapshot.battery = Battery::Absent;
-    assert_eq!(support(Setting::Battery, &snapshot), Support::Unsupported);
+    snapshot.charge = Some(64);
     let shared = Shared::load(None);
-    assert!(!shared.rows(&snapshot).contains(&Setting::Battery));
-    assert!(
-        shared.rows(&snapshot).contains(&Setting::Cellular),
-        "unknown stays listed"
+    assert_eq!(
+        shared.value(Setting::Battery, &snapshot, [None; 2]),
+        Value::Text("64%".into())
     );
     assert_eq!(
-        shared.value(Setting::Volume, &snapshot, [Some(35), None]),
-        Value::Text("35%".into())
-    );
-    assert_eq!(
-        shared.value(Setting::Brightness, &snapshot, [Some(35), None]),
+        shared.value(Setting::Cast, &snapshot, [None; 2]),
         Value::OpenSettings
     );
+    assert_eq!(Value::OpenSettings.caption(Setting::Cast), "Settings");
     assert_eq!(
-        shared.value(Setting::Vpn, &snapshot, [None; 2]),
-        Value::OpenSettings
-    );
-    assert_eq!(
-        slot_text(Setting::Vpn, &snapshot, [None; 2]),
-        "VPN · Open settings"
-    );
-    assert_eq!(
-        slot_text(Setting::Volume, &snapshot, [Some(12), None]),
-        "Sound 12%"
+        slot_text(Setting::Cast, &snapshot, [None; 2]),
+        "Cast · Open settings"
     );
     assert_eq!(
         slot_text(Setting::Bluetooth, &snapshot, [None; 2]),
@@ -342,16 +409,13 @@ fn open_drawer_holds_right_edge_until_outside_click() {
     let mut r = Rig::new(1., None);
     assert_eq!(hold_reveal([false; 4], &r.m.drawer), [false; 4]);
     r.open();
-    // Pointer left every edge: the drawer still holds the right edge.
     assert_eq!(
         hold_reveal([false; 4], &r.m.drawer),
         [false, true, false, false]
     );
-    // Hover elsewhere does not close it.
     r.ev(Kind::Leave, 10., 10.);
     assert!(r.m.drawer.open);
     assert!(r.m.outside_press(W, H, 10., 10.));
-    // Closing animation keeps the edge until the drawer is gone.
     assert!(hold_reveal([false; 4], &r.m.drawer)[1]);
     r.settle();
     assert_eq!(hold_reveal([false; 4], &r.m.drawer), [false; 4]);
@@ -359,8 +423,6 @@ fn open_drawer_holds_right_edge_until_outside_click() {
 
 #[test]
 fn release_beyond_the_drawer_edge_then_capture_change_keeps_it_open() {
-    // Owner repro: pull further than the drawer is wide so the pointer is
-    // past its left edge, release there; Windows then sends WM_CAPTURECHANGED.
     let mut r = Rig::new(1., None);
     let [x, y] = r.track(0);
     r.ev(Kind::Down, x, y);
@@ -372,15 +434,12 @@ fn release_beyond_the_drawer_edge_then_capture_change_keeps_it_open() {
     r.ev(Kind::Leave, x - 900., y + 40.);
     r.settle();
     assert!(r.m.drawer.open, "drawer must stay open after release");
-    assert_eq!(hold_reveal([false; 4], &r.m.drawer)[1], true);
-    // Only a later, separate press outside closes it.
+    assert!(hold_reveal([false; 4], &r.m.drawer)[1]);
     assert!(r.m.outside_press(W, H, 100., 100.));
 }
 
 #[test]
 fn covering_window_never_slices_an_open_drawer_or_search_panel() {
-    // Owner repro: with a window open, the drawer/search stopped at a hard line
-    // (the fixed 74 DIP right / search reserves cut by the opaque window).
     use crate::shell_geometry as sg;
     use awl_core::{BorderField, WindowBite, WindowSpec};
     let _apartment = awl_platform::Apartment::new().unwrap();
@@ -390,16 +449,15 @@ fn covering_window_never_slices_an_open_drawer_or_search_panel() {
     let mut sections =
         crate::hover_detail::sections(&c, W, H, &crate::hover_detail::Detail::default()).unwrap();
     crate::system_drawer::reserve(&mut sections, W, H, 1.);
-    let quick = sections
-        .iter()
-        .position(|s| s.id == quick_controls::ID)
-        .unwrap();
-    let search = sections
-        .iter()
-        .position(|s| s.id == awl_core::app_search::ID)
-        .unwrap();
+    let index = |id: &str| sections.iter().position(|s| s.id == id).unwrap();
+    let (quick, drawer, search) = (
+        index(quick_controls::ID),
+        index(quick_controls::DRAWER_ID),
+        index(awl_core::app_search::ID),
+    );
     let mut depths = vec![0.; sections.len()];
-    depths[quick] = quick_controls::depth(0., 1., W);
+    depths[quick] = quick_controls::depth(1., 1., W);
+    depths[drawer] = quick_controls::drawer_depth(1., W);
     depths[search] = sections[search].depth;
     let reveal = [0., 1., 1., 0.];
     let build = |protect: bool| {
@@ -463,21 +521,27 @@ fn covering_window_never_slices_an_open_drawer_or_search_panel() {
             )
             .unwrap()
     };
-    // Drawer content points (tabs, slots, rows) and the search panel interior.
-    let mut drawer = Drawer::default();
-    drawer.growth.value = 1.;
-    let layout = drawer.layout(W, H, Setting::ALL);
+    // Drawer content (tabs, tray, quick tiles, footer), both slim tracks, search.
+    let mut d = Drawer::default();
+    d.growth.value = 1.;
+    let layout = d.layout(W, H, &quick_tiles(&Slots::default()));
     let mut points: Vec<[f64; 2]> = Vec::new();
     for r in layout
         .tabs
         .iter()
         .chain(&layout.slots)
-        .chain(layout.rows.iter().map(|r| &r.1))
+        .chain(layout.quick.iter().map(|q| &q.1))
+        .chain([&layout.all_settings])
     {
-        if r[3] <= layout.viewport[3] {
-            points.push([(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.]);
-            points.push([r[0] + 2., (r[1] + r[3]) / 2.]);
-        }
+        points.push([(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.]);
+        points.push([r[0] + 2., (r[1] + r[3]) / 2.]);
+    }
+    let mut strip = quick_controls::Panel::default();
+    strip.growth.value = 1.;
+    strip.offset = quick_controls::drawer_depth(1., W) as f32;
+    let v = strip.view(W as f32, H as f32, 1.).unwrap();
+    for t in v.tracks {
+        points.push([((t[0] + t[2]) / 2.) as f64, ((t[1] + t[3]) / 2.) as f64]);
     }
     let sb = sections[search].bounds(W, H, 0.);
     points.push([sb[0], H - depths[search] / 2.]);

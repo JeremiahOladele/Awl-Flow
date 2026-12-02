@@ -130,10 +130,17 @@ fn animation_lag_input_preparation_gate() {
                 let index = sections.iter().position(|s| s.id == id).unwrap();
                 let mut depths = vec![0.; sections.len()];
                 depths[index] = if id == awl_core::quick_controls::ID {
-                    awl_core::quick_controls::depth(0., p, 1600.)
+                    awl_core::quick_controls::depth(if p > 0. { 1. } else { 0. }, p, 1600.)
                 } else {
                     sections[index].depth * p
                 };
+                if id == awl_core::quick_controls::ID
+                    && let Some(d) = sections
+                        .iter()
+                        .position(|s| s.id == awl_core::quick_controls::DRAWER_ID)
+                {
+                    depths[d] = awl_core::quick_controls::drawer_depth(p, 1600.);
+                }
                 case_field(&c, &sections, &depths, covered)
             };
             let mut cache = ContourCache::default();
@@ -264,10 +271,17 @@ fn animation_draw_first_live_input_gate() {
                 let index = sections.iter().position(|s| s.id == id).unwrap();
                 let mut depths = vec![0.; sections.len()];
                 depths[index] = if id == awl_core::quick_controls::ID {
-                    awl_core::quick_controls::depth(0., p, 1600.)
+                    awl_core::quick_controls::depth(if p > 0. { 1. } else { 0. }, p, 1600.)
                 } else {
                     sections[index].depth * p
                 };
+                if id == awl_core::quick_controls::ID
+                    && let Some(d) = sections
+                        .iter()
+                        .position(|s| s.id == awl_core::quick_controls::DRAWER_ID)
+                {
+                    depths[d] = awl_core::quick_controls::drawer_depth(p, 1600.);
+                }
                 case_field_cuts(&c, &sections, &depths, covered)
             };
             let (closed, _) = state(0.);

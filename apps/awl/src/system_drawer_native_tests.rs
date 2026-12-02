@@ -20,8 +20,12 @@ fn depths(sections: &[awl_core::Section], growth: f32, drawer: f64, w: f64) -> V
     sections
         .iter()
         .map(|s| {
+            // The app holds the slim strip open while the drawer is visible.
             if s.id == awl_core::quick_controls::ID {
-                awl_core::quick_controls::depth(growth, drawer, w)
+                let held = if drawer > 0. { 1. } else { growth };
+                awl_core::quick_controls::depth(held, drawer, w)
+            } else if s.id == awl_core::quick_controls::DRAWER_ID {
+                awl_core::quick_controls::drawer_depth(drawer, w)
             } else {
                 0.
             }
@@ -98,7 +102,11 @@ fn drawer_allocation_budget_matrix_report() {
                     if partitioned { 0 } else { g.strips[3].width }
                 };
                 let budget =
-                    ((sp::drawer_width(fw) + 31.) * scale).ceil() as u64 * b.height as u64 * 8;
+                    ((sp::drawer_width(fw) + f64::from(awl_core::quick_controls::WIDTH) + 31.)
+                        * scale)
+                        .ceil() as u64
+                        * b.height as u64
+                        * 8;
                 let right_bytes = if partitioned {
                     0
                 } else {
@@ -147,7 +155,7 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
     renderer.frame_underlay = true;
     let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/system-drawer");
     std::fs::create_dir_all(&out).unwrap();
-    let rows: Vec<Setting> = Setting::ALL.to_vec();
+    let tiles = sp::quick_tiles(&Slots::default());
     let mut slots = Slots::default();
     let mut cases = 0;
     let fixtures: [(f64, f64, u32, bool); 7] = [
@@ -263,8 +271,26 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
             drawer.growth.value = p as f32;
             drawer.open = p > 0.;
             if p == 1. {
-                let layout = drawer.layout(fw, fh, &rows);
-                for r in layout.tabs.iter().chain(layout.slots.iter()) {
+                let layout = drawer.layout(fw, fh, &tiles);
+                let mut strip = awl_core::quick_controls::Panel::default();
+                strip.growth.value = 1.;
+                strip.offset = awl_core::quick_controls::drawer_depth(1., fw) as f32;
+                let tracks: Vec<[f64; 4]> = strip
+                    .view(fw as f32, fh as f32, 1.)
+                    .unwrap()
+                    .tracks
+                    .iter()
+                    .map(|t| t.map(f64::from))
+                    .collect();
+                for r in layout
+                    .tabs
+                    .iter()
+                    .chain(layout.slots.iter())
+                    .chain(layout.quick.iter().map(|q| &q.1))
+                    .chain([&layout.all_settings])
+                    .chain(tracks.iter())
+                    .filter(|r| r[3] <= layout.footer[3])
+                {
                     for [x, y] in [[r[0], r[1]], [r[2], r[3]], [r[0], r[3]], [r[2], r[1]]] {
                         assert!(
                             field.sample(x, y) < 0.,
@@ -276,12 +302,9 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
             overlay.apply_region(&exact).unwrap();
             let mut quick = awl_core::quick_controls::Panel::default();
             quick.values = [Some(55), Some(70)];
-            quick.growth.value = growth;
-            renderer.quick_controls = if drawer.visible() {
-                None
-            } else {
-                quick.view(fw as f32, fh as f32, scale as f32)
-            };
+            quick.growth.value = if p > 0. { 1. } else { growth };
+            quick.offset = awl_core::quick_controls::drawer_depth(p, fw) as f32;
+            renderer.quick_controls = quick.view(fw as f32, fh as f32, scale as f32);
             let variants: &[(&str, Tab, Option<usize>)] = if p == 1. && dpi == 96 && !covered {
                 &[
                     ("system", Tab::Configuration, None),
@@ -294,13 +317,13 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
             for &(name, tab, selected) in variants {
                 drawer.tab = tab;
                 drawer.selected_slot = selected;
-                drawer.hovered = selected.map(|_| sp::Item::Row(Setting::Vpn));
+                drawer.editing = selected.is_some();
+                drawer.hovered = selected.map(|_| sp::Item::Quick(Setting::Cast));
                 slots = Slots::default();
                 renderer.system_drawer = drawer.view(
                     fw,
                     fh,
                     scale as f32,
-                    &rows,
                     &slots,
                     FeedState::NotEnabled,
                     |s| match s {

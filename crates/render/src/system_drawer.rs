@@ -2,7 +2,6 @@
 //! the existing right strip from a CPU-geometry `DrawerView`; no new surface.
 use super::*;
 use awl_core::system_panel::{DrawerView, FeedState, Item, Setting, Tab, Value};
-use awl_core::system_status::Radio;
 
 /// Segoe Fluent Icons / Segoe MDL2 Assets codepoint for each setting.
 pub fn glyph(s: Setting) -> u16 {
@@ -47,7 +46,6 @@ pub fn glyph(s: Setting) -> u16 {
         AllSettings => 0xE713,
     }
 }
-const CHEVRON: u16 = 0xE76C;
 const BELL_OFF: u16 = 0xEA8F;
 
 #[derive(Clone, Copy)]
@@ -148,19 +146,29 @@ impl Renderer {
         unsafe {
             let s = view.scale;
             let brush = |v: f32, a: f32| self.d2d.CreateSolidColorBrush(&self.ui_color(v, a), None);
-            let accent = self.d2d.CreateSolidColorBrush(
+            let accent_color = D2D1_COLOR_F {
+                r: 0.53,
+                g: 0.65,
+                b: 0.69,
+                a: 1.,
+            };
+            let accent = self.d2d.CreateSolidColorBrush(&accent_color, None)?;
+            let on_accent = self.d2d.CreateSolidColorBrush(
                 &D2D1_COLOR_F {
-                    r: 0.53,
-                    g: 0.65,
-                    b: 0.69,
+                    r: 0.043,
+                    g: 0.07,
+                    b: 0.08,
                     a: 1.,
                 },
                 None,
             )?;
             let ink = brush(0.92, 1.)?;
+            let soft = brush(0.92, 0.82)?;
             let muted = brush(0.92, 0.58)?;
-            let faint = brush(0.92, 0.08)?;
-            let hover = brush(0.92, 0.06)?;
+            let surface = brush(0.92, 0.06)?;
+            let raised = brush(0.92, 0.10)?;
+            let hover = brush(0.92, 0.05)?;
+            let edge = brush(0.92, 0.09)?;
             let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {
                 rect: D2D_RECT_F {
                     left: r[0],
@@ -179,15 +187,14 @@ impl Renderer {
                 };
                 let active = view.tab == tab;
                 if active {
-                    self.d2d.FillRoundedRectangle(&rounded(r, 9. * s), &faint);
+                    self.d2d.FillRoundedRectangle(&rounded(r, 9. * s), &raised);
                 } else if view.hovered == Some(Item::Tab(tab)) {
                     self.d2d.FillRoundedRectangle(&rounded(r, 9. * s), &hover);
                 }
-                let label = if i == 0 { "Notifications" } else { "System" };
                 self.drawer_text(
-                    label,
+                    if i == 0 { "Notifications" } else { "System" },
                     [r[0] + 8. * s, r[1], r[2] - 8. * s, r[3]],
-                    12. * s,
+                    13. * s,
                     active,
                     Align::Center,
                     if active { &ink } else { &muted },
@@ -240,164 +247,200 @@ impl Renderer {
                     &muted,
                     false,
                 )?;
-                return Ok(());
-            }
-            self.d2d
-                .PushAxisAlignedClip(&rounded(vp, 0.).rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-            let result = (|| -> Result<()> {
-                for (i, &r) in view.slots.iter().enumerate() {
-                    let setting = view.slot_settings[i];
-                    let selected = view.selected_slot == Some(i);
-                    self.d2d.FillRoundedRectangle(
-                        &rounded(r, 10. * s),
-                        if view.hovered == Some(Item::Slot(i)) && !selected {
-                            &hover
-                        } else {
-                            &faint
-                        },
-                    );
-                    if selected {
-                        self.d2d
-                            .DrawRoundedRectangle(&rounded(r, 10. * s), &accent, 1.5 * s, None);
-                    }
-                    self.setting_glyph(
-                        setting,
-                        [r[0], r[1] + 6. * s, r[2], r[1] + 30. * s],
-                        16. * s,
-                        if selected { &accent } else { &ink },
-                    )?;
+            } else {
+                self.d2d
+                    .PushAxisAlignedClip(&rounded(vp, 0.).rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                let result = (|| -> Result<()> {
+                    let h = view.header;
                     self.drawer_text(
-                        setting.label(),
-                        [r[0] + 4. * s, r[1] + 31. * s, r[2] - 4. * s, r[3] - 6. * s],
-                        10. * s,
-                        false,
-                        Align::Center,
-                        &muted,
-                        false,
-                    )?;
-                }
-                for row in &view.rows {
-                    let r = row.rect;
-                    if view.hovered == Some(Item::Row(row.setting)) {
-                        self.d2d.FillRoundedRectangle(&rounded(r, 8. * s), &hover);
-                    }
-                    let assigning = view.selected_slot.is_some();
-                    self.setting_glyph(
-                        row.setting,
-                        [r[0] + 4. * s, r[1], r[0] + 32. * s, r[3]],
-                        14. * s,
-                        if assigning { &accent } else { &ink },
-                    )?;
-                    let value_w = 110. * s;
-                    self.drawer_text(
-                        row.setting.label(),
-                        [r[0] + 38. * s, r[1], r[2] - value_w - 4. * s, r[3]],
-                        12. * s,
-                        false,
+                        "Tray",
+                        [h[0], h[1], h[0] + 60. * s, h[3]],
+                        13. * s,
+                        true,
                         Align::Leading,
                         &ink,
                         false,
                     )?;
-                    let vr = [r[2] - value_w, r[1], r[2] - 10. * s, r[3]];
-                    match &row.value {
-                        Value::Toggle { fallback: true, .. } => {
-                            self.drawer_text(
-                                "Open settings",
-                                vr,
-                                11. * s,
-                                false,
-                                Align::Trailing,
-                                &accent,
-                                false,
-                            )?;
-                        }
-                        Value::Toggle { actual, busy, .. } => {
-                            if *actual == Radio::Unknown {
-                                self.drawer_text(
-                                    "Unknown",
-                                    vr,
-                                    11. * s,
-                                    false,
-                                    Align::Trailing,
-                                    &muted,
-                                    false,
-                                )?;
-                            } else {
-                                let on = *actual == Radio::On;
-                                let cy = (r[1] + r[3]) / 2.;
-                                let pill = [vr[2] - 34. * s, cy - 9. * s, vr[2], cy + 9. * s];
-                                let alpha = if *busy { 0.45 } else { 1. };
-                                if on {
-                                    let fill = self.d2d.CreateSolidColorBrush(
-                                        &D2D1_COLOR_F {
-                                            r: 0.53,
-                                            g: 0.65,
-                                            b: 0.69,
-                                            a: alpha,
-                                        },
-                                        None,
-                                    )?;
-                                    self.d2d.FillRoundedRectangle(&rounded(pill, 9. * s), &fill);
-                                } else {
-                                    let edge = brush(0.92, 0.5 * alpha)?;
-                                    self.d2d.DrawRoundedRectangle(
-                                        &rounded(pill, 9. * s),
-                                        &edge,
-                                        1.2 * s,
-                                        None,
-                                    );
-                                }
-                                let knob = brush(if on { 0.08 } else { 0.92 }, alpha)?;
-                                let kx = if on {
-                                    pill[2] - 9. * s
-                                } else {
-                                    pill[0] + 9. * s
-                                };
-                                self.d2d.FillEllipse(
-                                    &D2D1_ELLIPSE {
-                                        point: Vector2 { X: kx, Y: cy },
-                                        radiusX: 5. * s,
-                                        radiusY: 5. * s,
-                                    },
-                                    &knob,
-                                );
-                            }
-                        }
-                        Value::Text(text) => {
-                            self.drawer_text(
-                                text,
-                                vr,
-                                11. * s,
-                                false,
-                                Align::Trailing,
-                                &muted,
-                                false,
-                            )?;
-                        }
-                        Value::OpenSettings => {
-                            let chevron = String::from_utf16_lossy(&[CHEVRON]);
-                            self.drawer_text(
-                                &chevron,
-                                vr,
-                                10. * s,
-                                false,
-                                Align::Trailing,
-                                &muted,
-                                true,
-                            )?;
-                        }
+                    if view.editing {
+                        let hint = if view.selected_slot.is_some() {
+                            "Pick a tile, or another slot"
+                        } else {
+                            "Pick a slot to change"
+                        };
+                        self.drawer_text(
+                            hint,
+                            [h[0] + 44. * s, h[1], view.edit[0] - 6. * s, h[3]],
+                            11.5 * s,
+                            false,
+                            Align::Leading,
+                            &muted,
+                            false,
+                        )?;
                     }
+                    if view.hovered == Some(Item::Edit) {
+                        self.d2d
+                            .FillRoundedRectangle(&rounded(view.edit, 8. * s), &hover);
+                    }
+                    self.drawer_text(
+                        if view.editing { "Done" } else { "Edit" },
+                        [
+                            view.edit[0],
+                            view.edit[1],
+                            view.edit[2] - 6. * s,
+                            view.edit[3],
+                        ],
+                        12. * s,
+                        true,
+                        Align::Trailing,
+                        &accent,
+                        false,
+                    )?;
+                    for (i, tile) in view.slots.iter().enumerate() {
+                        let r = tile.rect;
+                        let selected = view.selected_slot == Some(i);
+                        self.d2d
+                            .FillRoundedRectangle(&rounded(r, 16. * s), &surface);
+                        if view.hovered == Some(Item::Slot(i)) {
+                            self.d2d.FillRoundedRectangle(&rounded(r, 16. * s), &hover);
+                        }
+                        if selected {
+                            self.d2d.DrawRoundedRectangle(
+                                &rounded(r, 16. * s),
+                                &accent,
+                                2. * s,
+                                None,
+                            );
+                        } else if view.editing {
+                            self.d2d.DrawRoundedRectangle(
+                                &rounded(r, 16. * s),
+                                &muted,
+                                1. * s,
+                                None,
+                            );
+                        }
+                        let cx = (r[0] + r[2]) / 2.;
+                        let top = r[1] + 14. * s;
+                        let lit = tile.value.lit();
+                        self.d2d.FillEllipse(
+                            &D2D1_ELLIPSE {
+                                point: Vector2 {
+                                    X: cx,
+                                    Y: top + 20. * s,
+                                },
+                                radiusX: 20. * s,
+                                radiusY: 20. * s,
+                            },
+                            if lit { &accent } else { &raised },
+                        );
+                        self.setting_glyph(
+                            tile.setting,
+                            [cx - 20. * s, top, cx + 20. * s, top + 40. * s],
+                            16. * s,
+                            if lit { &on_accent } else { &ink },
+                        )?;
+                        self.drawer_text(
+                            tile.setting.label(),
+                            [r[0] + 6. * s, top + 46. * s, r[2] - 6. * s, top + 64. * s],
+                            12.5 * s,
+                            true,
+                            Align::Center,
+                            &ink,
+                            false,
+                        )?;
+                        self.drawer_text(
+                            &tile.value.caption(tile.setting),
+                            [r[0] + 6. * s, top + 64. * s, r[2] - 6. * s, top + 80. * s],
+                            11.5 * s,
+                            false,
+                            Align::Center,
+                            if matches!(tile.value, Value::Toggle { fallback: true, .. }) {
+                                &accent
+                            } else {
+                                &muted
+                            },
+                            false,
+                        )?;
+                    }
+                    for tile in &view.quick {
+                        let r = tile.rect;
+                        let pill = [r[0], r[1], r[2], r[1] + 52. * s];
+                        let lit = tile.value.lit() && !view.editing;
+                        self.d2d.FillRoundedRectangle(
+                            &rounded(pill, 14. * s),
+                            if lit { &accent } else { &surface },
+                        );
+                        if view.hovered == Some(Item::Quick(tile.setting)) {
+                            self.d2d
+                                .FillRoundedRectangle(&rounded(pill, 14. * s), &hover);
+                        }
+                        if view.editing {
+                            self.d2d.DrawRoundedRectangle(
+                                &rounded(pill, 14. * s),
+                                if view.selected_slot.is_some() {
+                                    &accent
+                                } else {
+                                    &muted
+                                },
+                                1.2 * s,
+                                None,
+                            );
+                        }
+                        self.setting_glyph(
+                            tile.setting,
+                            pill,
+                            16. * s,
+                            if lit { &on_accent } else { &soft },
+                        )?;
+                        self.drawer_text(
+                            tile.setting.label(),
+                            [r[0], pill[3] + 5. * s, r[2], r[3]],
+                            12. * s,
+                            false,
+                            Align::Center,
+                            &soft,
+                            false,
+                        )?;
+                    }
+                    Ok(())
+                })();
+                self.d2d.PopAxisAlignedClip();
+                result?;
+                if let Some([a, b]) = view.scroll_thumb {
+                    let h = vp[3] - vp[1];
+                    let x = vp[2] + 5. * s;
+                    let thumb = [x, vp[1] + a * h, x + 3. * s, vp[1] + b * h];
+                    self.d2d
+                        .FillRoundedRectangle(&rounded(thumb, 1.5 * s), &brush(0.92, 0.25)?);
                 }
-                Ok(())
-            })();
-            self.d2d.PopAxisAlignedClip();
-            result?;
-            if let Some([a, b]) = view.scroll_thumb {
-                let h = vp[3] - vp[1];
-                let x = vp[2] + 4. * s;
-                let thumb = [x, vp[1] + a * h, x + 3. * s, vp[1] + b * h];
-                self.d2d
-                    .FillRoundedRectangle(&rounded(thumb, 1.5 * s), &brush(0.92, 0.25)?);
+                let f = view.footer;
+                self.d2d.FillRectangle(
+                    &D2D_RECT_F {
+                        left: f[0],
+                        top: f[1],
+                        right: f[2],
+                        bottom: f[1] + s.max(1.),
+                    },
+                    &edge,
+                );
+                let a = view.all_settings;
+                if view.hovered == Some(Item::AllSettings) {
+                    self.d2d.FillRoundedRectangle(&rounded(a, 10. * s), &hover);
+                }
+                self.setting_glyph(
+                    Setting::AllSettings,
+                    [a[0] + 8. * s, a[1], a[0] + 30. * s, a[3]],
+                    14. * s,
+                    &soft,
+                )?;
+                self.drawer_text(
+                    "All settings",
+                    [a[0] + 34. * s, a[1], a[2] - 8. * s, a[3]],
+                    12.5 * s,
+                    false,
+                    Align::Leading,
+                    &soft,
+                    false,
+                )?;
             }
         }
         Ok(())

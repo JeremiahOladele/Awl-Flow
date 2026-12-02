@@ -56,9 +56,9 @@ settings! {
     Ethernet, "ethernet", "Ethernet", Status, "ms-settings:network-ethernet";
     Vpn, "vpn", "VPN", Settings, "ms-settings:network-vpn";
     Proxy, "proxy", "Proxy", Settings, "ms-settings:network-proxy";
-    Cast, "cast", "Cast / connected devices", Settings, "ms-settings:connecteddevices";
+    Cast, "cast", "Cast", Settings, "ms-settings:connecteddevices";
     ProjectToPc, "project-to-pc", "Projecting to this PC", Settings, "ms-settings:project";
-    DisplayLayout, "display-layout", "Project / display layout", Settings, "ms-settings:display";
+    DisplayLayout, "display-layout", "Project", Settings, "ms-settings:display";
     Displays, "displays", "Displays", Settings, "ms-settings:display";
     NightLight, "night-light", "Night light", Settings, "ms-settings:nightlight";
     Storage, "storage", "Storage", Settings, "ms-settings:storagesense";
@@ -261,9 +261,11 @@ impl Gesture {
                 Decision::Ignored
             }
         } else {
+            // The slim strip stays attached to an open drawer (slice 3), so a
+            // vertical drag on a track is a slider drag either way.
             match self.lane {
-                Some(lane) if !self.was_open => Decision::Slider(lane),
-                _ => Decision::Ignored,
+                Some(lane) => Decision::Slider(lane),
+                None => Decision::Ignored,
             }
         };
         self.decision
@@ -310,8 +312,9 @@ impl Gesture {
 }
 
 pub const DRAWER_MIN_WIDTH: f64 = 280.;
-/// Existing core section-depth limit (owner decision 2026-12-01: cap, not raise).
-pub const DRAWER_MAX_WIDTH: f64 = 512.;
+/// Drawer plus the attached 74 DIP slim strip stays within the unchanged
+/// 512 DIP core section limit (owner decision 2026-12-02: narrower drawer).
+pub const DRAWER_MAX_WIDTH: f64 = 438.;
 pub const DRAWER_MARGIN: f64 = 8.;
 pub fn drawer_width(w: f64) -> f64 {
     (w / 3.)
@@ -339,57 +342,106 @@ pub enum Tab {
 }
 pub const TABS: [Tab; 2] = [Tab::Notifications, Tab::Configuration];
 
-const PAD: f64 = 12.;
-const TAB_H: f64 = 32.;
-const SLOT_H: f64 = 56.;
-const ROW_H: f64 = 36.;
-const GAP: f64 = 4.;
+/// The nine panel choices (slice 3): the tray shows three, the grid the rest.
+pub const PANEL_CHOICES: [Setting; 9] = [
+    Setting::Wifi,
+    Setting::Bluetooth,
+    Setting::Battery,
+    Setting::Airplane,
+    Setting::Hotspot,
+    Setting::Cellular,
+    Setting::Cast,
+    Setting::DisplayLayout,
+    Setting::NearbySharing,
+];
+/// Quick tiles: every panel choice not currently in a tray slot.
+pub fn quick_tiles(slots: &Slots) -> Vec<Setting> {
+    PANEL_CHOICES
+        .iter()
+        .copied()
+        .filter(|s| !slots.0.contains(s))
+        .collect()
+}
 
-/// Configuration tab layout. Items are in drawer coordinates at scroll 0;
-/// draw and hit-test at `y - scroll`, clipped to `viewport`.
+const PAD: f64 = 16.;
+const TAB_H: f64 = 36.;
+const HEADER_H: f64 = 24.;
+pub const TRAY_TILE_H: f64 = 104.;
+pub const PILL_H: f64 = 52.;
+const QUICK_LABEL: f64 = 22.;
+const GAP: f64 = 10.;
+const ROW_GAP: f64 = 16.;
+pub const FOOTER_H: f64 = 56.;
+pub const QUICK_COLUMNS: usize = 3;
+
+/// System tab layout in monitor DIP. Scrolled content (header, tray tiles and
+/// quick tiles) is at scroll 0: draw and hit-test at `y - scroll`, clipped to
+/// `viewport`. Tabs and the footer never scroll.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConfigLayout {
     pub tabs: [[f64; 4]; 2],
     pub viewport: [f64; 4],
+    pub header: [f64; 4],
+    pub edit: [f64; 4],
     pub slots: [[f64; 4]; SLOT_COUNT],
-    pub rows: Vec<(Setting, [f64; 4])>,
+    /// Each quick tile: the whole tile; its pill is the top PILL_H.
+    pub quick: Vec<(Setting, [f64; 4])>,
+    pub footer: [f64; 4],
+    pub all_settings: [f64; 4],
     pub content_bottom: f64,
 }
 impl ConfigLayout {
-    pub fn new(rect: [f64; 4], rows: &[Setting]) -> Self {
+    pub fn new(rect: [f64; 4], quick: &[Setting]) -> Self {
         let [l, t, r, b] = rect;
-        let half = (r - l - 2. * PAD - GAP) / 2.;
+        let half = (r - l - 2. * PAD - 4.) / 2.;
         let tabs = std::array::from_fn(|i| {
-            let x = l + PAD + i as f64 * (half + GAP);
+            let x = l + PAD + i as f64 * (half + 4.);
             [x, t + PAD, x + half, t + PAD + TAB_H]
         });
+        let footer = [l, (b - FOOTER_H).max(t + PAD + TAB_H), r, b];
         let viewport = [
             l + PAD,
             t + 2. * PAD + TAB_H,
             r - PAD,
-            (b - PAD).max(t + 2. * PAD + TAB_H),
+            footer[1].max(t + 2. * PAD + TAB_H),
         ];
         let inner = viewport[2] - viewport[0];
-        let slot_w = (inner - 2. * GAP) / SLOT_COUNT as f64;
+        let header = [
+            viewport[0],
+            viewport[1],
+            viewport[2],
+            viewport[1] + HEADER_H,
+        ];
+        let edit = [header[2] - 64., header[1], header[2], header[3]];
+        let tile_w = (inner - 2. * GAP) / SLOT_COUNT as f64;
+        let slots_top = header[3] + 8.;
         let slots = std::array::from_fn(|i| {
-            let x = viewport[0] + i as f64 * (slot_w + GAP);
-            [x, viewport[1], x + slot_w, viewport[1] + SLOT_H]
+            let x = viewport[0] + i as f64 * (tile_w + GAP);
+            [x, slots_top, x + tile_w, slots_top + TRAY_TILE_H]
         });
-        let mut y = viewport[1] + SLOT_H + PAD;
-        let rows = rows
+        let quick_top = slots_top + TRAY_TILE_H + 18.;
+        let quick_w = (inner - (QUICK_COLUMNS - 1) as f64 * GAP) / QUICK_COLUMNS as f64;
+        let quick: Vec<_> = quick
             .iter()
-            .map(|&s| {
-                let rect = [viewport[0], y, viewport[2], y + ROW_H];
-                y += ROW_H + GAP;
-                (s, rect)
+            .enumerate()
+            .map(|(i, &s)| {
+                let (col, row) = ((i % QUICK_COLUMNS) as f64, (i / QUICK_COLUMNS) as f64);
+                let x = viewport[0] + col * (quick_w + GAP);
+                let y = quick_top + row * (PILL_H + QUICK_LABEL + ROW_GAP);
+                (s, [x, y, x + quick_w, y + PILL_H + QUICK_LABEL])
             })
-            .collect::<Vec<_>>();
-        let content_bottom = rows.last().map_or(viewport[1] + SLOT_H, |r| r.1[3]);
+            .collect();
+        let content_bottom = quick.last().map_or(slots_top + TRAY_TILE_H, |q| q.1[3]);
+        let all_settings = [r - PAD - 132., footer[1] + 10., r - PAD, footer[3] - 10.];
         Self {
             tabs,
             viewport,
+            header,
+            edit,
             slots,
-            rows,
+            quick,
+            footer,
+            all_settings,
             content_bottom,
         }
     }
@@ -666,8 +718,10 @@ impl Feed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     Tab(Tab),
+    Edit,
     Slot(usize),
-    Row(Setting),
+    Quick(Setting),
+    AllSettings,
 }
 /// What a click asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -680,7 +734,15 @@ pub enum Action {
     /// Explicit Windows Settings page.
     OpenSettings(&'static str),
 }
-/// Displayed value on the right of a configuration row.
+/// The action a tile runs outside Edit mode.
+pub fn tile_action(s: Setting) -> Action {
+    match s {
+        Setting::Wifi => Action::Toggle(RadioKind::Wifi),
+        Setting::Bluetooth => Action::Toggle(RadioKind::Bluetooth),
+        s => Action::OpenSettings(s.settings_uri()),
+    }
+}
+/// Displayed value of a tile.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Toggle {
@@ -691,8 +753,33 @@ pub enum Value {
     Text(String),
     OpenSettings,
 }
+impl Value {
+    /// Lit (accent) when a radio is actually on or a live status is shown.
+    pub fn lit(&self) -> bool {
+        match self {
+            Value::Toggle { actual, .. } => *actual == Radio::On,
+            Value::Text(_) => true,
+            Value::OpenSettings => false,
+        }
+    }
+    /// Short caption under a tray tile's label.
+    pub fn caption(&self, s: Setting) -> String {
+        match self {
+            Value::Toggle { fallback: true, .. } => "Open settings".into(),
+            Value::Toggle { busy: true, .. } => "Working…".into(),
+            Value::Toggle { actual, .. } => match (actual, s) {
+                (Radio::On, Setting::Wifi) => "Connected".into(),
+                (Radio::On, _) => "On".into(),
+                (Radio::Off, _) => "Off".into(),
+                (Radio::Unknown, _) => "Unknown".into(),
+            },
+            Value::Text(t) => t.clone(),
+            Value::OpenSettings => "Settings".into(),
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
-pub struct RowView {
+pub struct TileView {
     pub setting: Setting,
     pub rect: [f32; 4],
     pub value: Value,
@@ -705,11 +792,16 @@ pub struct DrawerView {
     pub tab: Tab,
     pub tabs: [[f32; 4]; 2],
     pub viewport: [f32; 4],
-    pub slots: [[f32; 4]; SLOT_COUNT],
-    pub slot_settings: [Setting; SLOT_COUNT],
+    pub header: [f32; 4],
+    pub edit: [f32; 4],
+    pub editing: bool,
     pub selected_slot: Option<usize>,
-    /// Rows intersecting the viewport, already offset by scroll.
-    pub rows: Vec<RowView>,
+    /// Tray tiles, offset by scroll.
+    pub slots: Vec<TileView>,
+    /// Quick tiles intersecting the viewport, offset by scroll.
+    pub quick: Vec<TileView>,
+    pub footer: [f32; 4],
+    pub all_settings: [f32; 4],
     pub feed: FeedState,
     pub hovered: Option<Item>,
     /// Scroll thumb [top, bottom] as fractions of the viewport, when scrollable.
@@ -725,6 +817,7 @@ pub struct Drawer {
     pub gesture: Option<Gesture>,
     pub tab: Tab,
     pub scroll: f64,
+    pub editing: bool,
     pub selected_slot: Option<usize>,
     pub hovered: Option<Item>,
 }
@@ -734,9 +827,10 @@ impl Default for Drawer {
             growth: crate::ui_motion::Ease::new(0., DRAWER_SECONDS),
             open: false,
             gesture: None,
-            // Notification access is not enabled yet, so open on settings.
+            // Notification access is not enabled yet, so open on the system tab.
             tab: Tab::Configuration,
             scroll: 0.,
+            editing: false,
             selected_slot: None,
             hovered: None,
         }
@@ -764,6 +858,7 @@ impl Drawer {
         self.growth = crate::ui_motion::Ease::new(from, DRAWER_SECONDS);
         self.growth.target(if open { 1. } else { 0. });
         if !open {
+            self.editing = false;
             self.selected_slot = None;
             self.hovered = None;
         }
@@ -771,8 +866,8 @@ impl Drawer {
     pub fn advance(&mut self, dt: f64) -> bool {
         self.growth.advance(dt)
     }
-    pub fn layout(&self, w: f64, h: f64, rows: &[Setting]) -> ConfigLayout {
-        ConfigLayout::new(drawer_rect(w, h, self.progress()), rows)
+    pub fn layout(&self, w: f64, h: f64, quick: &[Setting]) -> ConfigLayout {
+        ConfigLayout::new(drawer_rect(w, h, self.progress()), quick)
     }
     pub fn contains(&self, w: f64, h: f64, x: f64, y: f64) -> bool {
         let r = drawer_rect(w, h, self.progress());
@@ -785,18 +880,27 @@ impl Drawer {
                 return Some(Item::Tab(TABS[i]));
             }
         }
-        if self.tab != Tab::Configuration || !inside(layout.viewport, y) {
+        if self.tab != Tab::Configuration {
+            return None;
+        }
+        if inside(layout.all_settings, y) {
+            return Some(Item::AllSettings);
+        }
+        if !inside(layout.viewport, y) {
             return None;
         }
         let y = y + self.scroll;
+        if inside(layout.edit, y) {
+            return Some(Item::Edit);
+        }
         if let Some(i) = layout.slots.iter().position(|&r| inside(r, y)) {
             return Some(Item::Slot(i));
         }
         layout
-            .rows
+            .quick
             .iter()
             .find(|(_, r)| inside(*r, y))
-            .map(|(s, _)| Item::Row(*s))
+            .map(|(s, _)| Item::Quick(*s))
     }
     pub fn scroll_by(&mut self, layout: &ConfigLayout, dy: f64) -> bool {
         let next = layout.clamp_scroll(self.scroll + dy);
@@ -809,28 +913,40 @@ impl Drawer {
         match item {
             Item::Tab(tab) => {
                 self.tab = tab;
+                self.editing = false;
                 self.selected_slot = None;
                 Action::None
             }
-            Item::Slot(i) => {
-                self.selected_slot = if self.selected_slot == Some(i) {
-                    None
-                } else {
-                    Some(i)
-                };
+            Item::Edit => {
+                self.editing = !self.editing;
+                self.selected_slot = None;
                 Action::None
             }
-            Item::Row(setting) => {
-                if let Some(slot) = self.selected_slot.take() {
-                    slots.assign(slot, setting);
-                    return Action::SlotsChanged;
+            Item::AllSettings => Action::OpenSettings(Setting::AllSettings.settings_uri()),
+            Item::Slot(i) if self.editing => match self.selected_slot {
+                None => {
+                    self.selected_slot = Some(i);
+                    Action::None
                 }
-                match setting {
-                    Setting::Wifi => Action::Toggle(RadioKind::Wifi),
-                    Setting::Bluetooth => Action::Toggle(RadioKind::Bluetooth),
-                    s => Action::OpenSettings(s.settings_uri()),
+                Some(j) if j == i => {
+                    self.selected_slot = None;
+                    Action::None
                 }
-            }
+                Some(j) => {
+                    slots.0.swap(i, j);
+                    self.selected_slot = None;
+                    Action::SlotsChanged
+                }
+            },
+            Item::Slot(i) => tile_action(slots.0[i]),
+            Item::Quick(s) if self.editing => match self.selected_slot.take() {
+                Some(i) => {
+                    slots.assign(i, s);
+                    Action::SlotsChanged
+                }
+                None => Action::None,
+            },
+            Item::Quick(s) => tile_action(s),
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -839,7 +955,6 @@ impl Drawer {
         w: f64,
         h: f64,
         scale: f32,
-        rows: &[Setting],
         slots: &Slots,
         feed: FeedState,
         value: impl Fn(Setting) -> Value,
@@ -847,7 +962,8 @@ impl Drawer {
         if !self.visible() {
             return None;
         }
-        let layout = self.layout(w, h, rows);
+        let quick = quick_tiles(slots);
+        let layout = self.layout(w, h, &quick);
         let s = f64::from(scale);
         let px = |r: [f64; 4], dy: f64| {
             [
@@ -874,19 +990,32 @@ impl Drawer {
             tab: self.tab,
             tabs: layout.tabs.map(|r| px(r, 0.)),
             viewport: px(vp, 0.),
-            slots: layout.slots.map(|r| px(r, self.scroll)),
-            slot_settings: slots.0,
+            header: px(layout.header, self.scroll),
+            edit: px(layout.edit, self.scroll),
+            editing: self.editing,
             selected_slot: self.selected_slot,
-            rows: layout
-                .rows
+            slots: layout
+                .slots
+                .iter()
+                .zip(slots.0)
+                .map(|(r, setting)| TileView {
+                    setting,
+                    rect: px(*r, self.scroll),
+                    value: value(setting),
+                })
+                .collect(),
+            quick: layout
+                .quick
                 .iter()
                 .filter(|(_, r)| visible(r))
-                .map(|(setting, r)| RowView {
+                .map(|(setting, r)| TileView {
                     setting: *setting,
                     rect: px(*r, self.scroll),
                     value: value(*setting),
                 })
                 .collect(),
+            footer: px(layout.footer, 0.),
+            all_settings: px(layout.all_settings, 0.),
             feed,
             hovered: self.hovered,
             scroll_thumb,
@@ -1113,10 +1242,17 @@ mod tests {
         let mut g = Gesture::press(800., 400., w, true, Some(0));
         run(&mut g, &[[900., 450.]], &mut writes);
         assert_eq!(g.release().open, true);
+        assert!(writes.is_empty());
+        // Slice 3: the slim strip stays attached to the open drawer, so a
+        // vertical drag on its track is a slider drag; off a track it is ignored.
         let mut g = Gesture::press(800., 400., w, true, Some(0));
         run(&mut g, &[[800., 200.]], &mut writes);
+        assert_eq!(g.decision(), Decision::Slider(0));
+        assert_eq!(writes, [0]);
+        let mut g = Gesture::press(800., 400., w, true, None);
+        run(&mut g, &[[800., 200.]], &mut writes);
         assert_eq!(g.decision(), Decision::Ignored);
-        assert!(writes.is_empty());
+        assert_eq!(writes, [0]);
     }
 
     #[test]
@@ -1128,27 +1264,41 @@ mod tests {
                 assert!(width >= DRAWER_MIN_WIDTH.min(w - 16.) && width <= w - 16.);
                 let third = (w / 3.).max(DRAWER_MIN_WIDTH).min(DRAWER_MAX_WIDTH);
                 assert!((width - third).abs() < 1e-9);
+                assert!(width + crate::quick_controls::WIDTH as f64 <= 512.);
                 assert_eq!([rect[1], h - rect[3]], [DRAWER_MARGIN, DRAWER_MARGIN]);
                 assert_eq!(rect[2], w);
                 assert_eq!(drawer_rect(w, h, 0.)[0], w);
-                let layout = ConfigLayout::new(rect, Setting::ALL);
+                let quick = quick_tiles(&Slots::default());
+                assert_eq!(quick.len(), 6);
+                let layout = ConfigLayout::new(rect, &quick);
                 assert_eq!(layout.tabs.len(), TABS.len());
                 assert!(layout.tabs[0][2] < layout.tabs[1][0]);
-                assert!(layout.viewport[3] - layout.viewport[1] >= SLOT_H);
-                let mut items: Vec<[f64; 4]> = layout.slots.to_vec();
-                items.extend(layout.rows.iter().map(|r| r.1));
+                let inside_x = |r: [f64; 4]| r[0] >= rect[0] && r[2] <= rect[2];
+                // Footer is fixed inside the drawer, below the viewport.
+                assert!(inside_x(layout.footer) && layout.footer[3] <= rect[3]);
+                assert!(layout.viewport[3] <= layout.footer[1] + 1e-9);
+                assert!(
+                    inside_x(layout.all_settings) && layout.all_settings[1] >= layout.footer[1]
+                );
+                let mut items: Vec<[f64; 4]> = vec![layout.header, layout.edit];
+                items.extend(layout.slots);
+                items.extend(layout.quick.iter().map(|q| q.1));
                 for pair in layout.slots.windows(2) {
                     assert!(pair[0][2] <= pair[1][0], "slot overlap {w}x{h}");
                 }
-                for pair in layout.rows.windows(2) {
-                    assert!(pair[0].1[3] <= pair[1].1[1], "row overlap {w}x{h}");
+                for (i, a) in layout.quick.iter().enumerate() {
+                    for b in &layout.quick[i + 1..] {
+                        let apart = a.1[2] <= b.1[0]
+                            || b.1[2] <= a.1[0]
+                            || a.1[3] <= b.1[1]
+                            || b.1[3] <= a.1[1];
+                        assert!(apart, "quick overlap {w}x{h}");
+                    }
+                    assert!(a.1[1] >= layout.slots[0][3], "quick below tray {w}x{h}");
                 }
-                assert!(layout.slots[0][3] <= layout.rows[0].1[1]);
+                assert!(layout.header[3] <= layout.slots[0][1]);
                 for item in items {
-                    assert!(
-                        item[0] >= rect[0] && item[2] <= rect[2],
-                        "{w}x{h} horizontal clip"
-                    );
+                    assert!(inside_x(item), "{w}x{h} horizontal clip");
                     assert!(item[2] - item[0] > 40.);
                     let s = layout.reveal(0., item);
                     assert!(s <= layout.max_scroll() + 1e-9);
@@ -1162,6 +1312,76 @@ mod tests {
                 assert_eq!(layout.clamp_scroll(-5.), 0.);
             }
         }
+    }
+
+    #[test]
+    fn nine_choices_tiles_and_edit_mode_swaps() {
+        for c in PANEL_CHOICES {
+            assert!(Setting::ALL.contains(&c));
+            assert!(
+                !c.label().is_empty() && c.label().len() <= 16,
+                "{c:?} short label"
+            );
+        }
+        for slot in 0..SLOT_COUNT {
+            for c in PANEL_CHOICES {
+                let mut slots = Slots::default();
+                slots.assign(slot, c);
+                let tiles = quick_tiles(&slots);
+                assert_eq!(tiles.len(), 6);
+                assert!(!tiles.contains(&c));
+            }
+        }
+        // Outside Edit, clicks run the tile's action.
+        let mut d = Drawer::default();
+        let mut slots = Slots::default();
+        assert_eq!(
+            d.activate(Item::Slot(0), &mut slots),
+            Action::Toggle(RadioKind::Wifi)
+        );
+        assert_eq!(
+            d.activate(Item::Slot(2), &mut slots),
+            Action::OpenSettings("ms-settings:batterysaver")
+        );
+        assert_eq!(
+            d.activate(Item::Quick(Setting::Airplane), &mut slots),
+            Action::OpenSettings("ms-settings:network-airplanemode")
+        );
+        assert_eq!(
+            d.activate(Item::AllSettings, &mut slots),
+            Action::OpenSettings("ms-settings:")
+        );
+        // Edit: slot then tile assigns; slot then slot switches places.
+        assert_eq!(d.activate(Item::Edit, &mut slots), Action::None);
+        assert!(d.editing);
+        assert_eq!(
+            d.activate(Item::Quick(Setting::Cast), &mut slots),
+            Action::None,
+            "no slot picked"
+        );
+        assert_eq!(d.activate(Item::Slot(1), &mut slots), Action::None);
+        assert_eq!(d.selected_slot, Some(1));
+        assert_eq!(
+            d.activate(Item::Quick(Setting::Cast), &mut slots),
+            Action::SlotsChanged
+        );
+        assert_eq!(slots.0, [Setting::Wifi, Setting::Cast, Setting::Battery]);
+        assert_eq!(d.activate(Item::Slot(0), &mut slots), Action::None);
+        assert_eq!(d.activate(Item::Slot(2), &mut slots), Action::SlotsChanged);
+        assert_eq!(slots.0, [Setting::Battery, Setting::Cast, Setting::Wifi]);
+        assert_eq!(d.activate(Item::Slot(1), &mut slots), Action::None);
+        assert_eq!(
+            d.activate(Item::Slot(1), &mut slots),
+            Action::None,
+            "same slot deselects"
+        );
+        assert_eq!(d.selected_slot, None);
+        assert_eq!(d.activate(Item::Edit, &mut slots), Action::None);
+        assert!(!d.editing);
+        // Older slot files with non-choice settings still load and display.
+        let legacy = Slots([Setting::Vpn, Setting::Volume, Setting::Wifi]);
+        assert_eq!(Slots::parse(&legacy.serialize()), Ok(legacy));
+        assert_eq!(quick_tiles(&legacy).len(), 8);
     }
 
     /// Fake radio: records every call, never reaches a real device.

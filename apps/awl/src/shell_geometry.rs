@@ -333,6 +333,7 @@ pub fn protect_runtime_panels(
     for (index, section) in sections.iter().enumerate() {
         let runtime = [
             awl_core::quick_controls::ID,
+            awl_core::quick_controls::DRAWER_ID,
             awl_core::app_search::ID,
             super::background::ID,
             super::power_section::ID,

@@ -306,17 +306,49 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
             quick.growth.value = if p > 0. { 1. } else { growth };
             quick.offset = awl_core::quick_controls::drawer_depth(p, fw) as f32;
             renderer.quick_controls = quick.view(fw as f32, fh as f32, scale as f32);
-            let variants: &[(&str, Tab, Option<usize>)] = if p == 1. && dpi == 96 && !covered {
-                &[
-                    ("system", Tab::Configuration, None),
-                    ("assign", Tab::Configuration, Some(2)),
-                    ("notifications", Tab::Notifications, None),
-                ]
-            } else {
-                &[("plain", Tab::Configuration, None)]
-            };
-            for &(name, tab, selected) in variants {
+            // NOTIFICATION_ACCESS.md gate N6: every access state of the tab.
+            let variants: &[(&str, Tab, Option<usize>, FeedState)] =
+                if p == 1. && dpi == 96 && !covered {
+                    &[
+                        ("system", Tab::Configuration, None, FeedState::NotEnabled),
+                        ("assign", Tab::Configuration, Some(2), FeedState::NotEnabled),
+                        (
+                            "notifications",
+                            Tab::Notifications,
+                            None,
+                            FeedState::NotEnabled,
+                        ),
+                        (
+                            "notifications-ask",
+                            Tab::Notifications,
+                            None,
+                            FeedState::Ask,
+                        ),
+                        (
+                            "notifications-asking",
+                            Tab::Notifications,
+                            None,
+                            FeedState::Asking,
+                        ),
+                        (
+                            "notifications-allowed",
+                            Tab::Notifications,
+                            None,
+                            FeedState::Allowed,
+                        ),
+                        (
+                            "notifications-denied",
+                            Tab::Notifications,
+                            None,
+                            FeedState::Denied,
+                        ),
+                    ]
+                } else {
+                    &[("plain", Tab::Configuration, None, FeedState::NotEnabled)]
+                };
+            for &(name, tab, selected, feed) in variants {
                 drawer.tab = tab;
+                drawer.feed = feed;
                 drawer.drag = None;
                 if let Some(slot) = selected {
                     // Mid-drag: Cast held over the slot, drop target lit.
@@ -349,13 +381,8 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                     Some(matches!(s, Setting::Wifi | Setting::Battery))
                 });
                 drawer.growth.value = p as f32;
-                renderer.system_drawer = drawer.view(
-                    fw,
-                    fh,
-                    scale as f32,
-                    &slots,
-                    FeedState::NotEnabled,
-                    |s| match s {
+                renderer.system_drawer =
+                    drawer.view(fw, fh, scale as f32, &slots, feed, |s| match s {
                         Setting::Wifi => sp::Value::Toggle {
                             actual: awl_core::system_status::Radio::On,
                             busy: false,
@@ -371,8 +398,7 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         Setting::Volume => sp::Value::Text("55%".into()),
                         Setting::Battery => sp::Value::Text("80%".into()),
                         _ => sp::Value::OpenSettings,
-                    },
-                );
+                    });
                 let motion = field.motion_frame(b, dpi, &allocation.strips).unwrap();
                 let snapshot = field.shader_snapshot(b, dpi).unwrap();
                 renderer

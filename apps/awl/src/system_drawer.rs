@@ -19,6 +19,10 @@ pub const RADIO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5)
 pub trait Devices {
     fn level(&mut self, monitor: usize, lane: usize, value: u8);
     fn radio(&mut self, effect: Effect);
+    /// Read-only notification access state (NOTIFICATION_ACCESS.md).
+    fn notification_access(&mut self) -> NotificationAccess;
+    /// Explicit click: ask Windows for notification access.
+    fn request_notification_access(&mut self);
 }
 
 /// State shared by every monitor: slots, radio toggles, notification feed.
@@ -127,7 +131,25 @@ impl Shared {
                 dev.radio(Effect::OpenSettings(uri));
                 true
             }
+            Action::RequestNotificationAccess => {
+                // One request at a time; a click while asking does nothing.
+                if self.feed.state() == FeedState::Ask {
+                    self.feed.asking();
+                    dev.request_notification_access();
+                }
+                false
+            }
+            Action::RefreshNotifications => {
+                if self.feed.state() != FeedState::Asking {
+                    self.feed.set_access(dev.notification_access());
+                }
+                false
+            }
         }
+    }
+    /// A completed notification access request.
+    pub fn notification_outcome(&mut self, access: NotificationAccess) {
+        self.feed.set_access(access);
     }
     pub fn value(&self, s: Setting, snapshot: &Snapshot, levels: [Option<u8>; 2]) -> Value {
         let toggle = |t: &RadioToggle, status: Option<&'static str>| Value::Toggle {
@@ -251,6 +273,7 @@ impl Monitor {
         let p = [f64::from(x) / scale, f64::from(y) / scale];
         let (xf, yf) = (x as f32, y as f32);
         let mut r = Response::default();
+        self.drawer.feed = shared.feed.state();
         let width = drawer_width(w);
         let tiles = quick_tiles(&shared.slots);
         match kind {
@@ -512,6 +535,15 @@ impl Devices for Windows<'_> {
         if !matches!(effect, Effect::OpenSettings(_)) {
             let _ = writeln!(self.log, "system_drawer radio_effect={effect:?}");
         }
+    }
+    fn notification_access(&mut self) -> NotificationAccess {
+        let access = awl_platform::notification_access::status();
+        let _ = writeln!(self.log, "notification_access status={access:?}");
+        access
+    }
+    fn request_notification_access(&mut self) {
+        let _ = writeln!(self.log, "notification_access request");
+        awl_platform::notification_access::request();
     }
 }
 

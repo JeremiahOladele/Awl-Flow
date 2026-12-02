@@ -1,22 +1,33 @@
-# Current checkpoint: spring motion committed — 2026-12-02
+# Current checkpoint: notification access checkpoint 1 (identity and access) — 2026-12-02
 
-Branch `main`. Last completed step: spring motion with 10% overshoot room is committed after the owner accepted the GPU identity difference (SPRING_MOTION.md "Owner decision and full identity report"). Next step: owner feel check. No further slice is authorized. The bounce strength is set by the two constants in `ui_motion::spring_curve`.
+Branch `main`. Last completed step: identity packaging, the access status and request, and the Notifications tab states. All gates pass (NOTIFICATION_ACCESS.md "Result"). Committed. Next step: the owner registers and grants access. Checkpoint 2 (reading and listing notifications) is not authorized yet.
+
+One-time registration (owner-run, ordinary PowerShell, no admin):
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Register-Identity.ps1 -Binary .\target\notification-access-release\release\Awl-Rust-Dev.exe
+```
+Expected: identity_registered=true. After later releases, quit Awl and run `.\tools\identity\Update-IdentityBinary.ps1 -Binary <new exe>`. To undo: `.\tools\identity\Unregister-Identity.ps1` (expected identity_absent=true).
 
 Open owner-run checks:
-1. Open and close search, the system drawer, the quick controls, a dock category and the power menu: each overshoots slightly and settles.
-2. Nothing is clipped at the peak of a bounce, and clicks still land normally.
+1. Register (above). Expect identity_registered=true.
+2. Quit any running Awl, then start Awl from the identity folder (below).
+3. Open the drawer and click Notifications: "Show your notifications here" with an Allow access button.
+4. Click Allow access and answer the Windows prompt. Expect "Notification access allowed".
+5. Settings › Privacy & security › Notifications now lists Awl Rust Dev. Turn it off, then click the Notifications tab: "Notification access denied" with an Open Settings button.
+6. Data and logs still go to %LOCALAPPDATA%\Awl-Rust-Dev; the dock, taskbar and quit behave as before.
+7. If anything is off, send the log and the newest %LOCALAPPDATA%\Awl-Rust-Dev\logs files.
 
-Release: target/spring-release/release/Awl-Rust-Dev.exe, SHA-256 CB770C4703DF187A2E7E7570C15834B401560A0E2C80BE0D815DA5D05FDCBE4E.
+Release: target/notification-access-release/release/Awl-Rust-Dev.exe, SHA-256 80BCC8C55FE7918FBAB3828826CECDBC8F8A40CC8FCC107654A23083CF11D311. Started from the target folder, it runs without identity (the Notifications tab then says "not enabled").
 
-Command Prompt:
+Command Prompt (registration is a one-time step, below):
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" ".\target\spring-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/spring-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/notification-access-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process ".\target\spring-release\release\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/spring-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/notification-access-owner.log'
 ```
 
 Earlier checkpoints follow.

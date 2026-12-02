@@ -415,6 +415,9 @@ pub struct ConfigLayout {
     /// The footer's icon-only gear button (bottom right): Windows Settings home.
     pub all_settings: [f64; 4],
     pub content_bottom: f64,
+    /// Notifications tab: message centre line and its action button.
+    pub feed_center: [f64; 2],
+    pub feed_button: [f64; 4],
 }
 impl ConfigLayout {
     pub fn new(rect: [f64; 4], quick: &[Setting]) -> Self {
@@ -502,6 +505,16 @@ impl ConfigLayout {
             footer,
             all_settings,
             content_bottom,
+            feed_center: feed_center(viewport),
+            feed_button: {
+                let [cx, cy] = feed_center(viewport);
+                [
+                    cx - FEED_BUTTON_W / 2.,
+                    cy + 76.,
+                    cx + FEED_BUTTON_W / 2.,
+                    cy + 76. + FEED_BUTTON_H,
+                ]
+            },
         }
     }
     pub fn max_scroll(&self) -> f64 {
@@ -523,6 +536,17 @@ impl ConfigLayout {
         };
         self.clamp_scroll(s)
     }
+}
+
+/// Notifications tab button size (DIP).
+pub const FEED_BUTTON_W: f64 = 150.;
+pub const FEED_BUTTON_H: f64 = 32.;
+/// Notifications tab message centre: icon centre line, upper part of the viewport.
+fn feed_center(viewport: [f64; 4]) -> [f64; 2] {
+    [
+        (viewport[0] + viewport[2]) / 2.,
+        viewport[1] + ((viewport[3] - viewport[1]) * 0.3).min(120.),
+    ]
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -660,13 +684,51 @@ impl RadioToggle {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FeedState {
-    /// Default: Awl's notification access is not enabled.
+    /// Default: Awl's notification access is not enabled (no package identity).
     NotEnabled,
+    /// Identity present, Windows has not been asked yet (NOTIFICATION_ACCESS.md).
+    Ask,
+    /// A request is waiting for the Windows prompt.
+    Asking,
+    /// Access allowed; the notification list is the next checkpoint.
+    Allowed,
     Loading,
     Empty,
     Denied,
     Unavailable,
     Ready,
+}
+/// Windows notification access as read by the platform (NOTIFICATION_ACCESS.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotificationAccess {
+    NoIdentity,
+    Unspecified,
+    Allowed,
+    Denied,
+    Unavailable,
+}
+impl NotificationAccess {
+    pub fn feed_state(self) -> FeedState {
+        match self {
+            Self::NoIdentity => FeedState::NotEnabled,
+            Self::Unspecified => FeedState::Ask,
+            Self::Allowed => FeedState::Allowed,
+            Self::Denied => FeedState::Denied,
+            Self::Unavailable => FeedState::Unavailable,
+        }
+    }
+}
+/// Windows Settings page where notification access is granted or revoked.
+pub const NOTIFICATION_PRIVACY_URI: &str = "ms-settings:privacy-notifications";
+impl FeedState {
+    /// The Notifications tab button label, when this state has one.
+    pub fn button(self) -> Option<&'static str> {
+        match self {
+            Self::Ask => Some("Allow access"),
+            Self::Denied => Some("Open Settings"),
+            _ => None,
+        }
+    }
 }
 pub const FEED_CAP: usize = 256;
 /// One notification held only in memory while the feed is on.
@@ -719,6 +781,14 @@ impl Feed {
     pub fn loading(&mut self) {
         self.entries.clear();
         self.state = FeedState::Loading;
+    }
+    /// Apply a read or requested access state (drops entries).
+    pub fn set_access(&mut self, access: NotificationAccess) {
+        self.set_unready(access.feed_state());
+    }
+    /// A request was sent; wait for Windows.
+    pub fn asking(&mut self) {
+        self.set_unready(FeedState::Asking);
     }
     /// Turn off, revocation or unavailability: drop every owned entry.
     pub fn set_unready(&mut self, state: FeedState) {
@@ -789,6 +859,8 @@ pub enum Item {
     Link(usize),
     /// The footer gear: Windows Settings home.
     AllSettings,
+    /// The Notifications tab button (NOTIFICATION_ACCESS.md).
+    FeedButton,
 }
 /// What a click asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -800,6 +872,10 @@ pub enum Action {
     Toggle(RadioKind),
     /// Explicit Windows Settings page.
     OpenSettings(&'static str),
+    /// Explicit click: ask Windows for notification access.
+    RequestNotificationAccess,
+    /// Re-read notification access (the Notifications tab was opened).
+    RefreshNotifications,
 }
 /// The action a tile runs on a click.
 pub fn tile_action(s: Setting) -> Action {
@@ -894,6 +970,10 @@ pub struct DrawerView {
     pub all_settings: [f32; 4],
     pub all_settings_hover: f32,
     pub feed: FeedState,
+    /// Notifications tab message centre and button (pixels), button hovered.
+    pub feed_center: [f32; 2],
+    pub feed_button: [f32; 4],
+    pub feed_button_hover: bool,
     /// Scroll thumb [top, bottom] as fractions of the viewport, when scrollable.
     pub scroll_thumb: Option<[f32; 2]>,
 }
@@ -965,6 +1045,8 @@ pub struct Drawer {
     pub tiles: [TileAnim; 9],
     pub all_settings_hover: crate::ui_motion::Ease,
     pub link_hover: [crate::ui_motion::Ease; LINKS.len()],
+    /// Notification access state, kept in step with the shared feed by the app.
+    pub feed: FeedState,
 }
 impl Default for Drawer {
     fn default() -> Self {
@@ -981,6 +1063,7 @@ impl Default for Drawer {
             tiles: [TileAnim::default(); 9],
             all_settings_hover: crate::ui_motion::Ease::new(0., FADE_SECONDS),
             link_hover: [crate::ui_motion::Ease::new(0., FADE_SECONDS); LINKS.len()],
+            feed: FeedState::NotEnabled,
         }
     }
 }
@@ -1108,8 +1191,9 @@ impl Drawer {
                 return Some(Item::Tab(TABS[i]));
             }
         }
-        if self.tab != Tab::Configuration {
-            return None;
+        if self.tab == Tab::Notifications {
+            return (self.feed.button().is_some() && inside(layout.feed_button, y))
+                .then_some(Item::FeedButton);
         }
         if inside(layout.all_settings, y) {
             return Some(Item::AllSettings);
@@ -1141,8 +1225,17 @@ impl Drawer {
         match item {
             Item::Tab(tab) => {
                 self.tab = tab;
-                Action::None
+                if tab == Tab::Notifications {
+                    Action::RefreshNotifications
+                } else {
+                    Action::None
+                }
             }
+            Item::FeedButton => match self.feed {
+                FeedState::Ask => Action::RequestNotificationAccess,
+                FeedState::Denied => Action::OpenSettings(NOTIFICATION_PRIVACY_URI),
+                _ => Action::None,
+            },
             Item::AllSettings => Action::OpenSettings(Setting::AllSettings.settings_uri()),
             Item::Link(i) => LINKS
                 .get(i)
@@ -1362,6 +1455,12 @@ impl Drawer {
             all_settings: px(layout.all_settings, 0.),
             all_settings_hover: self.all_settings_hover.value,
             feed,
+            feed_center: [
+                (layout.feed_center[0] * s) as f32,
+                (layout.feed_center[1] * s) as f32,
+            ],
+            feed_button: px(layout.feed_button, 0.),
+            feed_button_hover: self.hovered == Some(Item::FeedButton),
             scroll_thumb,
         })
     }
@@ -1372,6 +1471,81 @@ mod tests {
     use super::*;
 
     const FEASIBILITY: &str = include_str!("../../../docs/SYSTEM_CONFIGURATION_FEASIBILITY.md");
+
+    /// NOTIFICATION_ACCESS.md gate N1.
+    #[test]
+    fn notification_access_states_button_hit_and_actions() {
+        use NotificationAccess as A;
+        let table = [
+            (A::NoIdentity, FeedState::NotEnabled, None),
+            (A::Unspecified, FeedState::Ask, Some("Allow access")),
+            (A::Allowed, FeedState::Allowed, None),
+            (A::Denied, FeedState::Denied, Some("Open Settings")),
+            (A::Unavailable, FeedState::Unavailable, None),
+        ];
+        for (access, state, button) in table {
+            assert_eq!(access.feed_state(), state);
+            assert_eq!(state.button(), button);
+            let mut feed = Feed::default();
+            feed.loading();
+            feed.add(Notification {
+                id: 1,
+                app: "a".into(),
+                title: "t".into(),
+                body: "b".into(),
+                arrived: 1,
+            });
+            feed.set_access(access);
+            assert_eq!((feed.state(), feed.len()), (state, 0), "entries dropped");
+        }
+        assert_eq!(FeedState::Asking.button(), None);
+        let mut slots = Slots::default();
+        let mut d = Drawer::default();
+        d.settle(true);
+        d.advance(1.);
+        let layout = d.layout(1600., 900., &quick_tiles(&slots));
+        let b = layout.feed_button;
+        let (x, y) = ((b[0] + b[2]) / 2., (b[1] + b[3]) / 2.);
+        assert!(b[0] >= layout.viewport[0] && b[2] <= layout.viewport[2]);
+        assert!(b[1] >= layout.viewport[1] && b[3] <= layout.viewport[3]);
+        // The System tab never hits the feed button.
+        d.feed = FeedState::Ask;
+        assert_ne!(d.hit(&layout, x, y), Some(Item::FeedButton));
+        assert_eq!(
+            d.activate(Item::Tab(Tab::Notifications), &mut slots),
+            Action::RefreshNotifications
+        );
+        assert_eq!(
+            d.activate(Item::Tab(Tab::Configuration), &mut slots),
+            Action::None
+        );
+        d.tab = Tab::Notifications;
+        for (state, hit, action) in [
+            (FeedState::Ask, true, Action::RequestNotificationAccess),
+            (
+                FeedState::Denied,
+                true,
+                Action::OpenSettings(NOTIFICATION_PRIVACY_URI),
+            ),
+            (FeedState::NotEnabled, false, Action::None),
+            (FeedState::Asking, false, Action::None),
+            (FeedState::Allowed, false, Action::None),
+            (FeedState::Unavailable, false, Action::None),
+        ] {
+            d.feed = state;
+            assert_eq!(
+                d.hit(&layout, x, y) == Some(Item::FeedButton),
+                hit,
+                "{state:?}"
+            );
+            assert_eq!(
+                d.activate(Item::FeedButton, &mut slots),
+                action,
+                "{state:?}"
+            );
+        }
+        assert_eq!(d.hit(&layout, x, b[1] - 1.), None);
+    }
 
     #[test]
     fn catalog_matches_feasibility_table_and_round_trips() {

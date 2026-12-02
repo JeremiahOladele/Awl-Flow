@@ -1785,3 +1785,11 @@ Reason: owner request. Quick Browse is listed but not implemented ("do not imple
 ## 2026-12-02: sections reserve 10% overshoot depth
 
 Reason: owner chose "Reserve overshoot room" so sections can spring past their size. Active section depth may now reach nominal × 1.10 (within the inward bound), and surface strips are sized for it. The owner accepted the GPU identity difference (at most 2/255 on seam pixels in 4 of 8 cases; CPU 8/8 identical).
+
+## 2026-12-02: Awl-Rust-Dev gets a sparse package identity for notification access
+
+Reason: owner asked to enable notification access ("Yes, start it"). Windows grants it only to apps with package identity. This uses the spike's model, which the owner proved on 2026-11-30.
+- The package is `Awl.Rust.Dev`, registered only by the owner's scripts. Its external location is `%LOCALAPPDATA%\Awl-Rust-Dev\identity\app`, so repo build folders are never registered.
+- The embedded manifest carries the matching `msix` element. Unregistered, the exe runs exactly as before.
+- New windows crate feature: `UI_Notifications_Management`, a feature of the existing dependency.
+- The request runs only on an explicit click, on a pumped single-threaded worker, the same context as the spike.

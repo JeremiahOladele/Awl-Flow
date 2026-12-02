@@ -6,6 +6,10 @@ use super::*;
 struct Fake {
     levels: Vec<(usize, usize, u8)>,
     radio: Vec<Effect>,
+    /// What a status read returns (None = no identity).
+    access: Option<NotificationAccess>,
+    access_reads: usize,
+    access_requests: usize,
 }
 impl Devices for Fake {
     fn level(&mut self, monitor: usize, lane: usize, value: u8) {
@@ -13,6 +17,13 @@ impl Devices for Fake {
     }
     fn radio(&mut self, effect: Effect) {
         self.radio.push(effect);
+    }
+    fn notification_access(&mut self) -> NotificationAccess {
+        self.access_reads += 1;
+        self.access.unwrap_or(NotificationAccess::NoIdentity)
+    }
+    fn request_notification_access(&mut self) {
+        self.access_requests += 1;
     }
 }
 
@@ -707,4 +718,51 @@ fn settings_rows_and_gear_open_their_pages_through_input() {
     r.click([(g[0] + g[2]) / 2., (g[1] + g[3]) / 2.]);
     assert_eq!(r.fake.radio, [Effect::OpenSettings("ms-settings:")]);
     assert!(r.fake.levels.is_empty());
+}
+
+/// NOTIFICATION_ACCESS.md gate N2 (fake devices only; never asks Windows).
+#[test]
+fn notification_access_button_requests_once_and_follows_outcomes() {
+    for scale in [1., 1.25, 1.5, 2.] {
+        let mut r = Rig::new(scale, None);
+        r.fake.access = Some(NotificationAccess::Unspecified);
+        r.open();
+        let tab = r.layout().tabs[0];
+        r.click([(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.]);
+        assert_eq!(r.m.drawer.tab, Tab::Notifications);
+        assert_eq!(r.fake.access_reads, 1, "opening the tab reads the status");
+        assert_eq!(r.shared.feed.state(), FeedState::Ask);
+        let b = r.layout().feed_button;
+        let button = [(b[0] + b[2]) / 2., (b[1] + b[3]) / 2.];
+        r.click(button);
+        assert_eq!(r.fake.access_requests, 1);
+        assert_eq!(r.shared.feed.state(), FeedState::Asking);
+        // No button while asking, and the tab does not re-read over it.
+        r.click(button);
+        r.click([(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.]);
+        assert_eq!((r.fake.access_requests, r.fake.access_reads), (1, 1));
+        assert_eq!(r.shared.feed.state(), FeedState::Asking);
+        r.shared.notification_outcome(NotificationAccess::Allowed);
+        assert_eq!(r.shared.feed.state(), FeedState::Allowed);
+        r.click(button);
+        assert_eq!(r.fake.access_requests, 1, "no button once allowed");
+        // Denied: the button opens the privacy page and closes the drawer.
+        r.shared.notification_outcome(NotificationAccess::Denied);
+        r.click(button);
+        assert_eq!(
+            r.fake.radio,
+            [Effect::OpenSettings(NOTIFICATION_PRIVACY_URI)]
+        );
+        r.settle();
+        assert!(!r.m.drawer.open);
+        // No identity: the tab shows "not enabled" and has no button.
+        r.fake.access = None;
+        r.open();
+        r.click([(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.]);
+        assert_eq!(r.shared.feed.state(), FeedState::NotEnabled);
+        r.click(button);
+        assert_eq!(r.fake.access_requests, 1);
+        assert_eq!(r.fake.radio.len(), 1);
+        assert!(r.fake.levels.is_empty());
+    }
 }

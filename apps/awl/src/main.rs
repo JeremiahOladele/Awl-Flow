@@ -566,6 +566,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut drawer_shared = system_drawer::Shared::load(system_drawer::Shared::default_path());
     // Outcome only; slot contents are enum IDs and never logged.
     writeln!(log, "system_drawer slots_load={:?}", drawer_shared.load)?;
+    // Read-only; never prompts (NOTIFICATION_ACCESS.md).
+    let notification_access = awl_platform::notification_access::status();
+    drawer_shared.feed.set_access(notification_access);
+    writeln!(log, "notification_access status={notification_access:?}")?;
     let mut drawer_monitors: Vec<system_drawer::Monitor> =
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut drawer_views: Vec<Option<awl_core::system_panel::DrawerView>> =
@@ -1076,6 +1080,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     quick_activity = true;
                 }
                 quick_activity |= drawer_shared.expire(std::time::Instant::now());
+                if let Some(access) = awl_platform::notification_access::take() {
+                    let _ = writeln!(devices.log, "notification_access outcome={access:?}");
+                    drawer_shared.notification_outcome(access);
+                    quick_activity = true;
+                }
             }
             for state in &mut backgrounds {
                 home_changed |= state.ready();
@@ -2260,6 +2269,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 );
                 let new_drawer = {
                     let levels = quick_panels[i].values;
+                    drawer_monitors[i].drawer.feed = drawer_shared.feed.state();
                     drawer_monitors[i].drawer.view(
                         b.width as f64 / f64::from(panel_scale),
                         b.height as f64 / f64::from(panel_scale),
@@ -3557,5 +3567,56 @@ fn exclude_from_capture(overlay: &Overlay, exclude: bool, log: &mut File) {
         Err(e) => {
             let _ = writeln!(log, "frost_snapshot exclude_from_capture_error={e}");
         }
+    }
+}
+
+/// NOTIFICATION_ACCESS.md gate N4: the embedded manifest and the sparse
+/// package manifest name the same identity and the exact capabilities.
+#[cfg(test)]
+mod identity_manifest_tests {
+    fn attr<'a>(xml: &'a str, element: &str, name: &str) -> &'a str {
+        let start = xml.find(&format!("<{element} ")).expect(element);
+        let tag = &xml[start..start + xml[start..].find('>').unwrap()];
+        let key = format!("{name}=\"");
+        let at = tag.find(&key).expect(name) + key.len();
+        &tag[at..at + tag[at..].find('"').unwrap()]
+    }
+    #[test]
+    fn embedded_and_package_manifests_match() {
+        let embedded = include_str!("../awl.manifest");
+        let package = include_str!("../../../packaging/identity/AppxManifest.xml");
+        assert_eq!(
+            attr(embedded, "msix", "packageName"),
+            attr(package, "Identity", "Name")
+        );
+        assert_eq!(attr(embedded, "msix", "packageName"), "Awl.Rust.Dev");
+        assert_eq!(
+            attr(embedded, "msix", "publisher"),
+            attr(package, "Identity", "Publisher")
+        );
+        assert_eq!(
+            attr(embedded, "msix", "applicationId"),
+            attr(package, "Application", "Id")
+        );
+        assert_eq!(
+            attr(package, "Application", "Executable"),
+            "Awl-Rust-Dev.exe"
+        );
+        let capabilities: Vec<&str> = package
+            .match_indices("Capability Name=\"")
+            .map(|(i, m)| {
+                let rest = &package[i + m.len()..];
+                &rest[..rest.find('"').unwrap()]
+            })
+            .collect();
+        assert_eq!(
+            capabilities,
+            [
+                "userNotificationListener",
+                "runFullTrust",
+                "unvirtualizedResources"
+            ]
+        );
+        assert_eq!(attr(package, "uap:VisualElements", "AppListEntry"), "none");
     }
 }

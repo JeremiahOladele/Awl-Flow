@@ -232,8 +232,9 @@ impl Renderer {
             }
             let vp = view.viewport;
             if view.tab == Tab::Notifications {
-                let cx = (vp[0] + vp[2]) / 2.;
-                let cy = vp[1] + ((vp[3] - vp[1]) * 0.3).min(120. * s);
+                // Message and button positions come from the core layout
+                // (NOTIFICATION_ACCESS.md), so hit-testing and drawing agree.
+                let [cx, cy] = view.feed_center;
                 let icon = String::from_utf16_lossy(&[BELL_OFF]);
                 self.drawer_text(
                     &icon,
@@ -247,11 +248,23 @@ impl Renderer {
                 let (title, detail) = match view.feed {
                     FeedState::NotEnabled => (
                         "Notification access not enabled",
-                        "Awl does not read Windows notifications.",
+                        "Register Awl's Windows identity first.",
+                    ),
+                    FeedState::Ask => (
+                        "Show your notifications here",
+                        "Windows will ask you to allow access.",
+                    ),
+                    FeedState::Asking => ("Waiting for Windows", "Answer the Windows prompt."),
+                    FeedState::Allowed => (
+                        "Notification access allowed",
+                        "The notification list comes next.",
                     ),
                     FeedState::Loading => ("Loading notifications", ""),
                     FeedState::Empty => ("No notifications", ""),
-                    FeedState::Denied => ("Notification access denied", "Windows refused access."),
+                    FeedState::Denied => (
+                        "Notification access denied",
+                        "Allow Awl in Windows Settings.",
+                    ),
                     FeedState::Unavailable => (
                         "Notifications unavailable",
                         "Windows notification access is not available.",
@@ -276,6 +289,15 @@ impl Renderer {
                     &muted,
                     false,
                 )?;
+                if let Some(label) = view.feed.button() {
+                    let b = view.feed_button;
+                    let pill = rounded(b, (b[3] - b[1]) / 2.);
+                    self.d2d.FillRoundedRectangle(&pill, &accent);
+                    if view.feed_button_hover {
+                        self.d2d.FillRoundedRectangle(&pill, &hover);
+                    }
+                    self.drawer_text(label, b, 13. * s, true, Align::Center, &on_accent, false)?;
+                }
                 return Ok(());
             }
             let chevron = String::from_utf16_lossy(&[CHEVRON]);

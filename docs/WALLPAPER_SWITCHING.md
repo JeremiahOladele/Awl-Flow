@@ -375,3 +375,37 @@ Implementation:
 Not tested (owner-run): real switches, including the rotated photos. Smoothness was not changed: the owner's attempt-2 logs show 67–75 frames per 900 ms with a slowest frame of 15–23 ms.
 
 Release: target/overlay-frost-release/release/Awl-Rust-Dev.exe, SHA-256 FA94AF4BBA6AD1FC74FF0839D70B6CD1A0AAEC64852FC5BEF714B72C5D41DC4D.
+
+## Bug slice: switches that seem not to apply; faster switch — 2026-12-02 (gates frozen before measuring)
+
+Owner report: the design works, but sometimes a switch does not update and has to be repeated. The owner also asks for a faster switch.
+
+Evidence (read-only):
+- Helper logs since the overlay-frost build: most switches show the cover within about 0.6 s. Several wait 4–16 s before `cover_shown`, or 5–24 s between `cover_shown` and `prepared`. Nothing is lost (the queue runs one switch at a time, latest wins), but the switch looks dead and the owner retries.
+- Native read-only timing (`wallpaper_service_timing`): the wallpaper service answers in about 2 ms, but `wallpaper_still::frame` of the current (EXIF-rotated) wallpaper takes 12–16 s. Cause: the WIC flip/rotate step added in the previous slice sits directly on the JPEG decoder, which decodes the image again for each strip of rotated pixels. Regression introduced by the previous slice.
+
+Fix: when the orientation is not 1, decode the frame once into memory, then rotate and flip it in memory.
+
+Speed (owner request; a design change, not a bug fix): the reveal duration goes from 900 ms to 600 ms. The dim fade (0.15 s) and the post-reveal settle are unchanged.
+
+Gates (all must PASS):
+1. Reproduction (written first, must fail before the fix; native, generated 3000×2000 JPEGs only): `frame` of the orientation-8 copy at 1600×900 Fill takes at most 2× the time of the orientation-1 copy plus 200 ms.
+2. Orientation reproduction A and the mapping test still pass.
+3. The reveal event carries `duration_ms` 600 (unit test).
+4. Unchanged gates: workspace tests and fmt; reproduction B; attempt-2 overlay tests; app-search native 2/2; identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8; a fresh release.
+
+Owner-run: repeated quick switches, including the rotated photos, each start animating within about a second; the reveal is visibly quicker.
+
+### Result: missed switches and faster switch — 2026-12-02
+
+1. Reproduction `rotated_frame_is_not_much_slower_than_unrotated` (native, generated 3000×2000 JPEGs):
+   - before the fix it FAILED: `plain_ms=52.9 rotated_ms=12589.0`;
+   - after the fix it PASSES: `plain_ms=39.5 rotated_ms=77.2`.
+   - Read-only timing of the owner's current (rotated) wallpaper: `frame` went from 12–16 s to 62–93 ms. The service call stays about 2 ms.
+2. Orientation reproduction A and the mapping test pass.
+3. `reveal_runs_for_600_ms` passes; the helper's event and log use `DURATION_MS`.
+4. Unchanged gates: workspace 297 passed, 0 failed, 109 ignored; fmt is clean; reproduction B passes; attempt-2 overlay tests 2/2; app-search native 2/2; identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+
+Fix attempts used: 1. Not tested (owner-run): real repeated switching, and the feel of the 600 ms reveal.
+
+Release: target/switch-speed-release/release/Awl-Rust-Dev.exe, SHA-256 DC5F8057303057D781F54682DA0D5F5C24C2CDAA0053322227572C628F235832.

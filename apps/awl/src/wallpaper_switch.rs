@@ -277,7 +277,7 @@ pub fn run(
         monitor: monitor as u32,
         sides: shape.sides,
         rotation: shape.rotation,
-        duration_ms: 900,
+        duration_ms: awl_core::wallpaper_reveal::DURATION_MS,
         started: native::ticks() + 20000,
         colors,
         stage: 0,
@@ -509,7 +509,8 @@ pub fn run(
     cancellation.1 = true;
     writeln!(
         log,
-        "wallpaper_switch complete monitor={monitor} frames={frames} max_frame_us={max_frame_us} duration_ms=900 local={local} continuity={} ms={}",
+        "wallpaper_switch complete monitor={monitor} frames={frames} max_frame_us={max_frame_us} duration_ms={} local={local} continuity={} ms={}",
+        event.duration_ms,
         cover.capture_method,
         begun.elapsed().as_millis()
     )?;

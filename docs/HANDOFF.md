@@ -1,3 +1,27 @@
+# Current checkpoint: missed switches fixed, faster reveal — 2026-12-02
+
+Branch `main`. Last completed step: the stall fix (attempt 1) and the 600 ms reveal are implemented. The reproduction and all gates pass (WALLPAPER_SWITCHING.md "Result: missed switches and faster switch"). Committed. Next step: owner check. No further slice is authorized.
+
+Open owner-run checks, from the picker (`>wallpaper`):
+1. Switch quickly several times, including to and from the rotated photos. Each switch starts animating within about a second and lands on the selected wallpaper.
+2. The reveal feels faster but still smooth.
+3. If a switch still seems stuck, send the newest %LOCALAPPDATA%\Awl-Rust-Dev\logs\wallpaper-switch-<pid>.log.
+
+Release: target/switch-speed-release/release/Awl-Rust-Dev.exe, SHA-256 DC5F8057303057D781F54682DA0D5F5C24C2CDAA0053322227572C628F235832.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\switch-speed-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/switch-speed-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process ".\target\switch-speed-release\release\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/switch-speed-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: switch fixes (rotated photos, border colour) — 2026-12-02
 
 Branch `main`. Last completed step: both bugs fixed (attempt 1 each). The reproductions and all gates pass (WALLPAPER_SWITCHING.md "Result: shifted image and grey border"). Committed. Next step: owner check. No further slice is authorized.

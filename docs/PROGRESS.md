@@ -1652,3 +1652,9 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - Rotated photos (EXIF orientation) are now drawn the way Windows shows them, in the overlay and in the frost blur. Before, they were drawn sideways and zoomed, so the real wallpaper "jumped" at the end.
 - During a local switch, the frosted border's backdrop now changes with the shape (old outside, new inside), so the border darkens or lightens progressively instead of snapping at the end.
 - Both reproductions failed first and now pass; all gates pass. Real switches are owner-run. Release SHA-256 FA94AF4BBA6AD1FC74FF0839D70B6CD1A0AAEC64852FC5BEF714B72C5D41DC4D.
+
+## Switch fixes: missed switches and a faster reveal — 2026-12-02
+
+- Switches that seemed not to apply were stalling for 4–24 s. The previous slice's photo rotation decoded rotated JPEGs again for every strip (12–16 s per frame). They are now decoded once into memory (about 80 ms).
+- The reveal now takes 600 ms instead of 900 ms (owner request).
+- Reproduction fails first, then passes; all gates pass. Real switching is owner-run. Release SHA-256 DC5F8057303057D781F54682DA0D5F5C24C2CDAA0053322227572C628F235832.

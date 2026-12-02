@@ -114,6 +114,13 @@ unsafe fn oriented(
             .unwrap_or(1);
         let (turns, flip) = awl_core::wallpaper_blur::exif_transform(orientation);
         let mut source: IWICBitmapSource = frame.cast()?;
+        if turns != 0 || flip {
+            // Decode once into memory: a rotator reading straight from the
+            // decoder decodes the image again for every strip (12 s+).
+            source = factory
+                .CreateBitmapFromSource(&source, WICBitmapCacheOnLoad)?
+                .cast()?;
+        }
         let rotation = [
             WICBitmapTransformRotate0,
             WICBitmapTransformRotate90,
@@ -299,6 +306,24 @@ pub fn frame(still: &Still) -> Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    /// Native, read-only: times the wallpaper service and a full still frame;
+    /// prints only milliseconds.
+    #[test]
+    #[ignore = "native read-only timing of the Windows wallpaper service"]
+    fn wallpaper_service_timing() {
+        let _apartment = crate::Apartment::new().unwrap();
+        let bounds = crate::monitors().unwrap()[0].bounds;
+        let mut times = Vec::new();
+        for _ in 0..10 {
+            let t = std::time::Instant::now();
+            let still = super::current(bounds).unwrap();
+            let service = t.elapsed().as_secs_f64() * 1000.;
+            let t = std::time::Instant::now();
+            let _ = super::frame(&still);
+            times.push((service, t.elapsed().as_secs_f64() * 1000.));
+        }
+        println!("service_ms,frame_ms={times:.1?}");
+    }
     #[test]
     #[ignore = "native read-only: reads the current wallpaper settings; prints no paths or pixels"]
     fn windows_wallpaper_service_is_readable() {
@@ -318,6 +343,9 @@ mod tests {
     /// A generated 64×32 JPEG, left half red and right half blue, tagged with
     /// EXIF `orientation` (written to target/; no personal images).
     fn tagged_jpeg(name: &str, orientation: u16) -> std::path::PathBuf {
+        tagged_jpeg_sized(name, orientation, 64, 32)
+    }
+    fn tagged_jpeg_sized(name: &str, orientation: u16, w: u32, h: u32) -> std::path::PathBuf {
         use super::*;
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../target")
@@ -328,7 +356,6 @@ mod tests {
             .encode_utf16()
             .chain(Some(0))
             .collect();
-        let (w, h) = (64u32, 32u32);
         let mut pixels = Vec::new();
         for _ in 0..h {
             for x in 0..w {
@@ -410,5 +437,43 @@ mod tests {
         assert_eq!(decoded.size, [32, 64]);
         let i = (5 * 32 + 16) * 4;
         assert!(decoded.pixels[i] > 150, "decoded top should be blue");
+    }
+    /// Native, generated 3000×2000 JPEGs: rotating must not make the frame
+    /// much slower than the unrotated copy (2026-12-02 regression).
+    #[test]
+    #[ignore = "native WIC timing on generated JPEGs written to target/"]
+    fn rotated_frame_is_not_much_slower_than_unrotated() {
+        use super::*;
+        let _apartment = crate::Apartment::new().unwrap();
+        let monitor = Rect {
+            x: 0,
+            y: 0,
+            width: 1600,
+            height: 900,
+        };
+        let time = |orientation: u16| {
+            let path = tagged_jpeg_sized(
+                &format!("exif-timing-{orientation}.jpg"),
+                orientation,
+                3000,
+                2000,
+            );
+            let still = Still {
+                path: Some(path),
+                monitor,
+                desktop: monitor,
+                position: Position::Fill,
+                background: [0., 0., 0., 1.],
+            };
+            let t = std::time::Instant::now();
+            super::frame(&still).unwrap();
+            t.elapsed().as_secs_f64() * 1000.
+        };
+        let (plain, rotated) = (time(1), time(8));
+        println!("plain_ms={plain:.1} rotated_ms={rotated:.1}");
+        assert!(
+            rotated <= 2. * plain + 200.,
+            "plain={plain:.1} rotated={rotated:.1}"
+        );
     }
 }

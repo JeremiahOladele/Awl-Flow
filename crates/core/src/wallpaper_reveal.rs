@@ -4,6 +4,9 @@
 pub const DIM: f32 = 0.25;
 /// Seconds for the darkening to fade in once the cover appears.
 pub const DIM_SECONDS: f32 = 0.15;
+/// How long the shape takes to cover the screen (owner: faster, 2026-12-02;
+/// was 900 ms).
+pub const DURATION_MS: u32 = 600;
 /// Darkening `seconds` after the cover appeared: 0 → DIM, smoothly.
 pub fn dim(seconds: f32) -> f32 {
     let t = (seconds / DIM_SECONDS).clamp(0., 1.);
@@ -174,6 +177,10 @@ impl Mask {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reveal_runs_for_600_ms() {
+        assert_eq!(super::DURATION_MS, 600);
+    }
     use super::*;
     #[test]
     fn all_shapes_grow_monotonically_and_cover_every_corner() {

@@ -1,3 +1,21 @@
+# Current checkpoint: real hotspot/cellular switches, live states, look tweaks, clock roll — 2026-12-02
+
+Branch `main`. All slice-5 gates pass (RIGHT_SYSTEM_PANEL.md "Slice 5 results"). Owner desktop acceptance is open.
+
+Release: target/panel-live-build/release/Awl-Rust-Dev.exe, SHA-256 B52BBC6DB987D2DDF08BBF4328023989CD4B6D3E489B0B6E8ABD064B033BD6CC.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\panel-live-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/panel-live-owner.log
+```
+
+Exact next step: the owner checks:
+- the Hotspot tile reflects the real state and switches it (real device change, owner-run);
+- the drawer inner panel and border;
+- the date size, pill contrast and minute roll.
+
+Earlier checkpoints follow.
+
 # Current checkpoint: drawer drag-to-swap + animations, live Wi-Fi state, ring reveal, dock→Home — 2026-12-02
 
 Branch `main`. All slice-4 gates pass (RIGHT_SYSTEM_PANEL.md "Slice 4 results"). Owner desktop acceptance is open.

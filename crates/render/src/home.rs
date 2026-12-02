@@ -370,9 +370,10 @@ impl Renderer {
         unsafe {
             let s = layout.scale;
             let brush = |v: f32| self.d2d.CreateSolidColorBrush(&self.ui_color(v, 1.), None);
-            let outer = brush(0.075)?;
+            // Pills read clearly against the frame (owner, 2026-12-02).
+            let outer = brush(0.14)?;
             let white = brush(0.9)?;
-            let rim = brush(0.22)?;
+            let rim = brush(0.34)?;
             let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {
                 rect: D2D_RECT_F {
                     left: r[0],
@@ -566,8 +567,8 @@ impl Renderer {
                 let color = brush(0.9)?;
                 let lines = time.lines();
                 for (i, (top, bottom, size)) in [
-                    (0., 20., 15.),
-                    (20., 44., 15.),
+                    (0., 20., 13.),
+                    (20., 44., 13.),
                     (54., 76., 17.),
                     (72., 94., 17.),
                     (90., 112., 14.),
@@ -600,19 +601,65 @@ impl Renderer {
                     format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
                     format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
                     format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
-                    self.d2d.DrawText(
-                        &lines[i].encode_utf16().collect::<Vec<_>>(),
-                        &format,
-                        &D2D_RECT_F {
-                            left: bounds[0],
-                            top: bounds[1] + top * s,
-                            right: bounds[2],
-                            bottom: bounds[1] + bottom * s,
-                        },
-                        &color,
-                        D2D1_DRAW_TEXT_OPTIONS_NONE,
-                        DWRITE_MEASURING_MODE_NATURAL,
-                    );
+                    let rect = D2D_RECT_F {
+                        left: bounds[0],
+                        top: bounds[1] + top * s,
+                        right: bounds[2],
+                        bottom: bounds[1] + bottom * s,
+                    };
+                    let rolling = layout
+                        .clock_from
+                        .map(|from| from.lines()[i].clone())
+                        .filter(|old| *old != lines[i] && layout.clock_roll < 1.);
+                    let Some(old) = rolling else {
+                        self.d2d.DrawText(
+                            &lines[i].encode_utf16().collect::<Vec<_>>(),
+                            &format,
+                            &rect,
+                            &color,
+                            D2D1_DRAW_TEXT_OPTIONS_NONE,
+                            DWRITE_MEASURING_MODE_NATURAL,
+                        );
+                        continue;
+                    };
+                    // Rolling line: old value down and out, new value in from above.
+                    let r = awl_core::system_status::roll(layout.clock_roll);
+                    let line_h = rect.bottom - rect.top;
+                    let cy = (rect.top + rect.bottom) / 2.;
+                    let mut base = Matrix3x2::default();
+                    self.d2d.GetTransform(&mut base);
+                    self.d2d
+                        .PushAxisAlignedClip(&rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                    for (text, dy, alpha, sy) in [
+                        (&old, r.old_dy, r.old_alpha, r.old_scale),
+                        (&lines[i], r.new_dy, r.new_alpha, r.new_scale),
+                    ] {
+                        if alpha <= 0. {
+                            continue;
+                        }
+                        // Squash about the line centre, then shift; then the band transform.
+                        let ty = cy - sy * cy + dy * line_h;
+                        self.d2d.SetTransform(&Matrix3x2 {
+                            M11: base.M11,
+                            M12: base.M12,
+                            M21: sy * base.M21,
+                            M22: sy * base.M22,
+                            M31: ty * base.M21 + base.M31,
+                            M32: ty * base.M22 + base.M32,
+                        });
+                        color.SetOpacity(alpha);
+                        self.d2d.DrawText(
+                            &text.encode_utf16().collect::<Vec<_>>(),
+                            &format,
+                            &rect,
+                            &color,
+                            D2D1_DRAW_TEXT_OPTIONS_NONE,
+                            DWRITE_MEASURING_MODE_NATURAL,
+                        );
+                    }
+                    color.SetOpacity(1.);
+                    self.d2d.SetTransform(&base);
+                    self.d2d.PopAxisAlignedClip();
                 }
                 self.d2d.DrawLine(
                     Vector2 {
@@ -659,7 +706,17 @@ impl Renderer {
                         Setting::Bluetooth => 1,
                         Setting::Battery => 2,
                         other => {
-                            let glyph = brush(0.9)?;
+                            // Live state for switchable slots: bright on, dim off/unknown.
+                            let live = match other {
+                                Setting::Hotspot => Some(state.hotspot),
+                                Setting::Cellular => Some(state.cellular),
+                                _ => None,
+                            };
+                            let glyph = brush(match live {
+                                Some(Radio::On) | None => 0.9,
+                                Some(Radio::Off) => 0.45,
+                                Some(Radio::Unknown) => 0.35,
+                            })?;
                             self.setting_glyph(
                                 other,
                                 [x - 7. * s, y - 7. * s, x + 7. * s, y + 7. * s],

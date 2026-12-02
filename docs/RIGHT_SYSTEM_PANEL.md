@@ -166,3 +166,38 @@ The owner-accepted draw-first first-frame vsync miss is unchanged (5/8 this run)
 Not tested: physical drag feel, real radios and Settings launches, a real dock launch landing on Home, and the live ring timing against a real first usage sample (owner-run).
 
 Release: target/drawer-motion-build/release/Awl-Rust-Dev.exe, SHA-256 BB370E56BF37BF9B74B228404711B0DBAADDB4E6EE25D45683D1B9C7200EECAA.
+
+## Slice 5: real hotspot/cellular switches, live states, look tweaks, clock roll — gates frozen 2026-12-02 before code or measurement
+
+Owner request 2026-12-02:
+- **Hotspot and Cellular** become real switches. Airplane mode keeps opening Settings. States must show live in the drawer and the sidebar; the owner's hotspot was on but showed as off.
+- **Drawer:** the interior is a lighter panel, so the black frame shows as a border around it.
+- **Clock:** the date text is slightly smaller, and a changing line rolls (old value moves down and fades out, new value comes from above and fades in).
+- **Left bar:** the pills get more contrast against the frame.
+
+Implementation choices:
+- Cellular uses Windows.Devices.Radios (MobileBroadband), with the same access → SetState → StateChanged confirmation as Wi-Fi and Bluetooth.
+- Hotspot uses NetworkOperatorTetheringManager on the internet connection profile (Start/StopTetheringAsync). Its state is read through TetheringOperationalState on the existing network-change event, plus once after each Awl toggle; there is no polling.
+- On refusal, error, timeout or missing hardware, the existing Settings fallback applies.
+- One Windows feature (`Networking_NetworkOperators`) is added to the already-approved `windows` dependency (owner asked for the real switch).
+
+Gates:
+1. Hotspot and Cellular toggles go through the fake only: one request per click, no retry, the displayed state is actual (never optimistic), confirmation comes only from a matching live state, and refusal/timeout/unknown fall back to Settings. Mapping of tethering state and capability is unit-tested; a native read-only test enumerates state without changing it. No automated test changes a real radio or hotspot.
+2. Live state: Shared.status feeds hotspot and cellular toggles. Sidebar glyphs for hotspot and cellular dim when off or unknown, and drawer tiles light when on (tests).
+3. Clock roll: the roll progress eases 0→1 and settles; only changed lines animate; old/new offsets and fades are monotonic (unit test); nothing moves at rest.
+4. Look: the drawer inner panel is inset inside the drawer, and all content stays inside it at the size matrix (layout test). Pill contrast and date size are reviewed in exported frames.
+5. Existing gates: workspace and fmt, drawer native and regressions, CPU8/GPU8/pre-blur CPU8 identity, synthetic image review, fresh offline release.
+
+## Slice 5 results — 2026-12-02: all gates PASS
+
+1. Hotspot and Cellular switches pass with the fake only: one request, the actual state is displayed, confirmation comes from live state, and unknown or refused falls back to Settings. Tethering mapping is unit-tested. Read-only native probe on the owner's machine: 2 radios (Wi-Fi, Bluetooth), no cellular modem, hotspot read as Off; nothing was changed.
+2. Live state feeds the drawer tiles and sidebar glyphs (tests; reviewed frames show hotspot bright and cellular dim).
+3. The clock roll is monotonic and settles; only changed lines roll (unit test, reviewed mid-roll frame).
+4. The inner panel layout test passes at the size matrix. Pill contrast and the smaller date were reviewed in exported frames.
+5. Workspace 253/0/99, fmt clean. Drawer native 88 states with idle 0/0; panel 72, staged detail 48, usage 342, detail close and short B4 pass. CPU 8/8, GPU 8/8 and pre-blur CPU 8/8 identical.
+
+A bug found during the build was fixed: the ring-reveal redraw flag had been set after the frame read it.
+
+Not tested: a real hotspot or cellular toggle (owner-run; Windows may refuse tethering for an unpackaged app, in which case the tile shows "Open settings"). On this PC Cellular has no hardware, so its tile falls back to Settings.
+
+Release: target/panel-live-build/release/Awl-Rust-Dev.exe, SHA-256 B52BBC6DB987D2DDF08BBF4328023989CD4B6D3E489B0B6E8ABD064B033BD6CC.

@@ -1653,3 +1653,10 @@ drawer closes by dragging from a non-tile area or the strip. Wi-Fi tile shows
 live connectivity. Usage rings animate (values only after the reveal).
 Favorites/Pinned accepted click now opens Home instead of collapsing to none
 (supersedes the 2026-11-30 "collapse only" rule).
+
+2026-12-02 - Owner: Hotspot and Cellular must switch directly (Airplane
+stays Settings). Cellular = Windows.Devices.Radios MobileBroadband; hotspot =
+NetworkOperatorTetheringManager (adds windows feature Networking_NetworkOperators
+to the existing dependency, at the owner's explicit request). Settings fallback
+on refusal. Drawer interior becomes a lighter inset panel so the frame shows as a
+border; clock date text smaller; sidebar pills higher contrast; clock lines roll.

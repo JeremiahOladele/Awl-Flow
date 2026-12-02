@@ -236,11 +236,8 @@ fn tiles_release_off_target_dismissal_and_capture_change() {
     );
     r.settle();
     assert!(!r.m.drawer.open);
-    // Airplane mode and hotspot open Settings too (owner decision).
-    for (s, uri) in [
-        (Setting::Airplane, "ms-settings:network-airplanemode"),
-        (Setting::Hotspot, "ms-settings:network-mobilehotspot"),
-    ] {
+    // Airplane mode still opens Settings (owner decision 2026-12-02).
+    for (s, uri) in [(Setting::Airplane, "ms-settings:network-airplanemode")] {
         r.open();
         r.fake.radio.clear();
         let p = r.tile(s);
@@ -594,5 +591,52 @@ fn covering_window_never_slices_an_open_drawer_or_search_panel() {
     let after = build(true);
     for p in &points {
         assert!(after.sample(p[0], p[1]) < 0., "panel cut at {p:?}");
+    }
+}
+
+#[test]
+fn hotspot_and_cellular_switch_directly_with_live_state() {
+    for (kind, setting) in [
+        (RadioKind::Hotspot, Setting::Hotspot),
+        (RadioKind::Cellular, Setting::Cellular),
+    ] {
+        let mut r = Rig::new(1., None);
+        let mut snapshot = Snapshot::default();
+        snapshot.hotspot = Radio::Off;
+        snapshot.cellular = Radio::Off;
+        r.shared.status(&snapshot);
+        r.open();
+        let p = r.tile(setting);
+        r.click(p);
+        assert_eq!(r.fake.radio, [Effect::RequestAccess(kind)], "{setting:?}");
+        assert!(r.m.drawer.open, "a switch keeps the drawer open");
+        r.shared.access(kind, Access::Allowed, &mut r.fake);
+        assert_eq!(
+            &r.fake.radio[1..],
+            [Effect::SetState(kind, true), Effect::ArmTimeout(kind)]
+        );
+        r.shared.queued(kind, true);
+        // Not shown as on until Windows reports it on.
+        assert!(!r.shared.value(setting, &snapshot, [None; 2]).lit());
+        if kind == RadioKind::Hotspot {
+            snapshot.hotspot = Radio::On;
+        } else {
+            snapshot.cellular = Radio::On;
+        }
+        r.shared.status(&snapshot);
+        let v = r.shared.value(setting, &snapshot, [None; 2]);
+        assert!(v.lit() && v.caption(setting) == "On");
+        assert_eq!(
+            slot_text(setting, &snapshot, [None; 2]),
+            format!("{} on", setting.label())
+        );
+        // Unknown hardware state: straight to the Settings fallback, no request.
+        let mut r = Rig::new(1., None);
+        r.open();
+        let p = r.tile(setting);
+        r.click(p);
+        assert!(r.fake.radio.is_empty());
+        let v = r.shared.value(setting, &Snapshot::default(), [None; 2]);
+        assert_eq!(v.caption(setting), "Open settings");
     }
 }

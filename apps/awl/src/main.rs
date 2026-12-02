@@ -551,6 +551,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     };
     let mut status_values = awl_core::system_status::Snapshot::default();
     let mut clock_time = None;
+    let mut clock_from: Option<awl_core::system_status::Clock> = None;
+    let mut clock_roll = awl_core::ui_motion::Ease::new(1., awl_core::system_status::ROLL_SECONDS);
     let mut clock_timer = if config.home_dock
         && config.clock_enabled
         && !options.diagnose
@@ -942,6 +944,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 clock_changed = clock_time != Some(time)
                     && home_views.iter().flatten().any(|v| v.clock.is_some());
                 home_changed |= clock_changed;
+                if clock_changed && clock_time.is_some() {
+                    clock_from = clock_time;
+                    clock_roll =
+                        awl_core::ui_motion::Ease::new(0., awl_core::system_status::ROLL_SECONDS);
+                    clock_roll.target(1.);
+                }
                 clock_time = Some(time);
             }
             let mut status_changed = false;
@@ -2028,6 +2036,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             let was_opening = opening.active();
             let old_reveal = opening.value;
             opening.advance(dt);
+            if clock_roll.active() {
+                clock_roll.advance(dt);
+                home_changed = true;
+                if !clock_roll.active() {
+                    clock_from = None;
+                }
+            }
             renderer.reveal = opening.value;
             if opening.value != old_reveal {
                 for scene in scenes.iter().flatten() {
@@ -2227,6 +2242,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     view.status_values = status_values.clone();
                     view.status_slots = drawer_shared.slots.0;
                     view.clock_time = view.clock.and(clock_time);
+                    view.clock_from = view.clock.and(clock_from);
+                    view.clock_roll = clock_roll.value;
+                    motion_active |= clock_roll.active();
                     view.hold = holds[i].progress();
                     motion_active |= backgrounds[i].place(&mut view, b.width as f32, dt);
                     if let Some(panel) = &mut view.background {
@@ -2240,7 +2258,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     ui_active = active;
                     view
                 });
-                let ui_changed = old_view != home_views[i]
+                let mut ui_changed = old_view != home_views[i]
                     || theme_paint_changed[i]
                     || shape_changed[i]
                     || quick_changed
@@ -2277,7 +2295,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 details[i].metrics.advance(dt);
                 let rings_before = details[i].rings.value;
                 motion_active |= details[i].advance_rings(dt);
-                home_changed |= details[i].rings.value != rings_before;
+                // The ring reveal redraws the detail without any layout change.
+                ui_changed |= details[i].rings.value != rings_before;
                 if details[i].height() != old_height || details[i].depth != old_detail_depth {
                     let index = drags[i].free.len() - 2;
                     if let Some(pose) = &mut drags[i].free[index] {

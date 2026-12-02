@@ -26,8 +26,8 @@ pub struct Shared {
     pub slots: Slots,
     pub load: LoadOutcome,
     path: Option<PathBuf>,
-    pub toggles: [RadioToggle; 2],
-    deadlines: [Option<std::time::Instant>; 2],
+    pub toggles: [RadioToggle; 4],
+    deadlines: [Option<std::time::Instant>; 4],
     pub feed: Feed,
     pub save_error: bool,
 }
@@ -46,8 +46,10 @@ impl Shared {
             toggles: [
                 RadioToggle::new(RadioKind::Wifi),
                 RadioToggle::new(RadioKind::Bluetooth),
+                RadioToggle::new(RadioKind::Cellular),
+                RadioToggle::new(RadioKind::Hotspot),
             ],
-            deadlines: [None; 2],
+            deadlines: [None; 4],
             feed: Feed::default(),
             save_error: false,
         }
@@ -56,13 +58,17 @@ impl Shared {
         match kind {
             RadioKind::Wifi => 0,
             RadioKind::Bluetooth => 1,
+            RadioKind::Cellular => 2,
+            RadioKind::Hotspot => 3,
         }
     }
     /// Actual radio states from the status watcher (the only confirmation source).
     pub fn status(&mut self, snapshot: &Snapshot) {
         self.toggles[0].state_changed(wifi_radio(snapshot.wifi));
         self.toggles[1].state_changed(snapshot.bluetooth);
-        for i in 0..2 {
+        self.toggles[2].state_changed(snapshot.cellular);
+        self.toggles[3].state_changed(snapshot.hotspot);
+        for i in 0..4 {
             if !matches!(self.toggles[i].state(), ToggleState::Applying { .. }) {
                 self.deadlines[i] = None;
             }
@@ -86,7 +92,7 @@ impl Shared {
     /// Expire confirmation deadlines that have passed; returns true if any did.
     pub fn expire(&mut self, now: std::time::Instant) -> bool {
         let mut changed = false;
-        for i in 0..2 {
+        for i in 0..4 {
             if self.deadlines[i].is_some_and(|d| now >= d) {
                 self.deadlines[i] = None;
                 self.toggles[i].timeout();
@@ -138,6 +144,8 @@ impl Shared {
         match s {
             Setting::Wifi => toggle(&self.toggles[0], wifi_status(snapshot.wifi)),
             Setting::Bluetooth => toggle(&self.toggles[1], None),
+            Setting::Cellular => toggle(&self.toggles[2], None),
+            Setting::Hotspot => toggle(&self.toggles[3], None),
             Setting::Battery => Value::Text(
                 snapshot
                     .charge
@@ -182,6 +190,18 @@ pub fn slot_text(s: Setting, snapshot: &Snapshot, levels: [Option<u8>; 2]) -> St
         Setting::Wifi => crate::hover_detail::status_text(0, snapshot),
         Setting::Bluetooth => crate::hover_detail::status_text(1, snapshot),
         Setting::Battery => crate::hover_detail::status_text(2, snapshot),
+        Setting::Hotspot | Setting::Cellular => {
+            let state = if s == Setting::Hotspot {
+                snapshot.hotspot
+            } else {
+                snapshot.cellular
+            };
+            match state {
+                Radio::On => format!("{} on", s.label()),
+                Radio::Off => format!("{} off", s.label()),
+                Radio::Unknown => format!("{} unavailable", s.label()),
+            }
+        }
         Setting::Volume | Setting::Brightness => {
             let v = levels[usize::from(s == Setting::Brightness)];
             v.map_or_else(|| s.label().into(), |v| format!("{} {v}%", s.label()))

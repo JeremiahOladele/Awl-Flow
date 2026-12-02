@@ -1,3 +1,17 @@
+# Hotspot/cellular switches, inner panel, clock roll — 2026-12-02
+
+Release SHA-256 B52BBC6DB987D2DDF08BBF4328023989CD4B6D3E489B0B6E8ABD064B033BD6CC. Quit Awl (Ctrl+Alt+Shift+Q), then:
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\panel-live-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/panel-live-owner.log
+```
+
+1. Turn the hotspot on in Windows: the drawer tile lights and, if Hotspot is in a tray slot, the sidebar icon brightens. Click the tile to turn it off or on (real change). If Windows refuses, the tile shows "Open settings".
+2. Cellular: this PC has no cellular modem, so its tile opens Settings.
+3. The drawer shows a lighter inner panel with the black frame around it.
+4. Sidebar: the date is smaller, the pills stand out more, and the minute rolls when it changes.
+
 # Drawer drag + animations, Wi-Fi state, rings, dock→Home — 2026-12-02
 
 Release SHA-256 BB370E56BF37BF9B74B228404711B0DBAADDB4E6EE25D45683D1B9C7200EECAA. Quit Awl (Ctrl+Alt+Shift+Q), then:

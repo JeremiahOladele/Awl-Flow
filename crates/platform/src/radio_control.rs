@@ -46,6 +46,32 @@ fn win_kind(kind: RadioKind) -> WinKind {
     match kind {
         RadioKind::Wifi => WinKind::WiFi,
         RadioKind::Bluetooth => WinKind::Bluetooth,
+        RadioKind::Cellular => WinKind::MobileBroadband,
+        // Never used for radio enumeration: hotspot goes through tethering.
+        RadioKind::Hotspot => WinKind::Other,
+    }
+}
+/// The tethering manager for the current internet profile, if Windows has one.
+fn tethering() -> Option<windows::Networking::NetworkOperators::NetworkOperatorTetheringManager> {
+    use windows::Networking::{
+        Connectivity::NetworkInformation, NetworkOperators::NetworkOperatorTetheringManager,
+    };
+    let profile = NetworkInformation::GetInternetConnectionProfile().ok()?;
+    NetworkOperatorTetheringManager::CreateFromConnectionProfile(&profile).ok()
+}
+/// Read-only hotspot state for the status snapshot (no change is made).
+pub fn hotspot_state() -> awl_core::system_status::Radio {
+    map_tethering(tethering().and_then(|m| m.TetheringOperationalState().ok()))
+}
+pub fn map_tethering(
+    state: Option<windows::Networking::NetworkOperators::TetheringOperationalState>,
+) -> awl_core::system_status::Radio {
+    use awl_core::system_status::Radio;
+    use windows::Networking::NetworkOperators::TetheringOperationalState as T;
+    match state {
+        Some(T::On) => Radio::On,
+        Some(T::Off) => Radio::Off,
+        _ => Radio::Unknown,
     }
 }
 pub fn map_access(status: Option<RadioAccessStatus>) -> Access {
@@ -75,6 +101,12 @@ fn on_worker(name: &str, kind: RadioKind, job: impl FnOnce() -> Outcome + Send +
 }
 /// Explicit click: ask Windows for radio access. May show consent.
 pub fn request_access(kind: RadioKind) {
+    if kind == RadioKind::Hotspot {
+        // Not a radio: Windows decides at Start/Stop; continue straight away.
+        let main = unsafe { GetCurrentThreadId() };
+        deliver(main, Outcome::Access(kind, Access::Allowed));
+        return;
+    }
     on_worker("Awl radio access", kind, move || {
         let status = Radio::RequestAccessAsync().and_then(|op| op.join()).ok();
         Outcome::Access(kind, map_access(status))
@@ -82,6 +114,25 @@ pub fn request_access(kind: RadioKind) {
 }
 /// After Allowed only: queue the state change for every radio of this kind.
 pub fn set_state(kind: RadioKind, on: bool) {
+    if kind == RadioKind::Hotspot {
+        on_worker("Awl hotspot", kind, move || {
+            use windows::Networking::NetworkOperators::TetheringOperationStatus;
+            let ok = tethering()
+                .and_then(|m| {
+                    if on {
+                        m.StartTetheringAsync().and_then(|op| op.join()).ok()
+                    } else {
+                        m.StopTetheringAsync().and_then(|op| op.join()).ok()
+                    }
+                })
+                .and_then(|r| r.Status().ok())
+                == Some(TetheringOperationStatus::Success);
+            // Hotspot has no StateChanged event: re-read status once now.
+            crate::system_status::device_changed();
+            Outcome::Queued(kind, ok)
+        });
+        return;
+    }
     on_worker("Awl radio state", kind, move || {
         let target = if on { RadioState::On } else { RadioState::Off };
         let queued = Radio::GetRadiosAsync()
@@ -162,6 +213,13 @@ mod tests {
         // Never launches: the guard rejects before ShellExecuteW.
         assert!(!open_settings("https://example.invalid"));
         assert!(!open_settings("file:///C:/Windows"));
+        use awl_core::system_status::Radio;
+        use windows::Networking::NetworkOperators::TetheringOperationalState as T;
+        assert_eq!(map_tethering(Some(T::On)), Radio::On);
+        assert_eq!(map_tethering(Some(T::Off)), Radio::Off);
+        assert_eq!(map_tethering(Some(T::InTransition)), Radio::Unknown);
+        assert_eq!(map_tethering(Some(T::Unknown)), Radio::Unknown);
+        assert_eq!(map_tethering(None), Radio::Unknown);
     }
     #[test]
     #[ignore = "native read-only: enumerates radios and their kinds; never requests access or changes state"]
@@ -174,8 +232,9 @@ mod tests {
             kinds.push((radio.Kind().unwrap().0, radio.State().unwrap().0));
         }
         println!(
-            "radio_count={} state_changes=0 access_requests=0",
-            kinds.len()
+            "radio_count={} hotspot={:?} state_changes=0 access_requests=0",
+            kinds.len(),
+            hotspot_state()
         );
     }
 }

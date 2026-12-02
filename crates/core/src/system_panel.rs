@@ -50,8 +50,8 @@ settings! {
     Power, "power", "Power", Status, "ms-settings:powersleep";
     Volume, "volume", "Sound", Level, "ms-settings:sound";
     Brightness, "brightness", "Brightness", Level, "ms-settings:display";
-    Hotspot, "hotspot", "Mobile hotspot", Settings, "ms-settings:network-mobilehotspot";
-    Cellular, "cellular", "Cellular", Settings, "ms-settings:network-cellular";
+    Hotspot, "hotspot", "Mobile hotspot", RadioToggle, "ms-settings:network-mobilehotspot";
+    Cellular, "cellular", "Cellular", RadioToggle, "ms-settings:network-cellular";
     Airplane, "airplane", "Airplane mode", Settings, "ms-settings:network-airplanemode";
     Ethernet, "ethernet", "Ethernet", Status, "ms-settings:network-ethernet";
     Vpn, "vpn", "VPN", Settings, "ms-settings:network-vpn";
@@ -363,7 +363,9 @@ pub fn quick_tiles(slots: &Slots) -> Vec<Setting> {
         .collect()
 }
 
-const PAD: f64 = 16.;
+const PAD: f64 = 14.;
+/// Inner panel inset from the drawer edge (the frame border width around it).
+pub const PANEL_INSET: f64 = 10.;
 const TAB_H: f64 = 36.;
 const HEADER_H: f64 = 24.;
 pub const TRAY_TILE_H: f64 = 104.;
@@ -379,6 +381,8 @@ pub const QUICK_COLUMNS: usize = 3;
 /// `viewport`. Tabs and the footer never scroll.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConfigLayout {
+    /// The inset inner panel all content sits in.
+    pub panel: [f64; 4],
     pub tabs: [[f64; 4]; 2],
     pub viewport: [f64; 4],
     pub header: [f64; 4],
@@ -391,7 +395,15 @@ pub struct ConfigLayout {
 }
 impl ConfigLayout {
     pub fn new(rect: [f64; 4], quick: &[Setting]) -> Self {
-        let [l, t, r, b] = rect;
+        // A lighter inner panel inset in the drawer; the black frame shows
+        // around it as a border (owner, 2026-12-02). Content lives inside it.
+        let panel = [
+            rect[0] + PANEL_INSET,
+            rect[1] + PANEL_INSET,
+            rect[2] - PANEL_INSET,
+            (rect[3] - PANEL_INSET).max(rect[1] + PANEL_INSET + 1.),
+        ];
+        let [l, t, r, b] = panel;
         let half = (r - l - 2. * PAD - 4.) / 2.;
         let tabs = std::array::from_fn(|i| {
             let x = l + PAD + i as f64 * (half + 4.);
@@ -432,6 +444,7 @@ impl ConfigLayout {
         let content_bottom = quick.last().map_or(slots_top + TRAY_TILE_H, |q| q.1[3]);
         let all_settings = [r - PAD - 132., footer[1] + 10., r - PAD, footer[3] - 10.];
         Self {
+            panel,
             tabs,
             viewport,
             header,
@@ -467,12 +480,18 @@ impl ConfigLayout {
 pub enum RadioKind {
     Wifi,
     Bluetooth,
+    /// Mobile broadband radio (cellular data).
+    Cellular,
+    /// Mobile hotspot (tethering), not a radio but the same confirm/fallback flow.
+    Hotspot,
 }
 impl RadioKind {
     pub fn setting(self) -> Setting {
         match self {
             RadioKind::Wifi => Setting::Wifi,
             RadioKind::Bluetooth => Setting::Bluetooth,
+            RadioKind::Cellular => Setting::Cellular,
+            RadioKind::Hotspot => Setting::Hotspot,
         }
     }
 }
@@ -735,6 +754,8 @@ pub fn tile_action(s: Setting) -> Action {
     match s {
         Setting::Wifi => Action::Toggle(RadioKind::Wifi),
         Setting::Bluetooth => Action::Toggle(RadioKind::Bluetooth),
+        Setting::Cellular => Action::Toggle(RadioKind::Cellular),
+        Setting::Hotspot => Action::Toggle(RadioKind::Hotspot),
         s => Action::OpenSettings(s.settings_uri()),
     }
 }
@@ -794,6 +815,7 @@ pub struct TileView {
 pub struct DrawerView {
     pub scale: f32,
     pub rect: [f32; 4],
+    pub panel: [f32; 4],
     pub tab: Tab,
     pub tabs: [[f32; 4]; 2],
     /// Eased active-tab pill.
@@ -1221,6 +1243,7 @@ impl Drawer {
         Some(DrawerView {
             scale,
             rect: px(drawer_rect(w, h, self.progress()), 0.),
+            panel: px(layout.panel, 0.),
             tab: self.tab,
             tabs: layout.tabs.map(|r| px(r, 0.)),
             tab_pill,
@@ -1280,10 +1303,18 @@ mod tests {
             .filter(|s| s.kind() == Kind::RadioToggle)
             .copied()
             .collect();
-        assert_eq!(toggles, [Setting::Wifi, Setting::Bluetooth]);
+        // Owner 2026-12-02: hotspot and cellular switch directly; airplane stays Settings.
+        assert_eq!(
+            toggles,
+            [
+                Setting::Wifi,
+                Setting::Bluetooth,
+                Setting::Hotspot,
+                Setting::Cellular
+            ]
+        );
         for s in [
             Setting::Airplane,
-            Setting::Hotspot,
             Setting::NightLight,
             Setting::DoNotDisturb,
             Setting::Cast,
@@ -1499,7 +1530,13 @@ mod tests {
                 let layout = ConfigLayout::new(rect, &quick);
                 assert_eq!(layout.tabs.len(), TABS.len());
                 assert!(layout.tabs[0][2] < layout.tabs[1][0]);
-                let inside_x = |r: [f64; 4]| r[0] >= rect[0] && r[2] <= rect[2];
+                let p = layout.panel;
+                assert!(p[0] > rect[0] && p[2] < rect[2] && p[1] > rect[1] && p[3] < rect[3]);
+                let inside_x = |r: [f64; 4]| r[0] >= p[0] && r[2] <= p[2];
+                assert!(
+                    layout.footer[3] <= p[3] && layout.tabs[0][1] >= p[1],
+                    "{w}x{h} inside panel"
+                );
                 // Footer is fixed inside the drawer, below the viewport.
                 assert!(inside_x(layout.footer) && layout.footer[3] <= rect[3]);
                 assert!(layout.viewport[3] <= layout.footer[1] + 1e-9);

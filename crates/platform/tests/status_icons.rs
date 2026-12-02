@@ -116,7 +116,7 @@ fn sidebar_slot_setting_icons() {
     std::fs::create_dir_all(&out).unwrap();
     for (i, slots) in [
         [Setting::Vpn, Setting::Volume, Setting::Battery],
-        [Setting::Airplane, Setting::NightLight, Setting::AllSettings],
+        [Setting::Hotspot, Setting::Cellular, Setting::AllSettings],
     ]
     .into_iter()
     .enumerate()
@@ -133,6 +133,22 @@ fn sidebar_slot_setting_icons() {
             ..Default::default()
         };
         layout.status_slots = slots;
+        // Clock with a mid-roll minute in the second variant (owner review).
+        let now = awl_core::system_status::Clock {
+            weekday: 3,
+            day: 2,
+            hour: 9,
+            minute: 42,
+        };
+        layout.clock_time = layout.clock.map(|_| now);
+        if i == 1 {
+            layout.clock_from = layout
+                .clock
+                .map(|_| awl_core::system_status::Clock { minute: 41, ..now });
+            layout.clock_roll = 0.45;
+        }
+        layout.status_values.hotspot = awl_core::system_status::Radio::On;
+        layout.status_values.cellular = awl_core::system_status::Radio::Off;
         renderer.home_dock = Some(layout);
         renderer.invalidate_dock();
         renderer

@@ -28,9 +28,58 @@ impl Clock {
         ]
     }
 }
+/// Rolling clock line (owner, 2026-12-02): the old value moves down and fades
+/// out while the new one comes from above and fades in, squashed slightly as
+/// if on a turning wheel. `p` is the eased roll progress 0..=1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roll {
+    /// Vertical offsets as fractions of the line height (down is positive).
+    pub old_dy: f32,
+    pub new_dy: f32,
+    pub old_alpha: f32,
+    pub new_alpha: f32,
+    /// Vertical squash of each glyph row (1 = flat), like a drum face.
+    pub old_scale: f32,
+    pub new_scale: f32,
+}
+pub const ROLL_SECONDS: f64 = 0.42;
+pub fn roll(p: f32) -> Roll {
+    let p = p.clamp(0., 1.);
+    let a = p * std::f32::consts::FRAC_PI_2;
+    Roll {
+        old_dy: a.sin() * 0.75,
+        new_dy: -(1. - p) * 0.75 * (a.cos()),
+        old_alpha: 1. - p,
+        new_alpha: p,
+        old_scale: a.cos().max(0.35),
+        new_scale: a.sin().max(0.35),
+    }
+}
 #[cfg(test)]
 mod clock_tests {
     use super::*;
+    #[test]
+    fn roll_moves_old_down_and_brings_new_from_above() {
+        let start = roll(0.);
+        assert_eq!(
+            (start.old_dy, start.old_alpha, start.new_alpha),
+            (0., 1., 0.)
+        );
+        assert!(start.new_dy < 0., "new value starts above");
+        let end = roll(1.);
+        assert_eq!(
+            (end.new_dy, end.new_alpha, end.old_alpha, end.new_scale),
+            (0., 1., 0., 1.)
+        );
+        assert!(end.old_dy > 0., "old value ends below");
+        let mut last = start;
+        for i in 1..=20 {
+            let r = roll(i as f32 / 20.);
+            assert!(r.old_dy >= last.old_dy && r.new_dy >= last.new_dy);
+            assert!(r.old_alpha <= last.old_alpha && r.new_alpha >= last.new_alpha);
+            last = r;
+        }
+    }
     #[test]
     fn reference_stack_and_midnight_noon_format() {
         let mut clock = Clock {
@@ -79,6 +128,10 @@ pub enum Battery {
 pub struct Snapshot {
     pub wifi: Wifi,
     pub bluetooth: Radio,
+    /// Mobile broadband radio; Unknown when there is no such hardware.
+    pub cellular: Radio,
+    /// Mobile hotspot (tethering) state; Unknown when unavailable.
+    pub hotspot: Radio,
     pub battery: Battery,
     pub charge: Option<u8>,
     pub network: Option<String>,

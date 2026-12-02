@@ -78,7 +78,7 @@ impl Watcher {
                 loop {
                     let radios = Radio::GetRadiosAsync().and_then(|op| op.join()).ok();
                     let mut subscriptions = Vec::new();
-                    let mut radios_values = [-1.0f32; 2];
+                    let mut radios_values = [-1.0f32; 3];
                     let mut values = Snapshot::default();
                     if let Some(radios) = radios {
                         for i in 0..radios.Size().unwrap_or(0) {
@@ -99,6 +99,7 @@ impl Watcher {
                             let slot = match radio.Kind() {
                                 Ok(RadioKind::WiFi) => 0,
                                 Ok(RadioKind::Bluetooth) => 1,
+                                Ok(RadioKind::MobileBroadband) => 2,
                                 _ => continue,
                             };
                             if let Ok(state) = radio.State() {
@@ -113,6 +114,12 @@ impl Watcher {
                             }
                         }
                     }
+                    values.cellular = match radios_values[2] {
+                        v if v > 0. => RadioValue::On,
+                        0. => RadioValue::Off,
+                        _ => RadioValue::Unknown,
+                    };
+                    values.hotspot = crate::radio_control::hotspot_state();
                     values.bluetooth = match radios_values[1] {
                         v if v > 0. => RadioValue::On,
                         0. => RadioValue::Off,

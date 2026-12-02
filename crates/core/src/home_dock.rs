@@ -124,6 +124,10 @@ pub struct Layout {
     pub spacing: DockSpacing,
     pub clock: Option<[f32; 4]>,
     pub clock_time: Option<crate::system_status::Clock>,
+    /// Previous time while its lines roll to `clock_time`.
+    pub clock_from: Option<crate::system_status::Clock>,
+    /// Eased roll progress 0..=1 (1 = settled).
+    pub clock_roll: f32,
     pub status: Option<[[f32; 4]; 3]>,
     pub status_values: crate::system_status::Snapshot,
     /// Setting shown in each sidebar status slot (Wi-Fi, Bluetooth, Battery by default).
@@ -499,6 +503,8 @@ impl Groups {
                 ])
             }),
             clock_time: None,
+            clock_from: None,
+            clock_roll: 1.,
             status: self.status_enabled.then(|| {
                 std::array::from_fn(|i| {
                     let y = height - 43. - system_gap - 3. * header + i as f32 * header;

@@ -325,6 +325,7 @@ fn clock_status_reference_exports() {
             battery: awl_core::system_status::Battery::Charging,
             charge: Some(64),
             network: None,
+            ..Default::default()
         };
         renderer.home_dock = Some(layout);
         let sections =
@@ -405,6 +406,7 @@ fn background_reference_exports() {
             battery: awl_core::system_status::Battery::Charging,
             charge: Some(64),
             network: None,
+            ..Default::default()
         };
         let mut panel = awl_core::background::Panel::fit(&layout, 640., count, 0, 1.);
         panel.title = "Synthetic background program".into();
@@ -539,6 +541,7 @@ fn wallpaper_theme_reference_exports() {
             battery: awl_core::system_status::Battery::Charging,
             charge: Some(64),
             network: None,
+            ..Default::default()
         };
         let mut panel = awl_core::background::Panel::fit(&layout, 640., count, 0, 1.);
         panel.title = "Synthetic background program".into();

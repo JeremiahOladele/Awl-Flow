@@ -204,6 +204,10 @@ impl Renderer {
                 b.SetOpacity(1.);
                 r
             };
+            // Lighter inner panel; the black frame around it reads as a border.
+            let panel = brush(0.105, 1.)?;
+            self.d2d
+                .FillRoundedRectangle(&rounded(view.panel, 14. * s), &panel);
             self.d2d
                 .FillRoundedRectangle(&rounded(view.tab_pill, 9. * s), &raised);
             for (i, &r) in view.tabs.iter().enumerate() {

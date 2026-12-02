@@ -1773,3 +1773,7 @@ Reason: owner report (the real wallpaper lands lower than the animation showed; 
 ## 2026-12-02: rotated photos decoded into memory; reveal 600 ms
 
 Reason: owner report (switches sometimes do not update). Native timing traced it to the WIC flip/rotate step reading directly from the JPEG decoder, a regression from the EXIF slice. Owner asked for a faster switch: the reveal duration is now 600 ms (was 900 ms). The dim fade and the post-reveal settle are unchanged.
+
+## 2026-12-02: Config view with a "Hide Awl from recordings" switch
+
+Reason: owner request (wants to record Awl). Awl was always excluded from capture in frost snapshot mode, because snapshots must not contain Awl itself. The switch makes that exclusion a choice. While Awl is visible to capture, snapshots stop and the frost blurs the wallpaper image (the existing "wallpaper" source). The default stays as before (hidden in snapshot mode). The choice lives in %LOCALAPPDATA%\Awl-Rust-Dev\settings.json, kept apart from the config file. An empty `>` filter now keeps the declared command order so Config stays last.

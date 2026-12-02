@@ -424,18 +424,22 @@ pub fn classify_foreground(window: Option<(&str, &str)>) -> Foreground {
 }
 
 pub const COMMAND_PREFIX: char = '>';
+/// The empty search box's hint (owner, 2026-12-02; SEARCH_CONFIG.md).
+pub const PLACEHOLDER: &str = "Search apps, or type > for commands";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Calculator,
     Compressor,
     Converter,
     Wallpaper,
+    Config,
 }
-pub const COMMANDS: [Command; 4] = [
+pub const COMMANDS: [Command; 5] = [
     Command::Calculator,
     Command::Compressor,
     Command::Converter,
     Command::Wallpaper,
+    Command::Config,
 ];
 impl Command {
     pub fn name(self) -> &'static str {
@@ -444,6 +448,7 @@ impl Command {
             Self::Compressor => "Compressor",
             Self::Converter => "Converter",
             Self::Wallpaper => "Wallpaper",
+            Self::Config => "Config",
         }
     }
     pub fn description(self) -> &'static str {
@@ -452,6 +457,7 @@ impl Command {
             Self::Compressor => "Shrink images and files to a smaller size",
             Self::Converter => "Convert units, currencies and file formats",
             Self::Wallpaper => "Change your desktop background",
+            Self::Config => "Awl settings",
         }
     }
 }
@@ -461,6 +467,10 @@ pub fn command_filter(query: &str) -> Option<&str> {
 }
 /// Command indices into `COMMANDS` matching `filter`, ranked like apps.
 pub fn rank_commands(filter: &str) -> Vec<usize> {
+    // Nothing typed: the declared order, so Config stays last (SEARCH_CONFIG.md).
+    if filter.trim().is_empty() {
+        return (0..COMMANDS.len()).collect();
+    }
     let names: Vec<String> = COMMANDS.iter().map(|c| c.name().to_owned()).collect();
     rank(&names, filter)
 }
@@ -743,6 +753,17 @@ pub struct View {
     pub wide: f32,
     /// The wallpaper picker replaces rows and input while set.
     pub picker: Option<crate::wallpaper_picker::PickerView>,
+    /// The Config view (SEARCH_CONFIG.md) replaces rows while set.
+    pub settings: Option<SettingsView>,
+}
+/// The Config view: a title and one switch row (pixels).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SettingsView {
+    pub title: [f32; 4],
+    pub row: [f32; 4],
+    pub switch: [f32; 4],
+    /// Hide Awl from recordings.
+    pub on: bool,
 }
 impl View {
     pub fn hidden_button(&self) -> [f32; 4] {
@@ -755,6 +776,9 @@ impl View {
         ]
     }
     pub fn action(&self, x: f32, y: f32) -> Option<Action> {
+        if self.settings.is_some() {
+            return None;
+        }
         if !self.commands && contains(self.hidden_button(), x, y) {
             return Some(Action::HiddenView);
         }
@@ -797,6 +821,8 @@ pub struct State {
     /// Wallpaper picker mode: the section widens and lists wallpapers.
     pub picker: bool,
     pub wide: Ease,
+    /// Config mode (SEARCH_CONFIG.md): one settings row replaces the list.
+    pub settings: bool,
 }
 impl Default for State {
     fn default() -> Self {
@@ -811,6 +837,7 @@ impl Default for State {
             error: None,
             picker: false,
             wide: Ease::new(0., WIDE_SECONDS),
+            settings: false,
         }
     }
 }
@@ -841,8 +868,16 @@ impl State {
         self.selected = 0;
         self.error = None;
         self.picker = false;
+        self.settings = false;
         self.wide = Ease::new(0., WIDE_SECONDS);
         self.growth.target(1.);
+    }
+    /// Enter or leave the Config view.
+    pub fn set_settings(&mut self, on: bool) {
+        self.settings = on;
+        self.error = None;
+        self.hovered = None;
+        self.reset_scroll();
     }
     /// Enter or leave the wallpaper picker; the section widens or narrows.
     pub fn set_picker(&mut self, on: bool) {
@@ -892,6 +927,8 @@ impl State {
         let capacity = ((max_height - 112.) / ROW_PITCH).floor().max(1.) as usize;
         let height = if self.picker {
             picker_height(w, h)
+        } else if self.settings {
+            (100. + 2. * ROW_PITCH).min(max_height)
         } else if self.query.trim().is_empty() || loading {
             max_height
         } else {
@@ -960,9 +997,34 @@ impl State {
             loading,
             error: self.error.clone(),
             catalog_revision: 0,
-            commands: command_filter(&self.query).is_some(),
+            commands: command_filter(&self.query).is_some() && !self.settings,
             wide: self.wide.value,
             picker: None,
+            settings: self.settings.then(|| {
+                let row = rect([
+                    left + 12.,
+                    input[1] - 12. - ROW_HEIGHT,
+                    left + width - 12.,
+                    input[1] - 12.,
+                ]);
+                let middle = input[1] - 12. - ROW_HEIGHT / 2.;
+                SettingsView {
+                    title: rect([
+                        left + 24.,
+                        input[1] - 12. - ROW_PITCH - ROW_HEIGHT,
+                        left + width - 24.,
+                        input[1] - 12. - ROW_PITCH,
+                    ]),
+                    row,
+                    switch: rect([
+                        left + width - 28. - 44.,
+                        middle - 12.,
+                        left + width - 28.,
+                        middle + 12.,
+                    ]),
+                    on: false,
+                }
+            }),
         })
     }
 }
@@ -1369,11 +1431,46 @@ mod tests {
         }
     }
     #[test]
+    fn placeholder_hints_commands_and_config_view_fits_the_section() {
+        assert_eq!(PLACEHOLDER, "Search apps, or type > for commands");
+        let inside = |r: [f32; 4], b: [f32; 4]| {
+            r[0] >= b[0] && r[1] >= b[1] && r[2] <= b[2] && r[3] <= b[3] && r[0] < r[2]
+        };
+        for scale in [1., 1.25, 1.5, 2.] {
+            let mut state = State::default();
+            state.show();
+            state.growth.advance(1.);
+            state.text(">config");
+            let list = state.view(800., 600., scale, &[4], false).unwrap();
+            assert!(list.settings.is_none() && list.commands);
+            state.set_settings(true);
+            let view = state.view(800., 600., scale, &[], false).unwrap();
+            let settings = view.settings.clone().unwrap();
+            assert!(view.rows.is_empty() && !view.commands);
+            assert_eq!(
+                view.bounds[2] - view.bounds[0],
+                list.bounds[2] - list.bounds[0]
+            );
+            for r in [settings.title, settings.row, settings.switch] {
+                assert!(inside(r, view.bounds), "scale={scale} {r:?}");
+                assert!(r[3] <= view.input[1], "above the input");
+            }
+            assert!(inside(settings.switch, settings.row));
+            assert!(settings.title[3] <= settings.row[1]);
+            let c = |r: [f32; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+            let (x, y) = c(settings.row);
+            assert_eq!(view.action(x, y), None);
+            state.set_settings(false);
+            let back = state.view(800., 600., scale, &[4], false).unwrap();
+            assert!(back.settings.is_none() && back.commands);
+        }
+    }
+    #[test]
     fn command_mode_lists_filters_and_targets_commands() {
         assert_eq!(command_filter(">con"), Some("con"));
         assert_eq!(command_filter("con"), None);
         assert_eq!(command_filter(" >con"), None);
-        assert_eq!(rank_commands(""), vec![0, 1, 2, 3]);
+        assert_eq!(rank_commands(""), vec![0, 1, 2, 3, 4]);
         assert_eq!(
             rank_commands("")
                 .iter()
@@ -1383,12 +1480,14 @@ mod tests {
                 Command::Calculator,
                 Command::Compressor,
                 Command::Converter,
-                Command::Wallpaper
+                Command::Wallpaper,
+                Command::Config
             ]
         );
-        assert_eq!(rank_commands("con"), vec![2]);
-        assert_eq!(rank_commands("CON"), vec![2]);
-        assert_eq!(rank_commands(" c"), vec![0, 1, 2]);
+        assert_eq!(rank_commands("conf"), vec![4]);
+        assert_eq!(rank_commands("con"), vec![4, 2]);
+        assert_eq!(rank_commands("CON"), vec![4, 2]);
+        assert_eq!(rank_commands(" c"), vec![0, 1, 4, 2]);
         assert!(rank_commands("zzz").is_empty());
         for c in COMMANDS {
             assert!(!c.name().is_empty() && !c.description().is_empty());
@@ -1405,7 +1504,7 @@ mod tests {
             let matches = rank_commands(command_filter(&state.query).unwrap());
             let view = state.view(800., 600., scale, &matches, false).unwrap();
             assert!(view.commands);
-            assert_eq!(view.rows.len(), 4);
+            assert_eq!(view.rows.len(), 5);
             let center = |r: [f32; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
             let (x, y) = center(view.hidden_button());
             assert_eq!(view.action(x, y), None, "no hidden-apps target");

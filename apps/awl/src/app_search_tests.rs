@@ -416,7 +416,7 @@ fn app_search_native_growth_idle_preview() {
     commands.text(">");
     let listed = search::rank_commands(search::command_filter(&commands.query).unwrap());
     let mut command_view = commands.view(800., 600., 1., &listed, false).unwrap();
-    assert!(command_view.commands && command_view.rows.len() == 4);
+    assert!(command_view.commands && command_view.rows.len() == 5);
     command_view.highlight = Some(command_view.rows[1].1);
     command_view.selected = Some(1);
     renderer.app_search = Some(command_view);
@@ -433,6 +433,46 @@ fn app_search_native_growth_idle_preview() {
             &out.join("commands.bgra"),
         )
         .unwrap();
+    // Config view and the command hint (SEARCH_CONFIG.md): the empty box,
+    // then the switch on and off. Generated content only.
+    let mut empty = State::default();
+    empty.show();
+    empty.growth.advance(1.);
+    let mut config = State::default();
+    config.show();
+    config.growth.advance(1.);
+    config.text(">config");
+    config.set_settings(true);
+    for (name, view) in [
+        (
+            "placeholder",
+            empty.view(800., 600., 1., &[], false).unwrap(),
+        ),
+        ("config-on", {
+            let mut v = config.view(800., 600., 1., &[], false).unwrap();
+            v.settings.as_mut().unwrap().on = true;
+            v
+        }),
+        (
+            "config-off",
+            config.view(800., 600., 1., &[], false).unwrap(),
+        ),
+    ] {
+        renderer.app_search = Some(view);
+        renderer.invalidate_dock();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        assert_eq!(scene.surface_ids(), ids);
+        renderer
+            .export_shader_frame(
+                &frame,
+                &snapshot,
+                renderer.theme.border,
+                &out.join(format!("{name}.bgra")),
+            )
+            .unwrap();
+    }
     // Wallpaper picker (WALLPAPER_PICKER.md): widened section, synthetic
     // gradient thumbnails only.
     use awl_core::wallpaper_picker::{AddSheet, Picker, THUMB_H, THUMB_W};

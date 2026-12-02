@@ -20,6 +20,7 @@ mod pinned_power_tests;
 mod power_section;
 mod search_descriptions;
 mod search_preferences;
+mod settings;
 mod shell_geometry;
 mod system_drawer;
 #[cfg(test)]
@@ -479,11 +480,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut shape_from = vec![awl_core::theme::Theme::default(); overlays.len()];
     let mut shape_progress = vec![0f32; overlays.len()];
     let blur_settings = config.theme.wallpaper_blur.clone();
-    let frost_snapshot =
+    // Snapshot frost is possible with this config; it runs only while Awl is
+    // hidden from capture (Config view, SEARCH_CONFIG.md), set below.
+    let frost_capable =
         blur_settings.enabled && blur_settings.source == awl_config::FrostSource::Snapshot;
-    for overlay in &overlays {
-        exclude_from_capture(overlay, frost_snapshot, log);
-    }
     let blur_worker = if blur_settings.enabled {
         Some(wallpaper_blur::Worker::with_engine(
             overlays
@@ -491,7 +491,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 .map(|o| (o.monitor.clone(), o.dpi))
                 .collect(),
             blur_settings.blur_radius,
-            frost_snapshot,
+            frost_capable,
         )?)
     } else {
         None
@@ -531,6 +531,22 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         .join("app-descriptions.json");
     let mut app_search =
         app_search::Search::with_descriptions(overlays.len(), config.home_dock, description_path)?;
+    // Hide Awl from recordings: the saved choice, else on for snapshot frost.
+    let mut hide_recordings = app_search.recording_default(frost_capable);
+    let mut frost_snapshot = frost_capable && hide_recordings;
+    for overlay in &overlays {
+        exclude_from_capture(overlay, hide_recordings, log);
+    }
+    if let Some(worker) = blur_worker
+        .as_ref()
+        .filter(|_| frost_capable && !frost_snapshot)
+    {
+        worker.set_snapshots(false);
+    }
+    let _ = writeln!(
+        log,
+        "recording_hidden={hide_recordings} frost_snapshot={frost_snapshot}"
+    );
     awl_platform::edge_reveal::set_search_regions(if config.home_dock {
         overlays
             .iter()
@@ -2162,6 +2178,33 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     state.sync(&home_categories);
                 }
             }
+            if let Some(hide) = app_search.take_recording_change() {
+                // Order matters: Awl must never be in a snapshot. Hiding
+                // excludes Awl before snapshots restart; showing stops
+                // snapshots before Awl becomes capturable.
+                let snapshots = frost_capable && hide;
+                if hide {
+                    for overlay in &overlays {
+                        exclude_from_capture(overlay, true, log);
+                    }
+                }
+                if let Some(worker) = blur_worker.as_ref().filter(|_| frost_capable) {
+                    worker.set_snapshots(snapshots);
+                    if snapshots {
+                        for i in 0..overlays.len() {
+                            worker.snapshot(i, 0);
+                        }
+                    }
+                }
+                if !hide {
+                    for overlay in &overlays {
+                        exclude_from_capture(overlay, false, log);
+                    }
+                }
+                hide_recordings = hide;
+                frost_snapshot = snapshots;
+                let _ = writeln!(log, "recording_hidden={hide} frost_snapshot={snapshots}");
+            }
             for i in 0..overlays.len() {
                 renderer.quick_controls = quick_views[i].clone();
                 renderer.system_drawer = drawer_views[i].clone();
@@ -3014,7 +3057,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     );
                                     let old_hwnd = overlays[j].hwnd;
                                     overlays[j] = Overlay::new(overlays[j].monitor.clone())?;
-                                    exclude_from_capture(&overlays[j], frost_snapshot, log);
+                                    exclude_from_capture(&overlays[j], hide_recordings, log);
                                     let _ = writeln!(
                                         log,
                                         "recreated overlay old_hwnd={:?} new_hwnd={:?}",
@@ -3141,7 +3184,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                             let old_hwnd = overlays[j].hwnd;
                                             overlays[j] =
                                                 Overlay::new(overlays[j].monitor.clone())?;
-                                            exclude_from_capture(&overlays[j], frost_snapshot, log);
+                                            exclude_from_capture(
+                                                &overlays[j],
+                                                hide_recordings,
+                                                log,
+                                            );
                                             let _ = writeln!(
                                                 log,
                                                 "recreated overlay old_hwnd={:?} new_hwnd={:?}",

@@ -575,3 +575,34 @@ fn reveal_shape_switches_the_frost_backdrop() {
     );
     assert!(after[..3].iter().all(|v| *v < 60), "new backdrop {after:?}");
 }
+
+/// SEARCH_CONFIG.md gate 5: while Awl is visible to capture, snapshots are
+/// neither taken nor used; re-enabled, a due snapshot is taken.
+#[test]
+fn disabled_snapshots_capture_nothing_and_resume_when_enabled() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    let calls = std::sync::Arc::new(AtomicU32::new(0));
+    let counter = calls.clone();
+    let mut snaps = wallpaper_blur::Snapshots::new(
+        1,
+        Box::new(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            Ok(pattern())
+        }),
+    );
+    let bounds = Rect {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 360,
+    };
+    assert!(snaps.source(0, bounds, true).is_some());
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    snaps.enabled = false;
+    assert!(snaps.source(0, bounds, true).is_none());
+    assert!(snaps.source(0, bounds, false).is_none());
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "no capture while disabled");
+    snaps.enabled = true;
+    assert!(snaps.source(0, bounds, true).is_some());
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}

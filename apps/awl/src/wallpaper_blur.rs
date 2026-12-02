@@ -79,6 +79,9 @@ pub(crate) struct Snapshots {
     pub(crate) captures: u64,
     /// Capture failures since the last completion (error text only).
     pub(crate) errors: Vec<String>,
+    /// Off while Awl is visible to capture (SEARCH_CONFIG.md): no capture,
+    /// and the wallpaper is the blur source.
+    pub(crate) enabled: bool,
 }
 impl Snapshots {
     pub(crate) fn new(monitors: usize, capture: CaptureFn) -> Self {
@@ -88,6 +91,7 @@ impl Snapshots {
             serial: 0,
             captures: 0,
             errors: Vec::new(),
+            enabled: true,
         }
     }
     /// The snapshot source for a monitor, or None to fall back to the
@@ -102,6 +106,9 @@ impl Snapshots {
         Arc<awl_core::wallpaper_blur::Image>,
         u64,
     )> {
+        if !self.enabled {
+            return None;
+        }
         if due && monitor < self.images.len() {
             self.captures += 1;
             match (self.capture)(bounds) {
@@ -136,6 +143,7 @@ pub struct Completion {
 type Next = Arc<Mutex<Option<(usize, std::path::PathBuf)>>>;
 type NextDone = Arc<Mutex<Option<(usize, Result<Texture, String>)>>>;
 pub struct Worker {
+    snapshots_on: Arc<AtomicBool>,
     next: Next,
     next_done: NextDone,
     sender: Option<mpsc::SyncSender<()>>,
@@ -189,6 +197,8 @@ impl Worker {
         let latest = Arc::new(Mutex::new(None));
         let result = latest.clone();
         let wake = awl_platform::wallpaper::thread_id();
+        let snapshots_on = Arc::new(AtomicBool::new(true));
+        let snapshots_enabled = snapshots_on.clone();
         let next: Next = Arc::new(Mutex::new(None));
         let next_job = next.clone();
         let next_done: NextDone = Arc::new(Mutex::new(None));
@@ -256,6 +266,9 @@ impl Worker {
                     );
                     if !asked.swap(false, Ordering::AcqRel) && !due.contains(&true) {
                         continue;
+                    }
+                    if let Some(s) = snaps.as_mut() {
+                        s.enabled = snapshots_enabled.load(Ordering::Acquire);
                     }
                     let job = current.load(Ordering::Acquire);
                     let force = forced.swap(false, Ordering::AcqRel);
@@ -357,6 +370,7 @@ impl Worker {
                 }
             })?;
         let value = Self {
+            snapshots_on,
             next,
             next_done,
             sender: Some(sender),
@@ -396,6 +410,12 @@ impl Worker {
         );
         if let Some(s) = &self.sender {
             let _ = s.try_send(());
+        }
+    }
+    /// Snapshot mode only: stop (blur the wallpaper) or resume snapshots.
+    pub fn set_snapshots(&self, on: bool) {
+        if self.snapshots.is_some() && self.snapshots_on.swap(on, Ordering::AcqRel) != on {
+            self.request(true);
         }
     }
     /// Blur the image a switch on `monitor` is heading to (see `take_next`).

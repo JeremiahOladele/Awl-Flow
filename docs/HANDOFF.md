@@ -1,3 +1,29 @@
+# Current checkpoint: search placeholder and Config switch — 2026-12-02
+
+Branch `main`. Last completed step: the search-config slice is implemented and all gates pass (SEARCH_CONFIG.md "Result"). Committed. Next step: owner check. No further slice is authorized; the fuller Config UI is a later slice.
+
+Open owner-run checks:
+1. Open search: the empty box reads "Search apps, or type > for commands".
+2. Type `>` and choose Config. The view shows "Hide Awl from recordings" with a switch. Click it, or press Enter or Space, to flip it.
+3. Switch off and record the screen: Awl appears in the recording, and the frosted border now blurs the wallpaper image.
+4. Switch on and record again: Awl is absent from the recording.
+5. Restart Awl: the last choice is kept.
+
+Release: target/search-config-release/release/Awl-Rust-Dev.exe, SHA-256 92429A04455D462B8932B8637686D13520895906D5F7C4AE4DF6A54FDF59164D.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\search-config-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-config-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process ".\target\search-config-release\release\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/search-config-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: missed switches fixed, faster reveal — 2026-12-02
 
 Branch `main`. Last completed step: the stall fix (attempt 1) and the 600 ms reveal are implemented. The reproduction and all gates pass (WALLPAPER_SWITCHING.md "Result: missed switches and faster switch"). Committed. Next step: owner check. No further slice is authorized.

@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 search config: placeholder "Search apps, or type > for commands"; new `>config` command opens a Config view with one flat switch, "Hide Awl from recordings" (saved in settings.json; off makes Awl visible to capture and frosts from the wallpaper image). All gates, native 2/2 and CPU8/GPU8 identity pass. Release target/search-config-release (SHA-256 92429A04455D462B8932B8637686D13520895906D5F7C4AE4DF6A54FDF59164D); owner recording check open.
+
 2026-12-02 frosted-glass border: wallpaper snapshot (Wallpaper Engine preview or Windows still) blurred under a 60% tint, enabled by default config. Blur gates, regressions and feature-off CPU8/GPU8 identity pass. Release target/frost-build (SHA-256 D05FF49CA9FF230826C8F89B7F90F84497D439EE78E3BF5660B58ADEE1A31657); owner look check open.
 
 2026-12-02 polish: slower clock roll, weekday-only smaller, stronger dock inner pills, strip clicks keep the drawer open. Tests and CPU8/GPU8 pass. Release target/polish-build (SHA-256 60DDE4D2DD83BA4EC00579B89F5FDAEAA6135DBA77987E9E67F6EA4137D328BA). Slice 5 owner-confirmed.

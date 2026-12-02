@@ -56,6 +56,15 @@ pub struct Search {
     applied: Vec<Option<usize>>,
     failed: Vec<Option<usize>>,
     pub(crate) backend: Box<dyn Backend>,
+    /// Config view (SEARCH_CONFIG.md): hide Awl from recordings, the saved
+    /// choice, where it is saved, whether loading failed, the change main
+    /// has not applied yet, and a press on the switch row per monitor.
+    hide_recordings: bool,
+    settings: super::settings::Settings,
+    settings_path: Option<std::path::PathBuf>,
+    settings_error: bool,
+    recording_change: Option<bool>,
+    settings_pressed: Vec<bool>,
 }
 /// Backend for builds without the shell (tests): never touches the desktop.
 struct Unavailable;
@@ -189,6 +198,56 @@ mod tests {
         search.invalidate_matches();
         assert_eq!(search.matches(0), vec![2, 0, 1]);
     }
+    /// SEARCH_CONFIG.md gate 3. Search is built without the shell, so the
+    /// settings file is not written and no capture setting is applied: the
+    /// change is only reported.
+    #[test]
+    fn config_view_toggles_recording_once_per_input_and_leaves_cleanly() {
+        let mut search = Search::new(1, false).unwrap();
+        assert!(search.recording_default(true));
+        assert_eq!(search.take_recording_change(), None);
+        search.states[0].show();
+        search.states[0].text(">conf");
+        assert_eq!(search.matches(0), vec![4]);
+        search.action(0, Action::Command(4), &[]);
+        assert_eq!(search.ran, Some(Command::Config));
+        assert!(search.states[0].open && search.states[0].settings);
+        // Enter, Space and a click on the row each flip it once.
+        let mut expected = true;
+        for input in ["enter", "space", "click"] {
+            match input {
+                "enter" => search.settings_key(0, 0x0d),
+                "space" => search.settings_key(0, 0x20),
+                _ => {
+                    search.settings_pointer(0, Kind::Down, true);
+                    search.settings_pointer(0, Kind::Up, true);
+                }
+            }
+            expected = !expected;
+            assert_eq!(search.take_recording_change(), Some(expected), "{input}");
+            assert_eq!(search.take_recording_change(), None, "{input} reports once");
+        }
+        // A press that leaves the row, or a cancel, does not flip it.
+        search.settings_pointer(0, Kind::Down, true);
+        search.settings_pointer(0, Kind::Up, false);
+        search.settings_pointer(0, Kind::Down, true);
+        search.settings_pointer(0, Kind::Cancel, true);
+        search.settings_pointer(0, Kind::Up, true);
+        assert_eq!(search.take_recording_change(), None);
+        // Typing does nothing here.
+        search.type_text(0, "abc");
+        assert_eq!(search.states[0].query, ">conf");
+        // Backspace returns to the command list, Esc closes.
+        search.settings_key(0, 0x08);
+        assert!(search.states[0].open && !search.states[0].settings);
+        assert_eq!(search.matches(0), vec![4]);
+        search.action(0, Action::Command(4), &[]);
+        search.settings_key(0, 0x1b);
+        assert!(!search.states[0].open);
+        // A saved choice overrides the default.
+        search.settings.hide_from_recordings = Some(false);
+        assert!(!search.recording_default(true));
+    }
     #[test]
     fn command_mode_replaces_apps_and_runs_stub_commands() {
         let mut search = Search::new(1, false).unwrap();
@@ -211,7 +270,7 @@ mod tests {
         search.states[0].show();
         assert_eq!(search.matches(0), vec![1, 0]);
         search.states[0].text(">");
-        assert_eq!(search.matches(0), vec![0, 1, 2, 3]);
+        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4]);
         search.states[0].text("wall");
         assert_eq!(search.matches(0), vec![3]);
         // Enter runs the selected command; search stays open, nothing launches.
@@ -499,7 +558,18 @@ impl Search {
             .map(|p| super::search_preferences::Preferences::load(p))
             .unwrap_or_else(|| Ok(Default::default()));
         let preference_error = loaded.is_err();
+        let settings_path = enabled.then(super::settings::Settings::path).flatten();
+        let settings = settings_path
+            .as_ref()
+            .map(|p| super::settings::Settings::load(p))
+            .unwrap_or_else(|| Ok(Default::default()));
         Ok(Self {
+            hide_recordings: false,
+            settings_error: settings.is_err(),
+            settings: settings.unwrap_or_default(),
+            settings_path,
+            recording_change: None,
+            settings_pressed: vec![false; count],
             edge_dwell: Default::default(),
             edge_clock: std::time::Instant::now(),
             edge_timer: None,
@@ -818,10 +888,67 @@ impl Search {
             }
         }
     }
+    /// The effective "hide from recordings" choice: the saved one, else
+    /// `default` (from the frost source). Main applies it at startup.
+    pub fn recording_default(&mut self, default: bool) -> bool {
+        self.hide_recordings = self.settings.hide_from_recordings.unwrap_or(default);
+        self.hide_recordings
+    }
+    /// A flip of "hide from recordings" not yet applied by main.
+    pub fn take_recording_change(&mut self) -> Option<bool> {
+        self.recording_change.take()
+    }
+    fn toggle_recordings(&mut self, i: usize) {
+        self.hide_recordings = !self.hide_recordings;
+        self.settings.hide_from_recordings = Some(self.hide_recordings);
+        self.recording_change = Some(self.hide_recordings);
+        self.states[i].error = match self.settings_path.as_ref().map(|p| self.settings.save(p)) {
+            Some(Err(_)) => Some("Couldn't save settings".into()),
+            _ => {
+                self.settings_error = false;
+                None
+            }
+        };
+    }
+    /// A press or release in the Config view; `on_row` when on the switch row.
+    fn settings_pointer(&mut self, i: usize, kind: Kind, on_row: bool) {
+        match kind {
+            Kind::Down => self.settings_pressed[i] = on_row,
+            Kind::Up => {
+                if std::mem::take(&mut self.settings_pressed[i]) && on_row {
+                    self.toggle_recordings(i);
+                }
+            }
+            Kind::Cancel => self.settings_pressed[i] = false,
+            _ => {}
+        }
+    }
+    fn type_text(&mut self, i: usize, text: &str) {
+        if self.states[i].settings {
+            // The Config view takes no typing.
+        } else if self.states[i].picker {
+            self.picker_text(i, text);
+        } else {
+            self.states[i].text(text);
+        }
+    }
+    fn settings_key(&mut self, i: usize, key: u16) {
+        match key {
+            0x1b => self.close(),
+            0x08 => self.states[i].set_settings(false),
+            0x0d | 0x20 => self.toggle_recordings(i),
+            _ => {}
+        }
+    }
     /// Each command's behaviour is a later slice; for now running one only
     /// records it and leaves search open.
     fn run_command(&mut self, i: usize, command: Command) {
         self.ran = Some(command);
+        if command == Command::Config {
+            self.states[i].set_settings(true);
+            self.pressed[i] = None;
+            self.settings_pressed[i] = false;
+        }
         if command == Command::Wallpaper {
             self.states[i].set_picker(true);
             self.pickers[i] = Picker::default();
@@ -1279,6 +1406,11 @@ impl Search {
                         .position(|o| o.hwnd.0 as usize == hwnd)
                         .filter(|i| self.states[*i].open)
                     {
+                        if self.states[i].settings {
+                            self.settings_key(i, key);
+                            changed = true;
+                            continue;
+                        }
                         if self.states[i].picker {
                             self.picker_key(i, key, ctrl, overlays);
                             changed = true;
@@ -1331,11 +1463,7 @@ impl Search {
                             } else {
                                 String::from_utf16_lossy(&[value])
                             };
-                            if self.states[i].picker {
-                                self.picker_text(i, &text);
-                            } else {
-                                self.states[i].text(&text);
-                            }
+                            self.type_text(i, &text);
                         }
                         changed = true;
                     }
@@ -1391,6 +1519,21 @@ impl Search {
         };
         let (x, y) = (event.x as f32, event.y as f32);
         let inside = app_search::contains(view.bounds, x, y);
+        if let Some(row) = view
+            .settings
+            .as_ref()
+            .map(|s| s.row)
+            .filter(|_| self.states[i].open && self.states[i].settings && inside)
+        {
+            if matches!(event.kind, Kind::Down)
+                && input::begin(overlays[i].hwnd)
+                && self.states[i].error.as_deref() == Some("Click search to type")
+            {
+                self.states[i].error = None;
+            }
+            self.settings_pointer(i, event.kind, app_search::contains(row, x, y));
+            return true;
+        }
         if self.states[i].open
             && self.states[i].picker
             && (inside || self.pickers[i].dragging() || self.add_pressed[i].is_some())
@@ -1463,7 +1606,7 @@ impl Search {
             self.highlights[i] = Highlight::default();
             self.pressed[i] = None;
         }
-        let rows = if self.states[i].growth.value > 0. && !picking {
+        let rows = if self.states[i].growth.value > 0. && !picking && !self.states[i].settings {
             self.matches(i)
         } else {
             Vec::new()
@@ -1500,6 +1643,12 @@ impl Search {
             active |= self.mode_motion[i].advance(dt);
             v.hidden_mix = Some(self.mode_motion[i].value);
             active |= self.row_motion[i].update(v, dt);
+            if let Some(settings) = &mut v.settings {
+                settings.on = self.hide_recordings;
+                if self.settings_error && v.error.is_none() {
+                    v.error = Some("Settings couldn't be loaded; using the default".into());
+                }
+            }
             if picking {
                 active |= self.pickers[i].advance(dt);
                 let (w, h) = (b.width as f32 / scale, b.height as f32 / scale);

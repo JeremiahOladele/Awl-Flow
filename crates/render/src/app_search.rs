@@ -8,6 +8,7 @@ pub fn command_glyph(c: Command) -> u16 {
         Command::Compressor => 0xF012,
         Command::Converter => 0xE8AB,
         Command::Wallpaper => 0xE91B,
+        Command::Config => 0xE713,
     }
 }
 impl Renderer {
@@ -356,7 +357,73 @@ impl Renderer {
                 )?;
             }
             self.d2d.PopAxisAlignedClip();
-            if view.rows.is_empty() {
+            if let Some(settings) = &view.settings {
+                // Config view (SEARCH_CONFIG.md): a title and one flat switch row.
+                text("Config", settings.title, 15., &white)?;
+                let row = settings.row;
+                let fill = self
+                    .d2d
+                    .CreateSolidColorBrush(&self.ui_color(0.94, 0.06), None)?;
+                self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
+                let label = [
+                    row[0] + 16. * s,
+                    row[1],
+                    settings.switch[0] - 12. * s,
+                    row[3],
+                ];
+                text(
+                    "Hide Awl from recordings",
+                    [label[0], row[1] + 2. * s, label[2], row[1] + 25. * s],
+                    15.,
+                    &white,
+                )?;
+                let description = if settings.on {
+                    "Screenshots and recordings won't show Awl"
+                } else {
+                    "Awl shows up in screenshots and recordings"
+                };
+                let available = ((label[2] - label[0]) / s).max(1.);
+                let description = self.fit_search_label(description, available, 12.)?;
+                text(
+                    &description,
+                    [label[0], row[1] + 24. * s, label[2], row[3] - 2. * s],
+                    12.,
+                    &muted,
+                )?;
+                let track = settings.switch;
+                let radius = (track[3] - track[1]) / 2.;
+                let pill = D2D1_ROUNDED_RECT {
+                    rect: D2D_RECT_F {
+                        left: track[0],
+                        top: track[1],
+                        right: track[2],
+                        bottom: track[3],
+                    },
+                    radiusX: radius,
+                    radiusY: radius,
+                };
+                let knob_x = if settings.on {
+                    track[2] - radius
+                } else {
+                    track[0] + radius
+                };
+                let knob = D2D1_ELLIPSE {
+                    point: Vector2 {
+                        X: knob_x,
+                        Y: (track[1] + track[3]) / 2.,
+                    },
+                    radiusX: radius - 4. * s,
+                    radiusY: radius - 4. * s,
+                };
+                if settings.on {
+                    self.d2d.FillRoundedRectangle(&pill, &white);
+                    self.d2d.FillEllipse(&knob, &hover);
+                } else {
+                    self.d2d.DrawRoundedRectangle(&pill, &muted, 1.5 * s, None);
+                    self.d2d.FillEllipse(&knob, &muted);
+                }
+            }
+            if view.rows.is_empty() && view.settings.is_none() {
                 text(
                     if view.commands {
                         "No matching commands"
@@ -414,7 +481,7 @@ impl Renderer {
             )?;
             self.d2d
                 .FillRoundedRectangle(&rounded(view.input, 12.), &input);
-            if !view.commands {
+            if !view.commands && view.settings.is_none() {
                 self.draw_search_action(
                     view.hidden_button(),
                     false,
@@ -453,8 +520,12 @@ impl Renderer {
                 1.3 * s,
                 None,
             );
-            let query = if view.query.is_empty() {
-                "Search applications"
+            // The Config view shows how to leave it instead of the query.
+            let hint = view.query.is_empty() || view.settings.is_some();
+            let query = if view.settings.is_some() {
+                "Backspace to go back"
+            } else if view.query.is_empty() {
+                awl_core::app_search::PLACEHOLDER
             } else {
                 &view.query
             };
@@ -484,7 +555,7 @@ impl Renderer {
             )?;
             let mut metrics = DWRITE_TEXT_METRICS::default();
             layout.GetMetrics(&mut metrics)?;
-            let width = if view.query.is_empty() {
+            let width = if hint {
                 0.
             } else {
                 metrics.widthIncludingTrailingWhitespace
@@ -502,14 +573,10 @@ impl Renderer {
                     Y: clip.top,
                 },
                 &layout,
-                if view.query.is_empty() {
-                    &muted
-                } else {
-                    &white
-                },
+                if hint { &muted } else { &white },
                 D2D1_DRAW_TEXT_OPTIONS_NONE,
             );
-            if view.focused {
+            if view.focused && view.settings.is_none() {
                 // Steady native-style insertion mark: no idle blink timer or redraw.
                 let x = (clip.left + width - scroll + 1. * s).min(clip.right - 1. * s);
                 self.d2d.DrawLine(

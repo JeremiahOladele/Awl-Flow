@@ -1765,3 +1765,7 @@ Reason: owner report (only the outline grew; no new wallpaper inside the shape).
 ## 2026-12-02: the switch overlay is a top-level window above the desktop
 
 Reason: the owner's direction ("one massive overlay", removed at the end) after attempt 1 failed. On build 26300 no child window of Progman or its WorkerW was composed. The transient helper window is now top-level, placed directly above the desktop windows, below app windows and Awl. The desktop icons are hidden under it for the 1–2 s of a switch. It is still the helper's transient window; Awl keeps one rendered HWND per monitor.
+
+## 2026-12-02: EXIF orientation applied; second frost backdrop during a local switch
+
+Reason: owner report (the real wallpaper lands lower than the animation showed; the border stays grey, then snaps). Six of the owner's library photos carry EXIF orientation 8, which Windows applies and our decoders did not. The frost border mixes its tint over a blurred backdrop that only changed after the reveal. The renderer now holds an optional per-monitor "next" backdrop (shader slot t3), used only while a shaped reveal runs; the identity output without it is unchanged.

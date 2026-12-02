@@ -58,6 +58,53 @@ pub fn destination(still: &Still, image: [u32; 2]) -> [f32; 4] {
     let y = area.y as f32 - m.y as f32 + (h - dh) / 2.;
     [x, y, x + dw, y + dh]
 }
+/// EXIF orientation (tag 274) as the transform Windows applies before showing
+/// the image: clockwise quarter turns, then a horizontal flip. 1 and unknown
+/// values mean no change (2026-12-02).
+pub fn exif_transform(orientation: u16) -> (u32, bool) {
+    match orientation {
+        2 => (0, true),
+        3 => (2, false),
+        4 => (2, true),
+        5 => (1, true),
+        6 => (1, false),
+        7 => (3, true),
+        8 => (3, false),
+        _ => (0, false),
+    }
+}
+#[cfg(test)]
+mod exif_tests {
+    use super::exif_transform;
+    /// Where stored pixel (x, y) of a w×h image lands after the transform.
+    fn apply(o: u16, w: i32, h: i32, x: i32, y: i32) -> (i32, i32) {
+        let (turns, flip) = exif_transform(o);
+        let (mut x, mut y, mut w, mut h) = (x, y, w, h);
+        for _ in 0..turns {
+            (x, y) = (h - 1 - y, x);
+            (w, h) = (h, w);
+        }
+        let _ = h;
+        if flip {
+            x = w - 1 - x;
+        }
+        (x, y)
+    }
+    #[test]
+    fn exif_orientations_match_the_tiff_definitions() {
+        let (w, h) = (4, 3);
+        for (x, y) in [(0, 0), (3, 0), (1, 2), (3, 2)] {
+            assert_eq!(apply(1, w, h, x, y), (x, y));
+            assert_eq!(apply(2, w, h, x, y), (w - 1 - x, y));
+            assert_eq!(apply(3, w, h, x, y), (w - 1 - x, h - 1 - y));
+            assert_eq!(apply(4, w, h, x, y), (x, h - 1 - y));
+            assert_eq!(apply(5, w, h, x, y), (y, x));
+            assert_eq!(apply(6, w, h, x, y), (h - 1 - y, x));
+            assert_eq!(apply(7, w, h, x, y), (h - 1 - y, w - 1 - x));
+            assert_eq!(apply(8, w, h, x, y), (y, w - 1 - x));
+        }
+    }
+}
 pub fn tile_origin(still: &Still, image: [u32; 2]) -> [i32; 2] {
     [
         -(still.monitor.x - still.desktop.x).rem_euclid(image[0] as i32),

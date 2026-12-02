@@ -328,3 +328,50 @@ Removed test: `native_cover_stays_above_a_replacement_wallpaper_child` checked t
 Fix attempts used: 2 of 3. Not tested (owner-run): that the overlay is visible on screen during a real switch, and that it never covers app windows.
 
 Release: target/overlay-layer-release/release/Awl-Rust-Dev.exe, SHA-256 906C8A0C23DBF52E14CAE293701A1C421B3AC085CE48818D3F5CC17BDBBED10A.
+
+## Bug slice: shifted reveal image and grey border during a local switch — 2026-12-02 (gates frozen before measuring)
+
+Owner report (attempt-2 build; the overlay now shows):
+1. When the animation ends, the real wallpaper appears lower than the image the animation showed.
+2. White → black: during the reveal the border only turns slightly grey, then snaps dark when the animation ends.
+
+Evidence (read-only):
+- No display scaling: 96 DPI, 1600×900 both DPI-aware and unaware. Not a DPI problem.
+- 6 of the 11 local library images are JPEGs with EXIF orientation 8 (rotate 90°), stored as portrait 736×(1308–1693). Windows shows them rotated. `wallpaper_still::frame` and `decode` read the raw pixels and ignore EXIF orientation, so the overlay (and the frost blur) draws those images sideways and zoomed.
+- Awl's log shows the helper's target palette is applied at reveal start. The border is frosted glass: its tint is mixed over the blurred wallpaper backdrop. During the reveal that backdrop is still the old (white) wallpaper, and it changes only after the real wallpaper is set. So a dark tint over a white blur reads grey, and then it snaps.
+
+Fixes:
+- A (orientation): apply the EXIF orientation (values 2–8) in `frame` and `decode` before any fit-mode geometry, so the overlay, the blur and Windows agree.
+- B (backdrop): when a local switch starts, Awl blurs the target image as a second frost backdrop for that monitor. The border shader mixes old → new backdrop with the same shape coverage it already uses for the tint. When the reveal ends, the new backdrop becomes the current one until the normal refresh replaces it.
+
+Gates (all must PASS):
+1. Reproduction A (native, a generated JPEG with EXIF orientation 8, written to target/; no personal images): `frame` with Stretch puts the image's right half at the top; `decode` reports the rotated size. Must fail before the fix.
+2. Reproduction B (native GPU, generated textures only): with an old white backdrop, a new black backdrop and the shape wipe at progress 1, a border pixel with no tint is dark (every channel < 60). At progress 0 it stays light (every channel > 190). Must fail before the fix.
+3. Without a second backdrop, the identity gates stay byte-identical: CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+4. Unchanged gates: workspace tests and fmt; app-search native 2/2; a fresh release.
+
+At most three attempts per bug. Not addressed in this slice: smoothness (frame times are reported, not gated); picker thumbnails of EXIF-rotated images.
+
+Owner-run: switching to a rotated photo shows no jump at the end; white → black darkens the border progressively with the shape, with no snap.
+
+### Result: shifted image and grey border — 2026-12-02
+
+1. Reproduction A `wallpaper_still::tests::exif_orientation_is_applied_like_windows` (native, generated JPEG):
+   - before the fix it FAILED: top and bottom had the same colour, so the image was not rotated;
+   - after the fix it PASSES: `top=[254, 0, 0] bottom=[0, 0, 254]` (BGR), and `decode` reports 32×64.
+   - Pure mapping test `exif_orientations_match_the_tiff_definitions` covers all 8 values.
+2. Reproduction B `wallpaper_blur_tests::reveal_shape_switches_the_frost_backdrop` (native GPU, generated textures):
+   - before the fix (no-op stub) it FAILED: `after=[255, 255, 255, 255]`;
+   - after the fix it PASSES: `before=[255, 255, 255, 255] after=[0, 0, 0, 255]`.
+3. Identity: CPU 8/8, GPU 8/8, pre-blur CPU 8/8, no baseline changes.
+4. Unchanged gates: workspace 296 passed, 0 failed, 107 ignored; fmt is clean; app-search native 2/2; attempt-2 overlay tests 2/2.
+
+Fix attempts used: 1 for each bug.
+
+Implementation:
+- A: `frame` and `decode` turn and flip the image by its EXIF orientation (rotation then flip, as two WIC steps) before any fit-mode geometry.
+- B: Awl remembers the local image a switch helper was started for. At reveal start the blur worker blurs it (current fit mode). The border shader mixes old → new backdrop by the shape coverage. At the end the target becomes the current backdrop, so nothing snaps back. Engine targets are unchanged (no second backdrop).
+
+Not tested (owner-run): real switches, including the rotated photos. Smoothness was not changed: the owner's attempt-2 logs show 67–75 frames per 900 ms with a slowest frame of 15–23 ms.
+
+Release: target/overlay-frost-release/release/Awl-Rust-Dev.exe, SHA-256 FA94AF4BBA6AD1FC74FF0839D70B6CD1A0AAEC64852FC5BEF714B72C5D41DC4D.

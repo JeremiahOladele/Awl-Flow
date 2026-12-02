@@ -232,34 +232,69 @@ impl Renderer {
         }
         *slot = None;
         if let Some(value) = value {
-            unsafe {
-                let mut texture: Option<ID3D11Texture2D> = None;
-                self.d3d
-                    .OpenSharedResource(HANDLE(value.handle as *mut _), &mut texture)?;
-                let texture =
-                    texture.ok_or_else(|| Error::new(E_FAIL, "shared wallpaper absent"))?;
-                let mutex: IDXGIKeyedMutex = texture.cast()?;
-                mutex.AcquireSync(1, 5000)?;
-                let mut view = None;
-                if let Err(e) = self
-                    .d3d
-                    .CreateShaderResourceView(&texture, None, Some(&mut view))
-                {
-                    let _ = mutex.ReleaseSync(1);
-                    return Err(e);
-                }
-                *slot = Some(WallpaperImport {
-                    id: value.id,
-                    view: view.unwrap(),
-                    mutex,
-                    settings: [1., saturation, grain, 0.],
-                });
-            }
+            let import = Self::import(&self.d3d, value, [1., saturation, grain, 0.])?;
+            self.wallpaper_cache[index] = Some(import);
         }
         Ok(())
     }
+    fn import(
+        d3d: &ID3D11Device,
+        value: &Arc<BlurredWallpaper>,
+        settings: [f32; 4],
+    ) -> Result<WallpaperImport> {
+        unsafe {
+            let mut texture: Option<ID3D11Texture2D> = None;
+            d3d.OpenSharedResource(HANDLE(value.handle as *mut _), &mut texture)?;
+            let texture = texture.ok_or_else(|| Error::new(E_FAIL, "shared wallpaper absent"))?;
+            let mutex: IDXGIKeyedMutex = texture.cast()?;
+            mutex.AcquireSync(1, 5000)?;
+            let mut view = None;
+            if let Err(e) = d3d.CreateShaderResourceView(&texture, None, Some(&mut view)) {
+                let _ = mutex.ReleaseSync(1);
+                return Err(e);
+            }
+            Ok(WallpaperImport {
+                id: value.id,
+                view: view.unwrap(),
+                mutex,
+                settings,
+            })
+        }
+    }
+    /// The blurred backdrop of a switch target on monitor `index`; drawn
+    /// inside the reveal shape while a shaped theme wipe runs. None removes it.
+    pub fn set_next_wallpaper(
+        &mut self,
+        index: usize,
+        value: Option<&Arc<BlurredWallpaper>>,
+    ) -> Result<()> {
+        if !self.gpu_active() {
+            self.next_wallpapers.clear();
+            return Ok(());
+        }
+        while self.next_wallpapers.len() <= index {
+            self.next_wallpapers.push(None);
+        }
+        if self.next_wallpapers[index].as_ref().map(|v| v.id) == value.map(|v| v.id) {
+            return Ok(());
+        }
+        // Release first: the same texture may be imported as the current one next.
+        self.next_wallpapers[index] = None;
+        if let Some(value) = value {
+            self.next_wallpapers[index] = Some(Self::import(&self.d3d, value, [0.; 4])?);
+        }
+        Ok(())
+    }
+    /// The switch target's backdrop, only while a shaped reveal is drawn.
+    pub(super) fn next_wallpaper(&self) -> Option<&WallpaperImport> {
+        self.theme_wipe.and_then(|w| w.shape)?;
+        self.next_wallpapers
+            .get(self.wallpaper_index)
+            .and_then(Option::as_ref)
+    }
     pub fn clear_wallpapers(&mut self) {
         self.wallpaper_cache.clear();
+        self.next_wallpapers.clear();
     }
     pub(super) fn current_wallpaper(&self) -> Option<&WallpaperImport> {
         self.wallpaper_cache

@@ -27,6 +27,7 @@ cbuffer Field : register(b0) {
 Texture2D<float4> labelTexture : register(t0);
 Texture2D<float4> oldLabelTexture : register(t1);
 Texture2D<float4> wallpaperTexture : register(t2);
+Texture2D<float4> nextWallpaperTexture : register(t3);
 SamplerState labelSampler : register(s0);
 float sdBox(float2 p,float4 b,float r) {
  float2 q=abs(p-b.xy)-b.zw+r;
@@ -122,6 +123,7 @@ float4 psMain(VSOut input):SV_TARGET {
  float4 base=float4(paint.rgb*paint.a,paint.a)*coverage;
  if(wallpaper.x>0) {
   float3 background=wallpaperTexture.Sample(labelSampler,p/screen.xy).rgb;
+  if(wallpaper.w>0)background=lerp(background,nextWallpaperTexture.Sample(labelSampler,p/screen.xy).rgb,amount);
   float luminance=dot(background,float3(0.2126,0.7152,0.0722));
   background=saturate(lerp(luminance.xxx,background,wallpaper.y));
   float grain=(frac(sin(dot(floor(p*params1.z),float2(12.9898,78.233)))*43758.5453)-0.5)*wallpaper.z;
@@ -424,6 +426,7 @@ impl GpuPipeline {
         label: &ID3D11ShaderResourceView,
         old_label: Option<&ID3D11ShaderResourceView>,
         wallpaper: Option<&super::wallpaper_blur::WallpaperImport>,
+        next: Option<&super::wallpaper_blur::WallpaperImport>,
         field: &ShaderField,
         band: Rect,
         output: ShaderOutput,
@@ -446,6 +449,10 @@ impl GpuPipeline {
             let mut constants = Self::constants(field, band, color)?;
             if let Some(wallpaper) = wallpaper.filter(|_| !distance_only) {
                 constants.wallpaper = wallpaper.settings;
+                // A switch target's backdrop, mixed in by the shape coverage.
+                if next.is_some() && transition.is_some_and(|t| t.2.is_some()) {
+                    constants.wallpaper[3] = 1.;
+                }
             }
             if let Some((old, progress, shape)) = transition {
                 constants.old_tint = old;
@@ -493,13 +500,14 @@ impl GpuPipeline {
                     Some(label.clone()),
                     Some(old_label.unwrap_or(label).clone()),
                     wallpaper.map(|v| v.view.clone()),
+                    next.map(|v| v.view.clone()),
                 ]),
             );
             self.context
                 .PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
             self.context.Draw(3, 0);
             self.context
-                .PSSetShaderResources(0, Some(&[None, None, None]));
+                .PSSetShaderResources(0, Some(&[None, None, None, None]));
             Ok(())
         }
     }

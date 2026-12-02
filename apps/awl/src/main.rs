@@ -502,6 +502,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut frost_opening = vec![false; overlays.len()];
     let mut blurred_wallpapers: Vec<Option<wallpaper_blur::Texture>> = vec![None; overlays.len()];
+    // A local switch target's blurred backdrop, shown inside the reveal shape.
+    let mut next_wallpapers: Vec<Option<wallpaper_blur::Texture>> = vec![None; overlays.len()];
     let wallpaper_worker = if config.theme.wallpaper && !options.diagnose {
         Some(wallpaper_theme::Worker::new(
             overlays.iter().map(|o| o.monitor.clone()).collect(),
@@ -857,6 +859,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 if i < overlays.len() && (event.stage != 2 || shape_reveals[i].is_some()) {
                     if event.stage == 2 {
                         shape_reveals[i] = None;
+                        next_wallpapers[i] = None;
+                        let _ = renderer.set_next_wallpaper(i, None);
                         theme_motions[i] = awl_core::theme::Transition::default();
                         theme_motions[i].target(shape_from[i]);
                         monitor_themes[i] = shape_from[i];
@@ -866,6 +870,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     } else {
                         if shape_reveals[i].is_none() {
                             shape_from[i] = theme_motions[i].current;
+                            if let (Some(path), Some(worker)) =
+                                (wallpaper_switch::take_target(i), &blur_worker)
+                            {
+                                worker.prepare_next(i, path);
+                            }
                         }
                         let theme = event.theme();
                         theme_motions[i] = awl_core::theme::Transition::default();
@@ -897,10 +906,19 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             && awl_platform::wallpaper_switch::ticks() > event.started)
                     {
                         shape_reveals[i] = None;
+                        // Release the target's import before it may be
+                        // imported again as the current backdrop.
+                        let _ = renderer.set_next_wallpaper(i, None);
                         if event.stage == 0 {
                             theme_motions[i] = awl_core::theme::Transition::default();
                             theme_motions[i].target(shape_from[i]);
                             monitor_themes[i] = shape_from[i];
+                            next_wallpapers[i] = None;
+                        } else if let Some(next) = next_wallpapers[i].take() {
+                            // The shape covered the screen: the target is the
+                            // backdrop until the normal refresh replaces it.
+                            blurred_wallpapers[i] = Some(next);
+                            blur_changed[i] = true;
                         }
                         shape_changed[i] = true;
                         if let Some(worker) = &wallpaper_worker {
@@ -980,6 +998,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             blurred_wallpapers[i].as_ref().map_or(0, |v| v.bytes()),
                             blur_changed[i]
                         );
+                    }
+                }
+            }
+            if let Some((i, result)) = blur_worker.as_ref().and_then(|w| w.take_next()) {
+                match result {
+                    Ok(texture) if i < overlays.len() && shape_reveals[i].is_some() => {
+                        match renderer.set_next_wallpaper(i, Some(&texture)) {
+                            Ok(()) => next_wallpapers[i] = Some(texture),
+                            Err(e) => {
+                                let _ = writeln!(log, "wallpaper_blur next_import_failed={e}");
+                            }
+                        }
+                        shape_changed[i] = true;
+                        let _ = writeln!(log, "wallpaper_blur next monitor={i} ready=true");
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        let _ = writeln!(log, "wallpaper_blur next monitor={i} error={e}");
                     }
                 }
             }

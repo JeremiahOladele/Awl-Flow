@@ -29,9 +29,25 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Local images a switch helper was started for, per monitor, so the border
+/// can blur the target before the real wallpaper changes (2026-12-02).
+static TARGETS: std::sync::Mutex<Vec<(usize, std::path::PathBuf)>> =
+    std::sync::Mutex::new(Vec::new());
+/// The local image the latest switch on `monitor` is heading to.
+pub fn take_target(monitor: usize) -> Option<std::path::PathBuf> {
+    let mut targets = TARGETS.lock().ok()?;
+    let at = targets.iter().position(|(m, _)| *m == monitor)?;
+    Some(targets.remove(at).1)
+}
 /// Start the switch helper: an Engine project/media (`local` false), or a
 /// still image set as the Windows wallpaper (`local` true).
 pub fn request(path: &Path, monitor: usize, local: bool) -> std::io::Result<Child> {
+    if let Ok(mut targets) = TARGETS.lock() {
+        targets.retain(|(m, _)| *m != monitor);
+        if local {
+            targets.push((monitor, path.to_owned()));
+        }
+    }
     let mut command = Command::new(std::env::current_exe()?);
     command
         .arg("--switch-wallpaper")

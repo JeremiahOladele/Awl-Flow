@@ -88,6 +88,55 @@ pub fn current(monitor: Rect) -> Result<Still> {
         Ok(result)
     }
 }
+/// `frame` turned and flipped by its EXIF orientation, as Windows shows it,
+/// with its displayed size.
+unsafe fn oriented(
+    factory: &IWICImagingFactory,
+    frame: &IWICBitmapFrameDecode,
+) -> Result<(IWICBitmapSource, [u32; 2])> {
+    unsafe {
+        let orientation = frame
+            .GetMetadataQueryReader()
+            .ok()
+            .and_then(|reader| {
+                ["/app1/ifd/{ushort=274}", "/ifd/{ushort=274}"]
+                    .into_iter()
+                    .find_map(|name| {
+                        let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+                        let mut value =
+                            windows::Win32::System::Com::StructuredStorage::PROPVARIANT::default();
+                        reader
+                            .GetMetadataByName(PCWSTR(name.as_ptr()), &mut value)
+                            .ok()?;
+                        u16::try_from(&value).ok()
+                    })
+            })
+            .unwrap_or(1);
+        let (turns, flip) = awl_core::wallpaper_blur::exif_transform(orientation);
+        let mut source: IWICBitmapSource = frame.cast()?;
+        let rotation = [
+            WICBitmapTransformRotate0,
+            WICBitmapTransformRotate90,
+            WICBitmapTransformRotate180,
+            WICBitmapTransformRotate270,
+        ][turns as usize];
+        // Rotate, then flip, as two steps: the order is part of the mapping.
+        for step in [
+            (turns != 0).then_some(rotation),
+            flip.then_some(WICBitmapTransformFlipHorizontal),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let rotator = factory.CreateBitmapFlipRotator()?;
+            rotator.Initialize(&source, step)?;
+            source = rotator.cast()?;
+        }
+        let (mut w, mut h) = (0, 0);
+        source.GetSize(&mut w, &mut h)?;
+        Ok((source, [w, h]))
+    }
+}
 pub fn decode(path: &std::path::Path) -> Result<Image> {
     if std::fs::metadata(path)
         .map_err(|e| Error::new(E_FAIL, e.to_string()))?
@@ -118,8 +167,7 @@ pub fn decode(path: &std::path::Path) -> Result<Image> {
             ));
         }
         let frame = decoder.GetFrame(0)?;
-        let (mut w, mut h) = (0, 0);
-        frame.GetSize(&mut w, &mut h)?;
+        let (frame, [w, h]) = oriented(&factory, &frame)?;
         if w == 0 || h == 0 || w > 100000 || h > 100000 {
             return Err(Error::new(E_FAIL, "odd wallpaper dimensions"));
         }
@@ -190,9 +238,7 @@ pub fn frame(still: &Still) -> Result<Vec<u8>> {
             windows::Win32::Foundation::GENERIC_READ,
             WICDecodeMetadataCacheOnLoad,
         )?;
-        let source = decoder.GetFrame(0)?;
-        let (mut iw, mut ih) = (0, 0);
-        source.GetSize(&mut iw, &mut ih)?;
+        let (source, [iw, ih]) = oriented(&factory, &decoder.GetFrame(0)?)?;
         if iw == 0 || ih == 0 || iw > 100000 || ih > 100000 {
             return Err(Error::new(E_FAIL, "odd wallpaper dimensions"));
         }
@@ -268,5 +314,101 @@ mod tests {
             crate::wallpaper::static_path(bounds, false).is_some(),
             "per-monitor wallpaper path unreadable"
         );
+    }
+    /// A generated 64×32 JPEG, left half red and right half blue, tagged with
+    /// EXIF `orientation` (written to target/; no personal images).
+    fn tagged_jpeg(name: &str, orientation: u16) -> std::path::PathBuf {
+        use super::*;
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target")
+            .join(name);
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let (w, h) = (64u32, 32u32);
+        let mut pixels = Vec::new();
+        for _ in 0..h {
+            for x in 0..w {
+                pixels.extend(if x < w / 2 { [0, 0, 255] } else { [255, 0, 0] });
+            }
+        }
+        unsafe {
+            let factory: IWICImagingFactory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+            let stream = factory.CreateStream().unwrap();
+            stream
+                .InitializeFromFilename(
+                    PCWSTR(wide.as_ptr()),
+                    windows::Win32::Foundation::GENERIC_WRITE.0,
+                )
+                .unwrap();
+            let encoder = factory
+                .CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null())
+                .unwrap();
+            encoder
+                .Initialize(&stream, WICBitmapEncoderNoCache)
+                .unwrap();
+            let mut frame = None;
+            encoder
+                .CreateNewFrame(&mut frame, std::ptr::null_mut())
+                .unwrap();
+            let frame = frame.unwrap();
+            frame.Initialize(None).unwrap();
+            frame.SetSize(w, h).unwrap();
+            let mut format = GUID_WICPixelFormat24bppBGR;
+            frame.SetPixelFormat(&mut format).unwrap();
+            let writer = frame.GetMetadataQueryWriter().unwrap();
+            let value =
+                windows::Win32::System::Com::StructuredStorage::PROPVARIANT::from(orientation);
+            writer
+                .SetMetadataByName(w!("/app1/ifd/{ushort=274}"), &value)
+                .unwrap();
+            frame.WritePixels(h, w * 3, &pixels).unwrap();
+            frame.Commit().unwrap();
+            encoder.Commit().unwrap();
+        }
+        path
+    }
+    /// Native, generated image only: EXIF orientation 8 (rotate 270° clockwise)
+    /// moves the stored right half (blue) to the top, as Windows shows it.
+    #[test]
+    #[ignore = "native WIC: writes a generated JPEG to target/"]
+    fn exif_orientation_is_applied_like_windows() {
+        use super::*;
+        let _apartment = crate::Apartment::new().unwrap();
+        let path = tagged_jpeg("exif-orientation-8.jpg", 8);
+        let monitor = Rect {
+            x: 0,
+            y: 0,
+            width: 40,
+            height: 80,
+        };
+        let still = Still {
+            path: Some(path.clone()),
+            monitor,
+            desktop: monitor,
+            position: Position::Stretch,
+            background: [0., 0., 0., 1.],
+        };
+        let frame = super::frame(&still).unwrap();
+        let at = |x: usize, y: usize| {
+            let i = (y * 40 + x) * 4;
+            [frame[i], frame[i + 1], frame[i + 2]]
+        };
+        let (top, bottom) = (at(20, 10), at(20, 70));
+        println!("top={top:?} bottom={bottom:?}");
+        assert!(top[0] > 150 && top[2] < 100, "top should be blue: {top:?}");
+        assert!(
+            bottom[2] > 150 && bottom[0] < 100,
+            "bottom should be red: {bottom:?}"
+        );
+        let decoded = super::decode(&path).unwrap();
+        assert_eq!(decoded.original, [32, 64]);
+        assert_eq!(decoded.size, [32, 64]);
+        let i = (5 * 32 + 16) * 4;
+        assert!(decoded.pixels[i] > 150, "decoded top should be blue");
     }
 }

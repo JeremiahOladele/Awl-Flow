@@ -133,7 +133,11 @@ pub struct Completion {
     pub generation: u64,
     pub elapsed_ms: u128,
 }
+type Next = Arc<Mutex<Option<(usize, std::path::PathBuf)>>>;
+type NextDone = Arc<Mutex<Option<(usize, Result<Texture, String>)>>>;
 pub struct Worker {
+    next: Next,
+    next_done: NextDone,
     sender: Option<mpsc::SyncSender<()>>,
     generation: Arc<AtomicU64>,
     force: Arc<AtomicBool>,
@@ -185,6 +189,10 @@ impl Worker {
         let latest = Arc::new(Mutex::new(None));
         let result = latest.clone();
         let wake = awl_platform::wallpaper::thread_id();
+        let next: Next = Arc::new(Mutex::new(None));
+        let next_job = next.clone();
+        let next_done: NextDone = Arc::new(Mutex::new(None));
+        let next_result = next_done.clone();
         let thread = std::thread::Builder::new()
             .name("awl-wallpaper-blur".into())
             .spawn(move || {
@@ -204,6 +212,43 @@ impl Worker {
                     };
                     if message == Err(mpsc::RecvTimeoutError::Disconnected) {
                         break;
+                    }
+                    // A switch target: blur it with the monitor's fit mode,
+                    // separately from the current backdrop.
+                    let job = next_job.lock().unwrap().take();
+                    if let Some((i, (bounds, dpi, _))) =
+                        job.and_then(|(i, p)| Some(((i, p), monitors.get(i)?)))
+                    {
+                        let (i, path) = i;
+                        let result = (|| {
+                            let mut still = awl_platform::wallpaper_still::current(*bounds)
+                                .unwrap_or(awl_core::wallpaper_blur::Still {
+                                    path: None,
+                                    monitor: *bounds,
+                                    desktop: *bounds,
+                                    position: awl_core::wallpaper_blur::Position::Fill,
+                                    background: [0.03, 0.03, 0.03, 1.],
+                                });
+                            still.path = Some(path.clone());
+                            let image = awl_platform::wallpaper_still::decode(&path)
+                                .map_err(|e| e.to_string())?;
+                            if maker.is_none() {
+                                maker = Some(
+                                    awl_render::wallpaper_blur::BlurMaker::new()
+                                        .map_err(|e| e.to_string())?,
+                                );
+                            }
+                            maker
+                                .as_ref()
+                                .unwrap()
+                                .prepare(&still, Some(&image), radius, *dpi)
+                                .map_err(|e| e.to_string())
+                        })();
+                        if result.is_err() {
+                            maker = None;
+                        }
+                        *next_result.lock().unwrap() = Some((i, result));
+                        awl_platform::wallpaper::wake(wake);
                     }
                     let due = pending.as_ref().map_or_else(
                         || vec![false; monitors.len()],
@@ -312,6 +357,8 @@ impl Worker {
                 }
             })?;
         let value = Self {
+            next,
+            next_done,
             sender: Some(sender),
             generation,
             force,
@@ -350,6 +397,17 @@ impl Worker {
         if let Some(s) = &self.sender {
             let _ = s.try_send(());
         }
+    }
+    /// Blur the image a switch on `monitor` is heading to (see `take_next`).
+    pub fn prepare_next(&self, monitor: usize, path: std::path::PathBuf) {
+        *self.next.lock().unwrap() = Some((monitor, path));
+        self.next_done.lock().unwrap().take();
+        if let Some(s) = &self.sender {
+            let _ = s.try_send(());
+        }
+    }
+    pub fn take_next(&self) -> Option<(usize, Result<Texture, String>)> {
+        self.next_done.lock().unwrap().take()
     }
     pub fn take(&self) -> Option<Completion> {
         self.latest

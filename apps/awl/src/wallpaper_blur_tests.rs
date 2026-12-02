@@ -504,3 +504,74 @@ fn snapshot_worker_reuses_coalesces_and_falls_back() {
     queue.request(7, ms(0));
     assert_eq!(queue.next(), None);
 }
+
+/// Reproduction (2026-12-02): during a shaped reveal the frost backdrop
+/// follows the shape: the old backdrop outside, the new one inside.
+#[test]
+#[ignore = "native GPU, generated textures only"]
+fn reveal_shape_switches_the_frost_backdrop() {
+    let solid = |v: u8| Image {
+        pixels: [v, v, v, 255].repeat(64 * 36),
+        size: [64, 36],
+        original: [64, 36],
+    };
+    let (white, black) = std::thread::spawn(move || {
+        let _a = awl_platform::Apartment::new().unwrap();
+        let maker = awl_render::wallpaper_blur::BlurMaker::new().unwrap();
+        (
+            maker
+                .prepare(&still(640, 480), Some(&solid(255)), 4., 96)
+                .unwrap(),
+            maker
+                .prepare(&still(640, 480), Some(&solid(0)), 4., 96)
+                .unwrap(),
+        )
+    })
+    .join()
+    .unwrap();
+    let _a = awl_platform::Apartment::new().unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    renderer.set_wallpaper(0, Some(&white), 1., 0.).unwrap();
+    renderer.set_next_wallpaper(0, Some(&black)).unwrap();
+    renderer.border_opacity = 0.;
+    let b = Rect {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 480,
+    };
+    let f = BorderField::new(640., 480., awl_core::BorderSpec::default()).unwrap();
+    let frame = FrameGeometry::from_field(b, 96, &f).unwrap();
+    let mut pixel = |progress: f32| {
+        renderer.theme_wipe = Some(awl_render::ThemeWipe {
+            from: awl_core::theme::Theme::default(),
+            progress,
+            bounds: b,
+            shape: Some(awl_core::wallpaper_reveal::Shape {
+                sides: 4,
+                rotation: 0.3,
+            }),
+        });
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/reveal-backdrop-{progress}.bgra"));
+        renderer
+            .export_shader_frame(
+                &frame,
+                &f.shader_snapshot(b, 96).unwrap(),
+                [0.5, 0.5, 0.5, 1.],
+                &path,
+            )
+            .unwrap();
+        let bytes = std::fs::read(path).unwrap();
+        let i = (240 * 640 + 3) * 4;
+        [bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]
+    };
+    let (before, after) = (pixel(0.), pixel(1.));
+    println!("before={before:?} after={after:?}");
+    assert_eq!(before[3], 255, "border pixel");
+    assert!(
+        before[..3].iter().all(|v| *v > 190),
+        "old backdrop {before:?}"
+    );
+    assert!(after[..3].iter().all(|v| *v < 60), "new backdrop {after:?}");
+}

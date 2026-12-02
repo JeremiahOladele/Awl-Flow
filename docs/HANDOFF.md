@@ -1,3 +1,27 @@
+# Current checkpoint: switch fixes (rotated photos, border colour) — 2026-12-02
+
+Branch `main`. Last completed step: both bugs fixed (attempt 1 each). The reproductions and all gates pass (WALLPAPER_SWITCHING.md "Result: shifted image and grey border"). Committed. Next step: owner check. No further slice is authorized.
+
+Open owner-run checks, from the picker (`>wallpaper`):
+1. Switch to one of the photos that showed the jump: the animation shows the same framing as the final wallpaper, so there is no jump at the end.
+2. White → black (and back): the border darkens (lightens) progressively as the shape passes, with no snap at the end.
+3. Smoothness is unchanged in this build. If it still stutters, send the newest %LOCALAPPDATA%\Awl-Rust-Dev\logs\wallpaper-switch-<pid>.log.
+
+Release: target/overlay-frost-release/release/Awl-Rust-Dev.exe, SHA-256 FA94AF4BBA6AD1FC74FF0839D70B6CD1A0AAEC64852FC5BEF714B72C5D41DC4D.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\overlay-frost-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/overlay-frost-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process ".\target\overlay-frost-release\release\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/overlay-frost-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: overlay fix attempt 2 (top-level overlay) — 2026-12-02
 
 Branch `main`. Last completed step: fix attempt 2 of 3 is implemented. The reproduction and all gates pass (WALLPAPER_SWITCHING.md "Attempt 2 result: 2026-12-02"). Committed. Next step: owner check. One fix attempt remains. No further slice is authorized.

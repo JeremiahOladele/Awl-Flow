@@ -416,7 +416,7 @@ fn app_search_native_growth_idle_preview() {
     commands.text(">");
     let listed = search::rank_commands(search::command_filter(&commands.query).unwrap());
     let mut command_view = commands.view(800., 600., 1., &listed, false).unwrap();
-    assert!(command_view.commands && command_view.rows.len() == 5);
+    assert!(command_view.commands && command_view.rows.len() == 6);
     command_view.highlight = Some(command_view.rows[1].1);
     command_view.selected = Some(1);
     renderer.app_search = Some(command_view);

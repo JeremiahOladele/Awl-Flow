@@ -729,3 +729,40 @@ fn quick_controls_review_exports() {
         }
     }
 }
+/// QUICK_BROWSE_AND_SLIDER_ICONS.md gate 5: knob icons at several levels.
+#[test]
+#[ignore = "synthetic right-edge controls; no live volume/brightness changes"]
+fn quick_controls_level_icon_exports() {
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    let mut panel = awl_core::quick_controls::Panel::default();
+    panel.growth.target(1.);
+    panel.growth.advance(1.);
+    let dpi = 192;
+    let scale = 2.;
+    let bounds = Rect {
+        x: 0,
+        y: 0,
+        width: 1280,
+        height: 1200,
+    };
+    let section = awl_core::quick_controls::Panel::section(640., 600.);
+    let field = BorderField::new(640., 600., c.border_spec(640., 600.).unwrap())
+        .unwrap()
+        .with_sections(vec![section], c.frame.merge_blend_radius)
+        .unwrap();
+    let frame = FrameGeometry::from_field(bounds, dpi, &field).unwrap();
+    let snapshot = field.shader_snapshot(bounds, dpi).unwrap();
+    for level in [0u8, 20, 50, 90] {
+        panel.values = [Some(level), Some(level)];
+        renderer.quick_controls = panel.view(640., 600., scale);
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/quick-controls-level-{level}.bgra"));
+        renderer
+            .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+            .unwrap();
+    }
+    println!("quick_controls_level_exports=4 synthetic_only=true");
+}

@@ -114,6 +114,15 @@ impl Renderer {
                         DWRITE_MEASURING_MODE_NATURAL,
                     );
                 } else if lane == 0 {
+                    // Speaker with 0-3 waves for the level, a cross at 0%
+                    // (QUICK_BROWSE_AND_SLIDER_ICONS.md). Shifted left as
+                    // waves are added so the icon stays centred.
+                    let waves = awl_core::quick_controls::volume_waves(view.values[lane]);
+                    let shift = match waves {
+                        Some(0) | Some(3) => -2.,
+                        _ => 0.,
+                    };
+                    let x = x + shift * s;
                     let points = [
                         Point {
                             x: (x - 7. * s) as f64,
@@ -145,7 +154,30 @@ impl Renderer {
                     add_polygon(&sink, &points);
                     sink.Close()?;
                     self.d2d.FillGeometry(&path, &ink, None);
-                    for offset in [4., 7.] {
+                    let offsets: &[f32] = match waves {
+                        Some(1) => &[4.],
+                        Some(3) => &[4., 7., 10.],
+                        Some(0) => &[],
+                        _ => &[4., 7.],
+                    };
+                    if waves == Some(0) {
+                        for (a, b) in [(-3., 3.), (3., -3.)] {
+                            self.d2d.DrawLine(
+                                Vector2 {
+                                    X: x + 5. * s,
+                                    Y: y + a * s,
+                                },
+                                Vector2 {
+                                    X: x + 11. * s,
+                                    Y: y + b * s,
+                                },
+                                &ink,
+                                1.4 * s,
+                                None,
+                            );
+                        }
+                    }
+                    for &offset in offsets {
                         self.d2d.DrawLine(
                             Vector2 {
                                 X: x + offset * s,
@@ -184,7 +216,9 @@ impl Renderer {
                         1.4 * s,
                         None,
                     );
-                    for i in 0..8 {
+                    // Rays grow with the level, none at 0%.
+                    let ray = awl_core::quick_controls::sun_ray(view.values[lane].unwrap_or(0));
+                    for i in (0..8).filter(|_| ray > 0.) {
                         let a = i as f32 * std::f32::consts::TAU / 8.;
                         self.d2d.DrawLine(
                             Vector2 {
@@ -192,8 +226,8 @@ impl Renderer {
                                 Y: y + a.sin() * 6. * s,
                             },
                             Vector2 {
-                                X: x + a.cos() * 8. * s,
-                                Y: y + a.sin() * 8. * s,
+                                X: x + a.cos() * (6. + ray) * s,
+                                Y: y + a.sin() * (6. + ray) * s,
                             },
                             &ink,
                             1.4 * s,

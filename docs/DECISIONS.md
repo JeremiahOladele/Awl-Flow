@@ -1777,3 +1777,7 @@ Reason: owner report (switches sometimes do not update). Native timing traced it
 ## 2026-12-02: Config view with a "Hide Awl from recordings" switch
 
 Reason: owner request (wants to record Awl). Awl was always excluded from capture in frost snapshot mode, because snapshots must not contain Awl itself. The switch makes that exclusion a choice. While Awl is visible to capture, snapshots stop and the frost blurs the wallpaper image (the existing "wallpaper" source). The default stays as before (hidden in snapshot mode). The choice lives in %LOCALAPPDATA%\Awl-Rust-Dev\settings.json, kept apart from the config file. An empty `>` filter now keeps the declared command order so Config stays last.
+
+## 2026-12-02: Quick Browse is a stub entry; slider icons follow the level
+
+Reason: owner request. Quick Browse is listed but not implemented ("do not implement yet"). A real mini browser would need a browser engine, and AGENTS.md forbids WebView, so its design is the owner's call. It sits before Config so Config stays last. The slider icons stay vector drawings; the level tiers are pure core functions so tests can cover them.

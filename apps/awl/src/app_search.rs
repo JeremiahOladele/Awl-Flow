@@ -208,8 +208,8 @@ mod tests {
         assert_eq!(search.take_recording_change(), None);
         search.states[0].show();
         search.states[0].text(">conf");
-        assert_eq!(search.matches(0), vec![4]);
-        search.action(0, Action::Command(4), &[]);
+        assert_eq!(search.matches(0), vec![5]);
+        search.action(0, Action::Command(5), &[]);
         assert_eq!(search.ran, Some(Command::Config));
         assert!(search.states[0].open && search.states[0].settings);
         // Enter, Space and a click on the row each flip it once.
@@ -240,8 +240,8 @@ mod tests {
         // Backspace returns to the command list, Esc closes.
         search.settings_key(0, 0x08);
         assert!(search.states[0].open && !search.states[0].settings);
-        assert_eq!(search.matches(0), vec![4]);
-        search.action(0, Action::Command(4), &[]);
+        assert_eq!(search.matches(0), vec![5]);
+        search.action(0, Action::Command(5), &[]);
         search.settings_key(0, 0x1b);
         assert!(!search.states[0].open);
         // A saved choice overrides the default.
@@ -270,7 +270,7 @@ mod tests {
         search.states[0].show();
         assert_eq!(search.matches(0), vec![1, 0]);
         search.states[0].text(">");
-        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4]);
+        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4, 5]);
         search.states[0].text("wall");
         assert_eq!(search.matches(0), vec![3]);
         // Enter runs the selected command; search stays open, nothing launches.
@@ -284,6 +284,11 @@ mod tests {
         assert_eq!(search.ran, Some(Command::Calculator));
         search.action(0, Action::Command(99), &[]);
         assert_eq!(search.ran, Some(Command::Calculator));
+        // Quick Browse is a stub (QUICK_BROWSE_AND_SLIDER_ICONS.md gate 2).
+        search.action(0, Action::Command(4), &[]);
+        assert_eq!(search.ran, Some(Command::QuickBrowse));
+        assert!(search.states[0].open && !search.states[0].settings);
+        assert!(search.states[0].error.is_none());
         // Backspace past the prefix returns to the app list.
         for _ in 0..5 {
             search.states[0].backspace();

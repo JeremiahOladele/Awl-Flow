@@ -19,6 +19,22 @@ pub struct View {
     pub labels: [[f32; 4]; 2],
     pub label_alpha: f32,
 }
+/// Volume knob icon (QUICK_BROWSE_AND_SLIDER_ICONS.md): sound waves for a
+/// level, 0 = muted (cross), 1..=3 waves; None when the level is unknown.
+pub fn volume_waves(value: Option<u8>) -> Option<u8> {
+    value.map(|v| match v {
+        0 => 0,
+        1..=33 => 1,
+        34..=66 => 2,
+        _ => 3,
+    })
+}
+/// Full sun-ray length on the brightness knob, DIP.
+pub const SUN_RAY: f32 = 3.;
+/// Brightness knob ray length for a level: 0 at 0%, `SUN_RAY` at 100%.
+pub fn sun_ray(value: u8) -> f32 {
+    SUN_RAY * value.min(100) as f32 / 100.
+}
 /// Height reserved under each track for its percentage when attached.
 pub const LABEL_H: f32 = 16.;
 /// Drawer depth (DIP) over which the labels make room and fade in.
@@ -205,6 +221,19 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// QUICK_BROWSE_AND_SLIDER_ICONS.md gates 3 and 4.
+    #[test]
+    fn knob_icons_follow_the_level() {
+        for (v, waves) in [(0, 0), (1, 1), (33, 1), (34, 2), (66, 2), (67, 3), (100, 3)] {
+            assert_eq!(volume_waves(Some(v)), Some(waves), "{v}");
+        }
+        assert_eq!(volume_waves(None), None);
+        assert_eq!(sun_ray(0), 0.);
+        assert_eq!(sun_ray(100), SUN_RAY);
+        for v in 1..=100u8 {
+            assert!(sun_ray(v) > sun_ray(v - 1), "{v}");
+        }
+    }
     #[test]
     fn closed_panel_has_no_border_bulge_and_full_span_triggers() {
         use crate::{BorderField, BorderSpec};

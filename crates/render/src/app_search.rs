@@ -8,6 +8,7 @@ pub fn command_glyph(c: Command) -> u16 {
         Command::Compressor => 0xF012,
         Command::Converter => 0xE8AB,
         Command::Wallpaper => 0xE91B,
+        Command::QuickBrowse => 0xE774,
         Command::Config => 0xE713,
     }
 }

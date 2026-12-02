@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 Quick Browse stub command (between Wallpaper and Config; nothing implemented) and level-following slider icons (speaker 0-3 waves with a cross at 0%, sun rays grow with brightness). All gates and CPU8/GPU8 identity pass. Release target/quick-browse-release (SHA-256 06F7B41069AB6C361C606A2733FA7C9C4337E25D0EB64A6A415E49237E4AFC7B); owner slider check open.
+
 2026-12-02 search config: placeholder "Search apps, or type > for commands"; new `>config` command opens a Config view with one flat switch, "Hide Awl from recordings" (saved in settings.json; off makes Awl visible to capture and frosts from the wallpaper image). All gates, native 2/2 and CPU8/GPU8 identity pass. Release target/search-config-release (SHA-256 92429A04455D462B8932B8637686D13520895906D5F7C4AE4DF6A54FDF59164D); owner recording check open.
 
 2026-12-02 frosted-glass border: wallpaper snapshot (Wallpaper Engine preview or Windows still) blurred under a 60% tint, enabled by default config. Blur gates, regressions and feature-off CPU8/GPU8 identity pass. Release target/frost-build (SHA-256 D05FF49CA9FF230826C8F89B7F90F84497D439EE78E3BF5660B58ADEE1A31657); owner look check open.

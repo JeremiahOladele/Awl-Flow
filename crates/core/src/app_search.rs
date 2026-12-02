@@ -432,13 +432,16 @@ pub enum Command {
     Compressor,
     Converter,
     Wallpaper,
+    /// A mini browser; a stub until designed (QUICK_BROWSE_AND_SLIDER_ICONS.md).
+    QuickBrowse,
     Config,
 }
-pub const COMMANDS: [Command; 5] = [
+pub const COMMANDS: [Command; 6] = [
     Command::Calculator,
     Command::Compressor,
     Command::Converter,
     Command::Wallpaper,
+    Command::QuickBrowse,
     Command::Config,
 ];
 impl Command {
@@ -448,6 +451,7 @@ impl Command {
             Self::Compressor => "Compressor",
             Self::Converter => "Converter",
             Self::Wallpaper => "Wallpaper",
+            Self::QuickBrowse => "Quick Browse",
             Self::Config => "Config",
         }
     }
@@ -457,6 +461,7 @@ impl Command {
             Self::Compressor => "Shrink images and files to a smaller size",
             Self::Converter => "Convert units, currencies and file formats",
             Self::Wallpaper => "Change your desktop background",
+            Self::QuickBrowse => "A mini browser for quick look-ups",
             Self::Config => "Awl settings",
         }
     }
@@ -1441,7 +1446,7 @@ mod tests {
             state.show();
             state.growth.advance(1.);
             state.text(">config");
-            let list = state.view(800., 600., scale, &[4], false).unwrap();
+            let list = state.view(800., 600., scale, &[5], false).unwrap();
             assert!(list.settings.is_none() && list.commands);
             state.set_settings(true);
             let view = state.view(800., 600., scale, &[], false).unwrap();
@@ -1461,7 +1466,7 @@ mod tests {
             let (x, y) = c(settings.row);
             assert_eq!(view.action(x, y), None);
             state.set_settings(false);
-            let back = state.view(800., 600., scale, &[4], false).unwrap();
+            let back = state.view(800., 600., scale, &[5], false).unwrap();
             assert!(back.settings.is_none() && back.commands);
         }
     }
@@ -1470,7 +1475,7 @@ mod tests {
         assert_eq!(command_filter(">con"), Some("con"));
         assert_eq!(command_filter("con"), None);
         assert_eq!(command_filter(" >con"), None);
-        assert_eq!(rank_commands(""), vec![0, 1, 2, 3, 4]);
+        assert_eq!(rank_commands(""), vec![0, 1, 2, 3, 4, 5]);
         assert_eq!(
             rank_commands("")
                 .iter()
@@ -1481,13 +1486,16 @@ mod tests {
                 Command::Compressor,
                 Command::Converter,
                 Command::Wallpaper,
+                Command::QuickBrowse,
                 Command::Config
             ]
         );
-        assert_eq!(rank_commands("conf"), vec![4]);
-        assert_eq!(rank_commands("con"), vec![4, 2]);
-        assert_eq!(rank_commands("CON"), vec![4, 2]);
-        assert_eq!(rank_commands(" c"), vec![0, 1, 4, 2]);
+        assert_eq!(rank_commands("conf"), vec![5]);
+        assert_eq!(rank_commands("con"), vec![5, 2]);
+        assert_eq!(rank_commands("CON"), vec![5, 2]);
+        assert_eq!(rank_commands("quick")[0], 4);
+        assert_eq!(rank_commands("browse")[0], 4);
+        assert_eq!(rank_commands(" c"), vec![0, 1, 5, 2, 4]);
         assert!(rank_commands("zzz").is_empty());
         for c in COMMANDS {
             assert!(!c.name().is_empty() && !c.description().is_empty());
@@ -1504,7 +1512,7 @@ mod tests {
             let matches = rank_commands(command_filter(&state.query).unwrap());
             let view = state.view(800., 600., scale, &matches, false).unwrap();
             assert!(view.commands);
-            assert_eq!(view.rows.len(), 5);
+            assert_eq!(view.rows.len(), 6);
             let center = |r: [f32; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
             let (x, y) = center(view.hidden_button());
             assert_eq!(view.action(x, y), None, "no hidden-apps target");

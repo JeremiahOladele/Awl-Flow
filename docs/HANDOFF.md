@@ -1,3 +1,28 @@
+# Current checkpoint: Quick Browse entry and slider icons — 2026-12-02
+
+Branch `main`. Last completed step: both changes are implemented and all gates pass (QUICK_BROWSE_AND_SLIDER_ICONS.md "Result"). Committed. Next step: owner check. No further slice is authorized; Quick Browse itself needs an owner design (a browser engine; WebView is not allowed).
+
+Open owner-run checks:
+1. Type `>`: Quick Browse appears above Config with a globe icon. Choosing it does nothing yet.
+2. Drag the volume slider: the speaker shows a cross at 0% and one, two or three waves as the level rises.
+3. Drag the brightness slider: the sun's rays grow with the level.
+4. The Config switch from the previous checkpoint still works.
+
+Release: target/quick-browse-release/release/Awl-Rust-Dev.exe, SHA-256 06F7B41069AB6C361C606A2733FA7C9C4337E25D0EB64A6A415E49237E4AFC7B.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\quick-browse-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/quick-browse-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process ".\target\quick-browse-release\release\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/quick-browse-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: search placeholder and Config switch — 2026-12-02
 
 Branch `main`. Last completed step: the search-config slice is implemented and all gates pass (SEARCH_CONFIG.md "Result"). Committed. Next step: owner check. No further slice is authorized; the fuller Config UI is a later slice.

@@ -1660,3 +1660,9 @@ NetworkOperatorTetheringManager (adds windows feature Networking_NetworkOperator
 to the existing dependency, at the owner's explicit request). Settings fallback
 on refusal. Drawer interior becomes a lighter inset panel so the frame shows as a
 border; clock date text smaller; sidebar pills higher contrast; clock lines roll.
+
+2026-12-02 - Owner polish: clock roll slowed to 0.8 s; only the weekday text
+is smaller (day of month restored to 15 px); dock inner category pills lifted
+(0.25+0.08 sel, active 0.36) to contrast with the outer pill; presses on the
+attached volume/brightness strip no longer dismiss the drawer (the global
+press hook now excludes the strip). Owner confirmed the rest of slice 5 works.

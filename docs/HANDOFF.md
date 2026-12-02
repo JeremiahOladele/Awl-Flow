@@ -1,3 +1,22 @@
+# Current checkpoint: polish (clock roll speed, weekday size, dock pill contrast, strip clicks) — 2026-12-02
+
+Branch `main`. The owner confirmed slice 5 works. Polish this turn:
+- clock roll slowed to 0.8 s;
+- only the weekday text is smaller;
+- dock inner category pills have more contrast;
+- clicks on the attached volume/brightness strip keep the drawer open.
+
+Workspace 254/0/99; drawer native 88, panel 72 and short B4 pass; CPU 8/8 and GPU 8/8 identical. Exported sidebar, dock and clock frames reviewed.
+
+Release: target/polish-build/release/Awl-Rust-Dev.exe, SHA-256 60DDE4D2DD83BA4EC00579B89F5FDAEAA6135DBA77987E9E67F6EA4137D328BA.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\polish-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/polish-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: real hotspot/cellular switches, live states, look tweaks, clock roll — 2026-12-02
 
 Branch `main`. All slice-5 gates pass (RIGHT_SYSTEM_PANEL.md "Slice 5 results"). Owner desktop acceptance is open.

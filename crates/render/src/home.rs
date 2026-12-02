@@ -403,7 +403,8 @@ impl Renderer {
             self.d2d.FillRoundedRectangle(&pill, &outer);
             self.d2d.DrawRoundedRectangle(&pill, &rim, s * 0.65, None);
             for tab in &layout.tabs {
-                let inner = brush(0.15 + 0.07 * tab.selection)?;
+                // Category pills stand out from the outer pill (owner, 2026-12-02).
+                let inner = brush(0.25 + 0.08 * tab.selection)?;
                 let paint_bounds = tab.panel.map_or(tab.bounds, |p| {
                     [
                         p[0].min(tab.bounds[0]),
@@ -424,7 +425,7 @@ impl Renderer {
                             .FillRoundedRectangle(&rounded(panel, 12. * s), &inner);
                     }
                     // Foreground state under the single travelling hover marker.
-                    let active = brush(0.24)?;
+                    let active = brush(0.36)?;
                     for (row, r) in tab.items.iter().enumerate() {
                         if self
                             .dock_icons
@@ -567,8 +568,9 @@ impl Renderer {
                 let color = brush(0.9)?;
                 let lines = time.lines();
                 for (i, (top, bottom, size)) in [
+                    // Only the weekday is smaller (owner, 2026-12-02).
                     (0., 20., 13.),
-                    (20., 44., 13.),
+                    (20., 44., 15.),
                     (54., 76., 17.),
                     (72., 94., 17.),
                     (90., 112., 14.),

@@ -294,12 +294,12 @@ fn tiles_release_off_target_dismissal_and_capture_change() {
     assert!(!r.m.drawer.open);
     // Outside press dismisses; a press inside keeps it; capture change keeps it.
     r.open();
-    assert!(r.m.outside_press(W, H, 10., 10.));
+    assert!(r.m.outside_press(W, H, 10., 10., None));
     r.settle();
     assert!(!r.m.drawer.open);
     r.open();
     assert!(
-        !r.m.outside_press(W, H, W - 5., H / 2.),
+        !r.m.outside_press(W, H, W - 5., H / 2., None),
         "press inside keeps it"
     );
     r.ev(Kind::Cancel, 0., 0.);
@@ -453,7 +453,7 @@ fn open_drawer_holds_right_edge_until_outside_click() {
     );
     r.ev(Kind::Leave, 10., 10.);
     assert!(r.m.drawer.open);
-    assert!(r.m.outside_press(W, H, 10., 10.));
+    assert!(r.m.outside_press(W, H, 10., 10., None));
     assert!(hold_reveal([false; 4], &r.m.drawer)[1]);
     r.settle();
     assert_eq!(hold_reveal([false; 4], &r.m.drawer), [false; 4]);
@@ -473,7 +473,7 @@ fn release_beyond_the_drawer_edge_then_capture_change_keeps_it_open() {
     r.settle();
     assert!(r.m.drawer.open, "drawer must stay open after release");
     assert!(hold_reveal([false; 4], &r.m.drawer)[1]);
-    assert!(r.m.outside_press(W, H, 100., 100.));
+    assert!(r.m.outside_press(W, H, 100., 100., None));
 }
 
 #[test]
@@ -639,4 +639,24 @@ fn hotspot_and_cellular_switch_directly_with_live_state() {
         let v = r.shared.value(setting, &Snapshot::default(), [None; 2]);
         assert_eq!(v.caption(setting), "Open settings");
     }
+}
+
+#[test]
+fn clicks_on_the_attached_strip_keep_the_drawer_open() {
+    let mut r = Rig::new(1., None);
+    r.open();
+    let v = r.slim().unwrap();
+    let strip = v.bounds.map(f64::from);
+    let [x, y] = r.track(1);
+    // The global hook sees this press too: it must not dismiss the drawer.
+    assert!(!r.m.outside_press(W, H, x, y, Some(strip)));
+    assert!(r.m.drawer.open);
+    // And the strip itself still works (tap sets a level).
+    r.ev(Kind::Down, x, y);
+    r.ev(Kind::Up, x, y);
+    assert_eq!(r.fake.levels.len(), 1);
+    r.settle();
+    assert!(r.m.drawer.open);
+    // A press truly outside still closes it.
+    assert!(r.m.outside_press(W, H, 100., 100., Some(strip)));
 }

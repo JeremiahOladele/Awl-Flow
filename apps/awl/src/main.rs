@@ -989,11 +989,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 for i in 0..overlays.len() {
                     let b = overlays[i].frame_bounds();
                     let s = f64::from(overlays[i].dpi) / 96.;
+                    let strip = quick_views[i]
+                        .as_ref()
+                        .map(|v| v.bounds.map(|c| f64::from(c) / s));
                     quick_activity |= drawer_monitors[i].outside_press(
                         b.width as f64 / s,
                         b.height as f64 / s,
                         f64::from(point[0] - b.x) / s,
                         f64::from(point[1] - b.y) / s,
+                        strip,
                     );
                     let hit = home_views[i]
                         .as_ref()

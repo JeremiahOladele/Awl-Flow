@@ -462,8 +462,22 @@ impl Monitor {
         }
     }
     /// A press elsewhere on the desktop (global hook) dismisses an open drawer.
-    pub fn outside_press(&mut self, w: f64, h: f64, x: f64, y: f64) -> bool {
-        if self.drawer.open && self.drawer.gesture.is_none() && !self.drawer.contains(w, h, x, y) {
+    /// Presses on the drawer or its attached volume/brightness strip (`strip`,
+    /// DIP) do not.
+    pub fn outside_press(
+        &mut self,
+        w: f64,
+        h: f64,
+        x: f64,
+        y: f64,
+        strip: Option<[f64; 4]>,
+    ) -> bool {
+        let on_strip = strip.is_some_and(|r| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]);
+        if self.drawer.open
+            && self.drawer.gesture.is_none()
+            && !on_strip
+            && !self.drawer.contains(w, h, x, y)
+        {
             self.drawer.settle(false);
             return true;
         }

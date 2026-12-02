@@ -42,7 +42,8 @@ pub struct Roll {
     pub old_scale: f32,
     pub new_scale: f32,
 }
-pub const ROLL_SECONDS: f64 = 0.42;
+/// Slower roll (owner, 2026-12-02).
+pub const ROLL_SECONDS: f64 = 0.8;
 pub fn roll(p: f32) -> Roll {
     let p = p.clamp(0., 1.);
     let a = p * std::f32::consts::FRAC_PI_2;

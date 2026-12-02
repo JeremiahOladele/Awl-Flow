@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 polish: slower clock roll, weekday-only smaller, stronger dock inner pills, strip clicks keep the drawer open. Tests and CPU8/GPU8 pass. Release target/polish-build (SHA-256 60DDE4D2DD83BA4EC00579B89F5FDAEAA6135DBA77987E9E67F6EA4137D328BA). Slice 5 owner-confirmed.
+
 2026-12-02 slice 5 software COMPLETE: real hotspot (tethering) and cellular (radio) switches with live state in drawer and sidebar, drawer inner panel with frame border, smaller date, higher-contrast pills, rolling clock lines. All gates and CPU8/GPU8 pass. Release target/panel-live-build (SHA-256 B52BBC6DB987D2DDF08BBF4328023989CD4B6D3E489B0B6E8ABD064B033BD6CC); owner check open.
 
 2026-12-02 slice 4 software COMPLETE: drawer drag-to-swap with gliding/eased animations (Edit removed), Wi-Fi tile shows live connectivity, usage rings animate before values show, Favorites/Pinned click opens Home. All gates and CPU8/GPU8 pass. Release target/drawer-motion-build (SHA-256 BB370E56BF37BF9B74B228404711B0DBAADDB4E6EE25D45683D1B9C7200EECAA); owner check open.

@@ -841,3 +841,49 @@ impl Drop for Input {
         EVENTS.lock().unwrap().clear();
     }
 }
+
+/// Classify the window that now holds the foreground (class name and
+/// executable path are read, compared and dropped; nothing is logged).
+pub fn foreground() -> awl_core::app_search::Foreground {
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
+    };
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.0.is_null() {
+            return awl_core::app_search::classify_foreground(None);
+        }
+        let mut class = [0u16; 128];
+        let len = GetClassNameW(hwnd, &mut class).max(0) as usize;
+        let class = String::from_utf16_lossy(&class[..len]);
+        let mut pid = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        let mut exe = String::new();
+        if let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            let mut buffer = vec![0u16; 32768];
+            let mut length = buffer.len() as u32;
+            if QueryFullProcessImageNameW(
+                process,
+                PROCESS_NAME_WIN32,
+                PWSTR(buffer.as_mut_ptr()),
+                &mut length,
+            )
+            .is_ok()
+            {
+                exe = String::from_utf16_lossy(&buffer[..length as usize]);
+            }
+            let _ = CloseHandle(process);
+        }
+        awl_core::app_search::classify_foreground(Some((&class, &exe)))
+    }
+}
+
+/// While locked, other processes cannot take the foreground (only works when
+/// this process holds it; failures are ignored). Used around a picker-run
+/// local wallpaper switch so search keeps the keyboard.
+pub fn lock_foreground(lock: bool) {
+    unsafe {
+        let _ = LockSetForegroundWindow(if lock { LSFW_LOCK } else { LSFW_UNLOCK });
+    }
+}

@@ -1736,3 +1736,10 @@ Reason: owner request ("wallpapers should switch automatically… as u cycle thr
 - One apply runs at a time and a newer one replaces any still waiting. Fast cycling then ends on the last wallpaper instead of queueing every one, and Engine switch helpers never run at the same time.
 - The leading "+" is decided on the final full-width panel, so it does not flip while the section widens.
 - The last applied wallpaper is stored in the list, so reopening the picker does not re-apply it.
+
+## 2026-12-02: picker keeps the keyboard through its own wallpaper switch
+
+Reason: owner report. The picker closed after a local switch, most likely because Engine's closeWallpaper or the shell's wallpaper set moved the foreground away.
+
+- Only the desktop (Progman/WorkerW), no window, or a Wallpaper Engine process count as "ours" while the picker is open. Any other app still closes search.
+- The class name and executable path are compared and never logged.

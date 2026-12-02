@@ -395,6 +395,34 @@ pub fn display_name(name: &str) -> String {
 }
 /// Command mode (APP_SEARCH_COMMANDS.md): a query starting with this
 /// character lists commands instead of apps.
+/// Who took the foreground when search lost the keyboard
+/// (WALLPAPER_PICKER.md, bug 2026-12-02).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Foreground {
+    /// The desktop (Progman/WorkerW) or no window at all.
+    Desktop,
+    /// A Wallpaper Engine window.
+    Engine,
+    Other,
+}
+/// Classify the new foreground window from its class name and executable
+/// path; None when there is no foreground window.
+pub fn classify_foreground(window: Option<(&str, &str)>) -> Foreground {
+    let Some((class, exe)) = window else {
+        return Foreground::Desktop;
+    };
+    if class == "Progman" || class == "WorkerW" {
+        return Foreground::Desktop;
+    }
+    let name = exe.rsplit(['\\', '/']).next().unwrap_or_default();
+    if name.eq_ignore_ascii_case("wallpaper32.exe") || name.eq_ignore_ascii_case("wallpaper64.exe")
+    {
+        Foreground::Engine
+    } else {
+        Foreground::Other
+    }
+}
+
 pub const COMMAND_PREFIX: char = '>';
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -938,6 +966,44 @@ impl State {
         })
     }
 }
+#[cfg(test)]
+mod foreground_tests {
+    use super::*;
+    #[test]
+    fn foreground_classifies_desktop_engine_and_other() {
+        assert_eq!(classify_foreground(None), Foreground::Desktop);
+        for class in ["Progman", "WorkerW"] {
+            assert_eq!(
+                classify_foreground(Some((class, r"C:\Windows\explorer.exe"))),
+                Foreground::Desktop
+            );
+        }
+        for exe in [
+            r"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\wallpaper32.exe",
+            r"D:\Games\wallpaper_engine\WALLPAPER64.EXE",
+            "wallpaper32.exe",
+        ] {
+            assert_eq!(
+                classify_foreground(Some(("SomeClass", exe))),
+                Foreground::Engine
+            );
+        }
+        for (class, exe) in [
+            ("Notepad", r"C:\Windows\notepad.exe"),
+            ("CabinetWClass", r"C:\Windows\explorer.exe"),
+            ("X", r"C:\tools\not-wallpaper32.exe"),
+            ("X", r"C:\wallpaper32.exe\other.exe"),
+            ("progman", r"C:\Windows\explorer.exe"),
+        ] {
+            assert_eq!(
+                classify_foreground(Some((class, exe))),
+                Foreground::Other,
+                "{class} {exe}"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

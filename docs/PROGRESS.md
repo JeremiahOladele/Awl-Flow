@@ -1614,3 +1614,9 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - Desktop applies run through a latest-wins worker queue.
 - Custom names: click the name or press F2. They are saved with the list, together with the last applied wallpaper.
 - All gates pass (WALLPAPER_PICKER.md, "Result: add on both sides…"). Release SHA-256 BE1AE9039BB2CB2869D28F553F46ABC979D561F40AC41DE04110C3AE6FB13F08.
+
+## Picker stays open on a local switch — 2026-12-02
+
+- While the picker is open, a focus loss to the desktop or to Wallpaper Engine no longer closes search; search takes the keyboard back.
+- The local switch locks foreground changes while it runs.
+- Gates pass. This is not verified on the real desktop yet. Release SHA-256 8ACA4B98F87F835A6ED6242A7094985FDA68DE8B0A9735F53057012E1F1D1DEF.

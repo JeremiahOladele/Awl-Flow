@@ -531,6 +531,9 @@ fn run_job(job: Job) {
             bounds,
             engine,
         } => {
+            // Keep the keyboard with search while Engine closes its
+            // wallpaper and the shell sets the new one.
+            awl_platform::app_search::lock_foreground(true);
             if let Some((engine, index)) = engine {
                 let _ = std::process::Command::new(engine)
                     .arg("-control")
@@ -542,6 +545,7 @@ fn run_job(job: Job) {
             }
             let _apartment = awl_platform::Apartment::new();
             let _ = awl_platform::wallpaper_set::set_local(&image, bounds);
+            awl_platform::app_search::lock_foreground(false);
         }
     }
 }

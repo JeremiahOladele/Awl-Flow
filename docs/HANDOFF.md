@@ -1,3 +1,22 @@
+# Current checkpoint: picker stays open on a local switch — 2026-12-02
+
+Branch `main`. Last completed step: bug fix attempt 1 is implemented. The reproduction and all gates pass (WALLPAPER_PICKER.md "Bug result"). Committed. Next step: owner check. Two fix attempts remain if it still closes. No further slice is authorized.
+
+Open owner-run checks:
+1. Open the picker and cycle onto a local wallpaper. The wallpaper changes, and the picker stays open with ← → still working.
+2. Engine wallpapers still switch, and the picker stays open.
+3. Clicking another app or outside search still closes it.
+
+
+Release: target/picker-focus-release/release/Awl-Rust-Dev.exe, SHA-256 8ACA4B98F87F835A6ED6242A7094985FDA68DE8B0A9735F53057012E1F1D1DEF.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\picker-focus-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/picker-focus-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: wallpaper picker, both-side add, names, switch on selection — 2026-12-02
 
 Branch `main`. Last completed step: the slice is implemented and all frozen gates pass (WALLPAPER_PICKER.md, "Result: add on both sides…"). Committed. Next step: owner check. No further slice is authorized.

@@ -218,3 +218,44 @@ Owner-run: the feel of switching while cycling, and Engine/local switching under
 Not tested (owner-run): real switching while cycling fast (Engine and local), and how switching on settle feels. The queue runs Engine switches one at a time, waiting for each helper to exit; a local set waits for Engine's closeWallpaper. When Engine is not running, openWallpaper is started directly without the queue, as before.
 
 Release: target/picker-auto-release/release/Awl-Rust-Dev.exe, SHA-256 BE1AE9039BB2CB2869D28F553F46ABC979D561F40AC41DE04110C3AE6FB13F08.
+
+## Bug 2026-12-02: the picker closes after switching to a local wallpaper; gates frozen before code
+
+Owner: "the wallpaper selection screen closes when i swap into a local wallpaper. instead of staying open".
+
+Diagnosis (from code, not observed on the desktop):
+- Search closes on any settled keyboard-focus loss.
+- A local switch runs Wallpaper Engine's `closeWallpaper` and then the shell's wallpaper call. Either can move the foreground to the desktop (Progman/WorkerW), to no window, or to a Wallpaper Engine window.
+- Engine → Engine switches do not take this path.
+
+Fix (one attempt, two parts):
+- (a) While the picker is open, a focus loss to the desktop, to no window, or to Wallpaper Engine does not close search. Search takes the keyboard back. A loss to any other window still closes it, as before. A click outside search still closes it through the existing pointer check.
+- (b) The apply worker locks foreground changes (LockSetForegroundWindow) while a local switch runs, then unlocks.
+
+Gates (all must PASS):
+1. Reproduction (written first, fails before the fix): with the picker open, focus lost to the desktop or to Engine keeps search open. Focus lost to another app closes it. Without the picker, every focus loss closes it, as before.
+2. The foreground classification is a pure function, tested on class names and executable paths:
+   - Progman or WorkerW → desktop;
+   - wallpaper32.exe or wallpaper64.exe in any folder, any case → Engine;
+   - anything else → other;
+   - no window → desktop.
+3. Unchanged gates:
+   - workspace tests and fmt;
+   - app-search native 2/2;
+   - identity CPU 8/8 and GPU 8/8;
+   - a fresh release.
+
+Owner-run: switch to a local wallpaper; the picker stays open and keeps keyboard focus (← → still work).
+
+### Bug result: 2026-12-02
+
+1. Reproduction `picker_stays_open_when_its_own_switch_moves_focus_to_the_desktop_or_engine` failed before the fix ("Desktop keeps the picker open") and passes after it.
+2. `foreground_classifies_desktop_engine_and_other` passes.
+3. Unchanged gates:
+   - Workspace 289 passed, 0 failed, 102 ignored; fmt is clean.
+   - App-search native 2/2: 20 and 6 exports; stable ids; 0 rebuilds; idle delta 0.
+   - Identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+
+Fix attempts used: 1, both parts (a) and (b). It is not tested on the real desktop: the cause is inferred from the code, and the local switch is owner-run.
+
+Release: target/picker-focus-release/release/Awl-Rust-Dev.exe, SHA-256 8ACA4B98F87F835A6ED6242A7094985FDA68DE8B0A9735F53057012E1F1D1DEF.

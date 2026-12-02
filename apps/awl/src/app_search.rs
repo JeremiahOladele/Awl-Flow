@@ -1,5 +1,6 @@
 //! App-search controller; catalog and keyboard hook have process lifetime.
 use super::wallpaper_library::{self as library, Backend, Library};
+use awl_core::app_search::Foreground;
 use awl_core::{
     Rect,
     app_search::{self, Action, Command, Highlight, OpenOrigin, RowMotion, State, View},
@@ -414,6 +415,28 @@ mod tests {
         assert_eq!(search.pickers[0].selected, 2);
         assert!(!settle(&mut search));
         assert_eq!(calls.borrow().len(), 3);
+    }
+    #[test]
+    fn picker_stays_open_when_its_own_switch_moves_focus_to_the_desktop_or_engine() {
+        let mut search = Search::new(1, false).unwrap();
+        search.states[0].show();
+        search.states[0].text(">wall");
+        search.action(0, Action::Command(3), &[]);
+        for foreground in [Foreground::Desktop, Foreground::Engine] {
+            search.focus_lost(0, foreground, &[]);
+            assert!(
+                search.states[0].open && search.states[0].picker,
+                "{foreground:?} keeps the picker open"
+            );
+        }
+        search.focus_lost(0, Foreground::Other, &[]);
+        assert!(!search.states[0].open, "another app closes it");
+        // Without the picker, every focus loss closes search as before.
+        for foreground in [Foreground::Desktop, Foreground::Engine, Foreground::Other] {
+            search.states[0].show();
+            search.focus_lost(0, foreground, &[]);
+            assert!(!search.states[0].open, "{foreground:?} closes search");
+        }
     }
     #[test]
     fn favorite_hide_restore_and_failed_save_preserve_choices() {
@@ -856,6 +879,19 @@ impl Search {
             }
         }
     }
+    /// Search lost the keyboard on monitor `i` to `foreground`.
+    pub(crate) fn focus_lost(&mut self, i: usize, foreground: Foreground, overlays: &[Overlay]) {
+        // A wallpaper switch from the picker can hand the foreground to the
+        // desktop or to Wallpaper Engine; keep the picker and take the
+        // keyboard back. Any other app closes search, as before.
+        if self.states[i].open && self.states[i].picker && foreground != Foreground::Other {
+            if let Some(o) = overlays.get(i) {
+                input::begin(o.hwnd);
+            }
+            return;
+        }
+        self.close();
+    }
     fn start_rename(&mut self, i: usize, entry: usize) {
         self.pickers[i].renaming = Some(self.library.display_name(entry));
         self.states[i].error = None;
@@ -1207,7 +1243,12 @@ impl Search {
                 }
                 Event::FocusLost(hwnd, session) => {
                     if input::settled_focus_loss(hwnd, session) {
-                        self.close();
+                        if let Some(i) = overlays.iter().position(|o| o.hwnd.0 as usize == hwnd) {
+                            let foreground = awl_platform::app_search::foreground();
+                            self.focus_lost(i, foreground, overlays);
+                        } else {
+                            self.close();
+                        }
                         changed = true;
                     }
                 }

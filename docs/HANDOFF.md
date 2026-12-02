@@ -1,3 +1,18 @@
+# Current checkpoint: drawer drag-to-swap + animations, live Wi-Fi state, ring reveal, dock→Home — 2026-12-02
+
+Branch `main`. All slice-4 gates pass (RIGHT_SYSTEM_PANEL.md "Slice 4 results"). Owner desktop acceptance is open.
+
+Release: target/drawer-motion-build/release/Awl-Rust-Dev.exe, SHA-256 BB370E56BF37BF9B74B228404711B0DBAADDB4E6EE25D45683D1B9C7200EECAA.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\drawer-motion-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/drawer-motion-owner.log
+```
+
+Exact next step: the owner checks drag-to-swap and the animation feel, the Wi-Fi tile while connecting, usage rings on a hover detail, and opening an app from Favorites/Pinned landing on Home.
+
+Earlier checkpoints follow.
+
 # Current checkpoint: system panel UI overhaul (slice 3) — 2026-12-02
 
 Branch `main`. Built from the approved mock-up:

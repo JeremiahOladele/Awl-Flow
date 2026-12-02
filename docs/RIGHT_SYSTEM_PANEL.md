@@ -130,3 +130,39 @@ The owner-accepted draw-first first-frame vsync miss is unchanged (7/8 cases thi
 Not tested: real radio toggles and real Settings launches (owner-run), and physical feel.
 
 Release: target/panel-overhaul-build/release/Awl-Rust-Dev.exe, SHA-256 73C965A0FBAF51E69ACB66708893FD9DF4A3A366BFE3D0FDA933168BCE3E57CA.
+
+## Slice 4: drag-to-swap and animated drawer — gates frozen 2026-12-02 before code or measurement
+
+Owner request 2026-12-02. Swapping is drag-and-drop: press a tray or quick tile, drag it over another, and release to swap positions; the Edit/Done mode is removed. Nothing snaps: tiles glide to new positions, the dragged tile follows the pointer and glides into place, and the drop target, hover, on/off and the tab indicator all ease.
+
+Also in this request, as separate fixes:
+- The Wi-Fi tile shows the live connection state instead of "Connected" whenever the radio is on.
+- Usage rings animate in, with values shown only after the reveal.
+- Opening an app from Favorites or Pinned closes that category and opens Home.
+
+Gates (all must PASS):
+1. Drop semantics are unit-tested: slot↔slot swaps, quick→slot assigns (the old one returns to the grid), slot→quick swaps; quick→quick, self and off-target drops do nothing. A tile click (no movement past 6 DIP) still runs the tile's action; a tile drag never runs it, never closes or moves the drawer, and never writes a level. Swaps persist.
+2. Animation: after a swap, every moved tile starts at its old position and converges exactly to its layout position. The dropped tile starts where it was released. Cancel or capture loss glides the tile back with the slots unchanged. Hover, on/off, drop-target and tab easing settle within a bounded time, and with nothing moving the drawer reports no motion (event-driven; 10 s idle 0/0 in the native drawer test).
+3. The Wi-Fi tile caption follows live connectivity (unit test over every Wi-Fi state).
+4. Usage rings: tracks, labels and arcs grow monotonically, and values or N/A appear only at completion; the reveal restarts per panel (unit tests).
+5. A Favorites/Pinned accepted click opens Home, and a failed launch leaves the category open (updated unit test; owner-requested behavior change).
+6. Existing gates still pass: workspace and fmt, drawer native (budget, exact input, stable surfaces), the regression set, CPU8/GPU8/pre-blur CPU8 identity. Exported frames, including mid-drag, are reviewed (synthetic only). Fresh offline release.
+
+## Slice 4 results — 2026-12-02: all gates PASS
+
+1. Drop semantics unit-tested. A tile click still acts, while a tile drag never acts, never moves or closes the drawer and never writes a level; swaps persist across restart.
+2. Glide-from-release and from old slot positions match to within 1e-3 DIP and converge to exactly 0 within 1 s. Cancel glides back with slots unchanged. Hover, lit, target and the tab pill ease and settle; nothing is moving at rest.
+3. The Wi-Fi caption follows live connectivity in all six states.
+4. Ring reveal: monotonic, values only at completion, restarts per panel.
+5. Favorites/Pinned accepted clicks open Home.
+6. Workspace 251/0/99, fmt clean. Drawer native 88 states with idle 0/0; panel 72, staged detail 48, usage 342, detail close and short B4 pass. CPU 8/8, GPU 8/8 and pre-blur CPU 8/8 identical.
+
+Review of exported frames (mid-drag export added) found two issues, both fixed before release:
+- the dragged tile was translucent and is now opaque;
+- the export fixture didn't advance lit easing; it now does, as the app does every frame.
+
+The owner-accepted draw-first first-frame vsync miss is unchanged (5/8 this run).
+
+Not tested: physical drag feel, real radios and Settings launches, a real dock launch landing on Home, and the live ring timing against a real first usage sample (owner-run).
+
+Release: target/drawer-motion-build/release/Awl-Rust-Dev.exe, SHA-256 BB370E56BF37BF9B74B228404711B0DBAADDB4E6EE25D45683D1B9C7200EECAA.

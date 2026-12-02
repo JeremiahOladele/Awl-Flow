@@ -198,12 +198,15 @@ impl State {
 }
 impl Groups {
     /// Collapse only the selected quick-access category after successful activation.
+    /// After an app opened from Favorites/Pinned, that category closes and the
+    /// Home category opens (owner, 2026-12-02), where the now-foreground app is
+    /// shown highlighted. Failed launches leave the category open.
     pub fn app_selected(&mut self, hit: Hit, accepted: bool) -> bool {
         if accepted
             && let Hit::CategoryApp(c @ (Category::Favorites | Category::Pinned), _) = hit
             && self.selected == Some(c)
         {
-            self.selected = None;
+            self.selected = Some(Category::Home);
             return true;
         }
         false
@@ -848,7 +851,12 @@ mod selection_tests {
             assert_eq!(g.selected, Some(c));
             let expected = matches!(c, Category::Pinned | Category::Favorites);
             assert_eq!(g.app_selected(Hit::CategoryApp(c, 7), true), expected);
-            assert_eq!(g.selected, if expected { None } else { Some(c) });
+            let after = if expected {
+                Some(Category::Home)
+            } else {
+                Some(c)
+            };
+            assert_eq!(g.selected, after);
             assert_eq!(g.first[c.index()], 3);
         }
         let mut g = Groups::default();

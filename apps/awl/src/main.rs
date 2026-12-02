@@ -2091,8 +2091,17 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     overlays[i].frame_bounds(),
                 );
                 motion_active |= quick_panels[i].advance(dt);
-                drawer_monitors[i].drawer.advance(dt);
-                motion_active |= drawer_monitors[i].drawer.active();
+                {
+                    let levels = quick_panels[i].values;
+                    let shared = &drawer_shared;
+                    let snapshot = &status_values;
+                    motion_active |=
+                        drawer_monitors[i]
+                            .drawer
+                            .advance_with(dt, &shared.slots, |s| {
+                                Some(shared.value(s, snapshot, levels).lit())
+                            });
+                }
                 let b = overlays[i].frame_bounds();
                 let panel_scale = overlays[i].dpi as f32 / 96.;
                 // The slim strip rides on the drawer's left edge (slice 3).
@@ -2240,6 +2249,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 renderer.background_icons = backgrounds[i].icons.clone();
                 renderer.detail_close = details[i].close_window.is_some();
                 renderer.detail_usage = details[i].has_usage().then_some(details[i].usage);
+                renderer.usage_reveal = details[i].rings.value;
                 renderer.home_dock = home_views[i].clone();
                 if let Some(view) = &renderer.home_dock {
                     for tab in &view.tabs {
@@ -2265,6 +2275,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 details[i].growth.advance(dt);
                 let old_height = details[i].height();
                 details[i].metrics.advance(dt);
+                let rings_before = details[i].rings.value;
+                motion_active |= details[i].advance_rings(dt);
+                home_changed |= details[i].rings.value != rings_before;
                 if details[i].height() != old_height || details[i].depth != old_detail_depth {
                     let index = drags[i].free.len() - 2;
                     if let Some(pose) = &mut drags[i].free[index] {
@@ -2602,6 +2615,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     renderer.background_icons = backgrounds[i].icons.clone();
                     renderer.detail_close = details[i].close_window.is_some();
                     renderer.detail_usage = details[i].has_usage().then_some(details[i].usage);
+                    renderer.usage_reveal = details[i].rings.value;
                     renderer.home_dock = home_views[i].clone();
                 }
                 if dock.is_some() {

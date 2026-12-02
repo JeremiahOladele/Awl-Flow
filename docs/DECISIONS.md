@@ -1646,3 +1646,10 @@ Edit/Done button enters swap mode (the mock-up's click-to-swap would have made
 Wi-Fi/Bluetooth un-toggleable while in the tray). Slice-1 decision "while the
 drawer is open the slim sliders take no vertical drags" is replaced: the
 attached strip stays usable while the drawer is open.
+
+2026-12-02 - Owner: drawer swapping becomes drag-and-drop with smooth
+animations (Edit/Done removed); tiles started on a tile are tile drags, so the
+drawer closes by dragging from a non-tile area or the strip. Wi-Fi tile shows
+live connectivity. Usage rings animate (values only after the reveal).
+Favorites/Pinned accepted click now opens Home instead of collapsing to none
+(supersedes the 2026-11-30 "collapse only" rule).

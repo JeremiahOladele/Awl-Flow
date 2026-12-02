@@ -1,3 +1,17 @@
+# Drawer drag + animations, Wi-Fi state, rings, dock→Home — 2026-12-02
+
+Release SHA-256 BB370E56BF37BF9B74B228404711B0DBAADDB4E6EE25D45683D1B9C7200EECAA. Quit Awl (Ctrl+Alt+Shift+Q), then:
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\drawer-motion-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/drawer-motion-owner.log
+```
+
+1. Drawer: drag any tile onto another to swap; tiles glide into place. A plain click still toggles or opens. Drag from an empty area or the strip to close.
+2. Turn Wi-Fi on while it connects: the tile shows "Not connected" or "Limited" until it is really "Connected".
+3. Hover a running app and enter its detail: the rings draw in, then the numbers appear.
+4. Open an app from Favorites or Pinned: that category closes and Home opens with the app highlighted.
+
 # System panel overhaul — 2026-12-02
 
 Release SHA-256 73C965A0FBAF51E69ACB66708893FD9DF4A3A366BFE3D0FDA933168BCE3E57CA. Quit Awl with Ctrl+Alt+Shift+Q, then:

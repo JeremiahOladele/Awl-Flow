@@ -1089,6 +1089,7 @@ impl Renderer {
         brush: &ID2D1SolidColorBrush,
     ) -> Result<()> {
         let reading = self.detail_usage.unwrap_or_default();
+        let phase = awl_core::usage::ring_phase(self.usage_reveal);
         unsafe {
             let track = self
                 .d2d
@@ -1120,18 +1121,42 @@ impl Renderer {
             {
                 let x = b[0] + col * (i as f32 + 0.5);
                 let y = b[1] + 49. * s;
-                self.d2d.DrawEllipse(
-                    &D2D1_ELLIPSE {
-                        point: Vector2 { X: x, Y: y },
-                        radiusX: radius,
-                        radiusY: radius,
-                    },
-                    &track,
-                    1.5 * s,
-                    None,
-                );
+                // Clockwise arc from 12 o'clock, drawn as short chords.
+                let arc = |fraction: f32, brush: &ID2D1SolidColorBrush| {
+                    for step in 0..(fraction * 90.).ceil() as usize {
+                        let a = step as f32 / 90. * std::f32::consts::TAU;
+                        let z = ((step + 1) as f32 / 90.).min(fraction) * std::f32::consts::TAU;
+                        self.d2d.DrawLine(
+                            Vector2 {
+                                X: x + a.sin() * radius,
+                                Y: y - a.cos() * radius,
+                            },
+                            Vector2 {
+                                X: x + z.sin() * radius,
+                                Y: y - z.cos() * radius,
+                            },
+                            brush,
+                            1.5 * s,
+                            None,
+                        );
+                    }
+                };
+                if phase.track >= 1. {
+                    self.d2d.DrawEllipse(
+                        &D2D1_ELLIPSE {
+                            point: Vector2 { X: x, Y: y },
+                            radiusX: radius,
+                            radiusY: radius,
+                        },
+                        &track,
+                        1.5 * s,
+                        None,
+                    );
+                } else {
+                    arc(phase.track, &track);
+                }
                 if let Some(value) = value {
-                    let fraction = value as f32 / 1000.;
+                    let fraction = value as f32 / 1000. * phase.arc;
                     for step in 0..(fraction * 90.).ceil() as usize {
                         let a = step as f32 / 90. * std::f32::consts::TAU;
                         let z = ((step + 1) as f32 / 90.).min(fraction) * std::f32::consts::TAU;
@@ -1150,16 +1175,21 @@ impl Renderer {
                         );
                     }
                 }
-                let text = value.map_or_else(
-                    || "N/A".into(),
-                    |v| {
-                        if v == 1000 {
-                            "100%".into()
-                        } else {
-                            format!("{:.1}%", v as f32 / 10.)
-                        }
-                    },
-                );
+                // Values (or N/A) only once the reveal completes.
+                let text = if !phase.values {
+                    String::new()
+                } else {
+                    value.map_or_else(
+                        || "N/A".into(),
+                        |v| {
+                            if v == 1000 {
+                                "100%".into()
+                            } else {
+                                format!("{:.1}%", v as f32 / 10.)
+                            }
+                        },
+                    )
+                };
                 let rect = D2D_RECT_F {
                     left: x - col / 2.,
                     right: x + col / 2.,
@@ -1187,6 +1217,7 @@ impl Renderer {
                     top: y + 18. * s,
                     bottom: y + 35. * s,
                 };
+                brush.SetOpacity(phase.labels);
                 self.d2d.DrawText(
                     &text.encode_utf16().collect::<Vec<_>>(),
                     &format,
@@ -1195,6 +1226,7 @@ impl Renderer {
                     D2D1_DRAW_TEXT_OPTIONS_CLIP,
                     DWRITE_MEASURING_MODE_NATURAL,
                 );
+                brush.SetOpacity(1.);
             }
         }
         Ok(())

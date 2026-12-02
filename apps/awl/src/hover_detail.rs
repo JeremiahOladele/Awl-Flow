@@ -20,6 +20,8 @@ pub struct Detail {
     pub y: f64,
     pub growth: Ease,
     pub metrics: Ease,
+    /// Usage ring reveal, started once the panel finishes expanding.
+    pub rings: Ease,
     pub close_window: Option<awl_platform::tracking::TrackedWindow>,
     name_depth: f64,
     pub depth: f64,
@@ -48,6 +50,7 @@ impl Default for Detail {
             y: 120.,
             growth: Ease::new(0., 0.18),
             metrics: Ease::new(0., 0.18),
+            rings: Ease::new(0., awl_core::usage::RINGS_SECONDS),
             close_window: None,
             name_depth: DEPTH,
             depth: DEPTH,
@@ -71,6 +74,17 @@ impl Detail {
             self.shown,
             Some(Hit::Logo | Hit::App(_) | Hit::CategoryApp(_, _) | Hit::BackgroundApp(_))
         ) && self.usage_target.is_some()
+    }
+    /// Advance the ring reveal: it runs only after the expansion completes and
+    /// restarts from zero for every new usage panel. Returns true while moving.
+    pub fn advance_rings(&mut self, dt: f64) -> bool {
+        if self.has_usage() && self.metrics.value >= 1. {
+            self.rings.target(1.);
+            self.rings.advance(dt);
+        } else if self.rings.value != 0. || self.rings.active() {
+            self.rings = Ease::new(0., awl_core::usage::RINGS_SECONDS);
+        }
+        self.rings.active()
     }
     pub fn has_usage(&self) -> bool {
         self.usage_eligible() && (self.metrics.value > 0. || self.metrics.active())
@@ -434,6 +448,36 @@ pub fn sections(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn usage_rings_reveal_after_expansion_and_restart_per_panel() {
+        let mut d = Detail::default();
+        d.observe(Some(Hit::App(1)), 1, 0., false);
+        d.ready(DWELL_SECONDS);
+        d.growth.advance(1.);
+        d.usage_target = awl_platform::usage::current();
+        assert!(!d.advance_rings(0.1), "no rings before usage expands");
+        assert!(d.enter_body(true));
+        d.metrics.advance(0.05);
+        d.advance_rings(0.1);
+        assert_eq!(d.rings.value, 0., "rings wait for the expansion");
+        d.metrics.advance(1.);
+        assert!(d.advance_rings(0.) || d.rings.active());
+        assert!(d.advance_rings(0.3));
+        let mid = d.rings.value;
+        assert!(mid > 0. && mid < 1.);
+        assert!(
+            !awl_core::usage::ring_phase(mid).values,
+            "no values mid-reveal"
+        );
+        assert!(!d.advance_rings(1.));
+        assert_eq!(d.rings.value, 1.);
+        assert!(awl_core::usage::ring_phase(d.rings.value).values);
+        // A new target restarts the reveal from zero.
+        d.observe(Some(Hit::App(2)), 1, 2., false);
+        d.ready(2. + DWELL_SECONDS);
+        d.advance_rings(0.1);
+        assert_eq!(d.rings.value, 0.);
+    }
     #[test]
     fn closing_the_app_via_x_dismisses_until_the_pointer_moves_on() {
         let mut d = Detail::default();

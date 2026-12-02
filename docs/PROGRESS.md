@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 slice 4 software COMPLETE: drawer drag-to-swap with gliding/eased animations (Edit removed), Wi-Fi tile shows live connectivity, usage rings animate before values show, Favorites/Pinned click opens Home. All gates and CPU8/GPU8 pass. Release target/drawer-motion-build (SHA-256 BB370E56BF37BF9B74B228404711B0DBAADDB4E6EE25D45683D1B9C7200EECAA); owner check open.
+
 2026-12-02 system panel overhaul (slice 3) software COMPLETE from the approved mock-up; owner desktop acceptance OPEN. All slice-3 gates, regressions and CPU8/GPU8 pass. Release target/panel-overhaul-build (SHA-256 73C965A0FBAF51E69ACB66708893FD9DF4A3A366BFE3D0FDA933168BCE3E57CA).
 
 2026-12-01 OWNER ACCEPTED ("All good"). Fixed: edge-opened panels clipped by a stale live region (edge changes no longer raise the live floor); detail usage rings only for running apps and no Android path matches; detail dismisses after its app closes via X. Release target/section-fix-build (SHA-256 540D6058552B5CA23EDE08230AF31D68F191F833546F1003D79455729ED8B534); owner check open.

@@ -382,7 +382,6 @@ pub struct ConfigLayout {
     pub tabs: [[f64; 4]; 2],
     pub viewport: [f64; 4],
     pub header: [f64; 4],
-    pub edit: [f64; 4],
     pub slots: [[f64; 4]; SLOT_COUNT],
     /// Each quick tile: the whole tile; its pill is the top PILL_H.
     pub quick: Vec<(Setting, [f64; 4])>,
@@ -412,7 +411,6 @@ impl ConfigLayout {
             viewport[2],
             viewport[1] + HEADER_H,
         ];
-        let edit = [header[2] - 64., header[1], header[2], header[3]];
         let tile_w = (inner - 2. * GAP) / SLOT_COUNT as f64;
         let slots_top = header[3] + 8.;
         let slots = std::array::from_fn(|i| {
@@ -437,7 +435,6 @@ impl ConfigLayout {
             tabs,
             viewport,
             header,
-            edit,
             slots,
             quick,
             footer,
@@ -718,7 +715,6 @@ impl Feed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     Tab(Tab),
-    Edit,
     Slot(usize),
     Quick(Setting),
     AllSettings,
@@ -734,7 +730,7 @@ pub enum Action {
     /// Explicit Windows Settings page.
     OpenSettings(&'static str),
 }
-/// The action a tile runs outside Edit mode.
+/// The action a tile runs on a click.
 pub fn tile_action(s: Setting) -> Action {
     match s {
         Setting::Wifi => Action::Toggle(RadioKind::Wifi),
@@ -749,6 +745,9 @@ pub enum Value {
         actual: Radio,
         busy: bool,
         fallback: bool,
+        /// Live connection state while the radio is on (Wi-Fi), e.g. "Not
+        /// connected" while it is still searching. None: plain On/Off.
+        status: Option<&'static str>,
     },
     Text(String),
     OpenSettings,
@@ -764,14 +763,14 @@ impl Value {
     }
     /// Short caption under a tray tile's label.
     pub fn caption(&self, s: Setting) -> String {
+        let _ = s;
         match self {
             Value::Toggle { fallback: true, .. } => "Open settings".into(),
             Value::Toggle { busy: true, .. } => "Working…".into(),
-            Value::Toggle { actual, .. } => match (actual, s) {
-                (Radio::On, Setting::Wifi) => "Connected".into(),
-                (Radio::On, _) => "On".into(),
-                (Radio::Off, _) => "Off".into(),
-                (Radio::Unknown, _) => "Unknown".into(),
+            Value::Toggle { actual, status, .. } => match actual {
+                Radio::On => status.unwrap_or("On").into(),
+                Radio::Off => "Off".into(),
+                Radio::Unknown => "Unknown".into(),
             },
             Value::Text(t) => t.clone(),
             Value::OpenSettings => "Settings".into(),
@@ -781,8 +780,14 @@ impl Value {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TileView {
     pub setting: Setting,
+    /// Physical rect including its glide offset (or the pointer, while dragged).
     pub rect: [f32; 4],
     pub value: Value,
+    /// Eased 0..=1 states.
+    pub hover: f32,
+    pub lit: f32,
+    pub target: f32,
+    pub dragging: bool,
 }
 /// Physical-pixel drawer snapshot for the renderer (monitor-local).
 #[derive(Clone, Debug, PartialEq)]
@@ -791,24 +796,76 @@ pub struct DrawerView {
     pub rect: [f32; 4],
     pub tab: Tab,
     pub tabs: [[f32; 4]; 2],
+    /// Eased active-tab pill.
+    pub tab_pill: [f32; 4],
     pub viewport: [f32; 4],
     pub header: [f32; 4],
-    pub edit: [f32; 4],
-    pub editing: bool,
-    pub selected_slot: Option<usize>,
+    pub dragging: bool,
     /// Tray tiles, offset by scroll.
     pub slots: Vec<TileView>,
     /// Quick tiles intersecting the viewport, offset by scroll.
     pub quick: Vec<TileView>,
     pub footer: [f32; 4],
     pub all_settings: [f32; 4],
+    pub all_settings_hover: f32,
     pub feed: FeedState,
-    pub hovered: Option<Item>,
     /// Scroll thumb [top, bottom] as fractions of the viewport, when scrollable.
     pub scroll_thumb: Option<[f32; 2]>,
 }
 
 pub const DRAWER_SECONDS: f64 = 0.22;
+pub const GLIDE_SECONDS: f64 = 0.26;
+pub const FADE_SECONDS: f64 = 0.14;
+/// Index of a panel choice in the fixed per-tile animation array.
+fn choice_index(s: Setting) -> Option<usize> {
+    PANEL_CHOICES.iter().position(|&c| c == s)
+}
+/// Per-tile animation state (DIP glide offset and eased highlights).
+#[derive(Clone, Copy, Debug)]
+pub struct TileAnim {
+    pub dx: crate::ui_motion::Ease,
+    pub dy: crate::ui_motion::Ease,
+    pub hover: crate::ui_motion::Ease,
+    pub lit: crate::ui_motion::Ease,
+    pub target: crate::ui_motion::Ease,
+}
+impl Default for TileAnim {
+    fn default() -> Self {
+        let e = |d| crate::ui_motion::Ease::new(0., d);
+        Self {
+            dx: e(GLIDE_SECONDS),
+            dy: e(GLIDE_SECONDS),
+            hover: e(FADE_SECONDS),
+            lit: e(FADE_SECONDS),
+            target: e(FADE_SECONDS),
+        }
+    }
+}
+impl TileAnim {
+    fn active(&self) -> bool {
+        [self.dx, self.dy, self.hover, self.lit, self.target]
+            .iter()
+            .any(|e| e.active())
+    }
+    /// Start a glide from `offset` (old minus new position) back to zero.
+    fn glide_from(&mut self, offset: [f64; 2]) {
+        self.dx = crate::ui_motion::Ease::new(offset[0] as f32, GLIDE_SECONDS);
+        self.dy = crate::ui_motion::Ease::new(offset[1] as f32, GLIDE_SECONDS);
+        self.dx.target(0.);
+        self.dy.target(0.);
+    }
+}
+/// A tile being dragged to swap places.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TileDrag {
+    pub source: Item,
+    pub setting: Setting,
+    /// Pointer offset inside the tile when it was picked up (DIP).
+    pub grab: [f64; 2],
+    /// Current pointer (DIP).
+    pub at: [f64; 2],
+    pub over: Option<Item>,
+}
 /// Per-monitor drawer state. Geometry is CPU f64 DIP, shared by drawing and input.
 #[derive(Clone, Copy, Debug)]
 pub struct Drawer {
@@ -816,10 +873,12 @@ pub struct Drawer {
     pub open: bool,
     pub gesture: Option<Gesture>,
     pub tab: Tab,
+    pub tab_slide: crate::ui_motion::Ease,
     pub scroll: f64,
-    pub editing: bool,
-    pub selected_slot: Option<usize>,
     pub hovered: Option<Item>,
+    pub drag: Option<TileDrag>,
+    pub tiles: [TileAnim; 9],
+    pub all_settings_hover: crate::ui_motion::Ease,
 }
 impl Default for Drawer {
     fn default() -> Self {
@@ -829,11 +888,33 @@ impl Default for Drawer {
             gesture: None,
             // Notification access is not enabled yet, so open on the system tab.
             tab: Tab::Configuration,
+            tab_slide: crate::ui_motion::Ease::new(1., DRAWER_SECONDS),
             scroll: 0.,
-            editing: false,
-            selected_slot: None,
             hovered: None,
+            drag: None,
+            tiles: [TileAnim::default(); 9],
+            all_settings_hover: crate::ui_motion::Ease::new(0., FADE_SECONDS),
         }
+    }
+}
+/// Swap semantics of dropping `source` onto `target`. Returns true if the
+/// slots changed: slot↔slot swap; quick→slot assigns (the old one returns to
+/// the grid); slot→quick puts that tile in the slot. Anything else: no change.
+pub fn drop_tile(source: Item, target: Item, slots: &mut Slots) -> bool {
+    match (source, target) {
+        (Item::Slot(i), Item::Slot(j)) if i != j && i < SLOT_COUNT && j < SLOT_COUNT => {
+            slots.0.swap(i, j);
+            true
+        }
+        (Item::Quick(s), Item::Slot(j)) if j < SLOT_COUNT && !slots.0.contains(&s) => {
+            slots.0[j] = s;
+            true
+        }
+        (Item::Slot(i), Item::Quick(s)) if i < SLOT_COUNT && !slots.0.contains(&s) => {
+            slots.0[i] = s;
+            true
+        }
+        _ => false,
     }
 }
 impl Drawer {
@@ -847,8 +928,12 @@ impl Drawer {
     pub fn visible(&self) -> bool {
         self.progress() > 0.
     }
+    /// Any drawer or tile animation still moving.
     pub fn active(&self) -> bool {
         self.growth.active()
+            || self.tab_slide.active()
+            || self.all_settings_hover.active()
+            || self.tiles.iter().any(TileAnim::active)
     }
     /// Animate from the current openness to open/closed.
     pub fn settle(&mut self, open: bool) {
@@ -858,13 +943,60 @@ impl Drawer {
         self.growth = crate::ui_motion::Ease::new(from, DRAWER_SECONDS);
         self.growth.target(if open { 1. } else { 0. });
         if !open {
-            self.editing = false;
-            self.selected_slot = None;
+            self.drag = None;
             self.hovered = None;
         }
     }
+    /// Advance every animation. `lit` reports each panel choice's on state.
     pub fn advance(&mut self, dt: f64) -> bool {
-        self.growth.advance(dt)
+        self.advance_with(dt, &Slots::default(), |_| None)
+    }
+    /// `slots` maps tray items to settings; `lit` gives each choice's on state.
+    pub fn advance_with(
+        &mut self,
+        dt: f64,
+        slots: &Slots,
+        lit: impl Fn(Setting) -> Option<bool>,
+    ) -> bool {
+        self.growth.advance(dt);
+        self.tab_slide.target(if self.tab == Tab::Configuration {
+            1.
+        } else {
+            0.
+        });
+        self.tab_slide.advance(dt);
+        self.all_settings_hover
+            .target(if self.hovered == Some(Item::AllSettings) {
+                1.
+            } else {
+                0.
+            });
+        self.all_settings_hover.advance(dt);
+        let hovered = self.hovered;
+        let drag = self.drag;
+        let shows = |item: Option<Item>| item.and_then(|i| Self::item_setting(i, slots));
+        let over = shows(drag.and_then(|d| d.over));
+        let hover = if drag.is_none() { shows(hovered) } else { None };
+        for (i, t) in self.tiles.iter_mut().enumerate() {
+            let s = PANEL_CHOICES[i];
+            if let Some(on) = lit(s) {
+                t.lit.target(if on { 1. } else { 0. });
+            }
+            let over_this = over == Some(s);
+            let hover_this = hover == Some(s);
+            t.hover.target(if hover_this { 1. } else { 0. });
+            t.target.target(if over_this { 1. } else { 0. });
+            for e in [
+                &mut t.dx,
+                &mut t.dy,
+                &mut t.hover,
+                &mut t.lit,
+                &mut t.target,
+            ] {
+                e.advance(dt);
+            }
+        }
+        self.active()
     }
     pub fn layout(&self, w: f64, h: f64, quick: &[Setting]) -> ConfigLayout {
         ConfigLayout::new(drawer_rect(w, h, self.progress()), quick)
@@ -890,9 +1022,6 @@ impl Drawer {
             return None;
         }
         let y = y + self.scroll;
-        if inside(layout.edit, y) {
-            return Some(Item::Edit);
-        }
         if let Some(i) = layout.slots.iter().position(|&r| inside(r, y)) {
             return Some(Item::Slot(i));
         }
@@ -908,45 +1037,113 @@ impl Drawer {
         self.scroll = next;
         changed
     }
-    /// A completed click (press and release on the same item).
+    /// A completed click (press and release on the same item, no drag).
     pub fn activate(&mut self, item: Item, slots: &mut Slots) -> Action {
         match item {
             Item::Tab(tab) => {
                 self.tab = tab;
-                self.editing = false;
-                self.selected_slot = None;
-                Action::None
-            }
-            Item::Edit => {
-                self.editing = !self.editing;
-                self.selected_slot = None;
                 Action::None
             }
             Item::AllSettings => Action::OpenSettings(Setting::AllSettings.settings_uri()),
-            Item::Slot(i) if self.editing => match self.selected_slot {
-                None => {
-                    self.selected_slot = Some(i);
-                    Action::None
-                }
-                Some(j) if j == i => {
-                    self.selected_slot = None;
-                    Action::None
-                }
-                Some(j) => {
-                    slots.0.swap(i, j);
-                    self.selected_slot = None;
-                    Action::SlotsChanged
-                }
-            },
-            Item::Slot(i) => tile_action(slots.0[i]),
-            Item::Quick(s) if self.editing => match self.selected_slot.take() {
-                Some(i) => {
-                    slots.assign(i, s);
-                    Action::SlotsChanged
-                }
-                None => Action::None,
-            },
+            Item::Slot(i) => slots.0.get(i).map_or(Action::None, |&s| tile_action(s)),
             Item::Quick(s) => tile_action(s),
+        }
+    }
+    /// The setting a tile item shows.
+    pub fn item_setting(item: Item, slots: &Slots) -> Option<Setting> {
+        match item {
+            Item::Slot(i) => slots.0.get(i).copied(),
+            Item::Quick(s) => Some(s),
+            _ => None,
+        }
+    }
+    /// Every tile's layout rect (DIP, scroll 0) keyed by setting.
+    fn tile_rects(layout: &ConfigLayout, slots: &Slots) -> Vec<(Setting, [f64; 4])> {
+        let mut v: Vec<_> = layout
+            .slots
+            .iter()
+            .zip(slots.0)
+            .map(|(r, s)| (s, *r))
+            .collect();
+        v.extend(layout.quick.iter().copied());
+        v
+    }
+    /// Pick up a tile (after the press moved past the slop).
+    pub fn begin_drag(
+        &mut self,
+        item: Item,
+        slots: &Slots,
+        layout: &ConfigLayout,
+        at: [f64; 2],
+    ) -> bool {
+        let Some(setting) = Self::item_setting(item, slots) else {
+            return false;
+        };
+        let Some(r) = Self::tile_rects(layout, slots)
+            .into_iter()
+            .find(|(s, _)| *s == setting)
+            .map(|(_, r)| r)
+        else {
+            return false;
+        };
+        self.drag = Some(TileDrag {
+            source: item,
+            setting,
+            grab: [at[0] - r[0], at[1] + self.scroll - r[1]],
+            at,
+            over: None,
+        });
+        true
+    }
+    /// Move the dragged tile; returns the item it is over (a valid drop only).
+    pub fn drag_to(&mut self, layout: &ConfigLayout, slots: &Slots, at: [f64; 2]) {
+        let hit = self.hit(layout, at[0], at[1]);
+        if let Some(d) = self.drag.as_mut() {
+            d.at = at;
+            d.over = hit.filter(|&t| {
+                let mut probe = *slots;
+                t != d.source && drop_tile(d.source, t, &mut probe)
+            });
+        }
+    }
+    /// Release: swap if over a valid target. Every moved tile glides from its
+    /// old place; the dropped tile glides from where it was released.
+    pub fn end_drag(&mut self, w: f64, h: f64, slots: &mut Slots) -> bool {
+        let Some(d) = self.drag.take() else {
+            return false;
+        };
+        let before_layout = self.layout(w, h, &quick_tiles(slots));
+        let before = Self::tile_rects(&before_layout, slots);
+        let changed = d.over.is_some_and(|t| drop_tile(d.source, t, slots));
+        let after_layout = self.layout(w, h, &quick_tiles(slots));
+        let after = Self::tile_rects(&after_layout, slots);
+        for (s, new) in &after {
+            let Some(i) = choice_index(*s) else { continue };
+            let old = if *s == d.setting {
+                // Where the ghost was released (scroll-0 coordinates).
+                Some([d.at[0] - d.grab[0], d.at[1] + self.scroll - d.grab[1]])
+            } else {
+                before
+                    .iter()
+                    .find(|(b, _)| b == s)
+                    .map(|(_, r)| [r[0], r[1]])
+            };
+            if let Some(old) = old {
+                let offset = [old[0] - new[0], old[1] - new[1]];
+                if offset != [0., 0.] {
+                    self.tiles[i].glide_from(offset);
+                }
+            }
+        }
+        changed
+    }
+    /// Cancel or capture loss: the tile glides back, slots unchanged.
+    pub fn cancel_drag(&mut self, w: f64, h: f64, slots: &Slots) {
+        if let Some(mut d) = self.drag {
+            d.over = None;
+            self.drag = Some(d);
+            let mut unchanged = *slots;
+            self.end_drag(w, h, &mut unchanged);
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -984,40 +1181,69 @@ impl Drawer {
                 ((self.scroll + span) / total) as f32,
             ]
         });
+        let drag = self.drag;
+        let tile = |setting: Setting, r: [f64; 4], item: Item| {
+            let anim = choice_index(setting).map(|i| self.tiles[i]);
+            let dragging = drag.is_some_and(|d| d.setting == setting);
+            let rect = if let Some(d) = drag.filter(|_| dragging) {
+                let (tw, th) = (r[2] - r[0], r[3] - r[1]);
+                let x = d.at[0] - d.grab[0];
+                let y = d.at[1] + self.scroll - d.grab[1];
+                [x, y, x + tw, y + th]
+            } else {
+                let (dx, dy) =
+                    anim.map_or((0., 0.), |a| (f64::from(a.dx.value), f64::from(a.dy.value)));
+                [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy]
+            };
+            let _ = item;
+            let value = value(setting);
+            TileView {
+                setting,
+                rect: px(rect, self.scroll),
+                hover: anim.map_or(0., |a| a.hover.value),
+                lit: anim.map_or(f32::from(u8::from(value.lit())), |a| a.lit.value),
+                target: anim.map_or(0., |a| a.target.value),
+                dragging,
+                value,
+            }
+        };
+        let t = f64::from(self.tab_slide.value);
+        let [a, b] = layout.tabs;
+        let tab_pill = px(
+            [
+                a[0] + (b[0] - a[0]) * t,
+                a[1],
+                a[2] + (b[2] - a[2]) * t,
+                a[3],
+            ],
+            0.,
+        );
         Some(DrawerView {
             scale,
             rect: px(drawer_rect(w, h, self.progress()), 0.),
             tab: self.tab,
             tabs: layout.tabs.map(|r| px(r, 0.)),
+            tab_pill,
             viewport: px(vp, 0.),
             header: px(layout.header, self.scroll),
-            edit: px(layout.edit, self.scroll),
-            editing: self.editing,
-            selected_slot: self.selected_slot,
+            dragging: drag.is_some(),
             slots: layout
                 .slots
                 .iter()
                 .zip(slots.0)
-                .map(|(r, setting)| TileView {
-                    setting,
-                    rect: px(*r, self.scroll),
-                    value: value(setting),
-                })
+                .enumerate()
+                .map(|(i, (r, setting))| tile(setting, *r, Item::Slot(i)))
                 .collect(),
             quick: layout
                 .quick
                 .iter()
-                .filter(|(_, r)| visible(r))
-                .map(|(setting, r)| TileView {
-                    setting: *setting,
-                    rect: px(*r, self.scroll),
-                    value: value(*setting),
-                })
+                .filter(|(s, r)| visible(r) || drag.is_some_and(|d| d.setting == *s))
+                .map(|(setting, r)| tile(*setting, *r, Item::Quick(*setting)))
                 .collect(),
             footer: px(layout.footer, 0.),
             all_settings: px(layout.all_settings, 0.),
+            all_settings_hover: self.all_settings_hover.value,
             feed,
-            hovered: self.hovered,
             scroll_thumb,
         })
     }
@@ -1280,7 +1506,7 @@ mod tests {
                 assert!(
                     inside_x(layout.all_settings) && layout.all_settings[1] >= layout.footer[1]
                 );
-                let mut items: Vec<[f64; 4]> = vec![layout.header, layout.edit];
+                let mut items: Vec<[f64; 4]> = vec![layout.header];
                 items.extend(layout.slots);
                 items.extend(layout.quick.iter().map(|q| q.1));
                 for pair in layout.slots.windows(2) {
@@ -1332,7 +1558,7 @@ mod tests {
                 assert!(!tiles.contains(&c));
             }
         }
-        // Outside Edit, clicks run the tile's action.
+        // Clicks run the tile's action.
         let mut d = Drawer::default();
         let mut slots = Slots::default();
         assert_eq!(
@@ -1351,37 +1577,129 @@ mod tests {
             d.activate(Item::AllSettings, &mut slots),
             Action::OpenSettings("ms-settings:")
         );
-        // Edit: slot then tile assigns; slot then slot switches places.
-        assert_eq!(d.activate(Item::Edit, &mut slots), Action::None);
-        assert!(d.editing);
-        assert_eq!(
-            d.activate(Item::Quick(Setting::Cast), &mut slots),
-            Action::None,
-            "no slot picked"
-        );
-        assert_eq!(d.activate(Item::Slot(1), &mut slots), Action::None);
-        assert_eq!(d.selected_slot, Some(1));
-        assert_eq!(
-            d.activate(Item::Quick(Setting::Cast), &mut slots),
-            Action::SlotsChanged
-        );
+        // Drop semantics.
+        let mut slots = Slots::default();
+        assert!(drop_tile(
+            Item::Quick(Setting::Cast),
+            Item::Slot(1),
+            &mut slots
+        ));
         assert_eq!(slots.0, [Setting::Wifi, Setting::Cast, Setting::Battery]);
-        assert_eq!(d.activate(Item::Slot(0), &mut slots), Action::None);
-        assert_eq!(d.activate(Item::Slot(2), &mut slots), Action::SlotsChanged);
-        assert_eq!(slots.0, [Setting::Battery, Setting::Cast, Setting::Wifi]);
-        assert_eq!(d.activate(Item::Slot(1), &mut slots), Action::None);
-        assert_eq!(
-            d.activate(Item::Slot(1), &mut slots),
-            Action::None,
-            "same slot deselects"
+        assert!(
+            quick_tiles(&slots).contains(&Setting::Bluetooth),
+            "old one returns"
         );
-        assert_eq!(d.selected_slot, None);
-        assert_eq!(d.activate(Item::Edit, &mut slots), Action::None);
-        assert!(!d.editing);
+        assert!(drop_tile(Item::Slot(0), Item::Slot(2), &mut slots));
+        assert_eq!(slots.0, [Setting::Battery, Setting::Cast, Setting::Wifi]);
+        assert!(drop_tile(
+            Item::Slot(1),
+            Item::Quick(Setting::Hotspot),
+            &mut slots
+        ));
+        assert_eq!(slots.0, [Setting::Battery, Setting::Hotspot, Setting::Wifi]);
+        let before = slots;
+        assert!(!drop_tile(
+            Item::Quick(Setting::Cast),
+            Item::Quick(Setting::DisplayLayout),
+            &mut slots
+        ));
+        assert!(!drop_tile(Item::Slot(1), Item::Slot(1), &mut slots));
+        assert!(!drop_tile(
+            Item::Slot(0),
+            Item::Tab(Tab::Notifications),
+            &mut slots
+        ));
+        assert!(
+            !drop_tile(Item::Quick(Setting::Wifi), Item::Slot(0), &mut slots),
+            "already in tray"
+        );
+        assert_eq!(slots, before);
         // Older slot files with non-choice settings still load and display.
         let legacy = Slots([Setting::Vpn, Setting::Volume, Setting::Wifi]);
         assert_eq!(Slots::parse(&legacy.serialize()), Ok(legacy));
         assert_eq!(quick_tiles(&legacy).len(), 8);
+    }
+
+    #[test]
+    fn dragged_tiles_glide_from_old_places_and_settle_exactly() {
+        let (w, h) = (1600., 900.);
+        let mut d = Drawer::default();
+        d.settle(true);
+        d.advance(1.);
+        assert!(!d.active(), "nothing moving at rest");
+        let mut slots = Slots::default();
+        let layout = d.layout(w, h, &quick_tiles(&slots));
+        let cast = layout
+            .quick
+            .iter()
+            .find(|q| q.0 == Setting::Cast)
+            .unwrap()
+            .1;
+        let slot1 = layout.slots[1];
+        let press = [cast[0] + 10., cast[1] + 10.];
+        assert!(d.begin_drag(Item::Quick(Setting::Cast), &slots, &layout, press));
+        let over = [(slot1[0] + slot1[2]) / 2., (slot1[1] + slot1[3]) / 2.];
+        d.drag_to(&layout, &slots, over);
+        assert_eq!(d.drag.unwrap().over, Some(Item::Slot(1)));
+        assert!(
+            d.advance_with(0.05, &slots, |_| None),
+            "drop target eases in"
+        );
+        assert!(d.end_drag(w, h, &mut slots));
+        assert_eq!(slots.0[1], Setting::Cast);
+        // Cast glides from where it was released; Bluetooth from slot 1 to the grid.
+        let cast_i = choice_index(Setting::Cast).unwrap();
+        let bt_i = choice_index(Setting::Bluetooth).unwrap();
+        let after = d.layout(w, h, &quick_tiles(&slots));
+        let released = [over[0] - 10., over[1] - 10.];
+        assert!(
+            (f64::from(d.tiles[cast_i].dx.value) - (released[0] - after.slots[1][0])).abs() < 1e-3
+        );
+        assert!(
+            (f64::from(d.tiles[cast_i].dy.value) - (released[1] - after.slots[1][1])).abs() < 1e-3
+        );
+        let bt_new = after
+            .quick
+            .iter()
+            .find(|q| q.0 == Setting::Bluetooth)
+            .unwrap()
+            .1;
+        assert!((f64::from(d.tiles[bt_i].dy.value) - (slot1[1] - bt_new[1])).abs() < 1e-3);
+        assert!(d.active());
+        let mut t = 0.;
+        while d.advance_with(1. / 60., &slots, |_| None) {
+            t += 1. / 60.;
+            assert!(t < 1., "animations settle in bounded time");
+        }
+        for a in d.tiles {
+            assert_eq!(
+                (a.dx.value, a.dy.value, a.target.value, a.hover.value),
+                (0., 0., 0., 0.)
+            );
+        }
+        // Cancel: the tile glides back and slots stay unchanged.
+        let before = slots;
+        let layout = d.layout(w, h, &quick_tiles(&slots));
+        let s0 = layout.slots[0];
+        d.begin_drag(Item::Slot(0), &slots, &layout, [s0[0] + 5., s0[1] + 5.]);
+        d.drag_to(&layout, &slots, [s0[0] + 205., s0[1] + 125.]);
+        d.cancel_drag(w, h, &slots);
+        assert!(d.drag.is_none());
+        assert_eq!(slots, before);
+        let wifi = choice_index(Setting::Wifi).unwrap();
+        assert!(
+            d.tiles[wifi].dx.value > 100.,
+            "glides back from the release point"
+        );
+        while d.advance_with(1. / 60., &slots, |_| None) {}
+        assert_eq!((d.tiles[wifi].dx.value, d.tiles[wifi].dy.value), (0., 0.));
+        // Lit and the tab pill ease too, then settle.
+        d.tab = Tab::Notifications;
+        assert!(d.advance_with(0.05, &slots, |s| Some(s == Setting::Cast)));
+        assert!(d.tab_slide.value > 0. && d.tab_slide.value < 1.);
+        while d.advance_with(1. / 60., &slots, |s| Some(s == Setting::Cast)) {}
+        assert_eq!(d.tab_slide.value, 0.);
+        assert_eq!(d.tiles[cast_i].lit.value, 1.);
     }
 
     /// Fake radio: records every call, never reaches a real device.

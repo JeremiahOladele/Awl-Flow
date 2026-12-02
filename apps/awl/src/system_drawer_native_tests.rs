@@ -316,10 +316,38 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
             };
             for &(name, tab, selected) in variants {
                 drawer.tab = tab;
-                drawer.selected_slot = selected;
-                drawer.editing = selected.is_some();
-                drawer.hovered = selected.map(|_| sp::Item::Quick(Setting::Cast));
+                drawer.drag = None;
+                if let Some(slot) = selected {
+                    // Mid-drag: Cast held over the slot, drop target lit.
+                    let layout = drawer.layout(fw, fh, &tiles);
+                    let cast = layout
+                        .quick
+                        .iter()
+                        .find(|q| q.0 == Setting::Cast)
+                        .unwrap()
+                        .1;
+                    let t = layout.slots[slot];
+                    drawer.begin_drag(
+                        sp::Item::Quick(Setting::Cast),
+                        &Slots::default(),
+                        &layout,
+                        [cast[0] + 20., cast[1] + 20.],
+                    );
+                    drawer.drag_to(
+                        &layout,
+                        &Slots::default(),
+                        [(t[0] + t[2]) / 2. - 30., (t[1] + t[3]) / 2.],
+                    );
+                    drawer.advance_with(1., &Slots::default(), |_| None);
+                    drawer.growth.value = 1.;
+                }
+
                 slots = Slots::default();
+                // As in the app: eased on/off follows the tiles' live values.
+                drawer.advance_with(1., &slots, |s| {
+                    Some(matches!(s, Setting::Wifi | Setting::Battery))
+                });
+                drawer.growth.value = p as f32;
                 renderer.system_drawer = drawer.view(
                     fw,
                     fh,
@@ -331,11 +359,13 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                             actual: awl_core::system_status::Radio::On,
                             busy: false,
                             fallback: false,
+                            status: None,
                         },
                         Setting::Bluetooth => sp::Value::Toggle {
                             actual: awl_core::system_status::Radio::Off,
                             busy: false,
                             fallback: false,
+                            status: None,
                         },
                         Setting::Volume => sp::Value::Text("55%".into()),
                         Setting::Battery => sp::Value::Text("80%".into()),

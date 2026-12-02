@@ -97,6 +97,8 @@ impl DockLayout {
 pub struct Renderer {
     pub detail_close: bool,
     pub detail_usage: Option<awl_core::usage::Reading>,
+    /// Usage ring reveal 0..=1 (1 = fully shown, the default).
+    pub usage_reveal: f32,
     pub app_search: Option<awl_core::app_search::View>,
     pub app_search_names: std::sync::Arc<Vec<String>>,
     pub app_search_icons: std::sync::Arc<Vec<DockIcon>>,
@@ -159,6 +161,7 @@ struct StripScene {
             Rect,
             Vec<ShaderLabel>,
             Option<awl_core::usage::Reading>,
+            u32,
             bool,
             u64,
             Option<awl_core::home_dock::Layout>,
@@ -350,6 +353,7 @@ impl Renderer {
                 reveal: 1.,
                 detail_close: false,
                 detail_usage: None,
+                usage_reveal: 1.,
                 dock_revision: 0,
                 last_frame_statistics: Vec::new(),
             })
@@ -707,6 +711,7 @@ impl Renderer {
                         field.outer,
                         Self::labels_for_band(field, *band),
                         self.detail_usage,
+                        self.usage_reveal.to_bits(),
                         self.detail_close,
                         self.dock_revision,
                         self.home_dock.clone(),
@@ -777,6 +782,7 @@ impl Renderer {
                     field.outer,
                     Self::labels_for_band(field, strip.band),
                     self.detail_usage,
+                    self.usage_reveal.to_bits(),
                     self.detail_close,
                     self.dock_revision,
                     self.home_dock.clone(),

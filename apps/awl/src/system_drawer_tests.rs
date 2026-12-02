@@ -205,9 +205,10 @@ fn cancel_and_capture_loss_restore_state_without_writes() {
     r.settle();
     assert!(!r.m.drawer.open && !r.m.drawer.visible());
     assert!(r.fake.levels.is_empty());
-    // Open drawer, start closing drag, lose capture: stays open.
+    // Open drawer, start closing drag from a non-tile area, lose capture: stays open.
     r.open();
-    let p = r.tile(Setting::Cast);
+    let f = r.layout().footer;
+    let p = [f[0] + 20., f[1] - 12.];
     r.ev(Kind::Down, p[0], p[1]);
     r.ev(Kind::Move, p[0] + 300., p[1]);
     assert!(r.m.drawer.progress() < 0.5);
@@ -280,7 +281,8 @@ fn tiles_release_off_target_dismissal_and_capture_change() {
         Value::Toggle {
             actual: Radio::Off,
             busy: true,
-            fallback: false
+            fallback: false,
+            status: None,
         }
     );
     assert!(!r.shared.expire(std::time::Instant::now()));
@@ -310,35 +312,54 @@ fn tiles_release_off_target_dismissal_and_capture_change() {
 }
 
 #[test]
-fn edit_mode_swaps_persist_and_survive_restart() {
+fn drag_to_swap_persists_never_acts_and_survives_restart() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../target/system-drawer-slots/sidebar-slots.txt");
     let _ = std::fs::remove_file(&path);
     let mut r = Rig::new(1., Some(path.clone()));
     assert_eq!(r.shared.load, LoadOutcome::Missing);
     r.open();
-    let e = r.layout().edit;
-    r.click([(e[0] + e[2]) / 2., (e[1] + e[3]) / 2.]);
-    assert!(r.m.drawer.editing);
-    // Slot 3 then the Cast tile: assigned, no action run.
-    let s3 = r.slot(2);
-    r.click(s3);
-    assert_eq!(r.m.drawer.selected_slot, Some(2));
-    let cast = r.tile(Setting::Cast);
-    r.click(cast);
+    let drag = |r: &mut Rig, from: [f64; 2], to: [f64; 2]| {
+        assert!(r.ev(Kind::Down, from[0], from[1]).capture);
+        for k in 1..=6 {
+            let t = k as f64 / 6.;
+            r.ev(
+                Kind::Move,
+                from[0] + (to[0] - from[0]) * t,
+                from[1] + (to[1] - from[1]) * t,
+            );
+        }
+        assert!(r.ev(Kind::Up, to[0], to[1]).release);
+    };
+    // Cast tile onto slot 3: assigned; Battery returns to the grid.
+    let (cast, s3) = (r.tile(Setting::Cast), r.slot(2));
+    drag(&mut r, cast, s3);
     assert_eq!(r.shared.slots.0[2], Setting::Cast);
-    assert!(
-        r.fake.radio.is_empty(),
-        "assigning must not run the tile's action"
-    );
-    // Slot 1 then slot 2: switch places.
+    // Slot 1 onto slot 2: switch places.
     let (s1, s2) = (r.slot(0), r.slot(1));
-    r.click(s1);
-    r.click(s2);
+    drag(&mut r, s1, s2);
     assert_eq!(
         r.shared.slots.0,
         [Setting::Bluetooth, Setting::Wifi, Setting::Cast]
     );
+    // A tile drag never runs an action, writes a level or moves the drawer.
+    assert!(r.fake.radio.is_empty() && r.fake.levels.is_empty());
+    assert!(r.m.drawer.open && r.m.drawer.progress() == 1.);
+    let far = r.tile(Setting::DisplayLayout);
+    drag(&mut r, far, [W + 400., far[1]]);
+    r.settle();
+    assert!(
+        r.m.drawer.open,
+        "dragging a tile right does not close the drawer"
+    );
+    // Mid-drag capture loss: no swap, tile glides back.
+    let before = r.shared.slots;
+    let (a, b) = (r.slot(0), r.slot(2));
+    r.ev(Kind::Down, a[0], a[1]);
+    r.ev(Kind::Move, b[0], b[1]);
+    r.ev(Kind::Cancel, b[0], b[1]);
+    assert_eq!(r.shared.slots, before);
+    assert!(r.m.drawer.drag.is_none());
     assert!(!r.shared.save_error);
     let restarted = Shared::load(Some(path));
     assert_eq!(restarted.load, LoadOutcome::Loaded);
@@ -346,7 +367,6 @@ fn edit_mode_swaps_persist_and_survive_restart() {
         restarted.slots.0,
         [Setting::Bluetooth, Setting::Wifi, Setting::Cast]
     );
-    // Battery left the tray, so it is a quick tile now.
     assert!(quick_tiles(&r.shared.slots).contains(&Setting::Battery));
 }
 
@@ -378,6 +398,27 @@ fn drag_scroll_on_short_screens_and_hover_follows_items() {
     );
     r.ev(Kind::Leave, q[0], q[1]);
     assert_eq!(r.m.drawer.hovered, None);
+}
+
+#[test]
+fn wifi_tile_shows_live_connection_state_not_just_radio_on() {
+    // Owner bug: the tile said "Connected" while Windows was still connecting.
+    let mut shared = Shared::load(None);
+    for (wifi, caption) in [
+        (Wifi::Disconnected, "Not connected"),
+        (Wifi::Local, "No internet"),
+        (Wifi::Constrained, "Limited"),
+        (Wifi::Internet, "Connected"),
+        (Wifi::Off, "Off"),
+        (Wifi::Unknown, "Unknown"),
+    ] {
+        let mut snapshot = Snapshot::default();
+        snapshot.wifi = wifi;
+        shared.status(&snapshot);
+        let value = shared.value(Setting::Wifi, &snapshot, [None; 2]);
+        assert_eq!(value.caption(Setting::Wifi), caption, "{wifi:?}");
+        assert_eq!(value.lit(), wifi_radio(wifi) == Radio::On);
+    }
 }
 
 #[test]

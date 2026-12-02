@@ -124,7 +124,8 @@ impl Shared {
         }
     }
     pub fn value(&self, s: Setting, snapshot: &Snapshot, levels: [Option<u8>; 2]) -> Value {
-        let toggle = |t: &RadioToggle| Value::Toggle {
+        let toggle = |t: &RadioToggle, status: Option<&'static str>| Value::Toggle {
+            status,
             actual: t.actual(),
             busy: matches!(
                 t.state(),
@@ -135,8 +136,8 @@ impl Shared {
         let percent =
             |v: Option<u8>| v.map_or(Value::OpenSettings, |v| Value::Text(format!("{v}%")));
         match s {
-            Setting::Wifi => toggle(&self.toggles[0]),
-            Setting::Bluetooth => toggle(&self.toggles[1]),
+            Setting::Wifi => toggle(&self.toggles[0], wifi_status(snapshot.wifi)),
+            Setting::Bluetooth => toggle(&self.toggles[1], None),
             Setting::Battery => Value::Text(
                 snapshot
                     .charge
@@ -156,6 +157,16 @@ impl Shared {
             Setting::Brightness => percent(levels[1]),
             _ => Value::OpenSettings,
         }
+    }
+}
+/// Live Wi-Fi connection caption from the status watcher (network events).
+pub fn wifi_status(wifi: Wifi) -> Option<&'static str> {
+    match wifi {
+        Wifi::Disconnected => Some("Not connected"),
+        Wifi::Local => Some("No internet"),
+        Wifi::Constrained => Some("Limited"),
+        Wifi::Internet => Some("Connected"),
+        Wifi::Off | Wifi::Unknown => None,
     }
 }
 pub fn wifi_radio(wifi: Wifi) -> Radio {
@@ -197,6 +208,8 @@ pub struct Monitor {
     last: [f64; 2],
     /// The current press started on the attached slim strip, not the drawer.
     from_slim: bool,
+    /// Press point of a tile press: a click, or a drag to swap once it moves.
+    tile_press: Option<[f64; 2]>,
 }
 impl Monitor {
     /// `x`, `y` in monitor-local physical pixels; `w`, `h` in DIP.
@@ -226,8 +239,14 @@ impl Monitor {
                     let layout = self.drawer.layout(w, h, &tiles);
                     self.pressed = self.drawer.hit(&layout, p[0], p[1]);
                     self.from_slim = false;
-                    self.drawer.gesture =
-                        Some(Gesture::press(p[0], p[1], width, self.drawer.open, None));
+                    if matches!(self.pressed, Some(Item::Slot(_) | Item::Quick(_))) {
+                        // A tile press is a click or, past the slop, a drag to
+                        // swap places. It never moves the drawer.
+                        self.tile_press = Some(p);
+                    } else {
+                        self.drawer.gesture =
+                            Some(Gesture::press(p[0], p[1], width, self.drawer.open, None));
+                    }
                     self.last = p;
                     return Response {
                         handled: true,
@@ -262,6 +281,23 @@ impl Monitor {
                 r
             }
             Kind::Move => {
+                if let Some(start) = self.tile_press {
+                    let layout = self.drawer.layout(w, h, &tiles);
+                    if self.drawer.drag.is_none()
+                        && (p[0] - start[0]).hypot(p[1] - start[1]) > SLOP
+                        && let Some(item) = self.pressed
+                    {
+                        self.drawer.begin_drag(item, &shared.slots, &layout, start);
+                    }
+                    if self.drawer.drag.is_some() {
+                        self.drawer.drag_to(&layout, &shared.slots, p);
+                    }
+                    return Response {
+                        handled: true,
+                        changed: true,
+                        ..r
+                    };
+                }
                 let Some(g) = self.drawer.gesture.as_mut() else {
                     return r;
                 };
@@ -291,6 +327,29 @@ impl Monitor {
                 r
             }
             Kind::Up => {
+                if self.tile_press.take().is_some() {
+                    let pressed = self.pressed.take();
+                    if self.drawer.drag.is_some() {
+                        if self.drawer.end_drag(w, h, &mut shared.slots) {
+                            shared.run(Action::SlotsChanged, dev);
+                        }
+                    } else {
+                        let layout = self.drawer.layout(w, h, &tiles);
+                        let here = self.drawer.hit(&layout, p[0], p[1]);
+                        if let Some(item) = pressed.filter(|&i| Some(i) == here) {
+                            let action = self.drawer.activate(item, &mut shared.slots);
+                            if shared.run(action, dev) {
+                                self.drawer.settle(false);
+                            }
+                        }
+                    }
+                    return Response {
+                        handled: true,
+                        release: true,
+                        changed: true,
+                        capture: false,
+                    };
+                }
                 let Some(g) = self.drawer.gesture.take() else {
                     return r;
                 };
@@ -340,6 +399,16 @@ impl Monitor {
             Kind::Cancel => {
                 self.pressed = None;
                 quick.held = None;
+                if self.tile_press.take().is_some() {
+                    // Capture loss mid-drag: the tile glides back, no swap.
+                    self.drawer.cancel_drag(w, h, &shared.slots);
+                    return Response {
+                        handled: true,
+                        release: true,
+                        changed: true,
+                        capture: false,
+                    };
+                }
                 if let Some(g) = self.drawer.gesture.take() {
                     if g.decision() == Decision::Drawer {
                         self.drawer.gesture = Some(g);

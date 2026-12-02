@@ -6,6 +6,31 @@ pub struct Reading {
     pub mib: Option<u64>,
     pub gpu: Option<u16>, // busiest engine, tenths of percent
 }
+/// Usage ring reveal (owner, 2026-12-02): tracks draw in, labels fade in,
+/// value arcs sweep, and numbers (or N/A) appear only when it completes, so the
+/// first sample has time to arrive instead of flashing "N/A".
+pub const RINGS_SECONDS: f64 = 0.6;
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RingPhase {
+    /// Fraction of each ring's track drawn (clockwise from 12 o'clock).
+    pub track: f32,
+    /// Label opacity.
+    pub labels: f32,
+    /// Fraction of each value arc drawn.
+    pub arc: f32,
+    /// Values (or N/A) are shown only once the reveal completes.
+    pub values: bool,
+}
+pub fn ring_phase(reveal: f32) -> RingPhase {
+    let r = reveal.clamp(0., 1.);
+    let ease = |t: f32| 1. - (1. - t.clamp(0., 1.)).powi(3);
+    RingPhase {
+        track: ease(r / 0.5),
+        labels: ((r - 0.2) / 0.4).clamp(0., 1.),
+        arc: ease((r - 0.35) / 0.65),
+        values: r >= 1.,
+    }
+}
 pub fn percent(value: f64) -> Option<u16> {
     value
         .is_finite()
@@ -22,6 +47,26 @@ pub const DEPTH: f64 = 236.;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn rings_grow_then_values_appear_only_at_the_end() {
+        let start = ring_phase(0.);
+        assert_eq!(
+            (start.track, start.labels, start.arc, start.values),
+            (0., 0., 0., false)
+        );
+        let mut last = start;
+        for i in 1..=20 {
+            let p = ring_phase(i as f32 / 20.);
+            assert!(p.track >= last.track && p.labels >= last.labels && p.arc >= last.arc);
+            assert_eq!(p.values, i == 20, "values only once complete");
+            last = p;
+        }
+        assert_eq!((last.track, last.labels, last.arc), (1., 1., 1.));
+        assert!(
+            ring_phase(0.3).track > ring_phase(0.3).arc,
+            "tracks lead the arcs"
+        );
+    }
     #[test]
     fn normalization_and_unknown() {
         assert_eq!(cpu(10_000_000, 1., 4), Some(250));

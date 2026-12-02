@@ -1685,3 +1685,15 @@ screenshots/recordings); `source = "wallpaper"` restores wallpaper-only frost.
 Snapshots are retaken only on window-set or wallpaper changes, debounced on the
 blur worker thread (300 ms), and never while the border is hidden (taken on the
 next reveal instead). No timers run while idle.
+
+2026-12-02 — Drawer redesign from the owner-approved "In-between" mock-up.
+The drawer keeps the slice-5 structure (inner panel, three tray slots, nine
+choices, drag-to-swap, attached strip) and adds back, from the first mock-up:
+section headings, quick state tiles (label and state, arrow when the tile only
+opens Windows Settings), and a Settings list (Displays, Personalization,
+Windows Update, All settings). Owner asked for an icon-only gear at the bottom
+left of the drawer that opens Windows Settings home; it replaces the footer's
+"All settings" text button. The attached strip labels each bar with its
+percentage; the label room eases in over the drawer's first 40 DIP, so the
+slim strip alone is unchanged. Removed items (location, mic, camera, VPN,
+DND, night light) stay removed.

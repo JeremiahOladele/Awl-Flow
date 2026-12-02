@@ -378,7 +378,16 @@ fn drag_scroll_on_short_screens_and_hover_follows_items() {
     assert!(layout.max_scroll() > 0., "a 300 DIP screen needs scrolling");
     assert!(d.scroll_by(&layout, 1e6));
     assert_eq!(d.scroll, layout.max_scroll());
+    // The bottom of the scroll is the last Settings row (redesign 2026-12-02).
+    let row = *layout.links.last().unwrap();
+    let p = [(row[0] + row[2]) / 2., (row[1] + row[3]) / 2. - d.scroll];
+    assert_eq!(
+        d.hit(&layout, p[0], p[1]),
+        Some(Item::Link(layout.links.len() - 1))
+    );
+    // The last quick tile is still reachable by scrolling to it.
     let last = layout.quick.last().unwrap();
+    d.scroll = layout.reveal(d.scroll, last.1);
     let p = [
         (last.1[0] + last.1[2]) / 2.,
         (last.1[1] + last.1[3]) / 2. - d.scroll,
@@ -659,4 +668,43 @@ fn clicks_on_the_attached_strip_keep_the_drawer_open() {
     assert!(r.m.drawer.open);
     // A press truly outside still closes it.
     assert!(r.m.outside_press(W, H, 100., 100., Some(strip)));
+}
+
+#[test]
+fn settings_rows_and_gear_open_their_pages_through_input() {
+    use awl_core::system_panel::LINKS;
+    let mut r = Rig::new(1., None);
+    let uris = [
+        "ms-settings:display",
+        "ms-settings:personalization-background",
+        "ms-settings:windowsupdate",
+        "ms-settings:",
+    ];
+    for (i, uri) in uris.into_iter().enumerate() {
+        r.open();
+        r.fake.radio.clear();
+        let row = r.layout().links[i];
+        r.m.drawer.scroll = r.layout().reveal(r.m.drawer.scroll, row);
+        let p = r.center(row);
+        assert_eq!(LINKS[i].settings_uri(), uri);
+        // A drag that starts on a row never picks anything up.
+        r.ev(Kind::Down, p[0], p[1]);
+        r.ev(Kind::Move, p[0] - 60., p[1] + 30.);
+        assert!(r.m.drawer.drag.is_none(), "rows never drag");
+        r.ev(Kind::Up, p[0] - 60., p[1] + 30.);
+        assert!(r.fake.radio.is_empty(), "release off the row: no action");
+        r.click(p);
+        assert_eq!(r.fake.radio, [Effect::OpenSettings(uri)], "row {i}");
+        r.settle();
+        r.m.drawer.scroll = 0.;
+    }
+    // Gear: bottom left of the drawer footer, opens Windows Settings home.
+    r.open();
+    r.fake.radio.clear();
+    let layout = r.layout();
+    let g = layout.all_settings;
+    assert!(g[0] < (layout.panel[0] + layout.panel[2]) / 2.);
+    r.click([(g[0] + g[2]) / 2., (g[1] + g[3]) / 2.]);
+    assert_eq!(r.fake.radio, [Effect::OpenSettings("ms-settings:")]);
+    assert!(r.fake.levels.is_empty());
 }

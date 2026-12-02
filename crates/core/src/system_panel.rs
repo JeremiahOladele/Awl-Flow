@@ -363,17 +363,30 @@ pub fn quick_tiles(slots: &Slots) -> Vec<Setting> {
         .collect()
 }
 
+/// Windows Settings shortcuts listed under the controls (owner-approved
+/// in-between design, 2026-12-02).
+pub const LINKS: [Setting; 4] = [
+    Setting::Displays,
+    Setting::Personalization,
+    Setting::WindowsUpdate,
+    Setting::AllSettings,
+];
+
 const PAD: f64 = 14.;
 /// Inner panel inset from the drawer edge (the frame border width around it).
 pub const PANEL_INSET: f64 = 10.;
 const TAB_H: f64 = 36.;
 const HEADER_H: f64 = 24.;
+const HEADING_GAP: f64 = 8.;
+const SECTION_GAP: f64 = 18.;
 pub const TRAY_TILE_H: f64 = 104.;
-pub const PILL_H: f64 = 52.;
-const QUICK_LABEL: f64 = 22.;
+/// Quick state tile: icon, label and state line.
+pub const QUICK_TILE_H: f64 = 80.;
 const GAP: f64 = 10.;
-const ROW_GAP: f64 = 16.;
+pub const LINK_H: f64 = 40.;
+const LINK_PAD: f64 = 4.;
 pub const FOOTER_H: f64 = 56.;
+pub const GEAR: f64 = 36.;
 pub const QUICK_COLUMNS: usize = 3;
 
 /// System tab layout in monitor DIP. Scrolled content (header, tray tiles and
@@ -385,11 +398,21 @@ pub struct ConfigLayout {
     pub panel: [f64; 4],
     pub tabs: [[f64; 4]; 2],
     pub viewport: [f64; 4],
+    /// "Tray" heading row.
     pub header: [f64; 4],
     pub slots: [[f64; 4]; SLOT_COUNT],
-    /// Each quick tile: the whole tile; its pill is the top PILL_H.
+    /// "Controls" heading row.
+    pub controls_header: [f64; 4],
+    /// Each quick state tile.
     pub quick: Vec<(Setting, [f64; 4])>,
+    /// "Settings" heading row.
+    pub settings_header: [f64; 4],
+    /// The rounded box holding the Settings rows.
+    pub links_box: [f64; 4],
+    /// One row per `LINKS` entry.
+    pub links: [[f64; 4]; LINKS.len()],
     pub footer: [f64; 4],
+    /// The footer's icon-only gear button (bottom left): Windows Settings home.
     pub all_settings: [f64; 4],
     pub content_bottom: f64,
 }
@@ -429,7 +452,9 @@ impl ConfigLayout {
             let x = viewport[0] + i as f64 * (tile_w + GAP);
             [x, slots_top, x + tile_w, slots_top + TRAY_TILE_H]
         });
-        let quick_top = slots_top + TRAY_TILE_H + 18.;
+        let row = |top: f64| [viewport[0], top, viewport[2], top + HEADER_H];
+        let controls_header = row(slots_top + TRAY_TILE_H + SECTION_GAP);
+        let quick_top = controls_header[3] + HEADING_GAP;
         let quick_w = (inner - (QUICK_COLUMNS - 1) as f64 * GAP) / QUICK_COLUMNS as f64;
         let quick: Vec<_> = quick
             .iter()
@@ -437,19 +462,42 @@ impl ConfigLayout {
             .map(|(i, &s)| {
                 let (col, row) = ((i % QUICK_COLUMNS) as f64, (i / QUICK_COLUMNS) as f64);
                 let x = viewport[0] + col * (quick_w + GAP);
-                let y = quick_top + row * (PILL_H + QUICK_LABEL + ROW_GAP);
-                (s, [x, y, x + quick_w, y + PILL_H + QUICK_LABEL])
+                let y = quick_top + row * (QUICK_TILE_H + GAP);
+                (s, [x, y, x + quick_w, y + QUICK_TILE_H])
             })
             .collect();
-        let content_bottom = quick.last().map_or(slots_top + TRAY_TILE_H, |q| q.1[3]);
-        let all_settings = [r - PAD - 132., footer[1] + 10., r - PAD, footer[3] - 10.];
+        let quick_bottom = quick.last().map_or(quick_top, |q| q.1[3]);
+        let settings_header = row(quick_bottom + SECTION_GAP);
+        let box_top = settings_header[3] + HEADING_GAP;
+        let links = std::array::from_fn(|i| {
+            let y = box_top + LINK_PAD + i as f64 * LINK_H;
+            [
+                viewport[0] + LINK_PAD,
+                y,
+                viewport[2] - LINK_PAD,
+                y + LINK_H,
+            ]
+        });
+        let links_box = [
+            viewport[0],
+            box_top,
+            viewport[2],
+            box_top + 2. * LINK_PAD + LINKS.len() as f64 * LINK_H,
+        ];
+        let content_bottom = links_box[3];
+        let gear_top = footer[1] + (FOOTER_H - GEAR) / 2.;
+        let all_settings = [l + PAD, gear_top, l + PAD + GEAR, gear_top + GEAR];
         Self {
             panel,
             tabs,
             viewport,
             header,
             slots,
+            controls_header,
             quick,
+            settings_header,
+            links_box,
+            links,
             footer,
             all_settings,
             content_bottom,
@@ -736,6 +784,9 @@ pub enum Item {
     Tab(Tab),
     Slot(usize),
     Quick(Setting),
+    /// A Settings list row (index into `LINKS`).
+    Link(usize),
+    /// The footer gear: Windows Settings home.
     AllSettings,
 }
 /// What a click asks the app to do.
@@ -798,6 +849,13 @@ impl Value {
         }
     }
 }
+/// A Settings list row as drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LinkView {
+    pub setting: Setting,
+    pub rect: [f32; 4],
+    pub hover: f32,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct TileView {
     pub setting: Setting,
@@ -827,6 +885,10 @@ pub struct DrawerView {
     pub slots: Vec<TileView>,
     /// Quick tiles intersecting the viewport, offset by scroll.
     pub quick: Vec<TileView>,
+    pub controls_header: [f32; 4],
+    pub settings_header: [f32; 4],
+    pub links_box: [f32; 4],
+    pub links: Vec<LinkView>,
     pub footer: [f32; 4],
     pub all_settings: [f32; 4],
     pub all_settings_hover: f32,
@@ -901,6 +963,7 @@ pub struct Drawer {
     pub drag: Option<TileDrag>,
     pub tiles: [TileAnim; 9],
     pub all_settings_hover: crate::ui_motion::Ease,
+    pub link_hover: [crate::ui_motion::Ease; LINKS.len()],
 }
 impl Default for Drawer {
     fn default() -> Self {
@@ -916,6 +979,7 @@ impl Default for Drawer {
             drag: None,
             tiles: [TileAnim::default(); 9],
             all_settings_hover: crate::ui_motion::Ease::new(0., FADE_SECONDS),
+            link_hover: [crate::ui_motion::Ease::new(0., FADE_SECONDS); LINKS.len()],
         }
     }
 }
@@ -955,6 +1019,7 @@ impl Drawer {
         self.growth.active()
             || self.tab_slide.active()
             || self.all_settings_hover.active()
+            || self.link_hover.iter().any(crate::ui_motion::Ease::active)
             || self.tiles.iter().any(TileAnim::active)
     }
     /// Animate from the current openness to open/closed.
@@ -994,6 +1059,14 @@ impl Drawer {
                 0.
             });
         self.all_settings_hover.advance(dt);
+        for (i, e) in self.link_hover.iter_mut().enumerate() {
+            e.target(if self.hovered == Some(Item::Link(i)) {
+                1.
+            } else {
+                0.
+            });
+            e.advance(dt);
+        }
         let hovered = self.hovered;
         let drag = self.drag;
         let shows = |item: Option<Item>| item.and_then(|i| Self::item_setting(i, slots));
@@ -1047,6 +1120,9 @@ impl Drawer {
         if let Some(i) = layout.slots.iter().position(|&r| inside(r, y)) {
             return Some(Item::Slot(i));
         }
+        if let Some(i) = layout.links.iter().position(|&r| inside(r, y)) {
+            return Some(Item::Link(i));
+        }
         layout
             .quick
             .iter()
@@ -1067,6 +1143,9 @@ impl Drawer {
                 Action::None
             }
             Item::AllSettings => Action::OpenSettings(Setting::AllSettings.settings_uri()),
+            Item::Link(i) => LINKS
+                .get(i)
+                .map_or(Action::None, |s| Action::OpenSettings(s.settings_uri())),
             Item::Slot(i) => slots.0.get(i).map_or(Action::None, |&s| tile_action(s)),
             Item::Quick(s) => tile_action(s),
         }
@@ -1262,6 +1341,21 @@ impl Drawer {
                 .iter()
                 .filter(|(s, r)| visible(r) || drag.is_some_and(|d| d.setting == *s))
                 .map(|(setting, r)| tile(*setting, *r, Item::Quick(*setting)))
+                .collect(),
+            controls_header: px(layout.controls_header, self.scroll),
+            settings_header: px(layout.settings_header, self.scroll),
+            links_box: px(layout.links_box, self.scroll),
+            links: layout
+                .links
+                .iter()
+                .zip(LINKS)
+                .zip(self.link_hover)
+                .filter(|((r, _), _)| visible(r))
+                .map(|((r, setting), hover)| LinkView {
+                    setting,
+                    rect: px(*r, self.scroll),
+                    hover: hover.value,
+                })
                 .collect(),
             footer: px(layout.footer, 0.),
             all_settings: px(layout.all_settings, 0.),
@@ -1545,7 +1639,35 @@ mod tests {
                 );
                 let mut items: Vec<[f64; 4]> = vec![layout.header];
                 items.extend(layout.slots);
+                items.push(layout.controls_header);
                 items.extend(layout.quick.iter().map(|q| q.1));
+                items.push(layout.settings_header);
+                items.extend(layout.links);
+                // The rows' background box is not clickable: fit only.
+                assert!(inside_x(layout.links_box), "{w}x{h} box clip");
+                // Sections stack in order, never overlapping.
+                let last_quick = layout.quick.last().unwrap().1;
+                assert!(layout.slots[0][3] <= layout.controls_header[1]);
+                assert!(layout.controls_header[3] <= layout.quick[0].1[1]);
+                assert!(last_quick[3] <= layout.settings_header[1]);
+                assert!(layout.settings_header[3] <= layout.links_box[1]);
+                for pair in layout.links.windows(2) {
+                    assert!(pair[0][3] <= pair[1][1], "row overlap {w}x{h}");
+                }
+                for r in layout.links {
+                    assert!(r[0] >= layout.links_box[0] && r[2] <= layout.links_box[2]);
+                    assert!(r[1] >= layout.links_box[1] && r[3] <= layout.links_box[3]);
+                }
+                assert_eq!(layout.content_bottom, layout.links_box[3]);
+                // The gear: footer, bottom left, square.
+                let g = layout.all_settings;
+                assert!(g[1] >= layout.footer[1] && g[3] <= layout.footer[3]);
+                assert!(
+                    (g[0] - (p[0] + PAD)).abs() < 1e-9,
+                    "gear at the left {w}x{h}"
+                );
+                assert!(g[2] < (p[0] + p[2]) / 2.);
+                assert_eq!(g[2] - g[0], g[3] - g[1]);
                 for pair in layout.slots.windows(2) {
                     assert!(pair[0][2] <= pair[1][0], "slot overlap {w}x{h}");
                 }
@@ -1577,6 +1699,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn settings_rows_and_gear_open_settings_and_never_drag() {
+        let (w, h) = (1600., 900.);
+        let mut d = Drawer::default();
+        d.settle(true);
+        d.advance(1.);
+        let mut slots = Slots::default();
+        let layout = d.layout(w, h, &quick_tiles(&slots));
+        let mid = |r: [f64; 4]| [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.];
+        let uris = [
+            "ms-settings:display",
+            "ms-settings:personalization-background",
+            "ms-settings:windowsupdate",
+            "ms-settings:",
+        ];
+        for (i, uri) in uris.into_iter().enumerate() {
+            let r = layout.links[i];
+            d.scroll = layout.reveal(0., r);
+            let p = mid(r);
+            let item = d.hit(&layout, p[0], p[1] - d.scroll).unwrap();
+            assert_eq!(item, Item::Link(i));
+            assert_eq!(d.activate(item, &mut slots), Action::OpenSettings(uri));
+            assert!(!d.begin_drag(item, &slots, &layout, p));
+        }
+        d.scroll = 0.;
+        let g = mid(layout.all_settings);
+        assert_eq!(d.hit(&layout, g[0], g[1]), Some(Item::AllSettings));
+        assert_eq!(
+            d.activate(Item::AllSettings, &mut slots),
+            Action::OpenSettings("ms-settings:")
+        );
+        assert!(!d.begin_drag(Item::AllSettings, &slots, &layout, g));
+        assert_eq!(slots, Slots::default(), "no clicks changed the tray");
+        // Row hover eases in and settles.
+        d.hovered = Some(Item::Link(2));
+        assert!(d.advance(0.05));
+        assert!(d.link_hover[2].value > 0. && d.link_hover[2].value < 1.);
+        while d.advance(1. / 60.) {}
+        assert_eq!(d.link_hover.map(|e| e.value), [0., 0., 1., 0.]);
+    }
     #[test]
     fn nine_choices_tiles_and_edit_mode_swaps() {
         for c in PANEL_CHOICES {

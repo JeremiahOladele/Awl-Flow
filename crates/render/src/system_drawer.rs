@@ -47,6 +47,7 @@ pub fn glyph(s: Setting) -> u16 {
     }
 }
 const BELL_OFF: u16 = 0xEA8F;
+const CHEVRON: u16 = 0xE76C;
 
 #[derive(Clone, Copy)]
 pub(super) enum Align {
@@ -277,14 +278,11 @@ impl Renderer {
                 )?;
                 return Ok(());
             }
-            // One tile, tray (`big`) or quick, drawn from its eased state.
+            let chevron = String::from_utf16_lossy(&[CHEVRON]);
+            // One tile, tray (`big`) or quick state tile, from its eased state.
             let draw_tile = |tile: &TileView, big: bool| -> Result<()> {
                 let r = tile.rect;
-                let (body, radius) = if big {
-                    (r, 16. * s)
-                } else {
-                    ([r[0], r[1], r[2], r[1] + 52. * s], 14. * s)
-                };
+                let (body, radius) = if big { (r, 16. * s) } else { (r, 14. * s) };
                 if tile.dragging {
                     let lift = [
                         body[0] + 2. * s,
@@ -324,11 +322,20 @@ impl Renderer {
                     })?;
                     ([cx - 20. * s, top, cx + 20. * s, top + 40. * s], 16. * s)
                 } else {
+                    // The whole state tile turns accent when on.
                     faded(&accent, lit, &|b| {
                         self.d2d.FillRoundedRectangle(&rounded(body, radius), b);
                         Ok(())
                     })?;
-                    (body, 16. * s)
+                    (
+                        [
+                            r[0] + 10. * s,
+                            r[1] + 9. * s,
+                            r[0] + 34. * s,
+                            r[1] + 33. * s,
+                        ],
+                        16. * s,
+                    )
                 };
                 faded(&soft, 1. - lit, &|b| {
                     self.setting_glyph(tile.setting, glyph_box, glyph_size, b)
@@ -367,44 +374,167 @@ impl Renderer {
                         false,
                     )?;
                 } else {
-                    self.drawer_text(
-                        tile.setting.label(),
-                        [r[0], body[3] + 5. * s, r[2], r[3]],
-                        12. * s,
-                        false,
-                        Align::Center,
-                        &soft,
-                        false,
-                    )?;
+                    let opens = matches!(
+                        tile.value,
+                        Value::OpenSettings | Value::Toggle { fallback: true, .. }
+                    );
+                    let label = [
+                        r[0] + 12. * s,
+                        r[1] + 38. * s,
+                        r[2] - 10. * s,
+                        r[1] + 56. * s,
+                    ];
+                    let state = [
+                        r[0] + 12. * s,
+                        r[1] + 55. * s,
+                        r[2] - 10. * s,
+                        r[1] + 71. * s,
+                    ];
+                    let caption = tile.value.caption(tile.setting);
+                    for (b, a) in [(&ink, 1. - lit), (&on_accent, lit)] {
+                        faded(b, a, &|b| {
+                            self.drawer_text(
+                                tile.setting.label(),
+                                label,
+                                12.5 * s,
+                                true,
+                                Align::Leading,
+                                b,
+                                false,
+                            )
+                        })?;
+                    }
+                    for (b, a) in [(&muted, 1. - lit), (&on_accent, lit * 0.75)] {
+                        faded(b, a, &|b| {
+                            self.drawer_text(
+                                &caption,
+                                state,
+                                11.5 * s,
+                                false,
+                                Align::Leading,
+                                b,
+                                false,
+                            )
+                        })?;
+                    }
+                    if opens {
+                        faded(&muted, 1. - lit, &|b| {
+                            self.drawer_text(
+                                &chevron,
+                                [r[2] - 30. * s, r[1] + 9. * s, r[2] - 8. * s, r[1] + 33. * s],
+                                11. * s,
+                                false,
+                                Align::Center,
+                                b,
+                                true,
+                            )
+                        })?;
+                    }
                 }
                 Ok(())
             };
-            self.d2d
-                .PushAxisAlignedClip(&rounded(vp, 0.).rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-            let result = (|| -> Result<()> {
-                let h = view.header;
+            // A heading with a muted note after it and an optional trailing hint.
+            let heading = |h: [f32; 4], title: &str, note: &str, hint: &str| -> Result<()> {
+                let title_w = (title.chars().count() as f32 * 7.6 + 8.) * s;
                 self.drawer_text(
-                    "Tray",
-                    [h[0], h[1], h[0] + 60. * s, h[3]],
+                    title,
+                    [h[0], h[1], h[0] + title_w, h[3]],
                     13. * s,
                     true,
                     Align::Leading,
                     &ink,
                     false,
                 )?;
+                let split = if hint.is_empty() {
+                    h[2]
+                } else {
+                    h[2] - 130. * s
+                };
                 self.drawer_text(
+                    note,
+                    [h[0] + title_w, h[1], split, h[3]],
+                    11.5 * s,
+                    false,
+                    Align::Leading,
+                    &muted,
+                    false,
+                )?;
+                if !hint.is_empty() {
+                    self.drawer_text(
+                        hint,
+                        [split, h[1], h[2], h[3]],
+                        11.5 * s,
+                        false,
+                        Align::Trailing,
+                        &muted,
+                        false,
+                    )?;
+                }
+                Ok(())
+            };
+            let well = self.d2d.CreateSolidColorBrush(
+                &D2D1_COLOR_F {
+                    r: 0.,
+                    g: 0.,
+                    b: 0.,
+                    a: 0.22,
+                },
+                None,
+            )?;
+            self.d2d
+                .PushAxisAlignedClip(&rounded(vp, 0.).rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            let result = (|| -> Result<()> {
+                heading(
+                    view.header,
+                    "Tray",
+                    "Shown in the sidebar",
                     if view.dragging {
                         "Drop on a tile to swap"
                     } else {
                         "Drag tiles to swap"
                     },
-                    [h[0] + 60. * s, h[1], h[2], h[3]],
-                    11.5 * s,
-                    false,
-                    Align::Trailing,
-                    &muted,
-                    false,
                 )?;
+                heading(
+                    view.controls_header,
+                    "Controls",
+                    "\u{203A} opens Windows Settings",
+                    "",
+                )?;
+                heading(view.settings_header, "Settings", "", "")?;
+                self.d2d
+                    .FillRoundedRectangle(&rounded(view.links_box, 14. * s), &well);
+                for link in &view.links {
+                    let r = link.rect;
+                    faded(&hover, link.hover, &|b| {
+                        self.d2d.FillRoundedRectangle(&rounded(r, 10. * s), b);
+                        Ok(())
+                    })?;
+                    let all = link.setting == Setting::AllSettings;
+                    self.setting_glyph(
+                        link.setting,
+                        [r[0] + 8. * s, r[1], r[0] + 32. * s, r[3]],
+                        15. * s,
+                        if all { &accent } else { &soft },
+                    )?;
+                    self.drawer_text(
+                        link.setting.label(),
+                        [r[0] + 42. * s, r[1], r[2] - 30. * s, r[3]],
+                        13. * s,
+                        all,
+                        Align::Leading,
+                        if all { &accent } else { &ink },
+                        false,
+                    )?;
+                    self.drawer_text(
+                        &chevron,
+                        [r[2] - 28. * s, r[1], r[2] - 8. * s, r[3]],
+                        11. * s,
+                        false,
+                        Align::Center,
+                        &muted,
+                        true,
+                    )?;
+                }
                 for tile in view.slots.iter().filter(|t| !t.dragging) {
                     draw_tile(tile, true)?;
                 }
@@ -439,26 +569,15 @@ impl Renderer {
                 },
                 &edge,
             );
+            // Icon-only gear, bottom left: Windows Settings home.
             let a = view.all_settings;
+            self.d2d
+                .FillRoundedRectangle(&rounded(a, 10. * s), &surface);
             faded(&hover, view.all_settings_hover, &|b| {
                 self.d2d.FillRoundedRectangle(&rounded(a, 10. * s), b);
                 Ok(())
             })?;
-            self.setting_glyph(
-                Setting::AllSettings,
-                [a[0] + 8. * s, a[1], a[0] + 30. * s, a[3]],
-                14. * s,
-                &soft,
-            )?;
-            self.drawer_text(
-                "All settings",
-                [a[0] + 34. * s, a[1], a[2] - 8. * s, a[3]],
-                12.5 * s,
-                false,
-                Align::Leading,
-                &soft,
-                false,
-            )?;
+            self.setting_glyph(Setting::AllSettings, a, 16. * s, &soft)?;
         }
         Ok(())
     }

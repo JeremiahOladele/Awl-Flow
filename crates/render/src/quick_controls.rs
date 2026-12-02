@@ -201,6 +201,43 @@ impl Renderer {
                         );
                     }
                 }
+                if let (Some(v), true) = (view.values[lane], view.label_alpha > 0.) {
+                    let format = self.text_factory.CreateTextFormat(
+                        w!("Segoe UI"),
+                        None,
+                        DWRITE_FONT_WEIGHT_NORMAL,
+                        DWRITE_FONT_STYLE_NORMAL,
+                        DWRITE_FONT_STRETCH_NORMAL,
+                        11. * s,
+                        w!("en-US"),
+                    )?;
+                    format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+                    format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+                    let label = self.d2d.CreateSolidColorBrush(
+                        &D2D1_COLOR_F {
+                            r: 0.6,
+                            g: 0.64,
+                            b: 0.66,
+                            a: view.label_alpha,
+                        },
+                        None,
+                    )?;
+                    let text: Vec<u16> = format!("{v}%").encode_utf16().collect();
+                    let l = view.labels[lane];
+                    self.d2d.DrawText(
+                        &text,
+                        &format,
+                        &D2D_RECT_F {
+                            left: l[0],
+                            top: l[1],
+                            right: l[2],
+                            bottom: l[3],
+                        },
+                        &label,
+                        D2D1_DRAW_TEXT_OPTIONS_NONE,
+                        DWRITE_MEASURING_MODE_NATURAL,
+                    );
+                }
                 if view.values[lane].is_none() {
                     self.d2d.DrawLine(
                         Vector2 {

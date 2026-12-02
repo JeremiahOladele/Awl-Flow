@@ -201,3 +201,51 @@ A bug found during the build was fixed: the ring-reveal redraw flag had been set
 Not tested: a real hotspot or cellular toggle (owner-run; Windows may refuse tethering for an unpackaged app, in which case the tile shows "Open settings"). On this PC Cellular has no hardware, so its tile falls back to Settings.
 
 Release: target/panel-live-build/release/Awl-Rust-Dev.exe, SHA-256 B52BBC6DB987D2DDF08BBF4328023989CD4B6D3E489B0B6E8ABD064B033BD6CC.
+
+## Drawer redesign: the in-between mock-up plus a settings gear — owner request 2026-12-02, gates frozen before code
+
+The owner approved the "In-between" artboard on the Awl System Panel canvas and asked to add a gear button at the bottom left that opens Windows Settings.
+
+Changes:
+- Headings: "Tray · Shown in the sidebar" with the drag hint; "Controls" with "› opens Windows Settings".
+- Quick tiles become state tiles: icon top-left, label, then a state line (On, Off, Settings…). The whole tile turns accent when on. Tiles that only open Windows Settings get a small arrow top-right.
+- A "Settings" list below: Displays, Personalization, Windows Update, All settings. Each row opens its Windows Settings page.
+- The footer's right-hand "All settings" button is replaced by an icon-only gear button at the bottom left, which opens Windows Settings home (`ms-settings:`).
+- The attached volume/brightness strip shows each bar's percentage under it. The slim strip on its own, without the drawer, is unchanged.
+- Same nine choices, the same drag-to-swap and the same radios. No new dependency, and the drawer and strip sizes are unchanged.
+
+Gates (all must PASS):
+1. Layout, for every size in the existing layout matrix:
+   - Headings, state tiles, Settings rows and the gear stay inside the inner panel horizontally and never overlap.
+   - Every scrolled item is reachable by scrolling.
+   - The gear sits in the footer at its left edge.
+2. Clicks, on the fake backend:
+   - Each Settings row opens exactly its page.
+   - The gear opens `ms-settings:`.
+   - Rows and the gear never start a drag.
+   - Tile actions and the drag-to-swap tests are unchanged.
+3. Strip: attached to the drawer, each bar has a percentage label below it, inside the strip. The slim strip's geometry and its existing tests are unchanged.
+4. Unchanged:
+   - Drawer native (exact input covers every new rectangle; stable surfaces; idle): 2/2.
+   - Workspace and fmt.
+   - Feature-off CPU 8/8 and GPU 8/8 identity.
+   - Exported drawer frames are reviewed by eye.
+   - Fresh offline release.
+
+### Drawer redesign result: 2026-12-02, all gates PASS
+
+1. Layout matrix: the core test passes. Headings, state tiles, Settings rows and the gear fit inside the panel and stack without overlap. Every tile and row is reachable by scrolling. The gear sits square at the footer's left edge.
+   - One check was scoped: the Settings rows' background box is not clickable. On the 640×300 screen it is taller than the viewport, so it is checked for horizontal fit only, while each row inside it is checked for reachability.
+2. Clicks:
+   - Core and app-input tests: each row opens exactly its page (`ms-settings:display`, `ms-settings:personalization-background`, `ms-settings:windowsupdate`, `ms-settings:`). The gear opens `ms-settings:`. Rows and the gear never start a drag, and a release off the row does nothing.
+   - The existing drag-to-swap and tile-action tests pass. The short-screen scroll test now expects the last Settings row at the bottom of the scroll (it used to expect the last tile there), and still checks that the last tile can be scrolled to.
+3. Strip: each bar's percentage label sits under it, inside the strip and clear of the next bar. The knob still reaches 0 and 100. The room for the label eases in over the drawer's first 40 DIP. The slim strip's geometry on its own is unchanged, and its tests pass.
+4. Unchanged gates:
+   - Drawer native 2/2: 88 cases; exact input covers the new rows and labels; 4 stable surfaces; 0 rebuilds; closed idle 0/0.
+   - Workspace: 263 passed, 0 failed, 101 ignored; fmt is clean.
+   - Feature-off identity: CPU 8/8, GPU 8/8 and pre-blur CPU 8/8.
+   - Exported frames reviewed: the System tab and mid-drag at 1600×900.
+
+Not tested: the real look over frost and real Settings pages opening (owner-run; tests record the URI only and never launch it).
+
+Release: target/drawer-redesign-release/release/Awl-Rust-Dev.exe, SHA-256 268984783B6487B03126173F60988E64EC78686C888E35061D34D83D79C6A0B1.

@@ -1,3 +1,28 @@
+# Current checkpoint: drawer redesign (in-between mock-up + settings gear) — 2026-12-02
+
+Branch `main`. Last completed step: the drawer redesign is implemented, all frozen gates pass (RIGHT_SYSTEM_PANEL.md "Drawer redesign result"), and it is committed. Next step: owner look check. No further slice is authorized.
+
+The drawer:
+- Tray heading with the drag hint.
+- "Controls" state tiles, with an arrow on tiles that only open Windows Settings.
+- A Settings list: Displays, Personalization, Windows Update, All settings.
+- A gear at the bottom left that opens Windows Settings home.
+- Percentages under the attached volume/brightness bars.
+
+Open owner-run checks:
+1. The look over the frosted border.
+2. Each Settings row and the gear open the right page.
+3. Drag-to-swap still works.
+
+Release: target/drawer-redesign-release/release/Awl-Rust-Dev.exe, SHA-256 268984783B6487B03126173F60988E64EC78686C888E35061D34D83D79C6A0B1.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\drawer-redesign-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/drawer-redesign-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: frosted sections + screen-snapshot frost — 2026-12-02
 
 Branch `main`. Last completed step: the slice is implemented, all frozen gates pass (WALLPAPER_BLUR_PROTOTYPE.md "Frosted sections and screen-snapshot frost result"), and it is committed. Next step: owner look acceptance. No further slice is authorized.

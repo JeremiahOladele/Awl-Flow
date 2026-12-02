@@ -14,7 +14,15 @@ pub struct View {
     pub held: Option<usize>,
     pub scale: f32,
     pub emphasis: [f32; 2],
+    /// Percentage label under each track while attached to the drawer, and
+    /// its opacity (eases in over the drawer's first `LABEL_EASE` DIP).
+    pub labels: [[f32; 4]; 2],
+    pub label_alpha: f32,
 }
+/// Height reserved under each track for its percentage when attached.
+pub const LABEL_H: f32 = 16.;
+/// Drawer depth (DIP) over which the labels make room and fade in.
+pub const LABEL_EASE: f32 = 40.;
 pub struct Panel {
     /// Current drawer depth in DIP: the strip rides on the drawer's left edge
     /// and stays open while the drawer is visible (slice 3). 0 = no drawer.
@@ -130,13 +138,27 @@ impl Panel {
         let height = 320f32.min(h - 16.);
         let top = (h - height) / 2.;
         let x = w - self.offset - WIDTH * self.growth.value + WIDTH / 2.;
-        let lane = (height - 44.) / 2.;
+        // Alone, the slim strip keeps its full tracks; attached to the drawer,
+        // each track gives up LABEL_H for its percentage (owner, 2026-12-02).
+        let attached = (self.offset / LABEL_EASE).clamp(0., 1.);
+        let label = LABEL_H * attached;
+        let lane = (height - 44. - 2. * label) / 2.;
+        let track_top = |i: usize| top + 14. + i as f32 * (lane + 16. + label);
         let tracks = std::array::from_fn(|i| {
             [
                 (x - 13.) * scale,
-                (top + 14. + i as f32 * (lane + 16.)) * scale,
+                track_top(i) * scale,
                 (x + 13.) * scale,
-                (top + 14. + i as f32 * (lane + 16.) + lane) * scale,
+                (track_top(i) + lane) * scale,
+            ]
+        });
+        let labels = std::array::from_fn(|i| {
+            let y = track_top(i) + lane;
+            [
+                (x - 22.) * scale,
+                (y + 1.) * scale,
+                (x + 22.) * scale,
+                (y + 1. + LABEL_H) * scale,
             ]
         });
         Some(View {
@@ -151,6 +173,8 @@ impl Panel {
             held: self.held,
             scale,
             emphasis: self.emphasis.map(|v| v.value),
+            labels,
+            label_alpha: attached,
         })
     }
 }
@@ -219,6 +243,44 @@ mod tests {
         for y in [139., 461.] {
             assert!(!Panel::default().observe(799., y, 800., 600., true));
         }
+    }
+    #[test]
+    fn attached_strip_labels_each_track_and_alone_is_unchanged() {
+        let mut p = Panel::default();
+        p.values = [Some(55), Some(70)];
+        p.growth.value = 1.;
+        let alone = p.view(1600., 900., 1.).unwrap();
+        assert_eq!(alone.label_alpha, 0.);
+        // Alone: the original full-length tracks.
+        let height = 320f32;
+        let top = (900. - height) / 2.;
+        let lane = (height - 44.) / 2.;
+        assert_eq!(alone.tracks[0][1], top + 14.);
+        assert_eq!(alone.tracks[0][3], top + 14. + lane);
+        assert_eq!(alone.tracks[1][3], top + 14. + 2. * lane + 16.);
+        for scale in [1., 1.5, 2.] {
+            p.offset = 438.;
+            let v = p.view(1600., 900., scale).unwrap();
+            assert_eq!(v.label_alpha, 1.);
+            for lane in 0..2 {
+                let (t, l) = (v.tracks[lane], v.labels[lane]);
+                // Under its track, centred, inside the strip.
+                assert!(l[1] >= t[3] && l[3] - l[1] >= 14. * scale);
+                assert!(((l[0] + l[2]) - (t[0] + t[2])).abs() < 1e-3);
+                assert!(l[0] >= v.bounds[0] && l[2] <= v.bounds[2]);
+                assert!(l[3] <= v.bounds[3]);
+                // The knob still reaches both ends and maps values the same way.
+                assert_eq!(v.value_at(lane, -1e5), 100);
+                assert_eq!(v.value_at(lane, 1e5), 0);
+            }
+            assert!(
+                v.labels[0][3] <= v.tracks[1][1],
+                "label clear of the next track"
+            );
+        }
+        // The room eases in with the drawer instead of jumping.
+        p.offset = LABEL_EASE / 2.;
+        assert_eq!(p.view(1600., 900., 1.).unwrap().label_alpha, 0.5);
     }
     #[test]
     fn knob_hover_drag_and_leave_settle() {

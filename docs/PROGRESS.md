@@ -1568,3 +1568,11 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - The frost source is now a one-shot screen snapshot, with Awl excluded from capture. It is retaken only on window changes (open, close, move, minimize, focus) or a wallpaper change, debounced by 300 ms, and never while the border is hidden. `source = "wallpaper"` in config/awl.toml switches back.
 - All frozen gates pass (WALLPAPER_BLUR_PROTOTYPE.md). Owner look acceptance is open.
 - Release SHA-256 7A8A17529AF6BB7F0226C00190B2EF99C238F782C6EF07E55BC60BC5D7E1D442.
+
+## Drawer redesign (in-between mock-up + settings gear) — 2026-12-02
+
+- The drawer now follows the owner-approved in-between mock-up: section headings, quick state tiles with an arrow on Settings-only tiles, and a Settings list (Displays, Personalization, Windows Update, All settings).
+- A gear button at the bottom left opens Windows Settings.
+- The attached strip shows percentages.
+- All frozen gates pass (RIGHT_SYSTEM_PANEL.md). Owner look check is open.
+- Release SHA-256 268984783B6487B03126173F60988E64EC78686C888E35061D34D83D79C6A0B1.

@@ -275,11 +275,11 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                 let mut strip = awl_core::quick_controls::Panel::default();
                 strip.growth.value = 1.;
                 strip.offset = awl_core::quick_controls::drawer_depth(1., fw) as f32;
-                let tracks: Vec<[f64; 4]> = strip
-                    .view(fw as f32, fh as f32, 1.)
-                    .unwrap()
+                let strip_view = strip.view(fw as f32, fh as f32, 1.).unwrap();
+                let tracks: Vec<[f64; 4]> = strip_view
                     .tracks
                     .iter()
+                    .chain(strip_view.labels.iter())
                     .map(|t| t.map(f64::from))
                     .collect();
                 for r in layout
@@ -288,6 +288,7 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                     .chain(layout.slots.iter())
                     .chain(layout.quick.iter().map(|q| &q.1))
                     .chain([&layout.all_settings])
+                    .chain(layout.links.iter())
                     .chain(tracks.iter())
                     .filter(|r| r[3] <= layout.footer[3])
                 {

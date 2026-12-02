@@ -1801,3 +1801,9 @@ Reason: owner asked to display actual notifications, from a reference design.
 - Change events (`NotificationChanged`) trigger one reload at a time, never polling. If the subscription fails, the list reloads when the tab opens.
 - The design's floating button clears all notifications. It calls Windows' `ClearNotifications`, so they also leave Windows' notification centre.
 - New features of the existing windows crate: `ApplicationModel` and `Storage_Streams`.
+
+## 2026-12-02: notification removal is animated before Windows is told
+
+Reason: owner asked for a swipe on a single delete and a fall on clear all, and for a per-notification delete button in expanded cards.
+- Windows is called (`RemoveNotification` or `ClearNotifications`) only when the motion ends. Ids removed here are filtered from reloads until Windows stops listing them, so they do not come back mid-way.
+- The fall starts newest first (frozen gate D4). Upper cards push lower cards along instead of overlapping them.

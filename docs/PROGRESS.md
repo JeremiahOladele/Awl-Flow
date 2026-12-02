@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 notification list checkpoint 3: fixed expanded cards ending under the clear button; expanded cards get a per-notification delete button; a deleted notification swipes right and the gap closes; clear all makes the cards fall out of view (pushing each other, no overlap) before Windows is cleared. All gates pass (316 tests; CPU 8/8, GPU unchanged). Release target/notification-motion-release (SHA-256 3C96DCECC78CECB49E1FAE89C5CC657177A7EE30C3DF750FAD6A59166F26E739); owner check open.
+
 2026-12-02 notification access checkpoint 2: the Notifications tab lists real notifications as one card per app (logo, name, time, count badge that expands), with scrolling, change events and clear all; contents stay in memory and are never logged. All gates pass (310 tests; CPU 8/8, GPU unchanged). Release target/notification-list-release (SHA-256 20E68FBC40D31451E3B2EB33BD4CA9BCF22454C471F61A08FAC20BA433797939); owner check open.
 
 2026-12-02 notification access checkpoint 1: sparse package identity (Awl.Rust.Dev, owner-run register/update/unregister scripts), read-only access status, and an explicit Allow access request; the Notifications tab shows the real state. All gates pass (307 tests; CPU 8/8, GPU unchanged from the accepted spring release). Release target/notification-access-release (SHA-256 80BCC8C55FE7918FBAB3828826CECDBC8F8A40CC8FCC107654A23083CF11D311); owner registration and consent open. Checkpoint 2 (the notification list) not started.

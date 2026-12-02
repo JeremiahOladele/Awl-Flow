@@ -2196,6 +2196,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 motion_active |= theme.active();
             }
             motion_active |= holds.iter().any(|h| h.active());
+            {
+                // Notification swipes and the clear-all fall (shared by every
+                // monitor's drawer); active only while something moves.
+                let mut devices = system_drawer::Windows {
+                    hwnd: overlays[0].hwnd.0 as usize,
+                    quick: &quick_workers,
+                    log: &mut *log,
+                };
+                motion_active |= drawer_shared.advance_list(dt, &mut devices);
+            }
             for note in tracker.update(&events, lost)? {
                 let _ = writeln!(log, "{note}");
             }

@@ -91,6 +91,12 @@ pub fn clear() {
         crate::wallpaper::wake(main);
     });
 }
+/// Explicit click only (after its swipe): remove one notification from Windows.
+pub fn remove(id: u32) {
+    worker("Awl notification remove", move || {
+        let _ = UserNotificationListener::Current().and_then(|l| l.RemoveNotification(id));
+    });
+}
 /// Subscribe to change events once; returns whether the subscription holds.
 pub fn watch() -> bool {
     if WATCH_TOKEN.load(Ordering::Acquire) != 0 {

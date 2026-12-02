@@ -347,6 +347,9 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         ("list-one", Tab::Notifications, None, FeedState::Ready),
                         ("list-three", Tab::Notifications, None, FeedState::Ready),
                         ("list-scrolled", Tab::Notifications, None, FeedState::Ready),
+                        ("list-delete", Tab::Notifications, None, FeedState::Ready),
+                        ("list-swipe", Tab::Notifications, None, FeedState::Ready),
+                        ("list-fall", Tab::Notifications, None, FeedState::Ready),
                     ]
                 } else {
                     &[("plain", Tab::Configuration, None, FeedState::NotEnabled)]
@@ -484,7 +487,7 @@ fn synthetic_list(
                 40,
             ),
         ],
-        "list-three" | "list-scrolled" => {
+        "list-three" | "list-scrolled" | "list-delete" | "list-swipe" | "list-fall" => {
             let mut v = vec![
                 note(
                     1,
@@ -541,12 +544,23 @@ fn synthetic_list(
     feed.set_access(sp::NotificationAccess::Allowed);
     feed.replace(entries);
     let groups = feed.groups();
-    let expanded = |app: &str| name == "list-three" && app == "Demo Mail";
-    let spec: Vec<(usize, bool)> = groups
+    // Checkpoint 3 (gate D6): delete buttons, a mid-swipe and a mid-fall frame.
+    let expanded = |app: &str| {
+        matches!(name, "list-three" | "list-delete" | "list-swipe") && app == "Demo Mail"
+    };
+    let spec: Vec<list::GroupSpec> = groups
         .iter()
-        .map(|g| (g.entries.len(), expanded(g.app)))
+        .map(|g| list::GroupSpec {
+            leave: g
+                .entries
+                .iter()
+                .map(|e| (name == "list-swipe" && e.id == 3).then_some(0.13))
+                .collect(),
+            expanded: expanded(g.app),
+        })
         .collect();
     let layout = list::layout(viewport, &spec);
+    let fall = (name == "list-fall").then_some(0.3);
     let scroll = if name == "list-scrolled" {
         layout.max_scroll()
     } else {
@@ -575,7 +589,7 @@ fn synthetic_list(
     };
     (!groups.is_empty()).then(|| {
         list::view(
-            &layout, &groups, expanded, logo, 10_000, scale, scroll, None,
+            &layout, &groups, expanded, logo, 10_000, scale, scroll, None, fall,
         )
     })
 }

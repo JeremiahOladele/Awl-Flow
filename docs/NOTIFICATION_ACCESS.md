@@ -156,3 +156,76 @@ Departure from the design text: app logos are cached for the whole process, not 
 Not tested automatically: reading real notifications, change events reaching this process, real logos, and clear all against Windows. All owner-run.
 
 Release: target/notification-list-release/release/Awl-Rust-Dev.exe, SHA-256 20E68FBC40D31451E3B2EB33BD4CA9BCF22454C471F61A08FAC20BA433797939.
+
+# Checkpoint 3: delete one, swipe and fall motion, clear-button overlap — 2026-12-02
+
+Owner:
+- "clicking the arrows to expand each card … can make it overshoot and end up clipping with … the clear all notification buttons."
+- "when you expand each card, it has a smaller delete button in it to remove that notification, that one alone."
+- "clearing notifications don't just disappear, have a swipe away, … to the side if it's a single one. If it is all, … it falls out of view."
+
+## Design
+
+Overlap fix (a bug):
+- Cause: the scroll limit was 0 whenever the cards fit in the viewport, even if the last card's bottom sat under the floating clear button.
+- Fix: whenever the button shows, the list can scroll until its last card ends `CLEAR_INSET` above the button.
+
+Delete one:
+- Each entry line in an expanded card gets a small round delete button (20×20, Fluent "Cancel" glyph, 9 px) at the right end of its title line. The title is cut before it.
+- Collapsed cards have no delete buttons.
+- A click removes only that notification: from Awl after the swipe, and from Windows (`RemoveNotification(id)`) when the swipe ends.
+
+Swipe (single delete):
+- Phase 1: the line slides right by the viewport width and fades out (ease-in cubic, 0.20 s).
+- Phase 2: its height collapses to 0 (ease-out cubic, 0.14 s), so the lines below close up.
+- If it is the card's last entry, the whole card slides and then collapses, including the gap below it.
+
+Fall (clear all):
+- Every card falls with gravity (offset = 1.8 × viewport height × u², u = time since its start / 0.5 s) and fades out over its first 0.35 s.
+- Cards start 0.04 s apart, newest first, with the total stagger capped at 0.2 s. The clear button fades with them.
+- When the last card has left the viewport (≤ 0.7 s), the list empties and Windows' `ClearNotifications` runs.
+- List input is ignored while cards fall.
+
+Event-driven: the motion runs only while it is active. It advances once per frame through the shared drawer state; at rest no frames are scheduled. A reload during a motion keeps the motion; the removed entries are filtered out until Windows confirms.
+
+## Acceptance gates (frozen before measuring)
+
+D1. Overlap: for every expansion state of a fixture, at scales 1, 1.25, 1.5 and 2, at max scroll no card rect overlaps the clear button; this includes lists that fit the viewport. Lists without a clear button keep max scroll 0 when they fit.
+D2. Delete hits:
+  - Expanded cards have one delete rect per entry, inside the card, to the right of the title text area and not overlapping the badge.
+  - Collapsed cards have none.
+  - Each delete hit maps to (card, entry).
+  - Badge and clear hits are unchanged.
+D3. Swipe motion (core, pure):
+  - Line offset 0 → viewport width with alpha 1 → 0 over phase 1.
+  - Height factor 1 → 0 over phase 2. Lines below move up monotonically and end exactly where a layout without that entry puts them.
+  - A card's last entry slides and collapses the whole card the same way.
+  - Settles in 0.34 s and is then inactive.
+D4. Fall motion (core, pure):
+  - Card offsets grow monotonically. The stagger order is newest first and capped at 0.2 s.
+  - Every card is outside the viewport when the motion ends (≤ 0.7 s). Alpha is non-increasing.
+D5. App wiring, fake devices:
+  - A delete click starts one swipe; the fake remove is called once, with that id, only after the swipe ends.
+  - Clear all calls the fake clear once, after the fall ends, then the list is empty.
+  - Input during the fall does nothing.
+  - A reload mid-swipe does not resurrect the entry.
+  - At rest the shared advance reports inactive.
+D6. Native preview: synthetic exports of an expanded card with delete buttons, a mid-swipe frame and a mid-fall frame, reviewed by eye. The drawer native test still passes with its idle check.
+D7. Unchanged gates: workspace tests and fmt; app-search native 2/2; identity CPU 8/8 and GPU identical to the accepted spring release; a fresh release.
+
+## Checkpoint 3 result — 2026-12-02
+
+All gates pass.
+- D1: `max_scroll_clears_the_button_for_every_expansion`. All 8 expansion combinations at 4 scales, plus a list that fits the viewport but reaches under the button. This is the overlap fix.
+- D2: `delete_buttons_only_when_expanded_and_hit_exactly`.
+- D3: `swipe_slides_fades_then_closes_the_gap`.
+- D4: `fall_staggers_accelerates_and_leaves_the_viewport`.
+- D5: `delete_swipes_then_removes_and_clear_all_falls_then_clears`, fake devices only. Checkpoint 2's C3 test now waits for the fall before expecting the clear. That is the behaviour the owner asked for; no threshold changed.
+- D6: exports `list-delete`, `list-swipe` and `list-fall` (synthetic), reviewed by eye. Drawer native test: 110 cases, 4 surfaces, 0 rebuilds, idle delta 0/0.
+  - Review finding: in the first fall frame, the top card (which starts first, as frozen in D4) fell into the cards below and drew over them.
+  - Fix, within the frozen gates: a falling card pushes the cards below it along, so the stack falls without overlap. The new test `falling_cards_never_overlap` covers it; the D4 checks are unchanged.
+- D7: workspace 316 passed, 0 failed, 110 ignored; fmt clean; app-search native 2/2. Identity CPU 8/8; GPU output byte-identical to the accepted spring release in 8/8 cases.
+
+Not tested automatically: removing a real notification, and how the motion feels on screen. Both are owner-run.
+
+Release: target/notification-motion-release/release/Awl-Rust-Dev.exe, SHA-256 3C96DCECC78CECB49E1FAE89C5CC657177A7EE30C3DF750FAD6A59166F26E739.

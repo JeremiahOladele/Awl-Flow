@@ -1,31 +1,28 @@
-# Current checkpoint: notification list (checkpoint 2) — 2026-12-02
+# Current checkpoint: notification list motion (checkpoint 3) — 2026-12-02
 
-Branch `main`. Last completed step: the notification list is implemented and all gates pass (NOTIFICATION_ACCESS.md "Checkpoint 2 result"). Committed. Next step: owner check. No further slice is authorized.
+Branch `main`. Last completed step: the overlap fix, per-notification delete, and the swipe and fall motion. All gates pass (NOTIFICATION_ACCESS.md "Checkpoint 3 result"). Committed. Next step: owner check. No further slice is authorized.
 
 Update the identity copy first (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\notification-list-release\release\Awl-Rust-Dev.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\notification-motion-release\release\Awl-Rust-Dev.exe
 ```
-Expected: identity_binary_updated=true.
 
 Open owner-run checks:
-1. Open the drawer and click Notifications: your notifications appear as one card per app, newest first, with logos where Windows provides them.
-2. The badge expands a card (all entries, 2-line bodies) and collapses it again.
-3. A new notification appears without reopening the drawer. If it only appears after clicking the tab, change events are not reaching Awl: send the log (look for "change_events=").
-4. Scroll a long list by dragging up or down.
-5. The bottom-right button clears all notifications, in Awl and in Windows' notification centre.
+1. Expand cards until the list is long: you can scroll every card clear of the bottom-right button.
+2. In an expanded card, the small x on a notification swipes it right, then the gap closes, and it is gone from Windows' notification centre too. If it is the app's last one, the whole card swipes.
+3. Clear all: the cards fall out of view, then the tab shows "No notifications".
 
-Release: target/notification-list-release/release/Awl-Rust-Dev.exe, SHA-256 20E68FBC40D31451E3B2EB33BD4CA9BCF22454C471F61A08FAC20BA433797939.
+Release: target/notification-motion-release/release/Awl-Rust-Dev.exe, SHA-256 3C96DCECC78CECB49E1FAE89C5CC657177A7EE30C3DF750FAD6A59166F26E739.
 
 Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/notification-list-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/notification-motion-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/notification-list-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/notification-motion-owner.log'
 ```
 
 Earlier checkpoints follow.

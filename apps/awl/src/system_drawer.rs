@@ -28,6 +28,8 @@ pub trait Devices {
     fn load_notifications(&mut self);
     /// Explicit click: remove every notification from Windows.
     fn clear_notifications(&mut self);
+    /// Explicit click: remove one notification from Windows.
+    fn remove_notification(&mut self, id: u32);
     /// Subscribe to change events; returns whether it holds.
     fn watch_notifications(&mut self) -> bool;
 }
@@ -49,6 +51,12 @@ pub struct Shared {
     loading: bool,
     reload: bool,
     watching: bool,
+    /// Swipes in progress: (notification id, seconds since the click).
+    pub leaving: Vec<(u32, f64)>,
+    /// Clear all in progress: seconds since the click.
+    pub falling: Option<f64>,
+    /// Removed here but maybe not yet in Windows: filtered from reloads.
+    removed: Vec<u32>,
 }
 impl Shared {
     pub fn default_path() -> Option<PathBuf> {
@@ -76,7 +84,71 @@ impl Shared {
             loading: false,
             reload: false,
             watching: false,
+            leaving: Vec::new(),
+            falling: None,
+            removed: Vec::new(),
         }
+    }
+    /// Start the swipe of one notification (explicit delete click).
+    pub fn dismiss(&mut self, id: u32) {
+        if self.falling.is_none() && !self.leaving.iter().any(|(i, _)| *i == id) {
+            self.leaving.push((id, 0.));
+        }
+    }
+    /// Advance swipes and the fall; finished ones reach Windows. Returns
+    /// whether any motion is still running (no frames are needed otherwise).
+    pub fn advance_list(&mut self, dt: f64, dev: &mut impl Devices) -> bool {
+        let dt = dt.max(0.);
+        for (_, t) in &mut self.leaving {
+            *t += dt;
+        }
+        let (done, running): (Vec<_>, Vec<_>) = self
+            .leaving
+            .drain(..)
+            .partition(|(_, t)| *t >= list::LEAVE_SECONDS);
+        self.leaving = running;
+        for (id, _) in done {
+            self.feed.remove(id);
+            self.removed.push(id);
+            dev.remove_notification(id);
+        }
+        if let Some(t) = self.falling.as_mut() {
+            *t += dt;
+            if *t >= list::FALL_SECONDS {
+                self.falling = None;
+                let ids: Vec<u32> = self
+                    .feed
+                    .groups()
+                    .iter()
+                    .flat_map(|g| g.entries.iter().map(|e| e.id))
+                    .collect();
+                self.removed.extend(ids);
+                self.feed.clear();
+                self.expanded.clear();
+                dev.clear_notifications();
+            }
+        }
+        !self.leaving.is_empty() || self.falling.is_some()
+    }
+    /// The layout input for every card: entry swipe times and expansion.
+    pub fn group_specs(&self) -> Vec<list::GroupSpec> {
+        self.feed
+            .groups()
+            .iter()
+            .map(|g| list::GroupSpec {
+                leave: g
+                    .entries
+                    .iter()
+                    .map(|e| {
+                        self.leaving
+                            .iter()
+                            .find(|(id, _)| *id == e.id)
+                            .map(|(_, t)| *t)
+                    })
+                    .collect(),
+                expanded: self.expanded.iter().any(|a| a == g.app),
+            })
+            .collect()
     }
     /// Start a load, or queue one if a load is running (never more than one).
     pub fn load_notifications(&mut self, dev: &mut impl Devices) {
@@ -104,8 +176,12 @@ impl Shared {
     ) {
         self.loading = false;
         match result {
-            Ok((entries, logos)) => {
+            Ok((mut entries, logos)) => {
                 self.logos.extend(logos);
+                // Ids Windows no longer lists are confirmed gone.
+                self.removed
+                    .retain(|id| entries.iter().any(|e| e.id == *id));
+                entries.retain(|e| !self.removed.contains(&e.id));
                 self.feed.replace(entries);
                 let apps: Vec<String> = self
                     .feed
@@ -204,11 +280,13 @@ impl Shared {
                 true
             }
             Action::ClearNotifications => {
-                if self.feed.allowed() {
-                    self.feed.clear();
-                    self.expanded.clear();
-                    dev.clear_notifications();
+                // The cards fall out of view first; Windows is cleared when
+                // the fall ends (`advance_list`).
+                if self.feed.allowed() && !self.feed.is_empty() && self.falling.is_none() {
+                    self.leaving.clear();
+                    self.falling = Some(0.);
                 }
+                let _ = dev;
                 false
             }
             Action::RequestNotificationAccess => {
@@ -353,13 +431,7 @@ impl Monitor {
             .drawer
             .layout(w, h, &quick_tiles(&shared.slots))
             .viewport;
-        let groups: Vec<(usize, bool)> = shared
-            .feed
-            .groups()
-            .iter()
-            .map(|g| (g.entries.len(), shared.expanded.iter().any(|a| a == g.app)))
-            .collect();
-        Some(list::layout(viewport, &groups))
+        Some(list::layout(viewport, &shared.group_specs()))
     }
     /// Drawing data for the list (pixels), when shown.
     pub fn list_view(
@@ -382,9 +454,13 @@ impl Monitor {
             scale,
             self.list_scroll,
             self.list_hover,
+            shared.falling,
         ))
     }
     fn list_hit(&self, shared: &Shared, w: f64, h: f64, p: [f64; 2]) -> Option<ListHit> {
+        if shared.falling.is_some() {
+            return None;
+        }
         self.list_layout(shared, w, h)
             .and_then(|l| l.hit(p[0], p[1], self.list_scroll))
     }
@@ -392,7 +468,17 @@ impl Monitor {
         match hit {
             ListHit::Clear => {
                 shared.run(Action::ClearNotifications, dev);
-                self.list_scroll = 0.;
+            }
+            ListHit::Delete(card, entry) => {
+                let id = shared
+                    .feed
+                    .groups()
+                    .get(card)
+                    .and_then(|g| g.entries.get(entry))
+                    .map(|e| e.id);
+                if let Some(id) = id {
+                    shared.dismiss(id);
+                }
             }
             ListHit::Badge(i) => {
                 let app = shared.feed.groups().get(i).map(|g| g.app.to_owned());
@@ -720,6 +806,10 @@ impl Devices for Windows<'_> {
     fn clear_notifications(&mut self) {
         let _ = writeln!(self.log, "notification_list clear");
         awl_platform::notification_feed::clear();
+    }
+    fn remove_notification(&mut self, id: u32) {
+        let _ = writeln!(self.log, "notification_list remove_one");
+        awl_platform::notification_feed::remove(id);
     }
     fn watch_notifications(&mut self) -> bool {
         let watching = awl_platform::notification_feed::watch();

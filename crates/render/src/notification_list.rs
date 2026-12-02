@@ -6,6 +6,7 @@ use awl_core::notification_list::ListView;
 
 const CHEVRON_DOWN: u16 = 0xE70D;
 const CHEVRON_UP: u16 = 0xE70E;
+const CANCEL: u16 = 0xE711;
 
 pub(super) struct ListBrushes<'a> {
     pub ink: &'a ID2D1SolidColorBrush,
@@ -158,10 +159,31 @@ impl Renderer {
                     b.muted,
                     false,
                 )?;
+                // Swipe and fall offsets ride on the band transform; fades use
+                // brush opacity (restored after the list).
+                let mut base = Matrix3x2::default();
+                self.d2d.GetTransform(&mut base);
+                let shifted = |dx: f32, dy: f32| Matrix3x2 {
+                    M31: dx * base.M11 + dy * base.M21 + base.M31,
+                    M32: dx * base.M12 + dy * base.M22 + base.M32,
+                    ..base
+                };
+                let fade = |alpha: f32| {
+                    for brush in [b.card, b.raised, b.hover, b.ink, b.muted] {
+                        brush.SetOpacity(alpha);
+                    }
+                };
                 for card in &list.cards {
-                    if card.rect[3] < c[1] || card.rect[1] > c[3] {
+                    let [dx, dy] = card.offset;
+                    if card.alpha <= 0.
+                        || card.rect[3] + dy < c[1]
+                        || card.rect[1] + dy > c[3]
+                        || card.rect[0] + dx > c[2]
+                    {
                         continue;
                     }
+                    fade(card.alpha);
+                    self.d2d.SetTransform(&shifted(dx, dy));
                     self.d2d.FillRoundedRectangle(
                         &rounded(
                             card.rect,
@@ -208,7 +230,7 @@ impl Renderer {
                                     right: i[2] - inset,
                                     bottom: i[3] - inset,
                                 }),
-                                1.,
+                                card.alpha,
                                 D2D1_INTERPOLATION_MODE_LINEAR,
                                 None,
                                 None,
@@ -285,6 +307,36 @@ impl Renderer {
                         true,
                     )?;
                     for line in &card.lines {
+                        if line.alpha <= 0. {
+                            continue;
+                        }
+                        fade(card.alpha * line.alpha);
+                        self.d2d.SetTransform(&shifted(dx + line.offset_x, dy));
+                        if let Some(d) = line.delete {
+                            // Small round delete button (expanded cards only).
+                            let circle = D2D1_ELLIPSE {
+                                point: Vector2 {
+                                    X: (d[0] + d[2]) / 2.,
+                                    Y: (d[1] + d[3]) / 2.,
+                                },
+                                radiusX: (d[2] - d[0]) / 2.,
+                                radiusY: (d[3] - d[1]) / 2.,
+                            };
+                            self.d2d.FillEllipse(&circle, b.raised);
+                            if line.delete_hover {
+                                self.d2d.FillEllipse(&circle, b.hover);
+                            }
+                            let glyph = String::from_utf16_lossy(&[CANCEL]);
+                            self.drawer_text(
+                                &glyph,
+                                d,
+                                9. * s,
+                                false,
+                                Align::Center,
+                                if line.delete_hover { b.ink } else { b.muted },
+                                true,
+                            )?;
+                        }
                         match line.body_rect {
                             None => self.title_body_line(
                                 &line.title,
@@ -308,11 +360,15 @@ impl Renderer {
                         }
                     }
                 }
+                self.d2d.SetTransform(&base);
                 Ok(())
             })();
             self.d2d.PopAxisAlignedClip();
             result?;
-            if let Some(r) = list.clear {
+            if let Some(r) = list.clear.filter(|_| list.clear_alpha > 0.) {
+                for brush in [b.accent, b.hover, b.on_accent] {
+                    brush.SetOpacity(list.clear_alpha);
+                }
                 // Floating "clear all" button above the list (owner design).
                 let button = rounded(r, 14. * s);
                 self.d2d.FillRoundedRectangle(&button, b.accent);
@@ -335,6 +391,17 @@ impl Renderer {
                         None,
                     );
                 }
+            }
+            for brush in [
+                b.card,
+                b.raised,
+                b.hover,
+                b.ink,
+                b.muted,
+                b.accent,
+                b.on_accent,
+            ] {
+                brush.SetOpacity(1.);
             }
             Ok(())
         }

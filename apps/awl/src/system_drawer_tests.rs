@@ -13,6 +13,7 @@ struct Fake {
     loads: usize,
     clears: usize,
     watches: usize,
+    removed: Vec<u32>,
 }
 impl Devices for Fake {
     fn level(&mut self, monitor: usize, lane: usize, value: u8) {
@@ -33,6 +34,9 @@ impl Devices for Fake {
     }
     fn clear_notifications(&mut self) {
         self.clears += 1;
+    }
+    fn remove_notification(&mut self, id: u32) {
+        self.removed.push(id);
     }
     fn watch_notifications(&mut self) -> bool {
         self.watches += 1;
@@ -843,9 +847,11 @@ fn notification_list_loads_once_clears_expands_and_drops_on_revoke() {
         assert_eq!(l.cards[1].lines.len(), 4);
         r.click([(b[0] + b[2]) / 2., (b[1] + b[3]) / 2.]);
         assert!(r.shared.expanded.is_empty(), "toggles back");
-        // Clear all: one fake clear, list emptied immediately.
+        // Clear all: the cards fall first (checkpoint 3), then one fake clear.
         let c = l.clear.unwrap();
         r.click([(c[0] + c[2]) / 2., (c[1] + c[3]) / 2.]);
+        assert_eq!(r.fake.clears, 0, "not before the fall ends");
+        while r.shared.advance_list(1. / 60., &mut r.fake) {}
         assert_eq!(r.fake.clears, 1);
         assert_eq!(
             (r.shared.feed.state(), r.shared.feed.len()),
@@ -877,4 +883,81 @@ fn notification_list_loads_once_clears_expands_and_drops_on_revoke() {
         assert_eq!(r.shared.feed.state(), FeedState::Unavailable);
         assert!(r.fake.levels.is_empty() && r.fake.radio.is_empty());
     }
+}
+
+/// NOTIFICATION_ACCESS.md gate D5 (fake devices only).
+#[test]
+fn delete_swipes_then_removes_and_clear_all_falls_then_clears() {
+    let mut r = Rig::new(1.25, None);
+    r.fake.access = Some(NotificationAccess::Allowed);
+    r.open();
+    let tab = r.layout().tabs[0];
+    let tab = [(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.];
+    r.click(tab);
+    let entries = vec![
+        synthetic(1, "Alpha", 300),
+        synthetic(2, "Alpha", 200),
+        synthetic(3, "Beta", 100),
+    ];
+    r.shared
+        .notifications_loaded(Ok((entries.clone(), Default::default())), &mut r.fake);
+    assert!(!r.shared.advance_list(0.1, &mut r.fake), "inactive at rest");
+    // Expand Alpha, then delete its second entry.
+    let b = r.m.list_layout(&r.shared, W, H).unwrap().cards[0].badge;
+    r.click([(b[0] + b[2]) / 2., (b[1] + b[3]) / 2.]);
+    let l = r.m.list_layout(&r.shared, W, H).unwrap();
+    let d = l.cards[0].lines[1].delete.unwrap();
+    r.click([(d[0] + d[2]) / 2., (d[1] + d[3]) / 2.]);
+    assert_eq!(r.shared.leaving.len(), 1);
+    r.click([(d[0] + d[2]) / 2., (d[1] + d[3]) / 2.]);
+    assert_eq!(r.shared.leaving.len(), 1, "one swipe per entry");
+    assert!(r.shared.advance_list(0.1, &mut r.fake));
+    assert!(
+        r.fake.removed.is_empty(),
+        "Windows is told only when the swipe ends"
+    );
+    // A reload mid-swipe keeps the swipe; after it, the entry stays gone.
+    r.shared
+        .notifications_loaded(Ok((entries.clone(), Default::default())), &mut r.fake);
+    assert_eq!(r.shared.leaving.len(), 1);
+    while r.shared.advance_list(1. / 60., &mut r.fake) {}
+    assert_eq!(r.fake.removed, [2]);
+    assert_eq!(r.shared.feed.len(), 2);
+    r.shared
+        .notifications_loaded(Ok((entries.clone(), Default::default())), &mut r.fake);
+    assert_eq!(
+        r.shared.feed.len(),
+        2,
+        "not resurrected before Windows confirms"
+    );
+    r.shared.notifications_loaded(
+        Ok((
+            vec![synthetic(1, "Alpha", 300), synthetic(3, "Beta", 100)],
+            Default::default(),
+        )),
+        &mut r.fake,
+    );
+    assert_eq!(r.shared.feed.len(), 2);
+    // Clear all: the fall blocks list input and clears Windows once at the end.
+    let l = r.m.list_layout(&r.shared, W, H).unwrap();
+    let c = l.clear.unwrap();
+    r.click([(c[0] + c[2]) / 2., (c[1] + c[3]) / 2.]);
+    assert!(r.shared.falling.is_some());
+    let b = l.cards[0].badge;
+    r.click([(b[0] + b[2]) / 2., (b[1] + b[3]) / 2.]);
+    let expanded = r.shared.expanded.clone();
+    assert!(r.shared.advance_list(0.3, &mut r.fake));
+    assert_eq!(r.fake.clears, 0);
+    while r.shared.advance_list(1. / 60., &mut r.fake) {}
+    assert_eq!(r.fake.clears, 1);
+    assert_eq!(
+        (r.shared.feed.state(), r.shared.feed.len()),
+        (FeedState::Empty, 0)
+    );
+    assert!(
+        expanded == ["Alpha"],
+        "the badge click during the fall did nothing"
+    );
+    assert!(!r.shared.advance_list(0.1, &mut r.fake), "inactive again");
+    assert_eq!(r.fake.removed, [2]);
 }

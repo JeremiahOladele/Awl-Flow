@@ -1634,3 +1634,9 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - Both readers now use the out-of-process service, matching the setter.
 - The local target decodes in parallel, and the helper logs stage timings.
 - Gates pass. Release SHA-256 E45D92A521500EE18A68D19AB0D9C489E0D66B9134F63A8A6B30DE1BF35E38F2.
+
+## Overlay fix: cover invisible over a still wallpaper — 2026-12-02
+
+- Cause: the still cover was a layered child of Progman, which has WS_EX_NOREDIRECTIONBITMAP, so it was never composed. Only the border showed the shape.
+- Fix: host it in Progman's visible WorkerW child (the wallpaper layer, below the icons).
+- Reproduction fails before and passes after; all gates pass. Real visibility is owner-run. Release SHA-256 8BBA69CCE144F9A10FF2DD9A20B2DADB251AC191B74F634BBEBF38D4ACB85A3D.

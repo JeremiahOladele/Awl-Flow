@@ -169,12 +169,19 @@ pub struct Cover {
     pub bounds: Rect,
     pub capture_method: &'static str,
 }
-/// The window that holds the desktop icons (Progman, or the WorkerW that
-/// Explorer moved them to). A cover over a still Windows wallpaper is its
-/// child, just below the icons.
+/// The host of a cover over a still Windows wallpaper. Prefer Progman's
+/// visible WorkerW child, the composed wallpaper layer below the icons (the
+/// same host an Engine cover uses): Progman itself has no redirection
+/// surface, so its layered children never show (2026-12-02). Otherwise the
+/// window that holds the desktop icons, with the cover just below them.
 fn still_host() -> Option<HWND> {
     unsafe {
         let progman = FindWindowW(w!("Progman"), None).ok()?;
+        if let Ok(layer) = FindWindowExW(Some(progman), None, w!("WorkerW"), None) {
+            if IsWindowVisible(layer).as_bool() {
+                return Some(layer);
+            }
+        }
         if FindWindowExW(Some(progman), None, w!("SHELLDLL_DefView"), None).is_ok() {
             return Some(progman);
         }
@@ -729,6 +736,29 @@ impl Drop for Cover {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Native, read-only: prints only class names and booleans.
+    #[test]
+    #[ignore = "reads the live desktop window tree"]
+    fn still_cover_host_is_the_composed_wallpaper_layer() {
+        unsafe {
+            let progman = FindWindowW(w!("Progman"), None).unwrap();
+            let layer = FindWindowExW(Some(progman), None, w!("WorkerW"), None)
+                .ok()
+                .filter(|w| IsWindowVisible(*w).as_bool());
+            let host = still_host().unwrap();
+            let ex = GetWindowLongPtrW(host, GWL_EXSTYLE) as u32;
+            let class = wallpaper::class(host);
+            println!(
+                "progman_layer={} host={class} no_redirection={}",
+                layer.is_some(),
+                ex & WS_EX_NOREDIRECTIONBITMAP.0 != 0
+            );
+            if let Some(layer) = layer {
+                assert_eq!(host, layer, "host={class}");
+            }
+            assert_eq!(ex & WS_EX_NOREDIRECTIONBITMAP.0, 0, "host={class}");
+        }
+    }
     #[test]
     fn scanline_raster_is_byte_identical_to_the_full_distance_mask() {
         let (w, h) = (240, 180);

@@ -241,7 +241,7 @@ fn desktop_path(bounds: awl_core::Rect) -> Option<std::path::PathBuf> {
         None
     }
 }
-fn class(hwnd: HWND) -> String {
+pub(super) fn class(hwnd: HWND) -> String {
     let mut buffer = [0u16; 256];
     let n = unsafe { GetClassNameW(hwnd, &mut buffer) };
     String::from_utf16_lossy(&buffer[..n as usize])

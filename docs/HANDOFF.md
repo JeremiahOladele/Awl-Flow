@@ -1,3 +1,21 @@
+# Current checkpoint: overlay cover host fix — 2026-12-02
+
+Branch `main`. Last completed step: fix attempt 1 of 3 is implemented. The reproduction and all gates pass (WALLPAPER_SWITCHING.md "Cover host result: 2026-12-02"). Committed. Next step: owner check. No further slice is authorized.
+
+Open owner-run checks, from the picker (`>wallpaper`):
+1. Local → local and Engine → local: the desktop dims and the new wallpaper fills the growing shape, then covers the screen with no jump at the end.
+2. Desktop icons stay visible above the animation.
+3. If it still shows only the outline, send the newest %LOCALAPPDATA%\Awl-Rust-Dev\logs\wallpaper-switch-<pid>.log.
+
+Release: target/overlay-host-release/release/Awl-Rust-Dev.exe, SHA-256 8BBA69CCE144F9A10FF2DD9A20B2DADB251AC191B74F634BBEBF38D4ACB85A3D.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\overlay-host-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/overlay-host-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: overlay fix (animation, green border) — 2026-12-02
 
 Branch `main`. Last completed step: fix attempt 1 is implemented. The reproduction and all gates pass (WALLPAPER_SWITCHING.md "Bug result: 2026-12-02"). Committed. Next step: owner check. Two fix attempts remain per bug. No further slice is authorized.

@@ -1757,3 +1757,7 @@ Owner decisions: all four switch directions get the reveal; the shape grows from
 ## 2026-12-02: IDesktopWallpaper is created out-of-process everywhere
 
 Reason: owner report (no animation, permanent green border). The in-process creation returns REGDB_E_CLASSNOTREG on this machine, as a native read-only reproduction showed. All three uses now use CLSCTX_LOCAL_SERVER.
+
+## 2026-12-02: still-wallpaper cover lives in Progman's WorkerW child
+
+Reason: owner report (only the outline grew; no new wallpaper inside the shape). Progman has no redirection surface on build 26300, so its layered children are not drawn. The WorkerW child is the composed wallpaper layer and the host Engine covers already use. Progman / the icon WorkerW remain the fallback for layouts without it.

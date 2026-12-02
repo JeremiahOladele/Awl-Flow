@@ -265,3 +265,37 @@ Side effect: the frost blur's still-wallpaper reader uses the same function, so 
 Not tested (owner-run): the real animation, border colours and timing.
 
 Release: target/overlay-fix-release/release/Awl-Rust-Dev.exe, SHA-256 E45D92A521500EE18A68D19AB0D9C489E0D66B9134F63A8A6B30DE1BF35E38F2.
+
+## Bug slice: cover invisible over a still wallpaper — 2026-12-02 (gates frozen before measuring)
+
+Owner report: the border follows the growing shape, but the screen shows no dim and no new wallpaper inside the shape; the wallpaper changes all at once at the end.
+
+Evidence (read-only):
+- The helper log says the cover was shown, `visible=true front=true`, with about 75 frames drawn and `continuity=windows-still-wallpaper`. So the cover exists but is not composed on screen.
+- Desktop tree on this build (26300): Progman (ex `0x200080`, WS_EX_NOREDIRECTIONBITMAP) holds SHELLDLL_DefView (full screen, layered) and, below it, a visible full-screen WorkerW. The still cover was a Progman child placed just below DefView.
+- Wallpaper Engine windows live in that WorkerW, and the Engine-hosted cover (a child of that WorkerW, at the top) is the path that has been seen working.
+
+Hypothesis: Progman has no redirection surface, so a layered child of Progman is never composed. Fix: host a still cover in Progman's visible WorkerW child, at the top of its children (still below the icons, which belong to DefView). Keep Progman / the icon host only as the fallback when no such WorkerW exists (older layouts).
+
+Gates (all must PASS):
+1. Reproduction (written first, must fail before the fix; native, read-only, prints only class names and booleans):
+   - on a desktop where Progman has a visible WorkerW child, the still-cover host is that WorkerW;
+   - the host is not a window with WS_EX_NOREDIRECTIONBITMAP.
+2. Unit tests of the overlay and the earlier bug slice still pass.
+3. Unchanged gates: workspace tests and fmt; app-search native 2/2; identity CPU 8/8 and GPU 8/8; a fresh release.
+
+Owner-run: the dim and the new wallpaper show inside the growing shape for local → local and Engine → local; the icons stay above the cover.
+
+### Cover host result: 2026-12-02
+
+1. Reproduction `wallpaper_switch::tests::still_cover_host_is_the_composed_wallpaper_layer` (native, read-only, ignored):
+   - before the fix it FAILED: `progman_layer=true host=Progman no_redirection=true`;
+   - after the fix it PASSES: `progman_layer=true host=WorkerW no_redirection=false`.
+2. Overlay and earlier bug-slice unit tests pass.
+3. Unchanged gates: workspace 295 passed, 0 failed, 105 ignored; fmt is clean; app-search native 2/2; identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+
+Fix attempts used: 1 of 3. Still covers are now children of Progman's visible WorkerW child, at the top of its children; the icons (DefView) stay above. Older layouts keep the previous host.
+
+Not tested (owner-run): that the dim and new wallpaper are actually visible inside the shape. The host test shows the cover now sits in the layer where Engine covers were seen; it does not prove composition on screen.
+
+Release: target/overlay-host-release/release/Awl-Rust-Dev.exe, SHA-256 8BBA69CCE144F9A10FF2DD9A20B2DADB251AC191B74F634BBEBF38D4ACB85A3D.

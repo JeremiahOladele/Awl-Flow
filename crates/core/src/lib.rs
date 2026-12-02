@@ -4,6 +4,7 @@ pub mod auto_hide;
 pub mod drag;
 pub mod hold;
 pub mod home_dock;
+pub mod notification_list;
 pub mod system_panel;
 pub mod system_status;
 pub mod ui_motion;

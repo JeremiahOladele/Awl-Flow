@@ -570,6 +570,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let notification_access = awl_platform::notification_access::status();
     drawer_shared.feed.set_access(notification_access);
     writeln!(log, "notification_access status={notification_access:?}")?;
+    // With access, the first loop pass starts the list load (needs devices).
+    let mut startup_list_load = true;
     let mut drawer_monitors: Vec<system_drawer::Monitor> =
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut drawer_views: Vec<Option<awl_core::system_panel::DrawerView>> =
@@ -1082,8 +1084,31 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 quick_activity |= drawer_shared.expire(std::time::Instant::now());
                 if let Some(access) = awl_platform::notification_access::take() {
                     let _ = writeln!(devices.log, "notification_access outcome={access:?}");
-                    drawer_shared.notification_outcome(access);
+                    drawer_shared.notification_outcome(access, &mut devices);
                     quick_activity = true;
+                }
+                if std::mem::take(&mut startup_list_load) {
+                    drawer_shared.load_notifications(&mut devices);
+                }
+                // Counts and outcomes only; contents are never logged.
+                if let Some(result) = awl_platform::notification_feed::take_loaded() {
+                    let _ = match &result {
+                        Ok(l) => writeln!(
+                            devices.log,
+                            "notification_list loaded count={} apps_with_logo={}",
+                            l.entries.len(),
+                            l.logos.len()
+                        ),
+                        Err(()) => writeln!(devices.log, "notification_list load_failed"),
+                    };
+                    drawer_shared
+                        .notifications_loaded(result.map(|l| (l.entries, l.logos)), &mut devices);
+                    quick_activity = true;
+                }
+                if awl_platform::notification_feed::take_changed()
+                    | awl_platform::notification_feed::take_cleared()
+                {
+                    drawer_shared.load_notifications(&mut devices);
                 }
             }
             for state in &mut backgrounds {
@@ -2270,14 +2295,26 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let new_drawer = {
                     let levels = quick_panels[i].values;
                     drawer_monitors[i].drawer.feed = drawer_shared.feed.state();
-                    drawer_monitors[i].drawer.view(
+                    let (dw, dh) = (
                         b.width as f64 / f64::from(panel_scale),
                         b.height as f64 / f64::from(panel_scale),
+                    );
+                    let mut view = drawer_monitors[i].drawer.view(
+                        dw,
+                        dh,
                         panel_scale,
                         &drawer_shared.slots,
                         drawer_shared.feed.state(),
                         |s| drawer_shared.value(s, &status_values, levels),
-                    )
+                    );
+                    if let Some(v) = view.as_mut() {
+                        let now = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_secs());
+                        v.feed_list =
+                            drawer_monitors[i].list_view(&drawer_shared, dw, dh, panel_scale, now);
+                    }
+                    view
                 };
                 let quick_changed = quick_views[i] != new_quick || drawer_views[i] != new_drawer;
 

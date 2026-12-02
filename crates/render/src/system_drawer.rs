@@ -231,6 +231,26 @@ impl Renderer {
                 )?;
             }
             let vp = view.viewport;
+            if view.tab == Tab::Notifications
+                && view.feed == FeedState::Ready
+                && let Some(list) = &view.feed_list
+            {
+                let card = brush(0.92, 0.07)?;
+                self.draw_notification_list(
+                    list,
+                    s,
+                    &super::notification_list::ListBrushes {
+                        ink: &ink,
+                        muted: &muted,
+                        card: &card,
+                        raised: &raised,
+                        hover: &hover,
+                        accent: &accent,
+                        on_accent: &on_accent,
+                    },
+                )?;
+                return Ok(());
+            }
             if view.tab == Tab::Notifications {
                 // Message and button positions come from the core layout
                 // (NOTIFICATION_ACCESS.md), so hit-testing and drawing agree.

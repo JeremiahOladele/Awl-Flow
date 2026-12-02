@@ -4,13 +4,14 @@
 //! through one arbitration path, so a pull or a cancel can never write a device
 //! level. Every side effect goes through [`Devices`]; the app passes [`Windows`],
 //! tests pass a recording fake. Geometry comes from `awl_core::system_panel`.
+use awl_core::notification_list::{self as list, ListHit, ListLayout};
 use awl_core::{
     quick_controls,
     system_panel::*,
     system_status::{Battery, Radio, Snapshot, Wifi},
 };
 use awl_platform::pointer::Kind;
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
 /// One-shot radio confirmation deadline.
 pub const RADIO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -23,6 +24,12 @@ pub trait Devices {
     fn notification_access(&mut self) -> NotificationAccess;
     /// Explicit click: ask Windows for notification access.
     fn request_notification_access(&mut self);
+    /// Start one background read of the current notifications.
+    fn load_notifications(&mut self);
+    /// Explicit click: remove every notification from Windows.
+    fn clear_notifications(&mut self);
+    /// Subscribe to change events; returns whether it holds.
+    fn watch_notifications(&mut self) -> bool;
 }
 
 /// State shared by every monitor: slots, radio toggles, notification feed.
@@ -34,6 +41,14 @@ pub struct Shared {
     deadlines: [Option<std::time::Instant>; 4],
     pub feed: Feed,
     pub save_error: bool,
+    /// Apps whose notification card is expanded.
+    pub expanded: Vec<String>,
+    /// App logos (premultiplied BGRA, square), in memory only.
+    pub logos: HashMap<String, Arc<[u8]>>,
+    /// A load is running; `reload` queues exactly one more.
+    loading: bool,
+    reload: bool,
+    watching: bool,
 }
 impl Shared {
     pub fn default_path() -> Option<PathBuf> {
@@ -56,6 +71,63 @@ impl Shared {
             deadlines: [None; 4],
             feed: Feed::default(),
             save_error: false,
+            expanded: Vec::new(),
+            logos: HashMap::new(),
+            loading: false,
+            reload: false,
+            watching: false,
+        }
+    }
+    /// Start a load, or queue one if a load is running (never more than one).
+    pub fn load_notifications(&mut self, dev: &mut impl Devices) {
+        if !self.feed.allowed() {
+            return;
+        }
+        if self.loading {
+            self.reload = true;
+            return;
+        }
+        if self.feed.state() == FeedState::Allowed {
+            self.feed.loading();
+        }
+        if !self.watching {
+            self.watching = dev.watch_notifications();
+        }
+        self.loading = true;
+        dev.load_notifications();
+    }
+    /// A finished load: replace the list (or show unavailable on failure).
+    pub fn notifications_loaded(
+        &mut self,
+        result: Result<(Vec<Notification>, HashMap<String, Arc<[u8]>>), ()>,
+        dev: &mut impl Devices,
+    ) {
+        self.loading = false;
+        match result {
+            Ok((entries, logos)) => {
+                self.logos.extend(logos);
+                self.feed.replace(entries);
+                let apps: Vec<String> = self
+                    .feed
+                    .groups()
+                    .iter()
+                    .map(|g| g.app.to_owned())
+                    .collect();
+                self.expanded.retain(|a| apps.contains(a));
+            }
+            Err(()) if self.feed.allowed() => self.feed.set_unready(FeedState::Unavailable),
+            Err(()) => {}
+        }
+        if std::mem::take(&mut self.reload) {
+            self.load_notifications(dev);
+        }
+    }
+    /// Flip one app card between collapsed and expanded.
+    pub fn toggle_expanded(&mut self, app: &str) {
+        if let Some(i) = self.expanded.iter().position(|a| a == app) {
+            self.expanded.remove(i);
+        } else {
+            self.expanded.push(app.to_owned());
         }
     }
     fn index(kind: RadioKind) -> usize {
@@ -131,6 +203,14 @@ impl Shared {
                 dev.radio(Effect::OpenSettings(uri));
                 true
             }
+            Action::ClearNotifications => {
+                if self.feed.allowed() {
+                    self.feed.clear();
+                    self.expanded.clear();
+                    dev.clear_notifications();
+                }
+                false
+            }
             Action::RequestNotificationAccess => {
                 // One request at a time; a click while asking does nothing.
                 if self.feed.state() == FeedState::Ask {
@@ -141,15 +221,21 @@ impl Shared {
             }
             Action::RefreshNotifications => {
                 if self.feed.state() != FeedState::Asking {
-                    self.feed.set_access(dev.notification_access());
+                    let access = dev.notification_access();
+                    // Allowed and already listed: reload without dropping the list.
+                    if !(access == NotificationAccess::Allowed && self.feed.allowed()) {
+                        self.feed.set_access(access);
+                    }
+                    self.load_notifications(dev);
                 }
                 false
             }
         }
     }
-    /// A completed notification access request.
-    pub fn notification_outcome(&mut self, access: NotificationAccess) {
+    /// A completed notification access request (or the startup read).
+    pub fn notification_outcome(&mut self, access: NotificationAccess, dev: &mut impl Devices) {
         self.feed.set_access(access);
+        self.load_notifications(dev);
     }
     pub fn value(&self, s: Setting, snapshot: &Snapshot, levels: [Option<u8>; 2]) -> Value {
         let toggle = |t: &RadioToggle, status: Option<&'static str>| Value::Toggle {
@@ -252,6 +338,70 @@ pub struct Monitor {
     from_slim: bool,
     /// Press point of a tile press: a click, or a drag to swap once it moves.
     tile_press: Option<[f64; 2]>,
+    /// Notification list: scroll (DIP), the pressed and hovered buttons.
+    pub list_scroll: f64,
+    list_pressed: Option<ListHit>,
+    pub list_hover: Option<ListHit>,
+}
+impl Monitor {
+    /// The notification list layout while it is shown (Notifications tab, listed).
+    pub fn list_layout(&self, shared: &Shared, w: f64, h: f64) -> Option<ListLayout> {
+        if self.drawer.tab != Tab::Notifications || shared.feed.state() != FeedState::Ready {
+            return None;
+        }
+        let viewport = self
+            .drawer
+            .layout(w, h, &quick_tiles(&shared.slots))
+            .viewport;
+        let groups: Vec<(usize, bool)> = shared
+            .feed
+            .groups()
+            .iter()
+            .map(|g| (g.entries.len(), shared.expanded.iter().any(|a| a == g.app)))
+            .collect();
+        Some(list::layout(viewport, &groups))
+    }
+    /// Drawing data for the list (pixels), when shown.
+    pub fn list_view(
+        &mut self,
+        shared: &Shared,
+        w: f64,
+        h: f64,
+        scale: f32,
+        now: u64,
+    ) -> Option<list::ListView> {
+        let layout = self.list_layout(shared, w, h)?;
+        self.list_scroll = layout.clamp_scroll(self.list_scroll);
+        let groups = shared.feed.groups();
+        Some(list::view(
+            &layout,
+            &groups,
+            |app| shared.expanded.iter().any(|a| a == app),
+            |app| shared.logos.get(app).cloned(),
+            now,
+            scale,
+            self.list_scroll,
+            self.list_hover,
+        ))
+    }
+    fn list_hit(&self, shared: &Shared, w: f64, h: f64, p: [f64; 2]) -> Option<ListHit> {
+        self.list_layout(shared, w, h)
+            .and_then(|l| l.hit(p[0], p[1], self.list_scroll))
+    }
+    fn list_activate(&mut self, hit: ListHit, shared: &mut Shared, dev: &mut impl Devices) {
+        match hit {
+            ListHit::Clear => {
+                shared.run(Action::ClearNotifications, dev);
+                self.list_scroll = 0.;
+            }
+            ListHit::Badge(i) => {
+                let app = shared.feed.groups().get(i).map(|g| g.app.to_owned());
+                if let Some(app) = app {
+                    shared.toggle_expanded(&app);
+                }
+            }
+        }
+    }
 }
 impl Monitor {
     /// `x`, `y` in monitor-local physical pixels; `w`, `h` in DIP.
@@ -281,6 +431,7 @@ impl Monitor {
                 if self.drawer.contains(w, h, p[0], p[1]) {
                     let layout = self.drawer.layout(w, h, &tiles);
                     self.pressed = self.drawer.hit(&layout, p[0], p[1]);
+                    self.list_pressed = self.list_hit(shared, w, h, p);
                     self.from_slim = false;
                     if matches!(self.pressed, Some(Item::Slot(_) | Item::Quick(_))) {
                         // A tile press is a click or, past the slop, a drag to
@@ -358,13 +509,20 @@ impl Monitor {
                     }
                     Decision::Drawer => r.changed = true,
                     Decision::Ignored if g.was_open() && !self.from_slim => {
-                        let layout = self.drawer.layout(w, h, &tiles);
-                        r.changed |= self.drawer.scroll_by(&layout, self.last[1] - p[1]);
+                        if let Some(l) = self.list_layout(shared, w, h) {
+                            let next = l.clamp_scroll(self.list_scroll + self.last[1] - p[1]);
+                            r.changed |= next != self.list_scroll;
+                            self.list_scroll = next;
+                        } else {
+                            let layout = self.drawer.layout(w, h, &tiles);
+                            r.changed |= self.drawer.scroll_by(&layout, self.last[1] - p[1]);
+                        }
                     }
                     _ => {}
                 }
                 if decision != Decision::Undecided {
                     self.pressed = None;
+                    self.list_pressed = None;
                 }
                 self.last = p;
                 r
@@ -417,6 +575,12 @@ impl Monitor {
                         self.drawer.settle(open);
                     }
                     Decision::Undecided if g.was_open() && !self.from_slim => {
+                        let list_here = self.list_hit(shared, w, h, p);
+                        if let Some(hit) =
+                            self.list_pressed.take().filter(|&h| Some(h) == list_here)
+                        {
+                            self.list_activate(hit, shared, dev);
+                        }
                         let layout = self.drawer.layout(w, h, &tiles);
                         let here = self.drawer.hit(&layout, p[0], p[1]);
                         if let Some(item) = self.pressed.take().filter(|&i| Some(i) == here) {
@@ -441,6 +605,7 @@ impl Monitor {
             }
             Kind::Cancel => {
                 self.pressed = None;
+                self.list_pressed = None;
                 quick.held = None;
                 if self.tile_press.take().is_some() {
                     // Capture loss mid-drag: the tile glides back, no swap.
@@ -477,8 +642,12 @@ impl Monitor {
                         self.drawer.hit(&layout, p[0], p[1])
                     })
                     .flatten();
-                r.changed = self.drawer.hovered != hovered;
+                let list_hover = (kind == Kind::Hover && self.drawer.contains(w, h, p[0], p[1]))
+                    .then(|| self.list_hit(shared, w, h, p))
+                    .flatten();
+                r.changed = self.drawer.hovered != hovered || self.list_hover != list_hover;
                 self.drawer.hovered = hovered;
+                self.list_hover = list_hover;
                 r.handled = self.drawer.contains(w, h, p[0], p[1]);
                 r
             }
@@ -544,6 +713,18 @@ impl Devices for Windows<'_> {
     fn request_notification_access(&mut self) {
         let _ = writeln!(self.log, "notification_access request");
         awl_platform::notification_access::request();
+    }
+    fn load_notifications(&mut self) {
+        awl_platform::notification_feed::load();
+    }
+    fn clear_notifications(&mut self) {
+        let _ = writeln!(self.log, "notification_list clear");
+        awl_platform::notification_feed::clear();
+    }
+    fn watch_notifications(&mut self) -> bool {
+        let watching = awl_platform::notification_feed::watch();
+        let _ = writeln!(self.log, "notification_list change_events={watching}");
+        watching
     }
 }
 

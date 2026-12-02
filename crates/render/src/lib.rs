@@ -4,6 +4,7 @@ mod app_search;
 mod backdrop_prototype;
 mod gpu;
 mod home;
+mod notification_list;
 mod quick_controls;
 mod system_drawer;
 mod wallpaper_picker;

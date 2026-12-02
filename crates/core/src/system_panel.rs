@@ -731,6 +731,37 @@ impl FeedState {
     }
 }
 pub const FEED_CAP: usize = 256;
+/// Longest title or body kept per notification, in characters.
+pub const TEXT_CAP: usize = 256;
+fn cut(text: &str) -> String {
+    text.chars().take(TEXT_CAP).collect()
+}
+/// A toast's text elements: the first is the title, the rest joined form the body.
+pub fn notification_text(texts: &[String]) -> (String, String) {
+    let title = texts.first().map_or_else(String::new, |t| cut(t.trim()));
+    let body = texts
+        .iter()
+        .skip(1)
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    (title, cut(&body))
+}
+/// Windows `DateTime` ticks (100 ns since 1601) to Unix seconds (0 if earlier).
+pub fn windows_time(ticks: i64) -> u64 {
+    (ticks / 10_000_000 - 11_644_473_600).max(0) as u64
+}
+/// Card time label: "now", then minutes, hours and days.
+pub fn relative_time(now: u64, arrived: u64) -> String {
+    let age = now.saturating_sub(arrived);
+    match age {
+        0..60 => "now".into(),
+        60..3600 => format!("{}m", age / 60),
+        3600..86400 => format!("{}h", age / 3600),
+        _ => format!("{}d", age / 86400),
+    }
+}
 /// One notification held only in memory while the feed is on.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Notification {
@@ -833,6 +864,31 @@ impl Feed {
             self.state = FeedState::Empty;
         }
     }
+    /// A completed load replaces the list (newest first, capped, texts cut).
+    /// Ignored unless access is allowed (Allowed, Loading, Ready or Empty).
+    pub fn replace(&mut self, entries: Vec<Notification>) {
+        if !matches!(
+            self.state,
+            FeedState::Allowed | FeedState::Loading | FeedState::Ready | FeedState::Empty
+        ) {
+            return;
+        }
+        self.entries.clear();
+        self.state = FeedState::Loading;
+        for mut n in entries {
+            n.title = cut(&n.title);
+            n.body = cut(&n.body);
+            self.add(n);
+        }
+        self.loaded();
+    }
+    /// Whether the list may be shown or loaded (access allowed).
+    pub fn allowed(&self) -> bool {
+        matches!(
+            self.state,
+            FeedState::Allowed | FeedState::Loading | FeedState::Ready | FeedState::Empty
+        )
+    }
     /// Groups ordered by their newest entry; entries newest first.
     pub fn groups(&self) -> Vec<Group<'_>> {
         let mut groups: Vec<Group> = Vec::new();
@@ -876,6 +932,8 @@ pub enum Action {
     RequestNotificationAccess,
     /// Re-read notification access (the Notifications tab was opened).
     RefreshNotifications,
+    /// Explicit click: remove every notification from Windows.
+    ClearNotifications,
 }
 /// The action a tile runs on a click.
 pub fn tile_action(s: Setting) -> Action {
@@ -974,6 +1032,8 @@ pub struct DrawerView {
     pub feed_center: [f32; 2],
     pub feed_button: [f32; 4],
     pub feed_button_hover: bool,
+    /// The notification list, set by the app while the list is shown.
+    pub feed_list: Option<crate::notification_list::ListView>,
     /// Scroll thumb [top, bottom] as fractions of the viewport, when scrollable.
     pub scroll_thumb: Option<[f32; 2]>,
 }
@@ -1461,6 +1521,7 @@ impl Drawer {
             ],
             feed_button: px(layout.feed_button, 0.),
             feed_button_hover: self.hovered == Some(Item::FeedButton),
+            feed_list: None,
             scroll_thumb,
         })
     }

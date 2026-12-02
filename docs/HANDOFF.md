@@ -1,33 +1,31 @@
-# Current checkpoint: notification access checkpoint 1 (identity and access) — 2026-12-02
+# Current checkpoint: notification list (checkpoint 2) — 2026-12-02
 
-Branch `main`. Last completed step: identity packaging, the access status and request, and the Notifications tab states. All gates pass (NOTIFICATION_ACCESS.md "Result"). Committed. Next step: the owner registers and grants access. Checkpoint 2 (reading and listing notifications) is not authorized yet.
+Branch `main`. Last completed step: the notification list is implemented and all gates pass (NOTIFICATION_ACCESS.md "Checkpoint 2 result"). Committed. Next step: owner check. No further slice is authorized.
 
-One-time registration (owner-run, ordinary PowerShell, no admin):
+Update the identity copy first (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Register-Identity.ps1 -Binary .\target\notification-access-release\release\Awl-Rust-Dev.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\notification-list-release\release\Awl-Rust-Dev.exe
 ```
-Expected: identity_registered=true. After later releases, quit Awl and run `.\tools\identity\Update-IdentityBinary.ps1 -Binary <new exe>`. To undo: `.\tools\identity\Unregister-Identity.ps1` (expected identity_absent=true).
+Expected: identity_binary_updated=true.
 
 Open owner-run checks:
-1. Register (above). Expect identity_registered=true.
-2. Quit any running Awl, then start Awl from the identity folder (below).
-3. Open the drawer and click Notifications: "Show your notifications here" with an Allow access button.
-4. Click Allow access and answer the Windows prompt. Expect "Notification access allowed".
-5. Settings › Privacy & security › Notifications now lists Awl Rust Dev. Turn it off, then click the Notifications tab: "Notification access denied" with an Open Settings button.
-6. Data and logs still go to %LOCALAPPDATA%\Awl-Rust-Dev; the dock, taskbar and quit behave as before.
-7. If anything is off, send the log and the newest %LOCALAPPDATA%\Awl-Rust-Dev\logs files.
+1. Open the drawer and click Notifications: your notifications appear as one card per app, newest first, with logos where Windows provides them.
+2. The badge expands a card (all entries, 2-line bodies) and collapses it again.
+3. A new notification appears without reopening the drawer. If it only appears after clicking the tab, change events are not reaching Awl: send the log (look for "change_events=").
+4. Scroll a long list by dragging up or down.
+5. The bottom-right button clears all notifications, in Awl and in Windows' notification centre.
 
-Release: target/notification-access-release/release/Awl-Rust-Dev.exe, SHA-256 80BCC8C55FE7918FBAB3828826CECDBC8F8A40CC8FCC107654A23083CF11D311. Started from the target folder, it runs without identity (the Notifications tab then says "not enabled").
+Release: target/notification-list-release/release/Awl-Rust-Dev.exe, SHA-256 20E68FBC40D31451E3B2EB33BD4CA9BCF22454C471F61A08FAC20BA433797939.
 
-Command Prompt (registration is a one-time step, below):
+Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/notification-access-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/notification-list-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/notification-access-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/notification-list-owner.log'
 ```
 
 Earlier checkpoints follow.

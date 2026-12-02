@@ -1793,3 +1793,11 @@ Reason: owner asked to enable notification access ("Yes, start it"). Windows gra
 - The embedded manifest carries the matching `msix` element. Unregistered, the exe runs exactly as before.
 - New windows crate feature: `UI_Notifications_Management`, a feature of the existing dependency.
 - The request runs only on an explicit click, on a pumped single-threaded worker, the same context as the spike.
+
+## 2026-12-02: notification list reads toasts in memory only; clear all clears Windows
+
+Reason: owner asked to display actual notifications, from a reference design.
+- Toasts are read with `UserNotificationListener` on a worker, at most 256, with title and body cut to 256 characters. Logs carry counts only.
+- Change events (`NotificationChanged`) trigger one reload at a time, never polling. If the subscription fails, the list reloads when the tab opens.
+- The design's floating button clears all notifications. It calls Windows' `ClearNotifications`, so they also leave Windows' notification centre.
+- New features of the existing windows crate: `ApplicationModel` and `Storage_Streams`.

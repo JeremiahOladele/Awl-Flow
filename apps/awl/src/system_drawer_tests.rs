@@ -10,6 +10,9 @@ struct Fake {
     access: Option<NotificationAccess>,
     access_reads: usize,
     access_requests: usize,
+    loads: usize,
+    clears: usize,
+    watches: usize,
 }
 impl Devices for Fake {
     fn level(&mut self, monitor: usize, lane: usize, value: u8) {
@@ -24,6 +27,16 @@ impl Devices for Fake {
     }
     fn request_notification_access(&mut self) {
         self.access_requests += 1;
+    }
+    fn load_notifications(&mut self) {
+        self.loads += 1;
+    }
+    fn clear_notifications(&mut self) {
+        self.clears += 1;
+    }
+    fn watch_notifications(&mut self) -> bool {
+        self.watches += 1;
+        true
     }
 }
 
@@ -742,12 +755,18 @@ fn notification_access_button_requests_once_and_follows_outcomes() {
         r.click([(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.]);
         assert_eq!((r.fake.access_requests, r.fake.access_reads), (1, 1));
         assert_eq!(r.shared.feed.state(), FeedState::Asking);
-        r.shared.notification_outcome(NotificationAccess::Allowed);
-        assert_eq!(r.shared.feed.state(), FeedState::Allowed);
+        r.shared
+            .notification_outcome(NotificationAccess::Allowed, &mut r.fake);
+        assert_eq!(
+            r.shared.feed.state(),
+            FeedState::Loading,
+            "allowed starts a load"
+        );
         r.click(button);
         assert_eq!(r.fake.access_requests, 1, "no button once allowed");
         // Denied: the button opens the privacy page and closes the drawer.
-        r.shared.notification_outcome(NotificationAccess::Denied);
+        r.shared
+            .notification_outcome(NotificationAccess::Denied, &mut r.fake);
         r.click(button);
         assert_eq!(
             r.fake.radio,
@@ -764,5 +783,98 @@ fn notification_access_button_requests_once_and_follows_outcomes() {
         assert_eq!(r.fake.access_requests, 1);
         assert_eq!(r.fake.radio.len(), 1);
         assert!(r.fake.levels.is_empty());
+    }
+}
+
+fn synthetic(id: u32, app: &str, arrived: u64) -> Notification {
+    Notification {
+        id,
+        app: app.into(),
+        title: format!("Synthetic title {id}"),
+        body: format!("Synthetic body {id}"),
+        arrived,
+    }
+}
+
+/// NOTIFICATION_ACCESS.md gate C3 (fake devices only; never reads Windows).
+#[test]
+fn notification_list_loads_once_clears_expands_and_drops_on_revoke() {
+    for scale in [1., 1.25, 1.5, 2.] {
+        let mut r = Rig::new(scale, None);
+        r.fake.access = Some(NotificationAccess::Allowed);
+        r.open();
+        let tab = r.layout().tabs[0];
+        let tab = [(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.];
+        r.click(tab);
+        assert_eq!(
+            (r.fake.loads, r.fake.watches),
+            (1, 1),
+            "one load, one subscription"
+        );
+        assert_eq!(r.shared.feed.state(), FeedState::Loading);
+        // A change (or another tab click) while loading queues exactly one more.
+        r.shared.load_notifications(&mut r.fake);
+        r.click(tab);
+        assert_eq!(r.fake.loads, 1);
+        let entries = vec![
+            synthetic(1, "Alpha", 100),
+            synthetic(2, "Beta", 300),
+            synthetic(3, "Alpha", 200),
+            synthetic(4, "Alpha", 50),
+            synthetic(5, "Alpha", 40),
+        ];
+        r.shared
+            .notifications_loaded(Ok((entries.clone(), Default::default())), &mut r.fake);
+        assert_eq!(r.fake.loads, 2, "the queued reload starts");
+        r.shared
+            .notifications_loaded(Ok((entries, Default::default())), &mut r.fake);
+        assert_eq!(r.fake.loads, 2, "nothing else queued");
+        assert_eq!(
+            (r.shared.feed.state(), r.shared.feed.len()),
+            (FeedState::Ready, 5)
+        );
+        // Badge of the second card (Alpha, 4 entries) expands it.
+        let l = r.m.list_layout(&r.shared, W, H).unwrap();
+        assert_eq!(l.cards[1].lines.len(), 3, "collapsed shows 3");
+        let b = l.cards[1].badge;
+        r.click([(b[0] + b[2]) / 2., (b[1] + b[3]) / 2.]);
+        assert_eq!(r.shared.expanded, ["Alpha"]);
+        let l = r.m.list_layout(&r.shared, W, H).unwrap();
+        assert_eq!(l.cards[1].lines.len(), 4);
+        r.click([(b[0] + b[2]) / 2., (b[1] + b[3]) / 2.]);
+        assert!(r.shared.expanded.is_empty(), "toggles back");
+        // Clear all: one fake clear, list emptied immediately.
+        let c = l.clear.unwrap();
+        r.click([(c[0] + c[2]) / 2., (c[1] + c[3]) / 2.]);
+        assert_eq!(r.fake.clears, 1);
+        assert_eq!(
+            (r.shared.feed.state(), r.shared.feed.len()),
+            (FeedState::Empty, 0)
+        );
+        assert!(r.m.drawer.open, "clearing keeps the drawer open");
+        // Revocation drops every entry.
+        r.shared.notifications_loaded(
+            Ok((vec![synthetic(9, "Gamma", 1)], Default::default())),
+            &mut r.fake,
+        );
+        assert_eq!(r.shared.feed.len(), 1);
+        r.fake.access = Some(NotificationAccess::Denied);
+        r.click(tab);
+        assert_eq!(
+            (r.shared.feed.state(), r.shared.feed.len()),
+            (FeedState::Denied, 0)
+        );
+        r.fake.access = None;
+        r.click(tab);
+        assert_eq!(
+            (r.shared.feed.state(), r.shared.feed.len()),
+            (FeedState::NotEnabled, 0)
+        );
+        // A failed load shows "unavailable", not an empty list.
+        r.fake.access = Some(NotificationAccess::Allowed);
+        r.click(tab);
+        r.shared.notifications_loaded(Err(()), &mut r.fake);
+        assert_eq!(r.shared.feed.state(), FeedState::Unavailable);
+        assert!(r.fake.levels.is_empty() && r.fake.radio.is_empty());
     }
 }

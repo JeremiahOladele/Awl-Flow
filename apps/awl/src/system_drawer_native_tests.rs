@@ -342,6 +342,11 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                             None,
                             FeedState::Denied,
                         ),
+                        // Checkpoint 2 gate C5: synthetic notifications only.
+                        ("list-empty", Tab::Notifications, None, FeedState::Empty),
+                        ("list-one", Tab::Notifications, None, FeedState::Ready),
+                        ("list-three", Tab::Notifications, None, FeedState::Ready),
+                        ("list-scrolled", Tab::Notifications, None, FeedState::Ready),
                     ]
                 } else {
                     &[("plain", Tab::Configuration, None, FeedState::NotEnabled)]
@@ -399,6 +404,12 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         Setting::Battery => sp::Value::Text("80%".into()),
                         _ => sp::Value::OpenSettings,
                     });
+                if let (Some(v), true) =
+                    (renderer.system_drawer.as_mut(), name.starts_with("list-"))
+                {
+                    let viewport = drawer.layout(fw, fh, &tiles).viewport;
+                    v.feed_list = synthetic_list(name, viewport, scale as f32);
+                }
                 let motion = field.motion_frame(b, dpi, &allocation.strips).unwrap();
                 let snapshot = field.shader_snapshot(b, dpi).unwrap();
                 renderer
@@ -432,4 +443,139 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
     println!(
         "DRAWER_NATIVE cases={cases} surfaces=4 rebuilds=0 empty_commits=0 closed_idle_delta=0/0"
     );
+}
+
+/// Synthetic notification lists for the C5 review exports: made-up apps and
+/// texts, generated round logos. No real notification is read.
+fn synthetic_list(
+    name: &str,
+    viewport: [f64; 4],
+    scale: f32,
+) -> Option<awl_core::notification_list::ListView> {
+    use awl_core::{notification_list as list, system_panel as sp};
+    let note = |id: u32, app: &str, title: &str, body: &str, age: u64| sp::Notification {
+        id,
+        app: app.into(),
+        title: title.into(),
+        body: body.into(),
+        arrived: 10_000 - age,
+    };
+    let entries = match name {
+        "list-one" => vec![
+            note(
+                1,
+                "Sample Recorder",
+                "Recording started",
+                "Recording to the sample folder now",
+                5,
+            ),
+            note(
+                2,
+                "Sample Recorder",
+                "Recording stopped",
+                "Recording saved to the sample folder",
+                20,
+            ),
+            note(
+                3,
+                "Sample Recorder",
+                "Screenshot taken",
+                "Screenshot stored in the sample folder",
+                40,
+            ),
+        ],
+        "list-three" | "list-scrolled" => {
+            let mut v = vec![
+                note(
+                    1,
+                    "Sample Recorder",
+                    "Recording started",
+                    "Recording to the sample folder now",
+                    5,
+                ),
+                note(
+                    2,
+                    "Sample Recorder",
+                    "Recording stopped",
+                    "Recording saved to the sample folder",
+                    20,
+                ),
+                note(
+                    3,
+                    "Demo Mail",
+                    "New message",
+                    "A generated message preview that is long enough to wrap onto a second line in the card",
+                    300,
+                ),
+                note(
+                    4,
+                    "Demo Mail",
+                    "Weekly digest",
+                    "Three generated items are waiting",
+                    4000,
+                ),
+                note(
+                    5,
+                    "Test Updater",
+                    "Update ready",
+                    "Restart to finish a synthetic update",
+                    90_000 % 10_000,
+                ),
+            ];
+            if name == "list-scrolled" {
+                for i in 0..8 {
+                    v.push(note(
+                        10 + i,
+                        &format!("Generated App {i}"),
+                        "Generated title",
+                        "Generated body text for scrolling",
+                        500 + u64::from(i) * 60,
+                    ));
+                }
+            }
+            v
+        }
+        _ => Vec::new(),
+    };
+    let mut feed = sp::Feed::default();
+    feed.set_access(sp::NotificationAccess::Allowed);
+    feed.replace(entries);
+    let groups = feed.groups();
+    let expanded = |app: &str| name == "list-three" && app == "Demo Mail";
+    let spec: Vec<(usize, bool)> = groups
+        .iter()
+        .map(|g| (g.entries.len(), expanded(g.app)))
+        .collect();
+    let layout = list::layout(viewport, &spec);
+    let scroll = if name == "list-scrolled" {
+        layout.max_scroll()
+    } else {
+        0.
+    };
+    // Generated logo: a soft two-tone disc, premultiplied BGRA.
+    let logo = |app: &str| -> Option<std::sync::Arc<[u8]>> {
+        if app.starts_with("Generated") {
+            return None; // exercises the initial-letter fallback
+        }
+        let tone = app.len() as u8 * 23;
+        let mut px = vec![0u8; 32 * 32 * 4];
+        for y in 0..32 {
+            for x in 0..32 {
+                let d = ((x as f32 - 15.5).powi(2) + (y as f32 - 15.5).powi(2)).sqrt();
+                let a = ((15.5 - d).clamp(0., 1.) * 255.) as u8;
+                let f = a as f32 / 255.;
+                let i = (y * 32 + x) * 4;
+                px[i] = (f * (120 + tone / 2) as f32) as u8;
+                px[i + 1] = (f * (90 + y as u8 * 3) as f32) as u8;
+                px[i + 2] = (f * (60 + x as u8 * 4) as f32) as u8;
+                px[i + 3] = a;
+            }
+        }
+        Some(px.into())
+    };
+    (!groups.is_empty()).then(|| {
+        list::view(
+            &layout, &groups, expanded, logo, 10_000, scale, scroll, None,
+        )
+    })
 }

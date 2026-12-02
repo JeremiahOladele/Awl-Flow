@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 notification access checkpoint 2: the Notifications tab lists real notifications as one card per app (logo, name, time, count badge that expands), with scrolling, change events and clear all; contents stay in memory and are never logged. All gates pass (310 tests; CPU 8/8, GPU unchanged). Release target/notification-list-release (SHA-256 20E68FBC40D31451E3B2EB33BD4CA9BCF22454C471F61A08FAC20BA433797939); owner check open.
+
 2026-12-02 notification access checkpoint 1: sparse package identity (Awl.Rust.Dev, owner-run register/update/unregister scripts), read-only access status, and an explicit Allow access request; the Notifications tab shows the real state. All gates pass (307 tests; CPU 8/8, GPU unchanged from the accepted spring release). Release target/notification-access-release (SHA-256 80BCC8C55FE7918FBAB3828826CECDBC8F8A40CC8FCC107654A23083CF11D311); owner registration and consent open. Checkpoint 2 (the notification list) not started.
 
 2026-12-02 spring motion COMMITTED (option B, owner accepted): opening, resizing and expanding motion springs with a ~9% overshoot; sections reserve 10% overshoot depth. Workspace, native 2/2, preview pass; identity CPU 8/8, GPU 4/8 identical with the other 4 within 2/255 on seam pixels (accepted). Release target/spring-release; owner feel check open.

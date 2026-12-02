@@ -5,6 +5,7 @@ mod dock_property;
 pub mod edge_reveal;
 pub mod motion;
 pub mod notification_access;
+pub mod notification_feed;
 pub mod pointer;
 pub mod power;
 pub mod radio_control;

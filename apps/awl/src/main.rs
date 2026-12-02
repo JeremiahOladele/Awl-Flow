@@ -574,7 +574,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         vec![None; overlays.len()];
     let mut edge_reveals: Vec<awl_core::auto_hide::Reveal> =
         (0..overlays.len()).map(|_| Default::default()).collect();
-    let mut opening = awl_core::ui_motion::Ease::new(0., 0.24);
+    let mut opening = awl_core::ui_motion::Ease::spring(0., 0.24);
     opening.target(1.);
 
     let mut detail_close_pressed = vec![false; overlays.len()];
@@ -1409,7 +1409,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                         backgrounds[j].page = 0;
                                         backgrounds[j].focus = None;
                                         backgrounds[j].growth =
-                                            awl_core::ui_motion::Ease::new(0., 0.18);
+                                            awl_core::ui_motion::Ease::spring(0., 0.18);
                                         backgrounds[j].title = "Background apps".into();
                                         details[j] = Default::default();
                                         holds[j].cancel();

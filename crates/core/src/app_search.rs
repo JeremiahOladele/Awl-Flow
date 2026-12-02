@@ -833,7 +833,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             open: false,
-            growth: Ease::new(0., 0.18),
+            growth: Ease::spring(0., 0.18),
             query: String::new(),
             selected: 0,
             first: std::cell::Cell::new(0),
@@ -841,7 +841,7 @@ impl Default for State {
             hovered: None,
             error: None,
             picker: false,
-            wide: Ease::new(0., WIDE_SECONDS),
+            wide: Ease::spring(0., WIDE_SECONDS),
             settings: false,
         }
     }
@@ -874,7 +874,7 @@ impl State {
         self.error = None;
         self.picker = false;
         self.settings = false;
-        self.wide = Ease::new(0., WIDE_SECONDS);
+        self.wide = Ease::spring(0., WIDE_SECONDS);
         self.growth.target(1.);
     }
     /// Enter or leave the Config view.

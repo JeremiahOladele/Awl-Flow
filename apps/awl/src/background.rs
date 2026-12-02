@@ -182,7 +182,7 @@ impl Background {
             focus: None,
             open: false,
             page: 0,
-            growth: Ease::new(0., 0.18),
+            growth: Ease::spring(0., 0.18),
             apps: Vec::new(),
             worker: awl_platform::dock::Icons::new()?,
             revision: 0,

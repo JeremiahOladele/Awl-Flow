@@ -1,3 +1,26 @@
+# Current checkpoint: spring motion committed — 2026-12-02
+
+Branch `main`. Last completed step: spring motion with 10% overshoot room is committed after the owner accepted the GPU identity difference (SPRING_MOTION.md "Owner decision and full identity report"). Next step: owner feel check. No further slice is authorized. The bounce strength is set by the two constants in `ui_motion::spring_curve`.
+
+Open owner-run checks:
+1. Open and close search, the system drawer, the quick controls, a dock category and the power menu: each overshoots slightly and settles.
+2. Nothing is clipped at the peak of a bounce, and clicks still land normally.
+
+Release: target/spring-release/release/Awl-Rust-Dev.exe, SHA-256 CB770C4703DF187A2E7E7570C15834B401560A0E2C80BE0D815DA5D05FDCBE4E.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\spring-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/spring-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process ".\target\spring-release\release\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/spring-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: Quick Browse entry and slider icons — 2026-12-02
 
 Branch `main`. Last completed step: both changes are implemented and all gates pass (QUICK_BROWSE_AND_SLIDER_ICONS.md "Result"). Committed. Next step: owner check. No further slice is authorized; Quick Browse itself needs an owner design (a browser engine; WebView is not allowed).

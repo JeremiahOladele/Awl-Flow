@@ -1,5 +1,9 @@
 # Awl progress
 
+2026-12-02 spring motion COMMITTED (option B, owner accepted): opening, resizing and expanding motion springs with a ~9% overshoot; sections reserve 10% overshoot depth. Workspace, native 2/2, preview pass; identity CPU 8/8, GPU 4/8 identical with the other 4 within 2/255 on seam pixels (accepted). Release target/spring-release; owner feel check open.
+
+2026-12-02 spring motion: STOPPED at gate 3. Spring curve and call sites are in the working tree (uncommitted); workspace tests pass with five in-flight assertions moved to the spring envelope. Section depth may not exceed nominal (geometry rule), so sections cannot overshoot; the owner chooses option A (springs inside sections only) or B (reserve overshoot depth). No release.
+
 2026-12-02 Quick Browse stub command (between Wallpaper and Config; nothing implemented) and level-following slider icons (speaker 0-3 waves with a cross at 0%, sun rays grow with brightness). All gates and CPU8/GPU8 identity pass. Release target/quick-browse-release (SHA-256 06F7B41069AB6C361C606A2733FA7C9C4337E25D0EB64A6A415E49237E4AFC7B); owner slider check open.
 
 2026-12-02 search config: placeholder "Search apps, or type > for commands"; new `>config` command opens a Config view with one flat switch, "Hide Awl from recordings" (saved in settings.json; off makes Awl visible to capture and frosts from the wallpaper image). All gates, native 2/2 and CPU8/GPU8 identity pass. Release target/search-config-release (SHA-256 92429A04455D462B8932B8637686D13520895906D5F7C4AE4DF6A54FDF59164D); owner recording check open.

@@ -40,7 +40,8 @@ fn power_fits_pushes_or_falls_back_without_collapsing_apps() {
         assert_eq!(first.power_progress, 0.);
         assert_eq!(first.power_actions, [first.power; 3]);
         let mid = m.update(open.clone(), 0.05).0;
-        assert!(mid.power_progress > 0. && mid.power_progress < 1.);
+        // Spring envelope (SPRING_MOTION.md gate 2): past the start, at most 12% beyond the target.
+        assert!(mid.power_progress > 0. && mid.power_progress <= 1.12);
         let full = m.update(open.clone(), 0.5).0;
         assert_eq!(full.power_progress, 1.);
         for (i, r) in full.power_actions.iter().enumerate() {

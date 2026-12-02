@@ -14,7 +14,8 @@ fn icons_grow_when_revealed_and_hover_travels_continuously() {
     let mid = m
         .update(state.layout(58.5, 900., 1., &cats).unwrap(), 0.05)
         .0;
-    assert!(mid.tabs[1].item_scale.iter().any(|v| *v > 0. && *v < 1.));
+    // Spring envelope (SPRING_MOTION.md gate 2): past the start, at most 12% beyond the target.
+    assert!(mid.tabs[1].item_scale.iter().any(|v| *v > 0. && *v <= 1.12));
     let full = m
         .update(state.layout(58.5, 900., 1., &cats).unwrap(), 0.5)
         .0;

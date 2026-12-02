@@ -276,7 +276,7 @@ fn app_search_native_growth_idle_preview() {
             .redraw_field(&scene, &snapshot, renderer.theme.border)
             .unwrap();
         assert_eq!(scene.surface_ids(), ids);
-        if [2, 5, 12].contains(&step) {
+        if [2, 3, 4, 5, 8, 12].contains(&step) {
             renderer
                 .export_shader_frame(
                     &frame,

@@ -31,7 +31,7 @@ fn active_depth_changes_keep_nominal_surface_rectangles_and_buffer_sizes_stable(
     };
     let mut cache = ContourCache::default();
     let nominal = FrameGeometry::from_field_cached(outer, 96, &field(60.), &mut cache).unwrap();
-    for depth in [30., 1., 0., 60.] {
+    for depth in [30., 1., 0., 60., 66.] {
         let frame = FrameGeometry::from_field_cached(outer, 96, &field(depth), &mut cache).unwrap();
         assert_eq!(frame.strips, nominal.strips);
         assert_eq!(frame.buffer_bytes(), nominal.buffer_bytes());
@@ -83,7 +83,8 @@ fn active_depth_input_cannot_exceed_nominal_or_contain_nonfinite_values() {
     for depths in [
         vec![],
         vec![0., 0.],
-        vec![60.01],
+        // Nominal 60 plus the approved 10% overshoot room (SPRING_MOTION.md B1).
+        vec![66.01],
         vec![-0.01],
         vec![f64::NAN],
         vec![f64::INFINITY],
@@ -91,4 +92,5 @@ fn active_depth_input_cannot_exceed_nominal_or_contain_nonfinite_values() {
         assert!(field(60.).with_section_depths(&depths).is_err());
     }
     assert!(field(60.).with_section_depths(&[0.]).is_ok());
+    assert!(field(60.).with_section_depths(&[66.]).is_ok());
 }

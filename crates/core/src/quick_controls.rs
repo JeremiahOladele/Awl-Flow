@@ -53,7 +53,7 @@ impl Default for Panel {
     fn default() -> Self {
         Self {
             offset: 0.,
-            growth: Ease::new(0., 0.16),
+            growth: Ease::spring(0., 0.16),
             values: [None, None],
             held: None,
             opened: false,
@@ -92,7 +92,7 @@ pub fn depth(growth: f32, drawer: f64, w: f64) -> f64 {
 }
 /// Drawer section depth at openness `drawer`.
 pub fn drawer_depth(drawer: f64, w: f64) -> f64 {
-    crate::system_panel::drawer_width(w) * drawer.clamp(0., 1.)
+    crate::system_panel::drawer_width(w) * drawer.clamp(0., 1. + crate::OVERSHOOT_ROOM)
 }
 impl Panel {
     pub fn section(w: f64, h: f64) -> Section {

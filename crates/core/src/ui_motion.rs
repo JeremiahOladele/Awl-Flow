@@ -4,6 +4,14 @@ pub const HOVER_LEAD_SECONDS: f64 = 0.08;
 pub const HOVER_TRAIL_SECONDS: f64 = 0.18;
 pub const HOVER_STRETCH_GAIN: f32 = 1.6;
 pub const HOVER_STRETCH_CAP_DIP: f32 = 48.;
+/// Spring curve (SPRING_MOTION.md): 0 at 0, exactly 1 at 1, one overshoot
+/// of about 9% near t = 0.34 and a tiny dip before settling.
+pub fn spring_curve(t: f32) -> f32 {
+    const DAMPING: f32 = 5.;
+    const FREQUENCY: f32 = 7.;
+    let t = t.clamp(0., 1.);
+    1. - (1. - t) * (-DAMPING * t).exp() * (FREQUENCY * t).cos()
+}
 #[derive(Clone, Copy, Debug)]
 pub struct Ease {
     pub value: f32,
@@ -11,6 +19,7 @@ pub struct Ease {
     target: f32,
     elapsed: f64,
     duration: f64,
+    spring: bool,
 }
 impl Ease {
     pub fn new(value: f32, duration: f64) -> Self {
@@ -20,6 +29,15 @@ impl Ease {
             target: value,
             elapsed: duration,
             duration,
+            spring: false,
+        }
+    }
+    /// Opening, resizing and expanding motion: overshoots and settles in the
+    /// same duration. Never goes below 0 when both ends are at or above 0.
+    pub fn spring(value: f32, duration: f64) -> Self {
+        Self {
+            spring: true,
+            ..Self::new(value, duration)
         }
     }
     pub fn target(&mut self, target: f32) {
@@ -30,21 +48,30 @@ impl Ease {
         }
     }
     pub fn advance(&mut self, dt: f64) -> bool {
-        if self.value == self.target {
+        if !self.active() {
             return false;
         }
         self.elapsed = (self.elapsed + dt.max(0.)).min(self.duration);
         let t = (self.elapsed / self.duration) as f32;
-        let eased = 1. - (1. - t).powi(3);
+        let eased = if self.spring {
+            spring_curve(t)
+        } else {
+            1. - (1. - t).powi(3)
+        };
         self.value = if self.elapsed >= self.duration {
             self.target
         } else {
             self.from + (self.target - self.from) * eased
         };
+        if self.spring && self.from >= 0. && self.target >= 0. {
+            self.value = self.value.max(0.);
+        }
         self.active()
     }
+    /// A spring stays active until its duration ends, even when it passes
+    /// through the target on the way to its overshoot.
     pub fn active(&self) -> bool {
-        self.value != self.target
+        self.value != self.target || (self.spring && self.elapsed < self.duration)
     }
 }
 #[derive(Default)]
@@ -78,7 +105,7 @@ impl DockMotion {
         use crate::home_dock::Category;
         let fitted = target.clone();
         let s = target.scale;
-        let shift = self.dock_shift.get_or_insert_with(|| Ease::new(0., 0.2));
+        let shift = self.dock_shift.get_or_insert_with(|| Ease::spring(0., 0.2));
         shift.target(target.dock_shift);
         let mut active = shift.advance(dt);
         target.dock_shift = shift.value;
@@ -102,7 +129,7 @@ impl DockMotion {
             };
             let expanded = present && view.selection > 0.5;
             let motion = self.tabs[category.index()].get_or_insert_with(|| TabMotion {
-                height: Ease::new(if self.initialized { 0. } else { wanted }, 0.20),
+                height: Ease::spring(if self.initialized { 0. } else { wanted }, 0.20),
                 selection: Ease::new(if self.initialized { 0. } else { view.selection }, 0.20),
                 hover: Ease::new(0., 0.12),
                 items: Default::default(),
@@ -189,7 +216,7 @@ impl DockMotion {
                 let grow = motion
                     .growth
                     .entry(*slot)
-                    .or_insert_with(|| Ease::new(0., 0.18));
+                    .or_insert_with(|| Ease::spring(0., 0.18));
                 grow.target(
                     if expanded && row[1] < view.panel.unwrap_or(view.bounds)[3] - 6. * s {
                         1.
@@ -218,11 +245,11 @@ impl DockMotion {
         target.power_hover = power.value;
         target.tabs = views;
         target.outer[3] = y;
-        let open = self.power_open.get_or_insert_with(|| Ease::new(0., 0.2));
+        let open = self.power_open.get_or_insert_with(|| Ease::spring(0., 0.2));
         open.target(if target.power_open { 1. } else { 0. });
         active |= open.advance(dt);
         target.power_progress = open.value;
-        let panel = self.panel_open.get_or_insert_with(|| Ease::new(0., 0.2));
+        let panel = self.panel_open.get_or_insert_with(|| Ease::spring(0., 0.2));
         panel.target(if target.power_open && target.power_fallback {
             1.
         } else {
@@ -232,7 +259,7 @@ impl DockMotion {
         target.panel_progress = panel.value;
         let actions = self
             .actions
-            .get_or_insert_with(|| [target.power.map(|v| Ease::new(v, 0.2)); 3]);
+            .get_or_insert_with(|| [target.power.map(|v| Ease::spring(v, 0.2)); 3]);
         for (rect, dest) in actions.iter_mut().zip(&mut target.power_actions) {
             let desired = if target.power_open {
                 *dest
@@ -248,7 +275,7 @@ impl DockMotion {
         if let Some(destinations) = &mut target.status {
             let status = self
                 .status
-                .get_or_insert_with(|| destinations.map(|r| r.map(|v| Ease::new(v, 0.2))));
+                .get_or_insert_with(|| destinations.map(|r| r.map(|v| Ease::spring(v, 0.2))));
             for (rect, dest) in status.iter_mut().zip(destinations) {
                 for (e, v) in rect.iter_mut().zip(*dest) {
                     e.target(v);
@@ -260,7 +287,7 @@ impl DockMotion {
         if let Some(destination) = &mut target.clock {
             let clock = self
                 .clock
-                .get_or_insert_with(|| destination.map(|v| Ease::new(v, 0.2)));
+                .get_or_insert_with(|| destination.map(|v| Ease::spring(v, 0.2)));
             for (e, v) in clock.iter_mut().zip(*destination) {
                 e.target(v);
                 active |= e.advance(dt);
@@ -328,6 +355,50 @@ impl DockMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// SPRING_MOTION.md gate 1.
+    #[test]
+    fn spring_overshoots_once_settles_on_time_and_never_goes_negative() {
+        assert_eq!(spring_curve(0.), 0.);
+        assert_eq!(spring_curve(1.), 1.);
+        let peak = (0..=1000)
+            .map(|i| spring_curve(i as f32 / 1000.))
+            .fold(0f32, f32::max);
+        assert!((1.05..=1.12).contains(&peak), "{peak}");
+        assert!(
+            f64::from(peak) <= 1. + crate::OVERSHOOT_ROOM,
+            "fits the reserved room"
+        );
+        assert!((0..=1000).all(|i| spring_curve(i as f32 / 1000.) >= 0.));
+        let mut open = Ease::spring(0., 0.2);
+        open.target(1.);
+        let mut t = 0.;
+        while t < 0.2 - 1e-9 {
+            assert!(open.active(), "active before the duration ends");
+            // Land exactly on the target mid-flight: still active.
+            open.value = 1.;
+            open.advance(0.01);
+            t += 0.01;
+        }
+        assert_eq!(open.value, 1.);
+        assert!(!open.active() && !open.advance(1.));
+        let mut close = Ease::spring(1., 0.2);
+        close.target(0.);
+        for _ in 0..40 {
+            close.advance(0.005);
+            assert!(close.value >= 0.);
+        }
+        assert_eq!(close.value, 0.);
+        let mut plain = Ease::new(0., 1.);
+        plain.target(1.);
+        for (dt, expected) in [
+            (0.25, 1. - 0.75f32.powi(3)),
+            (0.25, 0.875),
+            (0.25, 1. - 0.25f32.powi(3)),
+        ] {
+            plain.advance(dt);
+            assert!((plain.value - expected).abs() < 1e-6);
+        }
+    }
     #[test]
     fn finite_ease_and_reversal_are_continuous() {
         let mut e = Ease::new(0., 0.2);
@@ -353,7 +424,8 @@ mod tests {
         assert_eq!(b.selection, 0.);
         assert!(active);
         let (c, _) = m.update(s.layout(39., 900., 1., 5).unwrap(), 0.1);
-        assert!(c.outer[3] > a.outer[3] && c.outer[3] < 264.);
+        // Spring envelope (SPRING_MOTION.md gate 2): past the start, at most 12% beyond the target.
+        assert!(c.outer[3] > a.outer[3] && c.outer[3] <= 285. + 0.12 * (285. - a.outer[3]));
         assert!(c.selection > 0. && c.selection < 1.);
         m.update(s.layout(39., 900., 1., 5).unwrap(), 0.2);
         s.expanded = false;

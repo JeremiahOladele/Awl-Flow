@@ -1781,3 +1781,7 @@ Reason: owner request (wants to record Awl). Awl was always excluded from captur
 ## 2026-12-02: Quick Browse is a stub entry; slider icons follow the level
 
 Reason: owner request. Quick Browse is listed but not implemented ("do not implement yet"). A real mini browser would need a browser engine, and AGENTS.md forbids WebView, so its design is the owner's call. It sits before Config so Config stays last. The slider icons stay vector drawings; the level tiers are pure core functions so tests can cover them.
+
+## 2026-12-02: sections reserve 10% overshoot depth
+
+Reason: owner chose "Reserve overshoot room" so sections can spring past their size. Active section depth may now reach nominal × 1.10 (within the inward bound), and surface strips are sized for it. The owner accepted the GPU identity difference (at most 2/255 on seam pixels in 4 of 8 cases; CPU 8/8 identical).

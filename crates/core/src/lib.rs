@@ -131,6 +131,9 @@ impl Section {
         })
     }
 }
+/// Extra active depth a section may take beyond its nominal depth, as a
+/// fraction of it, so spring motion can overshoot (SPRING_MOTION.md option B).
+pub const OVERSHOOT_ROOM: f64 = 0.10;
 /// Transition-only integration. Caller stops requesting frames at exact target.
 pub fn ease_depth(current: f64, target: f64, dt: f64, factor: f64) -> f64 {
     if (target - current).abs() <= 0.3 {
@@ -218,6 +221,9 @@ pub struct BorderField {
     sections: Vec<Section>,
     section_merge: f64,
     section_nominal: Vec<f64>,
+    /// Deepest active depth per section: nominal plus `OVERSHOOT_ROOM`,
+    /// within the inward bound. Surface strips are sized from it.
+    section_reach: Vec<f64>,
     sample_sections: Vec<([f64; 4], f64)>,
     sample_extent: [f64; 2],
     free_sections: Vec<Option<[f64; 4]>>,
@@ -443,6 +449,7 @@ impl BorderField {
             sections: Vec::new(),
             section_merge: 40.,
             section_nominal: Vec::new(),
+            section_reach: Vec::new(),
             sample_sections: Vec::new(),
             sample_extent: [width, height],
             free_sections: Vec::new(),
@@ -463,6 +470,7 @@ impl BorderField {
             return Err("invalid section count/merge");
         }
         let mut ids = HashSet::new();
+        let mut reach = Vec::with_capacity(sections.len());
         for section in &sections {
             let length = match section.edge {
                 Edge::Top | Edge::Bottom => self.width,
@@ -494,8 +502,13 @@ impl BorderField {
             {
                 return Err("invalid section bounds/id/label");
             }
+            // Room for spring overshoot (SPRING_MOTION.md option B), kept
+            // strictly inside the same inward bound as the nominal depth.
+            let limit = (inward - self.spec.thickness - 0.5).max(section.depth);
+            reach.push((section.depth * (1. + OVERSHOOT_ROOM)).min(limit));
         }
         self.section_nominal = sections.iter().map(|s| s.depth).collect();
+        self.section_reach = reach;
         self.free_sections = vec![None; sections.len()];
         self.sections = sections;
         self.section_merge = merge;
@@ -587,12 +600,17 @@ impl BorderField {
             || depths
                 .iter()
                 .zip(&self.section_nominal)
-                .any(|(d, n)| !d.is_finite() || *d < 0. || d > n)
+                .any(|(d, n)| !d.is_finite() || *d < 0. || *d > n * (1. + OVERSHOOT_ROOM))
         {
             return Err("invalid active section depths");
         }
-        for (s, d) in self.sections.iter_mut().zip(depths) {
-            s.depth = *d;
+        for ((s, d), reach) in self
+            .sections
+            .iter_mut()
+            .zip(depths)
+            .zip(&self.section_reach)
+        {
+            s.depth = d.min(*reach);
         }
         self.prepare_sample_sections();
         Ok(self)
@@ -1006,7 +1024,7 @@ impl BorderField {
             depths[index] =
                 depths[index].max(depth + self.spec.inner_corner_radius / 4. + 20. + 40. / 4. + 3.);
         }
-        for (section, nominal) in self.sections.iter().zip(&self.section_nominal) {
+        for (section, nominal) in self.sections.iter().zip(&self.section_reach) {
             let i = match section.edge {
                 Edge::Top => 0,
                 Edge::Right => 1,

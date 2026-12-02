@@ -727,7 +727,10 @@ impl Search {
             app_search::dimensions(b.width as f32 / scale, b.height as f32 / scale)[1] * scale;
         self.views[i]
             .as_ref()
-            .map(|v| ((b.height as f32 - v.bounds[1]) / max).clamp(0., 1.))
+            .map(|v| {
+                ((b.height as f32 - v.bounds[1]) / max)
+                    .clamp(0., 1. + awl_core::OVERSHOOT_ROOM as f32)
+            })
             .unwrap_or(0.)
     }
     fn retention_bounds(&self, i: usize, overlays: &[Overlay]) -> [f32; 4] {

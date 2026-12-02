@@ -918,8 +918,8 @@ impl Default for TileAnim {
     fn default() -> Self {
         let e = |d| crate::ui_motion::Ease::new(0., d);
         Self {
-            dx: e(GLIDE_SECONDS),
-            dy: e(GLIDE_SECONDS),
+            dx: crate::ui_motion::Ease::spring(0., GLIDE_SECONDS),
+            dy: crate::ui_motion::Ease::spring(0., GLIDE_SECONDS),
             hover: e(FADE_SECONDS),
             lit: e(FADE_SECONDS),
             target: e(FADE_SECONDS),
@@ -934,8 +934,8 @@ impl TileAnim {
     }
     /// Start a glide from `offset` (old minus new position) back to zero.
     fn glide_from(&mut self, offset: [f64; 2]) {
-        self.dx = crate::ui_motion::Ease::new(offset[0] as f32, GLIDE_SECONDS);
-        self.dy = crate::ui_motion::Ease::new(offset[1] as f32, GLIDE_SECONDS);
+        self.dx = crate::ui_motion::Ease::spring(offset[0] as f32, GLIDE_SECONDS);
+        self.dy = crate::ui_motion::Ease::spring(offset[1] as f32, GLIDE_SECONDS);
         self.dx.target(0.);
         self.dy.target(0.);
     }
@@ -969,12 +969,12 @@ pub struct Drawer {
 impl Default for Drawer {
     fn default() -> Self {
         Self {
-            growth: crate::ui_motion::Ease::new(0., DRAWER_SECONDS),
+            growth: crate::ui_motion::Ease::spring(0., DRAWER_SECONDS),
             open: false,
             gesture: None,
             // Notification access is not enabled yet, so open on the system tab.
             tab: Tab::Configuration,
-            tab_slide: crate::ui_motion::Ease::new(1., DRAWER_SECONDS),
+            tab_slide: crate::ui_motion::Ease::spring(1., DRAWER_SECONDS),
             scroll: 0.,
             hovered: None,
             drag: None,
@@ -1028,7 +1028,7 @@ impl Drawer {
         let from = self.progress() as f32;
         self.gesture = None;
         self.open = open;
-        self.growth = crate::ui_motion::Ease::new(from, DRAWER_SECONDS);
+        self.growth = crate::ui_motion::Ease::spring(from, DRAWER_SECONDS);
         self.growth.target(if open { 1. } else { 0. });
         if !open {
             self.drag = None;
@@ -1896,7 +1896,8 @@ mod tests {
         // Lit and the tab pill ease too, then settle.
         d.tab = Tab::Notifications;
         assert!(d.advance_with(0.05, &slots, |s| Some(s == Setting::Cast)));
-        assert!(d.tab_slide.value > 0. && d.tab_slide.value < 1.);
+        // Spring envelope (SPRING_MOTION.md gate 2): past the start, at most 12% beyond the target.
+        assert!(d.tab_slide.value >= -0.12 && d.tab_slide.value < 1.);
         while d.advance_with(1. / 60., &slots, |s| Some(s == Setting::Cast)) {}
         assert_eq!(d.tab_slide.value, 0.);
         assert_eq!(d.tiles[cast_i].lit.value, 1.);

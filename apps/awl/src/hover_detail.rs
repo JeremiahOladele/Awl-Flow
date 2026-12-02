@@ -48,7 +48,7 @@ impl Default for Detail {
             shown: None,
             text: String::new(),
             y: 120.,
-            growth: Ease::new(0., 0.18),
+            growth: Ease::spring(0., 0.18),
             metrics: Ease::new(0., 0.18),
             rings: Ease::new(0., awl_core::usage::RINGS_SECONDS),
             close_window: None,
@@ -804,7 +804,9 @@ mod tests {
         d.observe(Some(Hit::App(0)), 0, 0., false);
         d.ready(0.2);
         assert!(d.growth.advance(0.09));
-        assert!(d.growth.value > 0. && d.growth.value < 1.);
+        // Spring envelope (SPRING_MOTION.md gate 2): past the start, at most
+        // 12% beyond the target.
+        assert!(d.growth.value > 0. && d.growth.value <= 1.12);
         d.growth.advance(0.2);
         assert_eq!(d.growth.value, 1.);
         let sections = sections(&c, 640., 480., &d).unwrap();

@@ -5,6 +5,42 @@ use std::sync::{
     mpsc,
 };
 pub type Texture = Arc<awl_render::wallpaper_blur::BlurredWallpaper>;
+/// The running Wallpaper Engine's active project preview for this monitor,
+/// resolved exactly as the theme worker does. None when not running.
+fn engine_preview_for(m: &awl_platform::Monitor, index: usize) -> Option<std::path::PathBuf> {
+    use super::wallpaper_theme as wt;
+    let exe = wt::engine().filter(|_| wt::engine_running())?;
+    wt::configured_wallpaper(&exe.parent()?.join("config.json"), m, index)
+        .filter(|p| p.is_file())
+        .or_else(|| wt::engine_wallpaper(&exe, index))
+        .and_then(|p| wt::engine_preview(&p))
+        .filter(|p| p.is_file())
+}
+#[cfg(test)]
+pub(crate) fn pick_source_for_tests(
+    preview: Option<std::path::PathBuf>,
+    bounds: awl_core::Rect,
+    windows: impl FnOnce() -> Result<awl_core::wallpaper_blur::Still, awl_platform::NativeError>,
+) -> Result<awl_core::wallpaper_blur::Still, awl_platform::NativeError> {
+    pick_source(preview, bounds, windows)
+}
+/// A Wallpaper Engine preview fills the monitor; otherwise the Windows still.
+fn pick_source(
+    preview: Option<std::path::PathBuf>,
+    bounds: awl_core::Rect,
+    windows: impl FnOnce() -> Result<awl_core::wallpaper_blur::Still, awl_platform::NativeError>,
+) -> Result<awl_core::wallpaper_blur::Still, awl_platform::NativeError> {
+    match preview {
+        Some(path) => Ok(awl_core::wallpaper_blur::Still {
+            path: Some(path),
+            monitor: bounds,
+            desktop: bounds,
+            position: awl_core::wallpaper_blur::Position::Fill,
+            background: [0.03, 0.03, 0.03, 1.],
+        }),
+        None => windows(),
+    }
+}
 pub struct Completion {
     pub textures: Vec<Option<Result<Texture, String>>>,
     pub generation: u64,
@@ -18,7 +54,24 @@ pub struct Worker {
     thread: Option<std::thread::JoinHandle<()>>,
 }
 impl Worker {
-    pub fn new(monitors: Vec<(awl_core::Rect, u32)>, radius: f32) -> std::io::Result<Self> {
+    /// Frosted border (owner, 2026-12-02): a running Wallpaper Engine's active
+    /// project preview is the blur source; otherwise the Windows still image.
+    pub fn with_engine(
+        monitors: Vec<(awl_platform::Monitor, u32)>,
+        radius: f32,
+    ) -> std::io::Result<Self> {
+        Self::start(
+            monitors
+                .into_iter()
+                .map(|(m, d)| (m.bounds, d, Some(m)))
+                .collect(),
+            radius,
+        )
+    }
+    fn start(
+        monitors: Vec<(awl_core::Rect, u32, Option<awl_platform::Monitor>)>,
+        radius: f32,
+    ) -> std::io::Result<Self> {
         let (sender, receiver) = mpsc::sync_channel(1);
         let generation = Arc::new(AtomicU64::new(0));
         let current = generation.clone();
@@ -44,8 +97,13 @@ impl Worker {
                     let textures = monitors
                         .iter()
                         .enumerate()
-                        .map(|(i, (bounds, dpi))| {
-                            let source = awl_platform::wallpaper_still::current(*bounds);
+                        .map(|(i, (bounds, dpi, engine_monitor))| {
+                            let preview = engine_monitor
+                                .as_ref()
+                                .and_then(|m| engine_preview_for(m, i));
+                            let source = pick_source(preview, *bounds, || {
+                                awl_platform::wallpaper_still::current(*bounds)
+                            });
                             let source = match source {
                                 Ok(s) => s,
                                 Err(e) => {

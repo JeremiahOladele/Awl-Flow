@@ -133,7 +133,7 @@ fn config_selection(
         .filter(|s| !s.is_empty())
         .map(Into::into)
 }
-fn engine_wallpaper(exe: &Path, index: usize) -> Option<PathBuf> {
+pub(super) fn engine_wallpaper(exe: &Path, index: usize) -> Option<PathBuf> {
     use std::{io::Read, os::windows::process::CommandExt};
     let mut child = std::process::Command::new(exe)
         .args(["-control", "getWallpaper", "-monitor", &index.to_string()])

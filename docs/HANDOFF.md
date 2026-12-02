@@ -1,3 +1,16 @@
+# Current checkpoint: frosted-glass border — 2026-12-02
+
+Branch `main`. The border now shows the wallpaper blurred under a 60% tint, using the existing wallpaper-blur pipeline. The source is the Wallpaper Engine active preview when that is running, otherwise the Windows wallpaper. All gates pass (WALLPAPER_BLUR_PROTOTYPE.md "Frosted border result"). Owner look acceptance is open. Tune it in config/awl.toml [theme.wallpaper_blur].
+
+Release: target/frost-build/release/Awl-Rust-Dev.exe, SHA-256 D05FF49CA9FF230826C8F89B7F90F84497D439EE78E3BF5660B58ADEE1A31657.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\frost-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/frost-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: polish (clock roll speed, weekday size, dock pill contrast, strip clicks) — 2026-12-02
 
 Branch `main`. The owner confirmed slice 5 works. Polish this turn:

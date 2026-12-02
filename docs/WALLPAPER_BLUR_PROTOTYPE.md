@@ -193,3 +193,33 @@ https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_co
 https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/ne-shobjidl_core-desktop_wallpaper_position
 https://learn.microsoft.com/en-us/windows/win32/direct2d/gaussian-blur
 
+
+## Frosted border — owner request 2026-12-02, gates frozen before code or measurement
+
+The owner asked for the whole border to look like frosted privacy glass, and chose the **wallpaper snapshot** source over live animated capture. The blur hold is lifted for this scope only. Fade near windows, the dominant-colors mode and live capture stay on hold.
+
+Changes:
+1. Blur source per monitor. While Wallpaper Engine is running, use its active project's preview image, resolved exactly as the theme worker does from its `config.json`. Otherwise use the existing Windows still wallpaper. Undecodable or missing sources fall back to the current tint.
+2. Refresh only on events: the existing triggers plus each theme-worker wallpaper sample (Wallpaper Engine config change). No polling.
+3. `config/awl.toml` enables blur with frosted defaults: tint 0.6, radius 24, saturation 1.2, grain 0.012.
+
+Gates (all must PASS):
+1. Source selection is unit-tested: a Wallpaper Engine preview is used when available, the Windows still otherwise. The fingerprint changes when the preview path or file changes, and unchanged sources do no work.
+2. Unchanged prototype gates: feature off, the 8 legacy CPU/GPU outputs are byte-identical; static idle is 0/0; blur runs off the render thread; one completion causes one redraw. Generated fixtures only; previews are privacy-reviewed.
+3. Existing gates: workspace and fmt, drawer native and regressions, fresh offline release.
+
+Known limit, stated up front: over an app window (a revealed edge on a maximized window), the frost shows the blurred wallpaper, not the window behind it. True through-window glass would need live screen capture, which was not chosen.
+
+### Frosted border result — 2026-12-02: all gates PASS
+
+1. Source selection is unit-tested: a Wallpaper Engine preview is preferred over the Windows still, and fingerprints differ per preview.
+2. Frozen blur gates pass: static idle 0/0, 20/20 device-loss recoveries, placement, and blur off the render thread. With the feature off, the 8 legacy CPU/GPU outputs plus pre-blur CPU 8 are byte-identical.
+3. Workspace 255/0/100, fmt clean; drawer native 88 and panel 72 pass.
+
+Frost preview grid on a generated pattern was reviewed: tint 45/60/75% at radius 20/40, and 60% was chosen. Defaults in config/awl.toml: enabled, tint 0.6, radius 24, saturation 1.2, grain 0.012.
+
+Not tested: the owner's real Wallpaper Engine preview through the blur (privacy: tests never read personal wallpapers); owner-run.
+
+Known limit: over an app window the frost shows blurred wallpaper, not the window.
+
+Release: target/frost-build/release/Awl-Rust-Dev.exe, SHA-256 D05FF49CA9FF230826C8F89B7F90F84497D439EE78E3BF5660B58ADEE1A31657.

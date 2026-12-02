@@ -1666,3 +1666,11 @@ is smaller (day of month restored to 15 px); dock inner category pills lifted
 (0.25+0.08 sel, active 0.36) to contrast with the outer pill; presses on the
 attached volume/brightness strip no longer dismiss the drawer (the global
 press hook now excludes the strip). Owner confirmed the rest of slice 5 works.
+
+2026-12-02 - Owner: whole border becomes frosted glass; owner chose the
+wallpaper-snapshot source (no live animated capture, keeps zero idle work).
+Wallpaper blur hold lifted for this scope: a running Wallpaper Engine's active
+project preview (resolved like the theme worker) is the blur source, else the
+Windows still; refresh on wallpaper samples. Enabled in config/awl.toml with
+tint 0.6, radius 24, saturation 1.2, grain 0.012 (chosen from a generated preview
+grid). Fade near windows, dominant colors and live capture remain on hold.

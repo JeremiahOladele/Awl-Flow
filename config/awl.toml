@@ -20,5 +20,11 @@ frame_color = "#080808"
 frame_underlay = true
 
 [theme.wallpaper_blur]
-tint_opacity = 1.0
+# Frosted-glass border (owner, 2026-12-02): the wallpaper shows through,
+# blurred, under a 60% tint. Raise tint_opacity toward 1.0 for a darker frame.
+enabled = true
+tint_opacity = 0.6
+blur_radius = 24
+saturation = 1.2
+grain = 0.012
 

@@ -347,3 +347,91 @@ fn wallpaper_blur_frozen_gates() {
     drop(send);
     worker.join().unwrap();
 }
+
+#[test]
+#[ignore = "native frosted-border preview grid on generated pixels (owner look review)"]
+fn frosted_border_preview_grid() {
+    let _a = awl_platform::Apartment::new().unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    let mut c = Config::load(None).unwrap();
+    c.home_dock = true;
+    let b = Rect {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 360,
+    };
+    let f = BorderField::new(640., 360., c.border_spec(640., 360.).unwrap()).unwrap();
+    let frame = FrameGeometry::from_field(b, 96, &f).unwrap();
+    let out = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/frost-preview");
+    std::fs::create_dir_all(&out).unwrap();
+    for radius in [20f32, 40.] {
+        let texture = std::thread::spawn(move || {
+            let _a = awl_platform::Apartment::new().unwrap();
+            awl_render::wallpaper_blur::BlurMaker::new()
+                .unwrap()
+                .prepare(&still(640, 360), Some(&pattern()), radius, 96)
+                .unwrap()
+        })
+        .join()
+        .unwrap();
+        for tint in [0.45f32, 0.6, 0.75] {
+            renderer
+                .set_wallpaper(0, Some(&texture), 1.2, 0.012)
+                .unwrap();
+            renderer.border_opacity = tint;
+            renderer
+                .export_shader_frame(
+                    &frame,
+                    &f.shader_snapshot(b, 96).unwrap(),
+                    [8. / 255., 8. / 255., 8. / 255., 1.],
+                    &out.join(format!("r{radius}-t{tint}.bgra")),
+                )
+                .unwrap();
+        }
+    }
+    println!("frost_previews=6 generated_only=true");
+}
+
+#[test]
+fn frost_source_prefers_engine_preview_then_windows_still() {
+    let bounds = Rect {
+        x: 1600,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
+    let preview = PathBuf::from(r"C:\generated\project\preview.jpg");
+    let mut called = false;
+    let s = super::wallpaper_blur::pick_source_for_tests(Some(preview.clone()), bounds, || {
+        called = true;
+        Ok(still(1, 1))
+    })
+    .unwrap();
+    assert!(
+        !called,
+        "a Wallpaper Engine preview skips the Windows still"
+    );
+    assert_eq!(s.path.as_deref(), Some(preview.as_path()));
+    assert_eq!((s.monitor, s.desktop), (bounds, bounds));
+    assert!(matches!(s.position, Position::Fill));
+    let s =
+        super::wallpaper_blur::pick_source_for_tests(None, bounds, || Ok(still(640, 360))).unwrap();
+    assert_eq!(s.monitor.width, 640, "no engine: the Windows still is used");
+    // A different preview yields a different source fingerprint (forces a re-blur).
+    let a = format!(
+        "{:?}",
+        super::wallpaper_blur::pick_source_for_tests(Some(preview), bounds, || Ok(still(1, 1)))
+            .unwrap()
+    );
+    let b = format!(
+        "{:?}",
+        super::wallpaper_blur::pick_source_for_tests(
+            Some(PathBuf::from(r"C:\generated\other\preview.jpg")),
+            bounds,
+            || Ok(still(1, 1))
+        )
+        .unwrap()
+    );
+    assert_ne!(a, b);
+}

@@ -473,8 +473,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut shape_progress = vec![0f32; overlays.len()];
     let blur_settings = config.theme.wallpaper_blur.clone();
     let blur_worker = if blur_settings.enabled {
-        Some(wallpaper_blur::Worker::new(
-            overlays.iter().map(|o| (o.monitor.bounds, o.dpi)).collect(),
+        Some(wallpaper_blur::Worker::with_engine(
+            overlays
+                .iter()
+                .map(|o| (o.monitor.clone(), o.dpi))
+                .collect(),
             blur_settings.blur_radius,
         )?)
     } else {
@@ -891,6 +894,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
             }
             if let Some(samples) = wallpaper_worker.as_ref().and_then(|w| w.take()) {
+                // The wallpaper changed (or was resolved): refresh the frost source.
+                if let Some(worker) = &blur_worker {
+                    worker.request(false);
+                }
                 for (i, sample) in samples.into_iter().enumerate() {
                     let theme = sample
                         .palette

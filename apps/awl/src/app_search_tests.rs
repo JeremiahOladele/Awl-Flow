@@ -480,14 +480,15 @@ fn app_search_native_growth_idle_preview() {
             });
         }
         let mut view = wide.view(800., 600., 1., &[], false).unwrap();
-        view.picker = Some(picker.view(view.bounds, 4, 1.));
+        let panel = search::picker_panel(800., 600., 1., wide.wide.value);
+        view.picker = Some(picker.view(panel, 4, 1.));
         let mut section = search::section(800., 600.);
         (section.from, section.to) = search::span(800., 600., wide.wide.value);
         let field = BorderField::new(800., 600., awl_core::BorderSpec::default())
             .unwrap()
             .with_sections(vec![section], 12.)
             .unwrap()
-            .with_section_depths(&[440.])
+            .with_section_depths(&[(600. - view.bounds[1]) as f64])
             .unwrap();
         let snapshot = field.shader_snapshot(b, 96).unwrap();
         renderer.app_search = Some(view);

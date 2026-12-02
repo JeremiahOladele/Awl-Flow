@@ -1,3 +1,21 @@
+# Current checkpoint: wallpaper picker repair — 2026-12-02
+
+Branch `main`. Last completed step: the local → Engine fallback and the one-third panel are implemented. Gates pass, with one gate defect reported (a 2160 DIP screen is capped at 440, WALLPAPER_PICKER.md "Repair result"). Committed. Next step: owner check. No further slice is authorized.
+
+Open owner-run checks:
+1. Set a local wallpaper, then pick a Wallpaper Engine item. Engine should switch. There is no shape reveal on this path; the helper log says `continuity=plain_switch`.
+2. The other three directions still work.
+3. The picker panel is about a third of the screen tall, and the cards and add sheet fit.
+
+Release: target/picker-repair-release/release/Awl-Rust-Dev.exe, SHA-256 AF1041809DE193E9CF819D87C0AA65EFE9DBE14931FDC9C610E74B16A7A27E8D.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\picker-repair-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/picker-repair-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: wallpaper picker — 2026-12-02
 
 Branch `main`. Last completed step: the picker is implemented, all frozen gates pass (WALLPAPER_PICKER.md "Result"), and it is committed. Next step: owner check of real switching. No further slice is authorized.

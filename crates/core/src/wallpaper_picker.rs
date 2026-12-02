@@ -10,6 +10,18 @@ pub const GROW: f32 = 0.3;
 /// The middle card is pushed up by this many DIP.
 pub const LIFT: f32 = 26.;
 pub const DRAG_SLOP: f32 = 6.;
+/// DIP kept free in the panel: top pad, the title under the middle card and
+/// the hint line.
+pub const RESERVED: f32 = TOP_PAD + 76.;
+/// The section's drawn top edge sits below its rectangle (border blend), so
+/// the lifted middle card keeps this much room at the top.
+pub const TOP_PAD: f32 = 30.;
+/// Uniform card scale (at most 1) so the lifted middle card, its title and
+/// the hint fit the panel height.
+pub fn fit(panel: [f32; 4], scale: f32) -> f32 {
+    let h = (panel[3] - panel[1]) / scale;
+    ((h - RESERVED) / (CARD_H * (1. + GROW) + LIFT)).clamp(0.3, 1.)
+}
 pub const SETTLE_SECONDS: f64 = 0.22;
 pub const LINK_LIMIT: usize = 512;
 /// Thumbnail size (16:9), decoded cover-cropped.
@@ -63,6 +75,8 @@ pub struct PickerView {
     pub plus: usize,
     pub selected: usize,
     pub adding: Option<AddView>,
+    /// The final panel the cards are laid out in (pixels).
+    pub panel: [f32; 4],
 }
 
 fn contains(r: [f32; 4], x: f32, y: f32) -> bool {
@@ -80,6 +94,7 @@ pub struct Picker {
     position: Ease,
     drag: Option<Drag>,
     wheel_remainder: i32,
+    pitch_fit: f32,
     pub adding: Option<AddSheet>,
 }
 impl Default for Picker {
@@ -89,6 +104,7 @@ impl Default for Picker {
             position: Ease::new(0., SETTLE_SECONDS),
             drag: None,
             wheel_remainder: 0,
+            pitch_fit: 1.,
             adding: None,
         }
     }
@@ -148,6 +164,10 @@ impl Picker {
             self.select(next as usize, count);
         }
     }
+    /// Remember the layout factor so a drag follows the visible card pitch.
+    pub fn set_fit(&mut self, fit: f32) {
+        self.pitch_fit = fit;
+    }
     pub fn press(&mut self, x: f32) {
         self.drag = Some(Drag {
             x,
@@ -164,7 +184,8 @@ impl Picker {
             drag.moved = true;
         }
         if drag.moved {
-            let value = (drag.from - dx / (PITCH * scale)).clamp(0., count.max(1) as f32 - 1.);
+            let value = (drag.from - dx / (PITCH * scale * self.pitch_fit))
+                .clamp(0., count.max(1) as f32 - 1.);
             self.position = Ease::new(value, SETTLE_SECONDS);
         }
     }
@@ -203,17 +224,21 @@ impl Picker {
     }
     /// Cards that touch the panel, back to front (middle card last).
     pub fn cards(&self, panel: [f32; 4], count: usize, scale: f32) -> Vec<Card> {
+        let k = fit(panel, scale);
+        let s = scale * k;
         let cx = (panel[0] + panel[2]) / 2.;
-        let cy = (panel[1] + panel[3]) / 2. - 8. * scale;
+        // Centre the row in the area above the title and hint lines.
+        let middle = (panel[1] + TOP_PAD * scale + panel[3] - 76. * scale) / 2.;
+        let cy = middle + LIFT * s / 2.;
         let position = self.position.value;
         let mut cards: Vec<Card> = (0..count)
             .filter_map(|index| {
                 let offset = index as f32 - position;
                 let emphasis = (1. - offset.abs()).max(0.);
                 let grow = 1. + GROW * emphasis;
-                let (w, h) = (CARD_W * grow * scale, CARD_H * grow * scale);
-                let x = cx + offset * PITCH * scale;
-                let y = cy - LIFT * emphasis * scale;
+                let (w, h) = (CARD_W * grow * s, CARD_H * grow * s);
+                let x = cx + offset * PITCH * s;
+                let y = cy - LIFT * emphasis * s;
                 let rect = [x - w / 2., y - h / 2., x + w / 2., y + h / 2.];
                 (rect[2] > panel[0] && rect[0] < panel[2]).then_some(Card {
                     index,
@@ -230,6 +255,7 @@ impl Picker {
             cards: self.cards(panel, count, scale),
             plus: count.saturating_sub(1),
             selected: self.selected,
+            panel,
             adding: self.adding.as_ref().map(|a| AddView {
                 layout: add_layout(panel, scale),
                 link: a.link.clone(),
@@ -239,22 +265,26 @@ impl Picker {
     }
 }
 
-/// The add sheet, centred in the panel.
+/// Height of the add sheet in DIP: a title row, then a file button and a
+/// link field side by side, so it fits the one-third panel.
+pub const ADD_H: f32 = 136.;
+/// The add sheet, centred in the visible part of the panel.
 pub fn add_layout(panel: [f32; 4], scale: f32) -> AddLayout {
     let s = scale;
-    let width = (panel[2] - panel[0] - 48. * s).min(480. * s).max(120. * s);
-    let height = 216. * s;
+    let width = (panel[2] - panel[0] - 48. * s).min(760. * s).max(120. * s);
+    let height = ADD_H * s;
     let l = (panel[0] + panel[2] - width) / 2.;
-    let t = (panel[1] + panel[3] - height) / 2.;
+    let t = (panel[1] + TOP_PAD * s + panel[3] - 6. * s - height) / 2.;
     let r = l + width;
     let pad = 20. * s;
+    let mid = (l + r) / 2.;
     AddLayout {
         sheet: [l, t, r, t + height],
-        title: [l + pad, t + 14. * s, r - 52. * s, t + 46. * s],
-        close: [r - 46. * s, t + 12. * s, r - 12. * s, t + 46. * s],
-        choose_file: [l + pad, t + 58. * s, r - pad, t + 98. * s],
-        link: [l + pad, t + 140. * s, r - 112. * s, t + 180. * s],
-        add_link: [r - 104. * s, t + 140. * s, r - pad, t + 180. * s],
+        title: [l + pad, t + 12. * s, r - 52. * s, t + 40. * s],
+        close: [r - 44. * s, t + 10. * s, r - 12. * s, t + 42. * s],
+        choose_file: [l + pad, t + 70. * s, mid - 10. * s, t + 106. * s],
+        link: [mid + 10. * s, t + 70. * s, r - pad - 84. * s, t + 106. * s],
+        add_link: [r - pad - 76. * s, t + 70. * s, r - pad, t + 106. * s],
     }
 }
 pub fn add_hit(layout: &AddLayout, x: f32, y: f32) -> Option<AddTarget> {
@@ -454,6 +484,50 @@ mod tests {
             assert_eq!(p.selected, 5);
             assert_eq!(p.activate(6), Activate::Add);
         }
+    }
+    #[test]
+    fn cards_fit_the_one_third_panel_at_every_height() {
+        use crate::app_search::{PICKER_MIN, picker_height, picker_panel};
+        for h in [720., 1080.] {
+            assert_eq!(picker_height(1920., h), h / 3.);
+        }
+        // Frozen gate said h/3 at 2160 too, but its own cap (the search
+        // maximum, 440) and the field's 512 DIP depth limit forbid 720.
+        // Reported to the owner in WALLPAPER_PICKER.md; this checks the cap.
+        assert_eq!(
+            picker_height(1920., 2160.),
+            crate::app_search::dimensions(1920., 2160.)[1]
+        );
+        for h in [300., 480.] {
+            assert_eq!(picker_height(1920., h), PICKER_MIN);
+        }
+        for h in [300., 480., 600., 720., 900., 1080., 1440., 2160.] {
+            assert!(picker_height(1920., h) <= crate::app_search::dimensions(1920., h)[1]);
+            for s in SCALES {
+                let pn = picker_panel(1920., h, s, 1.);
+                let mut p = Picker::default();
+                p.snap(2, 5);
+                let cards = p.cards(pn, 5, s);
+                let mid = cards.last().unwrap();
+                assert!(mid.rect[1] >= pn[1] + 26. * s, "lifted card inside {h} {s}");
+                let add = add_layout(pn, s);
+                assert!(
+                    add.sheet[1] >= pn[1] + 26. * s && add.sheet[3] <= pn[3],
+                    "sheet {h} {s}"
+                );
+                assert!(
+                    mid.rect[3] + 30. * s <= pn[3] - 34. * s,
+                    "title above hint {h} {s}"
+                );
+                assert!(
+                    cards
+                        .iter()
+                        .all(|c| c.rect[3] <= mid.rect[3] + 1e-3 + LIFT * s)
+                );
+                assert!(fit(pn, s) <= 1.);
+            }
+        }
+        assert_eq!(fit([0., 0., 800., 440.], 1.), 1.);
     }
     #[test]
     fn add_sheet_targets_fit_inside_the_sheet() {

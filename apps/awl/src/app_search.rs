@@ -1142,8 +1142,8 @@ impl Search {
             && self.states[i].picker
             && (inside || self.pickers[i].dragging() || self.add_pressed[i].is_some())
         {
-            let bounds = view.bounds;
-            self.picker_pointer(i, event.kind, x, y, bounds, overlays);
+            let panel = view.picker.as_ref().map_or(view.bounds, |p| p.panel);
+            self.picker_pointer(i, event.kind, x, y, panel, overlays);
             return true;
         }
         let hit = view.hit(x, y);
@@ -1249,7 +1249,14 @@ impl Search {
             active |= self.row_motion[i].update(v, dt);
             if picking {
                 active |= self.pickers[i].advance(dt);
-                v.picker = Some(self.pickers[i].view(v.bounds, self.picker_count(), scale));
+                let panel = app_search::picker_panel(
+                    b.width as f32 / scale,
+                    b.height as f32 / scale,
+                    scale,
+                    self.states[i].wide.value,
+                );
+                self.pickers[i].set_fit(picker::fit(panel, scale));
+                v.picker = Some(self.pickers[i].view(panel, self.picker_count(), scale));
             }
         } else {
             self.row_motion[i] = RowMotion::default();

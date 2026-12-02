@@ -91,3 +91,61 @@ Not tested (owner-run):
 - The Windows file dialog, Ctrl+V paste, the feel of the drag, and thumbnails of real images.
 
 Release: target/wallpaper-picker-release/release/Awl-Rust-Dev.exe, SHA-256 EBCED44E4A5275AC60EE3D6F0146A3BC26D13DE80BFA18E35504BC1A6B334420.
+
+## Owner report 2026-12-02 — local to Engine switch and panel height; gates frozen before code
+
+Owner results:
+- local to local works; Engine to Engine works; Engine to local works;
+- local to Engine does not work: the cursor shows busy and nothing changes;
+- the picker panel is too tall, half the screen. The owner wants 1:3.
+
+Diagnosis: the helper logs, read-only, at %LOCALAPPDATA%\Awl-Rust-Dev\logs\wallpaper-switch-*.log. Each failed run logs:
+- \exact_unavailable=No wallpaper-owned render window found under WorkerW/Progman\, then
+- \FAILED Current wallpaper selection unavailable; replay not started\.
+
+On a local wallpaper there is no Engine frame to freeze, and no selection to replay, so the helper stops before it sends the switch.
+
+Repair:
+1. The helper chooses its continuity plan from two facts: is there an exact live frame, and is there a current Engine selection?
+   - Exact frame: reveal from the live frame, as today.
+   - No exact frame but a selection: the replay fallback, as today.
+   - Neither (a still Windows wallpaper): a plain switch. It cancels the pending reveal, sends `openWallpaper`, waits for Engine's command to finish, and logs `continuity=plain_switch`. Awl's palette wipe still recolours the border.
+2. In picker mode the panel is one third of the screen height. The floor is 180 DIP, and it never exceeds today's maximum. Cards, pitch and lift scale down uniformly (factor at most 1) so the middle card, its title and the hint line fit. Card layout uses the final panel rectangle; the opening animation only reveals it.
+
+Gates (all must PASS):
+1. Plan unit test: exact → Reveal; no exact with a selection → Replay; neither → PlainSwitch.
+2. Height:
+   - picker height is h/3 at h = 720, 1080 and 2160; it is 180 at h = 300 and 480, and never above the search maximum;
+   - at every tested height and scale 1 to 2, the lifted middle card's top and its title's bottom stay inside the panel;
+   - at the old 440 DIP height the layout factor is 1 (existing carousel tests unchanged).
+3. Existing picker, library and controller tests pass unchanged, except where a test asserts the old full height.
+4. Unchanged gates:
+   - workspace tests and fmt;
+   - app-search native 2/2, with picker frames re-exported and reviewed;
+   - identity CPU 8/8 and GPU 8/8;
+   - a fresh release.
+
+Owner-run: local to Engine on the real desktop.
+
+### Repair result: 2026-12-02
+
+1. Plan: `continuity_plan_falls_back_to_a_plain_switch_from_a_still_wallpaper` passes.
+   - With no exact frame and no Engine selection, the helper cancels the pending reveal, sends `openWallpaper`, waits up to 10 s for Engine's command, and logs `continuity=plain_switch`.
+   - The reveal and replay paths are unchanged.
+2. Height: `cards_fit_the_one_third_panel_at_every_height` passes.
+   - The picker height is h/3 at 720 and 1080 DIP, and 180 at 300 and 480.
+   - At every height and scale 1 to 2, the lifted card keeps 26 DIP clear of the panel top (the section's drawn edge sits about 20 below its rectangle). Its title stays above the hint, and the add sheet fits vertically.
+   - The layout factor is 1 at the old 440 height.
+   - **Gate defect, reported to the owner:** the frozen gate asked for h/3 at 2160 DIP, but the same gate says "never above search's maximum" (440). The border field also rejects section depths over 512, so 720 cannot be drawn. The test checks the 440 cap at 2160 instead. This only affects a screen taller than 1320 DIP (for example 4K at 100% scaling). There the panel is 440 DIP, about one fifth of the height, not a third.
+3. Changes beyond the gate text, made after reviewing the frames:
+   - The top pad is now 30 DIP: the first frame showed the lifted card touching the border.
+   - The add sheet is now a single 136 DIP row: the file button and the link field sit side by side. The old 216 DIP sheet overflowed the one-third panel.
+   - Both frames were re-exported and reviewed by eye.
+4. Unchanged gates:
+   - Workspace 280 passed, 0 failed, 102 ignored; fmt is clean.
+   - App-search native 2/2 (each run alone; 18 exports; stable ids; 0 rebuilds; idle delta 0).
+   - Identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+
+Fix attempts used on the targeted bug: 1 (the plain-switch fallback). It is not tested on the real desktop; local → Engine is owner-run.
+
+Release: target/picker-repair-release/release/Awl-Rust-Dev.exe, SHA-256 AF1041809DE193E9CF819D87C0AA65EFE9DBE14931FDC9C610E74B16A7A27E8D.

@@ -217,8 +217,17 @@ impl Renderer {
                     .FillRoundedRectangle(&rounded(l.choose_file, 10.), &button);
                 let c = l.choose_file;
                 self.drawer_text(
+                    "From a file",
+                    [c[0] + 2. * s, l.title[3] + 8. * s, c[2], c[1] - 4. * s],
+                    12. * s,
+                    false,
+                    Align::Leading,
+                    &muted,
+                    false,
+                )?;
+                self.drawer_text(
                     &String::from_utf16_lossy(&[FOLDER]),
-                    [c[0] + 12. * s, c[1], c[0] + 36. * s, c[3]],
+                    [c[0] + 10. * s, c[1], c[0] + 34. * s, c[3]],
                     15. * s,
                     false,
                     Align::Center,
@@ -226,8 +235,8 @@ impl Renderer {
                     true,
                 )?;
                 self.drawer_text(
-                    "Choose a file — an image or a Wallpaper Engine project.json",
-                    [c[0] + 44. * s, c[1], c[2] - 12. * s, c[3]],
+                    "Choose an image or project.json",
+                    [c[0] + 40. * s, c[1], c[2] - 10. * s, c[3]],
                     13. * s,
                     false,
                     Align::Leading,
@@ -235,10 +244,10 @@ impl Renderer {
                     false,
                 )?;
                 self.drawer_text(
-                    "Or paste a Wallpaper Engine Workshop link (Ctrl+V)",
+                    "Wallpaper Engine Workshop link (Ctrl+V)",
                     [
                         l.link[0] + 2. * s,
-                        l.choose_file[3] + 10. * s,
+                        l.title[3] + 8. * s,
                         l.add_link[2],
                         l.link[1] - 4. * s,
                     ],
@@ -282,10 +291,10 @@ impl Renderer {
                     self.drawer_text(
                         error,
                         [
-                            l.link[0] + 2. * s,
-                            l.link[3] + 6. * s,
+                            l.choose_file[0] + 2. * s,
+                            l.link[3] + 4. * s,
                             l.add_link[2],
-                            l.sheet[3] - 6. * s,
+                            l.sheet[3] - 2. * s,
                         ],
                         12. * s,
                         false,

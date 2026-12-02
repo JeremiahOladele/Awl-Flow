@@ -625,6 +625,23 @@ pub fn span(w: f64, h: f64, wide: f32) -> (f64, f64) {
     }
     (from * (1. - t), to + (w - to) * t)
 }
+/// The picker panel is one third of the screen height (owner, 2026-12-02),
+/// at least this many DIP and never taller than search.
+pub const PICKER_MIN: f32 = 180.;
+pub fn picker_height(w: f32, h: f32) -> f32 {
+    (h / 3.).max(PICKER_MIN).min(dimensions(w, h)[1])
+}
+/// The picker's final panel rectangle in pixels; card layout uses it so the
+/// opening animation only reveals the row.
+pub fn picker_panel(w: f32, h: f32, scale: f32, wide: f32) -> [f32; 4] {
+    let (from, to) = span(w as f64, h as f64, wide);
+    [
+        from as f32 * scale,
+        (h - picker_height(w, h)) * scale,
+        to as f32 * scale,
+        h * scale,
+    ]
+}
 pub fn section(w: f64, h: f64) -> Section {
     let [_, height] = dimensions(w as f32, h as f32);
     let (from, to) = span(w, h, 0.);
@@ -845,7 +862,9 @@ impl State {
         }
         let [width, max_height] = dimensions(w, h);
         let capacity = ((max_height - 112.) / ROW_PITCH).floor().max(1.) as usize;
-        let height = if self.picker || self.query.trim().is_empty() || loading {
+        let height = if self.picker {
+            picker_height(w, h)
+        } else if self.query.trim().is_empty() || loading {
             max_height
         } else {
             (100. + matches.len().min(capacity).max(1) as f32 * ROW_PITCH).min(max_height)
@@ -1268,8 +1287,9 @@ mod tests {
             assert_eq!([wide.bounds[0], wide.bounds[2]], [0., w as f32]);
             assert_eq!(
                 wide.bounds[3] - wide.bounds[1],
-                narrow.bounds[3] - narrow.bounds[1]
+                picker_height(w as f32, h as f32)
             );
+            assert!(wide.bounds[3] - wide.bounds[1] <= narrow.bounds[3] - narrow.bounds[1]);
             assert_eq!(wide.wide, 1.);
             state.set_picker(false);
             while state.wide.advance(1. / 60.) {}

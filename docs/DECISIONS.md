@@ -1721,3 +1721,9 @@ The list (paths and Workshop ids only) is stored at `%LOCALAPPDATA%\Awl-Rust-Dev
 The Windows file dialog is a system dialog. The search session is ended around it, and clicks made inside it are dropped.
 
 No new crates. Added `windows` features: `Win32_UI_Shell_Common`, `Win32_System_DataExchange` and `Win32_System_Memory`. Steam library discovery was moved into `wallpaper_theme::steam_libraries`, with the same behaviour.
+
+## 2026-12-02: plain Engine switch from a still wallpaper; picker height one third
+
+Reason: owner report. Local → Engine failed in the helper ("Current wallpaper selection unavailable"). With nothing to freeze or replay, the helper now cancels the reveal and switches plainly; the border's palette wipe still runs.
+
+The picker panel is h/3 (minimum 180 DIP, capped at the search maximum of 440, because the field's depth limit is 512). Cards scale uniformly to fit.

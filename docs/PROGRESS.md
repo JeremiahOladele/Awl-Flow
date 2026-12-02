@@ -1599,3 +1599,10 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - Picking applies it. Wallpaper Engine items must be subscribed. Local images close Engine's wallpaper on that monitor and set the Windows one.
 - All frozen gates pass (WALLPAPER_PICKER.md). Real switching is owner-run.
 - Release SHA-256 EBCED44E4A5275AC60EE3D6F0146A3BC26D13DE80BFA18E35504BC1A6B334420.
+
+## Wallpaper picker repair — 2026-12-02
+
+- Local → Wallpaper Engine now sends a plain Engine switch. Before, the helper gave up because a still Windows wallpaper has no Engine frame to freeze or replay.
+- The picker panel is one third of the screen height. Cards scale to fit, and the add sheet is a single compact row.
+- Gates pass (WALLPAPER_PICKER.md "Repair result"). One gate defect is reported: the 2160 DIP height is capped at 440.
+- Release SHA-256 AF1041809DE193E9CF819D87C0AA65EFE9DBE14931FDC9C610E74B16A7A27E8D.

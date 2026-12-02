@@ -61,6 +61,62 @@ fn matches_project(selected: &Path, target: &Path) -> bool {
             .is_some_and(|s| s.eq_ignore_ascii_case("project.json"))
             && selected.parent().map(normalize) == target.parent().map(normalize)
 }
+/// How the old wallpaper stays on screen during a switch (WALLPAPER_PICKER.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Plan {
+    /// Freeze the exact live frame and reveal the new wallpaper over it.
+    Reveal,
+    /// Replay the current Engine selection offscreen and freeze that.
+    Replay,
+    /// Nothing to freeze (a still Windows wallpaper): switch without a reveal.
+    PlainSwitch,
+}
+pub(super) fn plan(exact_frame: bool, engine_selection: bool) -> Plan {
+    if exact_frame {
+        Plan::Reveal
+    } else if engine_selection {
+        Plan::Replay
+    } else {
+        Plan::PlainSwitch
+    }
+}
+fn plain_switch(
+    engine: &Path,
+    path: &Path,
+    engine_monitor: usize,
+    monitor: usize,
+    log: &mut impl Write,
+) -> Result<(), Box<dyn Error>> {
+    let mut child = Command::new(engine)
+        .arg("-control")
+        .arg("openWallpaper")
+        .arg("-file")
+        .arg(path.to_string_lossy().trim_start_matches(r"\\?\"))
+        .arg("-monitor")
+        .arg(engine_monitor.to_string())
+        .creation_flags(0x08000000)
+        .spawn()?;
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            if !status.success() {
+                return Err("Wallpaper Engine rejected switch".into());
+            }
+            break;
+        }
+        if start.elapsed() > Duration::from_secs(10) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("Wallpaper Engine command timed out".into());
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    writeln!(
+        log,
+        "wallpaper_switch complete monitor={monitor} continuity=plain_switch"
+    )?;
+    Ok(())
+}
 struct Cancellation(Reveal, bool);
 impl Drop for Cancellation {
     fn drop(&mut self) {
@@ -133,12 +189,23 @@ pub fn run(path: &Path, monitor: usize, log: &mut impl Write) -> Result<(), Box<
             cover
         }
         Err(error) => {
+            let current = super::wallpaper_theme::configured_wallpaper(&config, display, monitor);
+            if plan(false, current.is_some()) == Plan::PlainSwitch {
+                // A still Windows wallpaper (e.g. set by the picker): no Engine
+                // frame to freeze or replay. Cancel the reveal, switch plainly.
+                writeln!(
+                    log,
+                    "wallpaper_frame exact_unavailable={error} fallback=plain_switch"
+                )?;
+                drop(cancellation);
+                return plain_switch(&engine, &path, engine_monitor, monitor, log);
+            }
             writeln!(
                 log,
                 "wallpaper_frame exact_unavailable={error} fallback=animation_restart"
             )?;
-            let current = super::wallpaper_theme::configured_wallpaper(&config, display, monitor)
-                .ok_or("Current wallpaper selection unavailable; replay not started")?;
+            let current =
+                current.ok_or("Current wallpaper selection unavailable; replay not started")?;
             let left = monitors
                 .iter()
                 .map(|m| m.bounds.x)
@@ -242,6 +309,13 @@ pub fn run(path: &Path, monitor: usize, log: &mut impl Write) -> Result<(), Box<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn continuity_plan_falls_back_to_a_plain_switch_from_a_still_wallpaper() {
+        assert_eq!(plan(true, true), Plan::Reveal);
+        assert_eq!(plan(true, false), Plan::Reveal);
+        assert_eq!(plan(false, true), Plan::Replay);
+        assert_eq!(plan(false, false), Plan::PlainSwitch);
+    }
     #[test]
     fn paths_accept_projects_and_media_but_not_programs() {
         assert!(matches_project(

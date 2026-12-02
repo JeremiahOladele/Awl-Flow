@@ -136,9 +136,6 @@ impl Renderer {
             return Ok(());
         };
         unsafe {
-            let brush = self
-                .d2d
-                .CreateSolidColorBrush(&self.hover_color(0.5 * mark.opacity), None)?;
             self.d2d.PushAxisAlignedClip(
                 &D2D_RECT_F {
                     left: clip[0],
@@ -149,20 +146,9 @@ impl Renderer {
                 D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
             );
             let radius = (mark.rect[2] - mark.rect[0]) / 2.;
-            self.d2d.FillRoundedRectangle(
-                &D2D1_ROUNDED_RECT {
-                    rect: D2D_RECT_F {
-                        left: mark.rect[0],
-                        top: mark.rect[1],
-                        right: mark.rect[2],
-                        bottom: mark.rect[3],
-                    },
-                    radiusX: radius,
-                    radiusY: radius,
-                },
-                &brush,
-            );
+            let drawn = self.glass(mark.rect, radius, mark.opacity, layout.scale);
             self.d2d.PopAxisAlignedClip();
+            drawn?;
         }
         Ok(())
     }
@@ -472,13 +458,12 @@ impl Renderer {
                         }
                     }
                     if let Some(mark) = layout.hover_mark {
-                        let hover = self
-                            .d2d
-                            .CreateSolidColorBrush(&self.hover_color(0.5 * mark.opacity), None)?;
-                        self.d2d.FillRoundedRectangle(
-                            &rounded(mark.rect, (mark.rect[2] - mark.rect[0]) / 2.),
-                            &hover,
-                        );
+                        self.glass(
+                            mark.rect,
+                            (mark.rect[2] - mark.rect[0]) / 2.,
+                            mark.opacity,
+                            s,
+                        )?;
                     }
                     let cx = (tab.header[0] + tab.header[2]) / 2.;
                     let cy = (tab.header[1] + tab.header[3]) / 2.;
@@ -915,9 +900,14 @@ impl Renderer {
                             &rounded(*r, 0.).rect,
                             D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                         );
-                        let hover = brush(0.26)?;
-                        circle(mark.rect, &hover);
+                        let drawn = self.glass(
+                            mark.rect,
+                            (mark.rect[2] - mark.rect[0]) / 2.,
+                            0.6 * mark.opacity,
+                            s,
+                        );
                         self.d2d.PopAxisAlignedClip();
+                        drawn?;
                     }
                     self.draw_power_action(i, *r, s, layout.power_progress)?;
                 }
@@ -930,11 +920,14 @@ impl Renderer {
                     &rounded(layout.power, 0.).rect,
                     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                 );
-                let hover = self
-                    .d2d
-                    .CreateSolidColorBrush(&self.hover_color(0.5 * mark.opacity), None)?;
-                circle(mark.rect, &hover);
+                let drawn = self.glass(
+                    mark.rect,
+                    (mark.rect[2] - mark.rect[0]) / 2.,
+                    mark.opacity,
+                    s,
+                );
                 self.d2d.PopAxisAlignedClip();
+                drawn?;
             }
             let red = self.d2d.CreateSolidColorBrush(
                 &D2D1_COLOR_F {

@@ -1819,3 +1819,9 @@ Reason: the search crash (SPRING_MOTION.md "Bug"). Stacking the rows' landing ov
 ## 2026-12-02: bottom-edge search trigger blocked only by fullscreen and the revealed taskbar
 
 Reason: owner report (the trigger rarely works) and owner decision "Only fullscreen + taskbar". This replaces the 2026-11-27 rule ("blocked by any window owning the edge"). With the taskbar hidden, a maximized window's frame covers the bottom row, so the old rule blocked the trigger nearly always. The 300 ms dwell and the collapsed-taskbar yield are unchanged.
+
+## 2026-12-02: one frosted-glass hover for every hover site; Update Awl is a stub
+
+Reason: owner asked for a frosted, more opaque hover "everywhere", and for an update command left unused for now.
+- Every hover now draws through `Renderer::glass`: a lightened hover tint at 0.55 alpha, a top sheen and a light rim, scaled by each site's existing hover fade, so no motion changed.
+- Update Awl only records itself; a real updater needs its own design and approval.

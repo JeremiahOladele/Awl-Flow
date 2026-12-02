@@ -10,6 +10,7 @@ pub fn command_glyph(c: Command) -> u16 {
         Command::Wallpaper => 0xE91B,
         Command::QuickBrowse => 0xE774,
         Command::Config => 0xE713,
+        Command::Update => 0xE895,
         Command::Quit => 0xE7E8,
     }
 }
@@ -198,7 +199,7 @@ impl Renderer {
                     },
                     D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                 );
-                self.d2d.FillRoundedRectangle(&rounded(mark, 9.), &hover);
+                self.glass(mark, 9., 1., s)?;
                 self.d2d.PopAxisAlignedClip();
             }
             let paints = view.paint_rows.clone().unwrap_or_else(|| {

@@ -1,28 +1,27 @@
-# Current checkpoint: bottom-edge search trigger — 2026-12-02
+# Current checkpoint: frosted hover and Update command stub — 2026-12-02
 
-Branch `main`. Last completed step: the owner's new blocking rule ("Only fullscreen + taskbar") is implemented and all gates pass (SEARCH_EDGE_TRIGGER.md "Result"). Committed. Next step: owner check. No further slice is authorized.
+Branch `main`. Last completed step: the frosted hover at every hover site and the Update Awl stub. All gates pass (GLASS_HOVER_AND_UPDATE.md "Result"). Committed. Next step: owner look check. No further slice is authorized; the real updater is not designed.
 
 Update the identity copy first (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\search-edge-release\release\Awl-Rust-Dev.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\glass-hover-release\release\Awl-Rust-Dev.exe
 ```
 
 Open owner-run checks:
-1. With a maximized app open, rest the pointer on the bottom centre: search opens after about 0.3 s, every time.
-2. In a fullscreen game or video it does not open.
-3. With the Explorer taskbar revealed at the bottom, the taskbar wins.
+1. Hover over search rows, dock apps, drawer tiles and Settings rows, and notification buttons: each shows the frosted glass pane, more opaque than the panel.
+2. Type `>` and scroll down once: Update Awl (does nothing yet) and Quit Awl are the last two rows.
 
-Release: target/search-edge-release/release/Awl-Rust-Dev.exe, SHA-256 940F10EA389091F7386B08D2A57AAE43A5FDD40CCEF13F9A8ED98BE85FA2EF21.
+Release: target/glass-hover-release/release/Awl-Rust-Dev.exe, SHA-256 DBCC3DA428B89B0B10A096B78D981EAD23FDEA74C4013CFF08B02FB644B30E55.
 
 Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-edge-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/glass-hover-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/search-edge-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/glass-hover-owner.log'
 ```
 
 Earlier checkpoints follow.

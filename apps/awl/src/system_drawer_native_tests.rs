@@ -350,6 +350,20 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         ("list-delete", Tab::Notifications, None, FeedState::Ready),
                         ("list-swipe", Tab::Notifications, None, FeedState::Ready),
                         ("list-fall", Tab::Notifications, None, FeedState::Ready),
+                        // GLASS_HOVER_AND_UPDATE.md G3: frosted hover.
+                        (
+                            "hover-tile",
+                            Tab::Configuration,
+                            None,
+                            FeedState::NotEnabled,
+                        ),
+                        (
+                            "hover-link",
+                            Tab::Configuration,
+                            None,
+                            FeedState::NotEnabled,
+                        ),
+                        ("list-hover", Tab::Notifications, None, FeedState::Ready),
                     ]
                 } else {
                     &[("plain", Tab::Configuration, None, FeedState::NotEnabled)]
@@ -358,6 +372,11 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                 drawer.tab = tab;
                 drawer.feed = feed;
                 drawer.drag = None;
+                drawer.hovered = match name {
+                    "hover-tile" => Some(sp::Item::Quick(Setting::Cast)),
+                    "hover-link" => Some(sp::Item::Link(1)),
+                    _ => None,
+                };
                 if let Some(slot) = selected {
                     // Mid-drag: Cast held over the slot, drop target lit.
                     let layout = drawer.layout(fw, fh, &tiles);
@@ -487,7 +506,8 @@ fn synthetic_list(
                 40,
             ),
         ],
-        "list-three" | "list-scrolled" | "list-delete" | "list-swipe" | "list-fall" => {
+        "list-three" | "list-scrolled" | "list-delete" | "list-swipe" | "list-fall"
+        | "list-hover" => {
             let mut v = vec![
                 note(
                     1,
@@ -589,7 +609,15 @@ fn synthetic_list(
     };
     (!groups.is_empty()).then(|| {
         list::view(
-            &layout, &groups, expanded, logo, 10_000, scale, scroll, None, fall,
+            &layout,
+            &groups,
+            expanded,
+            logo,
+            10_000,
+            scale,
+            scroll,
+            (name == "list-hover").then_some(list::ListHit::Badge(0)),
+            fall,
         )
     })
 }

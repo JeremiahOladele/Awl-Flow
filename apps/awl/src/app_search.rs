@@ -272,7 +272,7 @@ mod tests {
         search.states[0].show();
         assert_eq!(search.matches(0), vec![1, 0]);
         search.states[0].text(">");
-        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4, 5, 6]);
+        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4, 5, 6, 7]);
         search.states[0].text("wall");
         assert_eq!(search.matches(0), vec![3]);
         // Enter runs the selected command; search stays open, nothing launches.
@@ -288,7 +288,12 @@ mod tests {
         assert_eq!(search.ran, Some(Command::Calculator));
         // QUIT_COMMAND.md gate Q2: only Quit Awl requests a quit, once.
         assert!(!search.take_quit(), "other commands never quit");
+        // GLASS_HOVER_AND_UPDATE.md G2: Update Awl is a stub, never a quit.
         search.action(0, Action::Command(6), &[]);
+        assert_eq!(search.ran, Some(Command::Update));
+        assert!(search.states[0].open && search.states[0].error.is_none());
+        assert!(!search.take_quit());
+        search.action(0, Action::Command(7), &[]);
         assert_eq!(search.ran, Some(Command::Quit));
         assert!(search.take_quit());
         assert!(!search.take_quit(), "reported once");

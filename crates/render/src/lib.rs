@@ -2,6 +2,7 @@
 mod app_search;
 #[cfg(test)]
 mod backdrop_prototype;
+mod glass;
 mod gpu;
 mod home;
 mod notification_list;

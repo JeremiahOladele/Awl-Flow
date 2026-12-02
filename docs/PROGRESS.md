@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 frosted hover everywhere (search rows, dock, drawer tiles and links, notification buttons) and an Update Awl command stub (listed before Quit Awl; does nothing yet). All gates pass (318 tests; CPU 8/8, GPU unchanged). Release target/glass-hover-release (SHA-256 DBCC3DA428B89B0B10A096B78D981EAD23FDEA74C4013CFF08B02FB644B30E55); owner look check open.
+
 2026-12-02 bottom-edge search trigger: only a revealed taskbar or a fullscreen app now blocks it (owner decision); maximized and normal windows no longer do, which made it rarely work. Reproduced and fixed in 1 attempt; all gates pass (318 tests; CPU 8/8, GPU unchanged). Release target/search-edge-release (SHA-256 940F10EA389091F7386B08D2A57AAE43A5FDD40CCEF13F9A8ED98BE85FA2EF21); owner check open.
 
 2026-12-02 bug fix: random exit when opening app search ("invalid active section depths"). Reproduced with irregular frame timing; fixed in 2 attempts (f64 depth cap at the field limit; list top and rows ride with the section while it springs). All gates pass (317 tests; CPU 8/8, GPU unchanged). Release target/search-crash-release (SHA-256 11AF3BF55656C6FA8193578F91F585B95F44B58A4AA8546C2E345B4F87AFF41C); owner check open.

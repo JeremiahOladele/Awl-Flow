@@ -275,7 +275,12 @@ impl Renderer {
                     let badge = rounded(card.badge, (card.badge[3] - card.badge[1]) / 2.);
                     self.d2d.FillRoundedRectangle(&badge, b.raised);
                     if card.badge_hover {
-                        self.d2d.FillRoundedRectangle(&badge, b.hover);
+                        self.glass(
+                            card.badge,
+                            (card.badge[3] - card.badge[1]) / 2.,
+                            card.alpha,
+                            s,
+                        )?;
                     }
                     let mid = (card.badge[0] + card.badge[2]) / 2.;
                     self.drawer_text(
@@ -324,7 +329,7 @@ impl Renderer {
                             };
                             self.d2d.FillEllipse(&circle, b.raised);
                             if line.delete_hover {
-                                self.d2d.FillEllipse(&circle, b.hover);
+                                self.glass(d, (d[2] - d[0]) / 2., card.alpha * line.alpha, s)?;
                             }
                             let glyph = String::from_utf16_lossy(&[CANCEL]);
                             self.drawer_text(
@@ -373,7 +378,7 @@ impl Renderer {
                 let button = rounded(r, 14. * s);
                 self.d2d.FillRoundedRectangle(&button, b.accent);
                 if list.clear_hover {
-                    self.d2d.FillRoundedRectangle(&button, b.hover);
+                    self.glass(r, 14. * s, list.clear_alpha, s)?;
                 }
                 let (cx, cy) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
                 for (dy, from, to) in [(-6., -9., 5.), (0., -6., 8.), (6., -3., 11.)] {

@@ -314,7 +314,7 @@ impl Renderer {
                     let pill = rounded(b, (b[3] - b[1]) / 2.);
                     self.d2d.FillRoundedRectangle(&pill, &accent);
                     if view.feed_button_hover {
-                        self.d2d.FillRoundedRectangle(&pill, &hover);
+                        self.glass(b, (b[3] - b[1]) / 2., 1., s)?;
                     }
                     self.drawer_text(label, b, 13. * s, true, Align::Center, &on_accent, false)?;
                 }
@@ -341,10 +341,7 @@ impl Renderer {
                 }
                 self.d2d
                     .FillRoundedRectangle(&rounded(body, radius), &surface);
-                faded(&hover, tile.hover, &|b| {
-                    self.d2d.FillRoundedRectangle(&rounded(body, radius), b);
-                    Ok(())
-                })?;
+                self.glass(body, radius, tile.hover, s)?;
                 let lit = tile.lit;
                 let (glyph_box, glyph_size) = if big {
                     let cx = (r[0] + r[2]) / 2.;
@@ -547,10 +544,7 @@ impl Renderer {
                     .FillRoundedRectangle(&rounded(view.links_box, 14. * s), &well);
                 for link in &view.links {
                     let r = link.rect;
-                    faded(&hover, link.hover, &|b| {
-                        self.d2d.FillRoundedRectangle(&rounded(r, 10. * s), b);
-                        Ok(())
-                    })?;
+                    self.glass(r, 10. * s, link.hover, s)?;
                     let all = link.setting == Setting::AllSettings;
                     self.setting_glyph(
                         link.setting,
@@ -615,10 +609,7 @@ impl Renderer {
             let a = view.all_settings;
             self.d2d
                 .FillRoundedRectangle(&rounded(a, 10. * s), &surface);
-            faded(&hover, view.all_settings_hover, &|b| {
-                self.d2d.FillRoundedRectangle(&rounded(a, 10. * s), b);
-                Ok(())
-            })?;
+            self.glass(a, 10. * s, view.all_settings_hover, s)?;
             self.setting_glyph(Setting::AllSettings, a, 16. * s, &soft)?;
         }
         Ok(())

@@ -447,16 +447,19 @@ pub enum Command {
     /// A mini browser; a stub until designed (QUICK_BROWSE_AND_SLIDER_ICONS.md).
     QuickBrowse,
     Config,
+    /// Updates Awl; a stub until designed (GLASS_HOVER_AND_UPDATE.md).
+    Update,
     /// Close Awl through the normal teardown (QUIT_COMMAND.md).
     Quit,
 }
-pub const COMMANDS: [Command; 7] = [
+pub const COMMANDS: [Command; 8] = [
     Command::Calculator,
     Command::Compressor,
     Command::Converter,
     Command::Wallpaper,
     Command::QuickBrowse,
     Command::Config,
+    Command::Update,
     Command::Quit,
 ];
 impl Command {
@@ -468,6 +471,7 @@ impl Command {
             Self::Wallpaper => "Wallpaper",
             Self::QuickBrowse => "Quick Browse",
             Self::Config => "Config",
+            Self::Update => "Update Awl",
             Self::Quit => "Quit Awl",
         }
     }
@@ -479,6 +483,7 @@ impl Command {
             Self::Wallpaper => "Change your desktop background",
             Self::QuickBrowse => "A mini browser for quick look-ups",
             Self::Config => "Awl settings",
+            Self::Update => "Get the latest Awl release (coming soon)",
             Self::Quit => "Close Awl and give Windows back its taskbar",
         }
     }
@@ -1498,8 +1503,9 @@ mod tests {
         assert_eq!(command_filter(">con"), Some("con"));
         assert_eq!(command_filter("con"), None);
         assert_eq!(command_filter(" >con"), None);
-        assert_eq!(rank_commands(""), vec![0, 1, 2, 3, 4, 5, 6]);
-        assert_eq!(rank_commands("quit")[0], 6);
+        assert_eq!(rank_commands(""), vec![0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(rank_commands("quit")[0], 7);
+        assert_eq!(rank_commands("update")[0], 6);
         assert_eq!(
             rank_commands("")
                 .iter()
@@ -1512,6 +1518,7 @@ mod tests {
                 Command::Wallpaper,
                 Command::QuickBrowse,
                 Command::Config,
+                Command::Update,
                 Command::Quit
             ]
         );
@@ -1540,14 +1547,16 @@ mod tests {
             // QUIT_COMMAND.md option A (owner): 6 rows show; Quit Awl, the
             // 7th, is reached by scrolling the wheel down one step.
             assert_eq!(view.rows.len(), 6);
-            assert!(view.rows.iter().all(|(i, _)| *i != 6));
+            assert!(view.rows.iter().all(|(i, _)| *i < 6));
             let mut other = State::default();
             other.show();
             other.growth.advance(1.);
             other.text(">");
             other.scroll(-120, matches.len(), view.rows.len());
             let down = other.view(800., 600., scale, &matches, false).unwrap();
-            assert_eq!(down.rows.last().map(|r| r.0), Some(6));
+            // One wheel step shows Update Awl and Quit Awl (GLASS_HOVER_AND_UPDATE.md G1).
+            let last: Vec<usize> = down.rows.iter().rev().take(2).map(|r| r.0).collect();
+            assert_eq!(last, [7, 6]);
             let center = |r: [f32; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
             let (x, y) = center(view.hidden_button());
             assert_eq!(view.action(x, y), None, "no hidden-apps target");

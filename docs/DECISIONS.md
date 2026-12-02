@@ -1829,3 +1829,12 @@ Reason: owner asked for a frosted, more opaque hover "everywhere", and for an up
 ## 2026-12-03: deleting a wallpaper removes it from Awl's list only
 
 Reason: owner asked for a Delete key in the picker. The entry leaves `wallpapers.json`; image files, Wallpaper Engine projects and Workshop items on disk are never deleted, so a wallpaper can be added back. The right neighbour (else left) is selected and applied by the usual settle. The selected card's outline became the shared frosted plate.
+
+## 2026-12-03: Performance panel on the top edge; sampling only while visible
+
+Reason: owner request, with a reference image and answers ("Hide it" for CPU temperature; "Click outside or Esc").
+- A new runtime section, reserved like the drawer.
+- A single worker samples once per second, only while the panel is visible, and waits on a condition variable otherwise (no idle polling).
+- GPU temperature comes from D3DKMT adapter perf data and is hidden when the driver reports none.
+- Esc is a hotkey registered only while the panel is open.
+- New features of the existing windows crate: `Win32_System_Registry`, `Win32_NetworkManagement_IpHelper`, `Win32_NetworkManagement_Ndis`, `Win32_Networking_WinSock`.

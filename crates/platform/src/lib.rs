@@ -6,6 +6,7 @@ pub mod edge_reveal;
 pub mod motion;
 pub mod notification_access;
 pub mod notification_feed;
+pub mod performance;
 pub mod pointer;
 pub mod power;
 pub mod radio_control;
@@ -194,6 +195,10 @@ unsafe extern "system" fn window_proc(
             unsafe {
                 PostQuitMessage(0);
             }
+            LRESULT(0)
+        }
+        WM_HOTKEY if wparam.0 == ESCAPE_ID as usize => {
+            ESCAPE.store(true, std::sync::atomic::Ordering::Release);
             LRESULT(0)
         }
         _ => unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
@@ -1083,6 +1088,23 @@ impl Drop for ExactRegionWorker {
     }
 }
 
+/// Esc while a click-to-close panel is open (PERFORMANCE_PANEL.md):
+/// registered on that overlay only while the panel is open.
+const ESCAPE_ID: i32 = 0x4157;
+static ESCAPE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn escape_hotkey(hwnd: HWND, on: bool) -> bool {
+    unsafe {
+        if on {
+            RegisterHotKey(Some(hwnd), ESCAPE_ID, MOD_NOREPEAT, u32::from(VK_ESCAPE.0)).is_ok()
+        } else {
+            UnregisterHotKey(Some(hwnd), ESCAPE_ID).is_ok()
+        }
+    }
+}
+/// Whether Esc was pressed since the last call.
+pub fn take_escape() -> bool {
+    ESCAPE.swap(false, std::sync::atomic::Ordering::AcqRel)
+}
 pub struct QuitHotkey;
 impl QuitHotkey {
     pub fn new() -> Result<Self> {

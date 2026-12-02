@@ -364,6 +364,7 @@ pub fn protect_runtime_panels(
             awl_core::app_search::ID,
             super::background::ID,
             super::power_section::ID,
+            awl_core::performance::ID,
         ]
         .contains(&section.id.as_str());
         let depth = depths.get(index).copied().unwrap_or(0.);

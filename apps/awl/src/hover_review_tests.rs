@@ -766,3 +766,74 @@ fn quick_controls_level_icon_exports() {
     }
     println!("quick_controls_level_exports=4 synthetic_only=true");
 }
+/// PERFORMANCE_PANEL.md gate P4: the panel open with generated stats (no real
+/// machine names), and closed (flat top border).
+#[test]
+#[ignore = "synthetic Performance panel; generated stats only, no sampling"]
+fn performance_panel_review_exports() {
+    use awl_core::performance as perf;
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    let gib = 1024u64.pow(3);
+    let stats = perf::Stats {
+        cpu_name: "Generated CPU 12-core".into(),
+        cpu: Some(7.),
+        gpu_name: "Generated GPU 8 GB".into(),
+        gpu: Some(38.),
+        gpu_temp: Some(63.),
+        memory: Some((75 * gib / 10, 164 * gib / 10)),
+        drives: vec![perf::Drive {
+            name: "C:".into(),
+            used: 1226 * gib / 10,
+            total: 5026 * gib / 10,
+        }],
+        down: Some(1740.),
+        up: Some(920.),
+        totals: Some((23 * gib, 77 * gib / 10)),
+    };
+    for (w, h, open) in [
+        (1600u32, 900u32, true),
+        (1280, 720, true),
+        (1600, 900, false),
+    ] {
+        let (wf, hf) = (f64::from(w), f64::from(h));
+        let mut panel = perf::Panel::default();
+        for i in 0..40 {
+            let mut s = stats.clone();
+            s.down = Some(1000. + 900. * ((i as f64) * 0.7).sin().abs());
+            panel.push(s);
+        }
+        if open {
+            panel.set_open(true);
+            panel.growth.advance(1.);
+        }
+        let bounds = Rect {
+            x: 0,
+            y: 0,
+            width: w as i32,
+            height: h as i32,
+        };
+        let section = perf::section(wf, hf);
+        let depth = panel.depth(section.depth);
+        let field = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+            .unwrap()
+            .with_sections(vec![section], c.frame.merge_blend_radius)
+            .unwrap()
+            .with_section_depths(&[depth])
+            .unwrap();
+        let frame = FrameGeometry::from_field(bounds, 96, &field).unwrap();
+        let snapshot = field.shader_snapshot(bounds, 96).unwrap();
+        renderer.performance = panel.view(wf, hf, 1., perf::Power::Charging(80));
+        assert_eq!(renderer.performance.is_some(), open);
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "../../target/performance-{w}x{h}-{}.bgra",
+            if open { "open" } else { "closed" }
+        ));
+        renderer
+            .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+            .unwrap();
+    }
+    println!("performance_exports=3 synthetic_only=true");
+}

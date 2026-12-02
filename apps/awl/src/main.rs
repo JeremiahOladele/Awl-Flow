@@ -574,6 +574,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut startup_list_load = true;
     let mut drawer_monitors: Vec<system_drawer::Monitor> =
         (0..overlays.len()).map(|_| Default::default()).collect();
+    // Top-edge Performance panel (PERFORMANCE_PANEL.md): one per monitor,
+    // one sampler that runs only while any panel is visible.
+    let mut perf_panels: Vec<awl_core::performance::Panel> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut perf_views: Vec<Option<awl_core::performance::View>> = vec![None; overlays.len()];
+    let perf_worker = config
+        .home_dock
+        .then(|| awl_platform::performance::Worker::new().ok())
+        .flatten();
+    let mut perf_escape = vec![false; overlays.len()];
+    let perf_border = config
+        .frame
+        .border_top_thickness
+        .unwrap_or(config.frame.border_thickness);
     let mut drawer_views: Vec<Option<awl_core::system_panel::DrawerView>> =
         vec![None; overlays.len()];
     let mut quick_diagnostics: Vec<Option<(bool, bool, bool, bool, bool, bool)>> =
@@ -660,6 +674,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             b.height as f64 / scale,
             0.,
         );
+        if config.home_dock {
+            awl_core::performance::reserve(
+                &mut nominal,
+                b.width as f64 / scale,
+                b.height as f64 / scale,
+            );
+        }
         let mut reserve = nominal.clone();
         // The wallpaper picker widens search to both screen edges.
         if let Some(section) = reserve
@@ -694,6 +715,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || s.id == awl_core::quick_controls::ID
                     || s.id == awl_core::quick_controls::DRAWER_ID
                     || s.id == awl_core::app_search::ID
+                    || s.id == awl_core::performance::ID
                 {
                     return 0.;
                 }
@@ -1087,6 +1109,35 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     drawer_shared.notification_outcome(access, &mut devices);
                     quick_activity = true;
                 }
+                // Performance panel: Esc closes, sampling only while visible.
+                if awl_platform::take_escape() {
+                    for p in &mut perf_panels {
+                        p.set_open(false);
+                    }
+                    quick_activity = true;
+                }
+                for (j, p) in perf_panels.iter().enumerate() {
+                    if perf_escape[j] != p.open {
+                        perf_escape[j] = p.open;
+                        awl_platform::escape_hotkey(overlays[j].hwnd, p.open);
+                    }
+                }
+                if let Some(worker) = &perf_worker {
+                    let visible = perf_panels.iter().any(|p| p.visible());
+                    if worker.set_enabled(visible) {
+                        let _ = writeln!(
+                            devices.log,
+                            "performance sampling {}",
+                            if visible { "started" } else { "stopped" }
+                        );
+                    }
+                    if let Some(stats) = worker.take() {
+                        for p in &mut perf_panels {
+                            p.push(stats.clone());
+                        }
+                        quick_activity = true;
+                    }
+                }
                 if std::mem::take(&mut startup_list_load) {
                     drawer_shared.load_notifications(&mut devices);
                 }
@@ -1124,6 +1175,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let strip = quick_views[i]
                         .as_ref()
                         .map(|v| v.bounds.map(|c| f64::from(c) / s));
+                    quick_activity |= perf_panels[i].outside(
+                        f64::from(point[0] - b.x) / s,
+                        f64::from(point[1] - b.y) / s,
+                        b.width as f64 / s,
+                        b.height as f64 / s,
+                    );
                     quick_activity |= drawer_monitors[i].outside_press(
                         b.width as f64 / s,
                         b.height as f64 / s,
@@ -1288,6 +1345,29 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 if app_search.pointer(i, event, &overlays) {
                     search_activity = true;
                     continue;
+                }
+                if config.home_dock {
+                    // Performance panel: a click on the top border opens it;
+                    // presses on the open panel belong to it.
+                    let b = overlays[i].frame_bounds();
+                    let (w, h) = (b.width as f64 / scale, b.height as f64 / scale);
+                    let panel = &mut perf_panels[i];
+                    match event.kind {
+                        Kind::Down => {
+                            if panel.press(point[0], point[1], w, h, perf_border).is_some() {
+                                quick_activity = true;
+                                continue;
+                            }
+                        }
+                        Kind::Hover | Kind::Leave => {
+                            quick_activity |= panel.hover(point[0], point[1], w, h);
+                        }
+                        _ => {
+                            if panel.open && panel.press_inside(point[0], point[1], w, h) {
+                                continue;
+                            }
+                        }
+                    }
                 }
                 if config.home_dock {
                     let b = overlays[i].frame_bounds();
@@ -1924,6 +2004,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             search_activity |= app_search.observe_edge(&overlays, &tracker);
             awl_platform::edge_reveal::watch_presses(
                 drawer_monitors.iter().any(|m| m.drawer.open)
+                    || perf_panels.iter().any(|p| p.open)
                     || home_states.iter().any(|s| s.power_open)
                     || backgrounds.iter().any(|s| s.open)
                     || app_search.any_open(),
@@ -2287,6 +2368,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     overlays[i].frame_bounds(),
                 );
                 motion_active |= quick_panels[i].advance(dt);
+                motion_active |= perf_panels[i].advance(dt);
                 {
                     let levels = quick_panels[i].values;
                     let shared = &drawer_shared;
@@ -2334,7 +2416,17 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     }
                     view
                 };
-                let quick_changed = quick_views[i] != new_quick || drawer_views[i] != new_drawer;
+                let new_perf = perf_panels[i].view(
+                    b.width as f64 / f64::from(panel_scale),
+                    b.height as f64 / f64::from(panel_scale),
+                    panel_scale,
+                    perf_power(&status_values),
+                );
+                let quick_changed = quick_views[i] != new_quick
+                    || drawer_views[i] != new_drawer
+                    || perf_views[i] != new_perf;
+                perf_views[i] = new_perf;
+                renderer.performance = perf_views[i].clone();
 
                 quick_views[i] = new_quick;
                 drawer_views[i] = new_drawer;
@@ -2543,6 +2635,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     b.height as f64 / scale,
                     drawer_monitors[i].drawer.progress(),
                 );
+                if config.home_dock {
+                    awl_core::performance::reserve(
+                        &mut nominal,
+                        b.width as f64 / scale,
+                        b.height as f64 / scale,
+                    );
+                }
                 if let Some(section) = nominal
                     .iter_mut()
                     .find(|s| s.id == awl_core::app_search::ID)
@@ -2607,6 +2706,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             section.depth,
                             app_search.depth_ratio(i, b, overlays[i].dpi),
                         );
+                        section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
+                    if section.id == awl_core::performance::ID {
+                        *depth = perf_panels[i].depth(section.depth);
                         section_moving |= old_depths[section_index] != *depth;
                         continue;
                     }
@@ -3675,5 +3779,16 @@ mod identity_manifest_tests {
             ]
         );
         assert_eq!(attr(package, "uap:VisualElements", "AppListEntry"), "none");
+    }
+}
+
+/// Battery for the Performance panel, from the status watcher.
+fn perf_power(s: &awl_core::system_status::Snapshot) -> awl_core::performance::Power {
+    use awl_core::{performance::Power, system_status::Battery};
+    match (s.battery, s.charge) {
+        (Battery::Absent | Battery::Unknown, _) | (_, None) => Power::None,
+        (Battery::Charging, Some(c)) => Power::Charging(c),
+        (Battery::Discharging, Some(c)) => Power::OnBattery(c),
+        (Battery::PluggedIn | Battery::Idle, Some(c)) => Power::PluggedIn(c),
     }
 }

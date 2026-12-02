@@ -6,6 +6,7 @@ mod glass;
 mod gpu;
 mod home;
 mod notification_list;
+mod performance;
 mod quick_controls;
 mod system_drawer;
 mod wallpaper_picker;
@@ -118,6 +119,8 @@ pub struct Renderer {
     pub reveal: f32,
     pub quick_controls: Option<awl_core::quick_controls::View>,
     pub system_drawer: Option<awl_core::system_panel::DrawerView>,
+    /// Top-edge Performance panel (PERFORMANCE_PANEL.md).
+    pub performance: Option<awl_core::performance::View>,
     pub theme: awl_core::theme::Theme,
     pub theme_wipe: Option<ThemeWipe>,
     paint_theme: std::cell::Cell<Option<awl_core::theme::Theme>>,
@@ -352,6 +355,7 @@ impl Renderer {
                 last_gpu_ns: None,
                 quick_controls: None,
                 system_drawer: None,
+                performance: None,
                 theme: Default::default(),
                 theme_wipe: None,
                 paint_theme: std::cell::Cell::new(None),
@@ -1102,6 +1106,7 @@ impl Renderer {
                 self.draw_quick_controls()?;
                 self.draw_system_drawer()?;
                 self.draw_app_search()?;
+                self.draw_performance()?;
             }
 
             self.d2d.EndDraw(None, None)?;
@@ -1715,7 +1720,8 @@ impl Renderer {
                     .draw_themed_home()
                     .and_then(|_| self.draw_quick_controls())
                     .and_then(|_| self.draw_system_drawer())
-                    .and_then(|_| self.draw_app_search());
+                    .and_then(|_| self.draw_app_search())
+                    .and_then(|_| self.draw_performance());
                 self.d2d.PopLayer();
                 result?;
             }

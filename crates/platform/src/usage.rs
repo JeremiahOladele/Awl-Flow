@@ -89,7 +89,7 @@ unsafe extern "system" {
     ) -> u32;
     fn PdhCloseQuery(query: isize) -> u32;
 }
-struct Gpu {
+pub(crate) struct Gpu {
     query: isize,
     counter: isize,
 }
@@ -101,7 +101,7 @@ impl Drop for Gpu {
     }
 }
 impl Gpu {
-    fn new() -> Option<Self> {
+    pub(crate) fn new() -> Option<Self> {
         let mut s = Self {
             query: 0,
             counter: 0,
@@ -121,6 +121,15 @@ impl Gpu {
         Some(s)
     }
     fn sample(&self) -> Option<Vec<(u32, f64)>> {
+        Some(
+            self.engines()?
+                .into_iter()
+                .filter_map(|(name, value)| engine_pid(&name).map(|pid| (pid, value)))
+                .collect(),
+        )
+    }
+    /// Every engine instance's utilization, by PDH instance name.
+    pub(crate) fn engines(&self) -> Option<Vec<(String, f64)>> {
         unsafe {
             if PdhCollectQueryData(self.query) != 0 {
                 return None;
@@ -163,10 +172,8 @@ impl Gpu {
                     std::slice::from_raw_parts(item.name, ((begin + capacity - ptr) / 2).min(512));
                 let n = text.iter().position(|c| *c == 0)?;
                 let name = String::from_utf16_lossy(&text[..n]);
-                if let Some(pid) = engine_pid(&name) {
-                    if item.value.value.is_finite() {
-                        values.push((pid, item.value.value));
-                    }
+                if item.value.value.is_finite() {
+                    values.push((name, item.value.value));
                 }
             }
             Some(values)

@@ -322,7 +322,7 @@ impl Renderer {
         }) {
             return true;
         }
-        if self.drawer_for_band(band).is_some() {
+        if self.drawer_for_band(band).is_some() || self.performance_intersects(band) {
             return true;
         }
         self.quick_controls.as_ref().is_some_and(|v| {

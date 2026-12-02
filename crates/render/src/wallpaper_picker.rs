@@ -46,8 +46,11 @@ impl Renderer {
                 if e > 0. {
                     // The selected card's own frosted plate (WALLPAPER_DELETE.md).
                     let p = 8. * s;
+                    // Taller downward so it also holds the name line
+                    // (`title_rect`, 8..30 DIP under the card; owner 2026-12-03).
+                    let below = p + 26. * s * e;
                     self.glass(
-                        [r[0] - p, r[1] - p, r[2] + p, r[3] + p],
+                        [r[0] - p, r[1] - p, r[2] + p, r[3] + below],
                         (12. * (1. + 0.3 * e)) * s + p,
                         e,
                         s,

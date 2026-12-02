@@ -10,7 +10,7 @@ use windows::{
 pub fn current(monitor: Rect) -> Result<Still> {
     unsafe {
         let desktop: IDesktopWallpaper =
-            CoCreateInstance(&DesktopWallpaper, None, CLSCTX_INPROC_SERVER)?;
+            CoCreateInstance(&DesktopWallpaper, None, CLSCTX_LOCAL_SERVER)?;
         let position = match desktop.GetPosition()?.0 {
             0 => Position::Center,
             1 => Position::Tile,
@@ -248,5 +248,25 @@ pub fn frame(still: &Still) -> Result<Vec<u8>> {
             [dst[2], dst[3]],
             [dst[0], dst[1]],
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore = "native read-only: reads the current wallpaper settings; prints no paths or pixels"]
+    fn windows_wallpaper_service_is_readable() {
+        let _apartment = crate::Apartment::new().unwrap();
+        let bounds = crate::monitors().unwrap()[0].bounds;
+        let still = super::current(bounds);
+        assert!(
+            still.is_ok(),
+            "current: {:?}",
+            still.err().map(|e| e.code())
+        );
+        assert!(
+            crate::wallpaper::static_path(bounds, false).is_some(),
+            "per-monitor wallpaper path unreadable"
+        );
     }
 }

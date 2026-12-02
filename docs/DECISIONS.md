@@ -1753,3 +1753,7 @@ Owner decisions: all four switch directions get the reveal; the shape grows from
 - A still old wallpaper is rendered from its file with the user's fit mode and background colour, read-only (no capture of the desktop, which would include icons).
 - A local target is drawn by the cover. The real wallpaper is set only once the shape covers the screen, and the cover is removed after a bounded 0.6 s settle.
 - When a cover cannot be prepared, the switch still happens without a reveal.
+
+## 2026-12-02: IDesktopWallpaper is created out-of-process everywhere
+
+Reason: owner report (no animation, permanent green border). The in-process creation returns REGDB_E_CLASSNOTREG on this machine, as a native read-only reproduction showed. All three uses now use CLSCTX_LOCAL_SERVER.

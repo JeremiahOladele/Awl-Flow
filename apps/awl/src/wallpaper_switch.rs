@@ -200,10 +200,20 @@ pub fn run(
     if !path.is_file() || !accepted {
         return Err("Unsupported wallpaper path; no wallpaper changed".into());
     }
+    let begun = Instant::now();
     let monitors = awl_platform::monitors()?;
     let display = monitors
         .get(monitor)
         .ok_or("Monitor index is out of range")?;
+    // Decode a local target on its own thread while the old frame is
+    // prepared, so the cover (and its dim) appears as early as possible.
+    let next = local.then(|| {
+        let (bounds, image) = (display.bounds, path.clone());
+        std::thread::spawn(move || {
+            let _apartment = awl_platform::Apartment::new().map_err(|e| e.to_string())?;
+            still_frame(bounds, Some(&image)).map_err(|e| e.to_string())
+        })
+    });
     let engine = super::wallpaper_theme::engine();
     let engine_running = engine.is_some() && super::wallpaper_theme::engine_running();
     if !local && !engine_running {
@@ -350,8 +360,22 @@ pub fn run(
         }
     };
     let dimming = Instant::now();
-    if local {
-        match still_frame(display.bounds, Some(&path)) {
+    writeln!(
+        log,
+        "wallpaper_switch cover_shown ms={} capture={}",
+        begun.elapsed().as_millis(),
+        cover.capture_method
+    )?;
+    if let Some(next) = next {
+        // The dim fades in while the new image finishes decoding.
+        while !next.is_finished() {
+            hold(&mut cover, dimming)?;
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        match next
+            .join()
+            .unwrap_or_else(|_| Err("decode thread panicked".into()))
+        {
             Ok(next) => cover.set_next(next)?,
             Err(error) => {
                 drop(cover);
@@ -362,10 +386,11 @@ pub fn run(
     }
     writeln!(
         log,
-        "wallpaper_switch prepared monitor={monitor} sides={} frozen_frame_bytes={} capture={} local={local} wallpaper_only=true",
+        "wallpaper_switch prepared monitor={monitor} sides={} frozen_frame_bytes={} capture={} local={local} wallpaper_only=true ms={}",
         shape.sides,
         display.bounds.width as u64 * display.bounds.height as u64 * 4,
-        cover.capture_method
+        cover.capture_method,
+        begun.elapsed().as_millis()
     )?;
     if local {
         while dimming.elapsed().as_secs_f32() < awl_core::wallpaper_reveal::DIM_SECONDS {
@@ -424,7 +449,8 @@ pub fn run(
     let (visible, front) = cover.placement()?;
     writeln!(
         log,
-        "wallpaper_cover visible={visible} front={front} stage=reveal_start"
+        "wallpaper_cover visible={visible} front={front} stage=reveal_start ms={}",
+        begun.elapsed().as_millis()
     )?;
     if !visible || !front {
         return Err(
@@ -467,8 +493,9 @@ pub fn run(
     cancellation.1 = true;
     writeln!(
         log,
-        "wallpaper_switch complete monitor={monitor} frames={frames} max_frame_us={max_frame_us} duration_ms=900 local={local} continuity={}",
-        cover.capture_method
+        "wallpaper_switch complete monitor={monitor} frames={frames} max_frame_us={max_frame_us} duration_ms=900 local={local} continuity={} ms={}",
+        cover.capture_method,
+        begun.elapsed().as_millis()
     )?;
     Ok(())
 }

@@ -216,7 +216,7 @@ pub fn static_path(
 fn desktop_path(bounds: awl_core::Rect) -> Option<std::path::PathBuf> {
     unsafe {
         let desktop: IDesktopWallpaper =
-            CoCreateInstance(&DesktopWallpaper, None, CLSCTX_INPROC_SERVER).ok()?;
+            CoCreateInstance(&DesktopWallpaper, None, CLSCTX_LOCAL_SERVER).ok()?;
         for i in 0..desktop.GetMonitorDevicePathCount().ok()? {
             let id = desktop.GetMonitorDevicePathAt(i).ok()?;
             let rect = desktop.GetMonitorRECT(PCWSTR(id.0));

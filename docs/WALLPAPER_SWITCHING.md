@@ -212,3 +212,56 @@ Not tested (owner-run):
 Memory: a local switch keeps a third full frame (the new image) while it runs, about 8 MiB more at 1920×1080 or 33 MiB more at 3840×2160.
 
 Release: target/overlay-reveal-release/release/Awl-Rust-Dev.exe, SHA-256 2AE72E99E231298A00FE48F4C23255F50CF962914109F6CE777A350644BFF70C.
+
+## Bug 2026-12-02: no animation, permanent green border; gates frozen before code
+
+Owner report:
+- The new switch animation never plays, and switching takes about 1.5 s.
+- The border has a permanent green tint, even on an almost white wallpaper.
+
+Evidence:
+- Every helper log since the overlay release reads `wallpaper_frame unavailable=Class not registered (0x80040154) fallback=plain_switch` (local=true).
+- The main log shows the same palette after every switch, `source=windows-wallpaper` with `main [29, 74, 67]` (a green), whatever was picked.
+
+Diagnosis: two readers create the Windows wallpaper service in-process only (CLSCTX_INPROC_SERVER), but it is registered out-of-process; setting a wallpaper already uses CLSCTX_LOCAL_SERVER.
+- `wallpaper_still::current` fails, so the helper can never render the old still wallpaper and always switches plainly. No animation plays.
+- `wallpaper::desktop_path` fails, so the palette falls back to the legacy SPI_GETDESKWALLPAPER path. Per-monitor wallpapers set by the picker do not update it, so the palette always comes from the same old (green) image.
+
+Fix (attempt 1 for both bugs): create the service with CLSCTX_LOCAL_SERVER in both readers (the same as the setter).
+
+Lag (part of the same request):
+- Before the fix, the 1.5 s was the plain path: a synchronous shell set plus Engine's close command, with nothing on screen until both finished.
+- With the reveal working, the screen responds once the cover appears. The helper also decodes the old and new frames in parallel, and logs `ms=` timings for prepare, reveal start and completion so the owner's run shows where time goes.
+
+Gates (all must PASS):
+1. Reproduction (written first, fails before the fix; native, read-only, prints no paths or pixels):
+   - `wallpaper_still::current(primary monitor)` succeeds.
+   - `wallpaper::static_path(primary monitor, no fallback)` finds a file.
+2. All gates of the overlay slice still pass.
+3. Unchanged gates:
+   - workspace tests and fmt;
+   - app-search native 2/2;
+   - identity CPU 8/8 and GPU 8/8;
+   - a fresh release.
+
+Owner-run:
+- The animation plays when switching between local wallpapers.
+- The border colours follow the actual wallpaper (white → light, not green).
+- The helper logs `continuity=windows-still-wallpaper` with `ms=` timings.
+
+### Bug result: 2026-12-02
+
+1. The reproduction `windows_wallpaper_service_is_readable` (native, read-only, nothing printed) failed before the fix with `HRESULT(0x80040154)` and passes after it.
+2. The overlay-slice tests still pass.
+3. Unchanged gates:
+   - Workspace 295 passed, 0 failed, 104 ignored; fmt is clean.
+   - App-search native 2/2.
+   - Identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+
+Fix attempts used: 1 for both bugs (one root cause). Lag work: the new image decodes on its own thread, and the dim starts while it finishes; logs carry `cover_shown`, `prepared`, `reveal_start` and `complete` with `ms=`.
+
+Side effect: the frost blur's still-wallpaper reader uses the same function, so it now reads the per-monitor wallpaper instead of failing. The identity fixtures are unchanged.
+
+Not tested (owner-run): the real animation, border colours and timing.
+
+Release: target/overlay-fix-release/release/Awl-Rust-Dev.exe, SHA-256 E45D92A521500EE18A68D19AB0D9C489E0D66B9134F63A8A6B30DE1BF35E38F2.

@@ -1,3 +1,21 @@
+# Current checkpoint: overlay fix (animation, green border) — 2026-12-02
+
+Branch `main`. Last completed step: fix attempt 1 is implemented. The reproduction and all gates pass (WALLPAPER_SWITCHING.md "Bug result: 2026-12-02"). Committed. Next step: owner check. Two fix attempts remain per bug. No further slice is authorized.
+
+Open owner-run checks, from the picker (`>wallpaper`):
+1. Switching between local wallpapers shows the dim and the growing shape.
+2. The border colours match the wallpaper (an almost white wallpaper gives a light border, not green).
+3. If it still feels slow, send the newest %LOCALAPPDATA%\Awl-Rust-Dev\logs\wallpaper-switch-<pid>.log. Its `ms=` values show where the time goes.
+
+Release: target/overlay-fix-release/release/Awl-Rust-Dev.exe, SHA-256 E45D92A521500EE18A68D19AB0D9C489E0D66B9134F63A8A6B30DE1BF35E38F2.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\overlay-fix-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/overlay-fix-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: wallpaper switch overlay — 2026-12-02
 
 Branch `main`. Last completed step: the dim overlay and centre shape for every switch are implemented, and all frozen gates pass (WALLPAPER_SWITCHING.md "Result: 2026-12-02"). Committed. Next step: owner check. No further slice is authorized.

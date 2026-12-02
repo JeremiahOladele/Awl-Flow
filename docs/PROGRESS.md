@@ -1627,3 +1627,10 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - Local images are drawn by the switch helper and set as the Windows wallpaper under the full cover.
 - While Engine runs without a wallpaper on a monitor, the border palette now comes from the Windows wallpaper.
 - Gates pass (WALLPAPER_SWITCHING.md "Result: 2026-12-02"). Real switching is owner-run. Release SHA-256 2AE72E99E231298A00FE48F4C23255F50CF962914109F6CE777A350644BFF70C.
+
+## Overlay fix: animation never ran, green border — 2026-12-02
+
+- Root cause: the Windows wallpaper service was created in-process, which fails ("Class not registered"). The helper therefore always switched plainly (no animation), and the palette read a stale legacy wallpaper path (always the same green).
+- Both readers now use the out-of-process service, matching the setter.
+- The local target decodes in parallel, and the helper logs stage timings.
+- Gates pass. Release SHA-256 E45D92A521500EE18A68D19AB0D9C489E0D66B9134F63A8A6B30DE1BF35E38F2.

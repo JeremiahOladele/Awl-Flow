@@ -1815,3 +1815,7 @@ Reason: owner asked for a command that closes everything and returns Windows to 
 ## 2026-12-02: while a section springs, its contents ride with it
 
 Reason: the search crash (SPRING_MOTION.md "Bug"). Stacking the rows' landing overshoot on the section spring exceeded the reserved overshoot room. The section spring is now the only overshoot during opening and closing. Depths handed to the field are capped in f64 at its exact limit.
+
+## 2026-12-02: bottom-edge search trigger blocked only by fullscreen and the revealed taskbar
+
+Reason: owner report (the trigger rarely works) and owner decision "Only fullscreen + taskbar". This replaces the 2026-11-27 rule ("blocked by any window owning the edge"). With the taskbar hidden, a maximized window's frame covers the bottom row, so the old rule blocked the trigger nearly always. The 300 ms dwell and the collapsed-taskbar yield are unchanged.

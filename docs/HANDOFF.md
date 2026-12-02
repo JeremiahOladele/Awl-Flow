@@ -1,28 +1,28 @@
-# Current checkpoint: app search crash fix — 2026-12-02
+# Current checkpoint: bottom-edge search trigger — 2026-12-02
 
-Branch `main`. Last completed step: the random exit when opening search is reproduced and fixed (fix attempt 2 of 3). All gates pass (SPRING_MOTION.md "Bug: random exit when opening app search"). Committed. Next step: owner check. No further slice is authorized.
+Branch `main`. Last completed step: the owner's new blocking rule ("Only fullscreen + taskbar") is implemented and all gates pass (SEARCH_EDGE_TRIGGER.md "Result"). Committed. Next step: owner check. No further slice is authorized.
 
 Update the identity copy first (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\search-crash-release\release\Awl-Rust-Dev.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\search-edge-release\release\Awl-Rust-Dev.exe
 ```
 
 Open owner-run checks:
-1. Open and close app search many times, also while other things are busy (a wallpaper switch, the drawer open). Awl stays running.
-2. The search still springs open; its list moves with the panel.
-3. If Awl ever exits again, send the log; its last lines name the failure.
+1. With a maximized app open, rest the pointer on the bottom centre: search opens after about 0.3 s, every time.
+2. In a fullscreen game or video it does not open.
+3. With the Explorer taskbar revealed at the bottom, the taskbar wins.
 
-Release: target/search-crash-release/release/Awl-Rust-Dev.exe, SHA-256 11AF3BF55656C6FA8193578F91F585B95F44B58A4AA8546C2E345B4F87AFF41C.
+Release: target/search-edge-release/release/Awl-Rust-Dev.exe, SHA-256 940F10EA389091F7386B08D2A57AAE43A5FDD40CCEF13F9A8ED98BE85FA2EF21.
 
 Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-crash-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-edge-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/search-crash-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/search-edge-owner.log'
 ```
 
 Earlier checkpoints follow.

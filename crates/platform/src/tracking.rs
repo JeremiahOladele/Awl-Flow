@@ -550,13 +550,17 @@ impl Tracker {
     }
     /// Exact physical edge ownership, with D075's collapsed-taskbar exception.
     /// Independent of yield_to_taskbar: revealed Explorer always wins input.
+    /// Only a revealed Explorer taskbar at `point` blocks the bottom-edge
+    /// search trigger; app windows, maximized or not, never do
+    /// (SEARCH_EDGE_TRIGGER.md, owner 2026-12-02). Fullscreen is checked by
+    /// the caller with [`Tracker::fullscreen`].
     pub fn search_edge_blocked(&self, monitor: Rect, point: [i32; 2]) -> bool {
         self.records.values().any(|w| {
             w.visible
                 && !w.minimized
                 && !w.cloaked
-                && (w.taskbar || !w.shell)
-                && !(w.taskbar && taskbar_collapsed_on_monitor(w.bounds, monitor))
+                && w.taskbar
+                && !taskbar_collapsed_on_monitor(w.bounds, monitor)
                 && point[0] >= w.bounds.x
                 && point[0] < w.bounds.right()
                 && point[1] >= w.bounds.y
@@ -651,16 +655,10 @@ mod search_edge_tests {
         w.bounds.y = 591;
         tracker.records.insert(1, w.clone());
         assert!(tracker.search_edge_blocked(monitor, [-400, 599]));
-        w.taskbar = false;
-        w.bounds = Rect {
-            x: -450,
-            y: 500,
-            width: 100,
-            height: 100,
-        };
-        tracker.records.insert(1, w.clone());
-        assert!(tracker.search_edge_blocked(monitor, [-400, 599]));
-        assert!(!tracker.search_edge_blocked(monitor, [-500, 599]));
+        // A revealed taskbar elsewhere on the edge does not block this point.
+        assert!(!tracker.search_edge_blocked(monitor, [-900, 599]));
+        // Covering app windows no longer block (gate E1 replaces the old
+        // assertions, owner decision 2026-12-02).
         w.minimized = true;
         tracker.records.insert(1, w.clone());
         assert!(!tracker.search_edge_blocked(monitor, [-400, 599]));
@@ -668,6 +666,55 @@ mod search_edge_tests {
         w.cloaked = true;
         tracker.records.insert(1, w);
         assert!(!tracker.search_edge_blocked(monitor, [-400, 599]));
+    }
+    /// SEARCH_EDGE_TRIGGER.md gate E1 (owner decision 2026-12-02): app
+    /// windows, maximized or not, never block the bottom-edge trigger.
+    #[test]
+    fn maximized_and_normal_windows_do_not_block_the_bottom_trigger() {
+        let monitor = Rect {
+            x: 0,
+            y: 0,
+            width: 1600,
+            height: 900,
+        };
+        let mut tracker = Tracker::new();
+        let maximized = TrackedWindow {
+            hwnd: 7,
+            identity: Lifecycle {
+                pid: 7,
+                tid: 7,
+                process_created: 7,
+            },
+            order: 1,
+            bounds: monitor,
+            visible: true,
+            minimized: false,
+            cloaked: false,
+            tool: false,
+            shell: false,
+            taskbar: false,
+            maximized: true,
+            borderless: false,
+        };
+        tracker.records.insert(7, maximized.clone());
+        assert!(
+            !tracker.search_edge_blocked(monitor, [800, 899]),
+            "maximized"
+        );
+        let normal = TrackedWindow {
+            hwnd: 8,
+            maximized: false,
+            bounds: Rect {
+                x: 500,
+                y: 600,
+                width: 600,
+                height: 300,
+            },
+            ..maximized
+        };
+        tracker.records.clear();
+        tracker.records.insert(8, normal);
+        assert!(!tracker.search_edge_blocked(monitor, [800, 899]), "normal");
     }
 }
 fn query(hwnd: HWND) -> Result<Option<TrackedWindow>> {

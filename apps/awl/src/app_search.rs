@@ -707,6 +707,7 @@ impl Search {
                         && point[1] >= r.y
                         && point[1] < r.bottom()
                         && !tracker.search_edge_blocked(o.monitor.bounds, point)
+                        && !tracker.fullscreen(o.monitor.bounds)
                 })
             });
         let (delay, opening) = self.edge_dwell.observe(

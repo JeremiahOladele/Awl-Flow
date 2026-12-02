@@ -41,6 +41,85 @@ fn pick_source(
         None => windows(),
     }
 }
+/// Debounced per-monitor snapshot requests, shared with the UI thread. A
+/// later request replaces an earlier one, so a burst captures once.
+#[derive(Debug, Default)]
+pub(crate) struct SnapshotQueue {
+    due: Vec<Option<std::time::Instant>>,
+}
+impl SnapshotQueue {
+    pub(crate) fn new(monitors: usize) -> Self {
+        Self {
+            due: vec![None; monitors],
+        }
+    }
+    pub(crate) fn request(&mut self, monitor: usize, at: std::time::Instant) {
+        if let Some(due) = self.due.get_mut(monitor) {
+            *due = Some(at);
+        }
+    }
+    pub(crate) fn next(&self) -> Option<std::time::Instant> {
+        self.due.iter().flatten().min().copied()
+    }
+    pub(crate) fn take_due(&mut self, now: std::time::Instant) -> Vec<bool> {
+        self.due
+            .iter_mut()
+            .map(|d| d.take_if(|at| *at <= now).is_some())
+            .collect()
+    }
+}
+pub(crate) type CaptureFn =
+    Box<dyn FnMut(awl_core::Rect) -> Result<awl_core::wallpaper_blur::Image, String> + Send>;
+/// Worker-thread cache of the last snapshot per monitor. Captures only when a
+/// snapshot is due; every other pass reuses the cached pixels.
+pub(crate) struct Snapshots {
+    capture: CaptureFn,
+    images: Vec<Option<(u64, Arc<awl_core::wallpaper_blur::Image>)>>,
+    serial: u64,
+    pub(crate) captures: u64,
+}
+impl Snapshots {
+    pub(crate) fn new(monitors: usize, capture: CaptureFn) -> Self {
+        Self {
+            capture,
+            images: vec![None; monitors],
+            serial: 0,
+            captures: 0,
+        }
+    }
+    /// The snapshot source for a monitor, or None to fall back to the
+    /// wallpaper (never captured yet, or the capture failed).
+    pub(crate) fn source(
+        &mut self,
+        monitor: usize,
+        bounds: awl_core::Rect,
+        due: bool,
+    ) -> Option<(
+        awl_core::wallpaper_blur::Still,
+        Arc<awl_core::wallpaper_blur::Image>,
+        u64,
+    )> {
+        if due && monitor < self.images.len() {
+            self.captures += 1;
+            self.images[monitor] = (self.capture)(bounds).ok().map(|image| {
+                self.serial += 1;
+                (self.serial, Arc::new(image))
+            });
+        }
+        let (serial, image) = self.images.get(monitor)?.clone()?;
+        Some((
+            awl_core::wallpaper_blur::Still {
+                path: None,
+                monitor: bounds,
+                desktop: bounds,
+                position: awl_core::wallpaper_blur::Position::Stretch,
+                background: [0., 0., 0., 1.],
+            },
+            image,
+            serial,
+        ))
+    }
+}
 pub struct Completion {
     pub textures: Vec<Option<Result<Texture, String>>>,
     pub generation: u64,
@@ -50,29 +129,47 @@ pub struct Worker {
     sender: Option<mpsc::SyncSender<()>>,
     generation: Arc<AtomicU64>,
     force: Arc<AtomicBool>,
+    requested: Arc<AtomicBool>,
+    snapshots: Option<Arc<Mutex<SnapshotQueue>>>,
     latest: Arc<Mutex<Option<Completion>>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 impl Worker {
     /// Frosted border (owner, 2026-12-02): a running Wallpaper Engine's active
     /// project preview is the blur source; otherwise the Windows still image.
+    /// With `snapshot`, a one-shot screen snapshot replaces them once taken.
     pub fn with_engine(
         monitors: Vec<(awl_platform::Monitor, u32)>,
         radius: f32,
+        snapshot: bool,
     ) -> std::io::Result<Self> {
+        let capture: Option<CaptureFn> = snapshot.then(|| {
+            Box::new(|bounds| {
+                awl_platform::screen_snapshot::capture(bounds).map_err(|e| e.to_string())
+            }) as CaptureFn
+        });
         Self::start(
             monitors
                 .into_iter()
                 .map(|(m, d)| (m.bounds, d, Some(m)))
                 .collect(),
             radius,
+            capture,
         )
     }
     fn start(
         monitors: Vec<(awl_core::Rect, u32, Option<awl_platform::Monitor>)>,
         radius: f32,
+        capture: Option<CaptureFn>,
     ) -> std::io::Result<Self> {
         let (sender, receiver) = mpsc::sync_channel(1);
+        let requested = Arc::new(AtomicBool::new(false));
+        let asked = requested.clone();
+        let queue = capture
+            .is_some()
+            .then(|| Arc::new(Mutex::new(SnapshotQueue::new(monitors.len()))));
+        let pending = queue.clone();
+        let mut snaps = capture.map(|c| Snapshots::new(monitors.len(), c));
         let generation = Arc::new(AtomicU64::new(0));
         let current = generation.clone();
         let force = Arc::new(AtomicBool::new(false));
@@ -86,7 +183,27 @@ impl Worker {
                 let _apartment = awl_platform::Apartment::new().ok();
                 let mut fingerprints = vec![String::new(); monitors.len()];
                 let mut maker = None;
-                while receiver.recv().is_ok() {
+                loop {
+                    // Sleep until a request or the next settled snapshot; no
+                    // timer runs while nothing is queued.
+                    let next = pending.as_ref().and_then(|q| q.lock().unwrap().next());
+                    let message = match next {
+                        None => receiver
+                            .recv()
+                            .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+                        Some(at) => receiver
+                            .recv_timeout(at.saturating_duration_since(std::time::Instant::now())),
+                    };
+                    if message == Err(mpsc::RecvTimeoutError::Disconnected) {
+                        break;
+                    }
+                    let due = pending.as_ref().map_or_else(
+                        || vec![false; monitors.len()],
+                        |q| q.lock().unwrap().take_due(std::time::Instant::now()),
+                    );
+                    if !asked.swap(false, Ordering::AcqRel) && !due.contains(&true) {
+                        continue;
+                    }
                     let job = current.load(Ordering::Acquire);
                     let force = forced.swap(false, Ordering::AcqRel);
                     if force {
@@ -98,36 +215,52 @@ impl Worker {
                         .iter()
                         .enumerate()
                         .map(|(i, (bounds, dpi, engine_monitor))| {
-                            let preview = engine_monitor
-                                .as_ref()
-                                .and_then(|m| engine_preview_for(m, i));
-                            let source = pick_source(preview, *bounds, || {
-                                awl_platform::wallpaper_still::current(*bounds)
-                            });
-                            let source = match source {
-                                Ok(s) => s,
-                                Err(e) => {
-                                    any = true;
-                                    return Some(Err(e.to_string()));
+                            let snapshot =
+                                snaps.as_mut().and_then(|s| s.source(i, *bounds, due[i]));
+                            let (source, snapshot, signature) = match snapshot {
+                                Some((still, image, serial)) => (
+                                    still,
+                                    Some(image),
+                                    format!("snapshot:{serial}:{radius}:{dpi}"),
+                                ),
+                                None => {
+                                    let preview = engine_monitor
+                                        .as_ref()
+                                        .and_then(|m| engine_preview_for(m, i));
+                                    let source = pick_source(preview, *bounds, || {
+                                        awl_platform::wallpaper_still::current(*bounds)
+                                    });
+                                    let source = match source {
+                                        Ok(s) => s,
+                                        Err(e) => {
+                                            any = true;
+                                            return Some(Err(e.to_string()));
+                                        }
+                                    };
+                                    let stamp = source
+                                        .path
+                                        .as_ref()
+                                        .and_then(|p| std::fs::metadata(p).ok())
+                                        .map(|m| (m.len(), m.modified().ok()));
+                                    let signature = format!("{source:?}:{stamp:?}:{radius}:{dpi}");
+                                    (source, None, signature)
                                 }
                             };
-                            let stamp = source
-                                .path
-                                .as_ref()
-                                .and_then(|p| std::fs::metadata(p).ok())
-                                .map(|m| (m.len(), m.modified().ok()));
-                            let signature = format!("{source:?}:{stamp:?}:{radius}:{dpi}");
                             if !force && fingerprints[i] == signature {
                                 return None;
                             }
                             any = true;
                             let prepared = (|| {
-                                let image = source
-                                    .path
-                                    .as_ref()
-                                    .map(|p| awl_platform::wallpaper_still::decode(p))
-                                    .transpose()
-                                    .map_err(|e| e.to_string())?;
+                                let decoded = match &snapshot {
+                                    Some(_) => None,
+                                    None => source
+                                        .path
+                                        .as_ref()
+                                        .map(|p| awl_platform::wallpaper_still::decode(p))
+                                        .transpose()
+                                        .map_err(|e| e.to_string())?,
+                                };
+                                let image = snapshot.as_deref().or(decoded.as_ref());
                                 if maker.is_none() {
                                     maker = Some(
                                         awl_render::wallpaper_blur::BlurMaker::new()
@@ -137,7 +270,7 @@ impl Worker {
                                 maker
                                     .as_ref()
                                     .unwrap()
-                                    .prepare(&source, image.as_ref(), radius, *dpi)
+                                    .prepare(&source, image, radius, *dpi)
                                     .map_err(|e| e.to_string())
                             })();
                             if prepared.is_ok() {
@@ -168,6 +301,8 @@ impl Worker {
             sender: Some(sender),
             generation,
             force,
+            requested,
+            snapshots: queue,
             latest,
             thread: Some(thread),
         };
@@ -183,6 +318,21 @@ impl Worker {
             self.force.store(true, Ordering::Release);
         }
         self.generation.fetch_add(1, Ordering::AcqRel);
+        self.requested.store(true, Ordering::Release);
+        if let Some(s) = &self.sender {
+            let _ = s.try_send(());
+        }
+    }
+    /// Snapshot mode: retake monitor `monitor` after `delay_ms` of quiet. A
+    /// newer request replaces a pending one. No-op in wallpaper mode.
+    pub fn snapshot(&self, monitor: usize, delay_ms: u32) {
+        let Some(queue) = &self.snapshots else {
+            return;
+        };
+        queue.lock().unwrap().request(
+            monitor,
+            std::time::Instant::now() + std::time::Duration::from_millis(delay_ms.into()),
+        );
         if let Some(s) = &self.sender {
             let _ = s.try_send(());
         }

@@ -357,7 +357,7 @@ impl Renderer {
                 &if view.focused {
                     self.hover_color(0.48)
                 } else {
-                    self.ui_color(0.13, 1.)
+                    self.frost_color(0.13, 0, 0.)
                 },
                 None,
             )?;

@@ -1561,3 +1561,10 @@ foreground permissions remain owner checks. Lifecycle checks do not certify
 hardware routing, full renderer recovery with active search, end-to-end leak
 freedom or clock-aware full-shell ETW idle. Stop at this authorized slice; blur
 and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
+
+## Frosted sections and screen-snapshot frost — 2026-12-02
+
+- Sections inside the border (dock pill, category pills, power circles, search box, drawer inner panel) are frosted at a higher tint (0.8) than the border (0.6).
+- The frost source is now a one-shot screen snapshot, with Awl excluded from capture. It is retaken only on window changes (open, close, move, minimize, focus) or a wallpaper change, debounced by 300 ms, and never while the border is hidden. `source = "wallpaper"` in config/awl.toml switches back.
+- All frozen gates pass (WALLPAPER_BLUR_PROTOTYPE.md). Owner look acceptance is open.
+- Release SHA-256 7A8A17529AF6BB7F0226C00190B2EF99C238F782C6EF07E55BC60BC5D7E1D442.

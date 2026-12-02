@@ -292,6 +292,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         } else {
             1.
         };
+        renderer.section_tint = config.theme.wallpaper_blur.section_tint_opacity;
         renderer.home_dock =
             home_layout(&config, &Default::default(), frame.outer, options.dpi, &[]);
         if options.gpu_export {
@@ -380,6 +381,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     } else {
         1.
     };
+    renderer.section_tint = config.theme.wallpaper_blur.section_tint_opacity;
     let mut overlays = monitors
         .into_iter()
         .map(Overlay::new)
@@ -472,6 +474,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut shape_from = vec![awl_core::theme::Theme::default(); overlays.len()];
     let mut shape_progress = vec![0f32; overlays.len()];
     let blur_settings = config.theme.wallpaper_blur.clone();
+    let frost_snapshot =
+        blur_settings.enabled && blur_settings.source == awl_config::FrostSource::Snapshot;
+    for overlay in &overlays {
+        exclude_from_capture(overlay, frost_snapshot, log);
+    }
     let blur_worker = if blur_settings.enabled {
         Some(wallpaper_blur::Worker::with_engine(
             overlays
@@ -479,10 +486,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 .map(|o| (o.monitor.clone(), o.dpi))
                 .collect(),
             blur_settings.blur_radius,
+            frost_snapshot,
         )?)
     } else {
         None
     };
+    // Snapshot frost (owner, 2026-12-02): one planner per monitor decides when
+    // the screen snapshot is stale; only window or wallpaper changes count.
+    let mut frost_plans: Vec<awl_core::frost_snapshot::Planner<shell_geometry::FrostKey>> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
     let mut blurred_wallpapers: Vec<Option<wallpaper_blur::Texture>> = vec![None; overlays.len()];
     let wallpaper_worker = if config.theme.wallpaper && !options.diagnose {
         Some(wallpaper_theme::Worker::new(
@@ -888,6 +900,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             if awl_platform::wallpaper::take_changed() {
                 if let Some(worker) = &blur_worker {
                     worker.request(false);
+                    for (i, plan) in frost_plans.iter_mut().enumerate() {
+                        if let Some(c) = plan.invalidate() {
+                            worker.snapshot(i, c.delay_ms());
+                        }
+                    }
                 }
                 if let Some(worker) = &wallpaper_worker {
                     worker.request();
@@ -897,6 +914,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 // The wallpaper changed (or was resolved): refresh the frost source.
                 if let Some(worker) = &blur_worker {
                     worker.request(false);
+                    for (i, plan) in frost_plans.iter_mut().enumerate() {
+                        if let Some(c) = plan.invalidate() {
+                            worker.snapshot(i, c.delay_ms());
+                        }
+                    }
                 }
                 for (i, sample) in samples.into_iter().enumerate() {
                     let theme = sample
@@ -2291,6 +2313,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     && !app_search.visible(i)
                     && !edge_reveals[i].visible()
                     && shape_reveals[i].is_none();
+                if let Some(worker) = blur_worker.as_ref().filter(|_| frost_snapshot) {
+                    let key = shell_geometry::frost_key(&tracker, overlays[i].monitor.bounds);
+                    if let Some(c) = frost_plans[i].observe(key, !fullscreen) {
+                        worker.snapshot(i, c.delay_ms());
+                        let _ = writeln!(log, "frost_snapshot monitor={i} capture={c:?}");
+                    }
+                }
                 let detail_was_active = details[i].growth.active() || details[i].metrics.active();
                 let old_detail_depth = details[i].depth;
                 details[i].fit(
@@ -2829,6 +2858,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         } else {
                             1.
                         };
+                        cpu_renderer.section_tint =
+                            config.theme.wallpaper_blur.section_tint_opacity;
                         cpu_renderer.reveal = opening.value;
                         cpu_renderer.logo = renderer.logo.clone();
                         cpu_renderer.theme = renderer.theme;
@@ -2906,6 +2937,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     );
                                     let old_hwnd = overlays[j].hwnd;
                                     overlays[j] = Overlay::new(overlays[j].monitor.clone())?;
+                                    exclude_from_capture(&overlays[j], frost_snapshot, log);
                                     let _ = writeln!(
                                         log,
                                         "recreated overlay old_hwnd={:?} new_hwnd={:?}",
@@ -2948,6 +2980,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 } else {
                                     1.
                                 };
+                                gpu_renderer.section_tint =
+                                    config.theme.wallpaper_blur.section_tint_opacity;
                                 gpu_renderer.logo = renderer.logo.clone();
                                 gpu_renderer.theme = renderer.theme;
                                 gpu_renderer.reveal = opening.value;
@@ -3030,6 +3064,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                             let old_hwnd = overlays[j].hwnd;
                                             overlays[j] =
                                                 Overlay::new(overlays[j].monitor.clone())?;
+                                            exclude_from_capture(&overlays[j], frost_snapshot, log);
                                             let _ = writeln!(
                                                 log,
                                                 "recreated overlay old_hwnd={:?} new_hwnd={:?}",
@@ -3384,5 +3419,19 @@ fn main() {
         let _ = writeln!(log, "FAILED {error}");
         let _ = log.flush();
         std::process::exit(1);
+    }
+}
+/// Snapshot frost: keep Awl's overlay out of its own snapshot. Off restores
+/// normal capture (Awl visible in screenshots and recordings).
+fn exclude_from_capture(overlay: &Overlay, exclude: bool, log: &mut File) {
+    match awl_platform::screen_snapshot::exclude_from_capture(overlay.hwnd, exclude) {
+        Ok(()) => {
+            if exclude {
+                let _ = writeln!(log, "frost_snapshot exclude_from_capture=true");
+            }
+        }
+        Err(e) => {
+            let _ = writeln!(log, "frost_snapshot exclude_from_capture_error={e}");
+        }
     }
 }

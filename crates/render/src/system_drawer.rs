@@ -205,7 +205,9 @@ impl Renderer {
                 r
             };
             // Lighter inner panel; the black frame around it reads as a border.
-            let panel = brush(0.105, 1.)?;
+            let panel = self
+                .d2d
+                .CreateSolidColorBrush(&self.frost_color(0.105, 0, 0.), None)?;
             self.d2d
                 .FillRoundedRectangle(&rounded(view.panel, 14. * s), &panel);
             self.d2d

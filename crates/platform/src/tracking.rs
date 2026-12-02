@@ -276,6 +276,10 @@ impl TrackedWindow {
             && self.bounds.bottom() >= monitor.bottom()
     }
 }
+/// The current foreground window handle (0 when none).
+pub fn foreground() -> usize {
+    unsafe { GetForegroundWindow() }.0 as usize
+}
 pub struct Tracker {
     pub records: HashMap<usize, TrackedWindow>,
     pub enumerations: u64,

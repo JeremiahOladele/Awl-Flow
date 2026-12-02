@@ -93,6 +93,20 @@ pub struct WallpaperBlur {
     pub blur_radius: f32,
     pub saturation: f32,
     pub grain: f32,
+    /// Frosted sections: share of a section's own colour over the frost
+    /// (1.0 = opaque sections, the previous look).
+    pub section_tint_opacity: f32,
+    /// Blur source: the wallpaper image, or a one-shot screen snapshot retaken
+    /// only when windows or the wallpaper change. Snapshot mode excludes Awl's
+    /// overlays from screen capture (they vanish from screenshots/recordings).
+    pub source: FrostSource,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FrostSource {
+    #[default]
+    Wallpaper,
+    Snapshot,
 }
 impl Default for WallpaperBlur {
     fn default() -> Self {
@@ -102,6 +116,8 @@ impl Default for WallpaperBlur {
             blur_radius: 20.,
             saturation: 1.1,
             grain: 0.002,
+            section_tint_opacity: 1.,
+            source: FrostSource::Wallpaper,
         }
     }
 }
@@ -425,6 +441,7 @@ impl Config {
             (blur.blur_radius, 128.),
             (blur.saturation, 2.),
             (blur.grain, 0.05),
+            (blur.section_tint_opacity, 1.),
         ] {
             if !v.is_finite() || v < 0. || v > max {
                 return Err("invalid wallpaper_blur setting".into());

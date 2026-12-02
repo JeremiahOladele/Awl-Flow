@@ -435,3 +435,68 @@ fn frost_source_prefers_engine_preview_then_windows_still() {
     );
     assert_ne!(a, b);
 }
+#[test]
+fn snapshot_worker_reuses_coalesces_and_falls_back() {
+    use crate::wallpaper_blur::{SnapshotQueue, Snapshots};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    let bounds = awl_core::Rect {
+        x: 0,
+        y: 0,
+        width: 1920,
+        height: 1080,
+    };
+    let fail = Arc::new(Mutex::new(false));
+    let failing = fail.clone();
+    let mut snaps = Snapshots::new(
+        2,
+        Box::new(move |b| {
+            if *failing.lock().unwrap() {
+                Err("capture failed".into())
+            } else {
+                Ok(Image {
+                    pixels: vec![255; 4],
+                    size: [1, 1],
+                    original: [b.width as u32, b.height as u32],
+                })
+            }
+        }),
+    );
+    // Never captured: no snapshot source, the wallpaper path is used.
+    assert!(snaps.source(0, bounds, false).is_none());
+    assert_eq!(snaps.captures, 0);
+    // One due capture, then plain passes reuse it with zero captures.
+    let (still, _, first) = snaps.source(0, bounds, true).unwrap();
+    assert_eq!(still.position, awl_core::wallpaper_blur::Position::Stretch);
+    assert_eq!((still.monitor, still.desktop), (bounds, bounds));
+    for _ in 0..50 {
+        assert_eq!(snaps.source(0, bounds, false).unwrap().2, first);
+    }
+    assert_eq!(snaps.captures, 1);
+    assert!(snaps.source(1, bounds, false).is_none(), "per monitor");
+    // A newer capture gets a new serial (new fingerprint).
+    let second = snaps.source(0, bounds, true).unwrap().2;
+    assert_ne!(second, first);
+    // A failed capture falls back to the wallpaper source.
+    *fail.lock().unwrap() = true;
+    assert!(snaps.source(0, bounds, true).is_none());
+    assert!(snaps.source(0, bounds, false).is_none());
+    assert_eq!(snaps.captures, 3);
+
+    // A burst of requests captures once, after the last one settles.
+    let t0 = Instant::now();
+    let ms = |v| t0 + Duration::from_millis(v);
+    let mut queue = SnapshotQueue::new(2);
+    assert_eq!(queue.next(), None, "idle: nothing to wake for");
+    for k in 0..10 {
+        queue.request(0, ms(k * 50 + 300));
+    }
+    assert_eq!(queue.next(), Some(ms(750)));
+    assert_eq!(queue.take_due(ms(700)), [false, false]);
+    assert_eq!(queue.take_due(ms(750)), [true, false]);
+    assert_eq!(queue.take_due(ms(5000)), [false, false], "taken once");
+    assert_eq!(queue.next(), None);
+    // Out-of-range monitors are ignored.
+    queue.request(7, ms(0));
+    assert_eq!(queue.next(), None);
+}

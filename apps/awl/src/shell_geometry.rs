@@ -34,6 +34,33 @@ pub fn reach(c: &Config) -> [f64; 4] {
 }
 
 /// All eligible window coverage clips content, including normally sized windows.
+/// What the frost snapshot depends on: the visible, unminimized windows on
+/// this monitor (handle and bounds) and the foreground window.
+pub type FrostKey = (Vec<(usize, Rect)>, usize);
+pub fn frost_key(tracker: &awl_platform::tracking::Tracker, monitor: Rect) -> FrostKey {
+    let mut windows: Vec<_> = tracker
+        .records
+        .values()
+        .filter(|w| {
+            w.visible
+                && !w.minimized
+                && !w.cloaked
+                && w.bounds.x < monitor.right()
+                && w.bounds.right() > monitor.x
+                && w.bounds.y < monitor.bottom()
+                && w.bounds.bottom() > monitor.y
+        })
+        .map(|w| (w.hwnd, w.bounds))
+        .collect();
+    windows.sort_by_key(|w| w.0);
+    let foreground = awl_platform::tracking::foreground();
+    let foreground = if tracker.records.contains_key(&foreground) {
+        foreground
+    } else {
+        0
+    };
+    (windows, foreground)
+}
 pub fn covered(tracker: &awl_platform::tracking::Tracker, monitor: Rect) -> Vec<Rect> {
     let mut windows: Vec<_> = tracker
         .records

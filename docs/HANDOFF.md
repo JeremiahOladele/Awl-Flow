@@ -1,3 +1,25 @@
+# Current checkpoint: frosted sections + screen-snapshot frost — 2026-12-02
+
+Branch `main`. Last completed step: the slice is implemented, all frozen gates pass (WALLPAPER_BLUR_PROTOTYPE.md "Frosted sections and screen-snapshot frost result"), and it is committed. Next step: owner look acceptance. No further slice is authorized.
+
+- Sections inside the border are frosted at tint 0.8 (`section_tint_opacity`).
+- The frost blurs a screen snapshot. It is retaken only when windows open, close, move, minimize or change focus, or when the wallpaper changes, 300 ms after things settle, and never while the border is hidden.
+- In snapshot mode Awl is excluded from screen capture. To record Awl, set `source = "wallpaper"` in config/awl.toml [theme.wallpaper_blur].
+
+Open owner-run checks:
+1. Look of the frosted sections and border over real windows.
+2. Moving, opening and minimizing a window updates the frost after it settles. An idle desktop never updates it. The owner log shows one `frost_snapshot` line per capture.
+3. With `source = "wallpaper"`, Awl appears in screenshots again.
+
+Release: target/snapshot-frost-build/release/Awl-Rust-Dev.exe, SHA-256 7A8A17529AF6BB7F0226C00190B2EF99C238F782C6EF07E55BC60BC5D7E1D442.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\snapshot-frost-build\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/snapshot-frost-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: frosted-glass border — 2026-12-02
 
 Branch `main`. The border now shows the wallpaper blurred under a 60% tint, using the existing wallpaper-blur pipeline. The source is the Wallpaper Engine active preview when that is running, otherwise the Windows wallpaper. All gates pass (WALLPAPER_BLUR_PROTOTYPE.md "Frosted border result"). Owner look acceptance is open. Tune it in config/awl.toml [theme.wallpaper_blur].

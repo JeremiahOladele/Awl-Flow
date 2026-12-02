@@ -117,6 +117,8 @@ pub struct Renderer {
     dock_revision: u64,
     pub frame_underlay: bool,
     pub border_opacity: f32,
+    /// Frosted sections: share of their own colour over the frost (1 = opaque).
+    pub section_tint: f32,
     pub dock_icons: Vec<DockIcon>,
     pub background_icons: Vec<DockIcon>,
     pub scene_rebuilds: u64,
@@ -349,6 +351,7 @@ impl Renderer {
                 empty_content_commits: 0,
                 frame_underlay: false,
                 border_opacity: 1.,
+                section_tint: 1.,
                 home_dock: None,
                 reveal: 1.,
                 detail_close: false,

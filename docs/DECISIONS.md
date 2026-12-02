@@ -1674,3 +1674,14 @@ project preview (resolved like the theme worker) is the blur source, else the
 Windows still; refresh on wallpaper samples. Enabled in config/awl.toml with
 tint 0.6, radius 24, saturation 1.2, grain 0.012 (chosen from a generated preview
 grid). Fade near windows, dominant colors and live capture remain on hold.
+
+2026-12-02 — Frosted sections and screen-snapshot frost (owner request).
+Sections are drawn with a computed colour/alpha so they show 80% of their own
+colour over the frost; nested pills keep half of their parent's frost. The blur
+source is a one-shot GDI snapshot, downscaled to at most 512 px and held in
+memory only. Owner chose a config switch for capture exclusion:
+`source = "snapshot"` marks overlays WDA_EXCLUDEFROMCAPTURE (Awl absent from
+screenshots/recordings); `source = "wallpaper"` restores wallpaper-only frost.
+Snapshots are retaken only on window-set or wallpaper changes, debounced on the
+blur worker thread (300 ms), and never while the border is hidden (taken on the
+next reveal instead). No timers run while idle.

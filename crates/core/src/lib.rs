@@ -1976,6 +1976,7 @@ pub mod background;
 pub mod theme;
 
 pub mod app_search;
+pub mod frost_snapshot;
 pub mod quick_controls;
 pub mod refresh;
 pub mod wallpaper_blur;

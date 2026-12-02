@@ -223,3 +223,54 @@ Not tested: the owner's real Wallpaper Engine preview through the blur (privacy:
 Known limit: over an app window the frost shows blurred wallpaper, not the window.
 
 Release: target/frost-build/release/Awl-Rust-Dev.exe, SHA-256 D05FF49CA9FF230826C8F89B7F90F84497D439EE78E3BF5660B58ADEE1A31657.
+
+## Frosted sections and screen-snapshot frost — owner request 2026-12-02, gates frozen before code or measurement
+
+Owner request:
+- The sections inside the border (the dock pill, category pills, power circles, search box, drawer inner panel) also get the frost, at a higher tint, so they are less frosted than the border.
+- The frost source becomes a real screen snapshot. It is taken once and retaken only when windows change (open, close, move, minimize, focus) or the wallpaper changes. It never refreshes on its own, and it is not retaken while the border is hidden.
+- The owner chose a config switch for the capture trade-off. In `source = "snapshot"` mode the overlays are excluded from screen capture, so Awl does not appear in screenshots or recordings. `source = "wallpaper"` restores the previous wallpaper-only frost and leaves Awl visible in captures.
+
+Design:
+1. Section frost: a pure core function picks a fill colour and alpha so that, over the frosted border, a section shows `section_tint` of its own colour and `1 - section_tint` of the blurred backdrop. Nested pills use a higher tint over their parent. It applies only when a frost texture is present; otherwise fills are opaque, as before. Config: `section_tint_opacity` (default 1.0 = off; awl.toml 0.8).
+2. Snapshot: a one-shot GDI capture of the monitor, downscaled to at most 512 px. It is kept in memory only and is never saved or logged, then blurred by the existing BlurMaker. The overlays get WDA_EXCLUDEFROMCAPTURE only in snapshot mode. If capture fails, the frost falls back to the wallpaper source.
+3. Triggers: a per-monitor planner keyed on the tracked windows' handles, bounds and visibility on that monitor, plus the foreground window.
+   - A change while the border is visible queues a capture 300 ms after the last change. The debounce lives on the worker thread, and no timer runs while idle.
+   - A change while the border is hidden (fullscreen yield) only marks it dirty. The capture happens at once when the border is next shown.
+   - A wallpaper change marks it dirty the same way.
+   - No capture happens without one of these events. Unrelated redraws (hover, drawer, clock) never capture.
+
+Gates (all must PASS):
+1. Unit: the section-frost composite equals `tint*colour + (1-tint)*backdrop` for several backdrops, within 1e-4 when unclamped. At tint 1, the colour is opaque and unchanged.
+2. Unit: the planner captures once at startup when visible and never for an unchanged key. It captures again after a key change while visible, with the settle delay. While hidden it captures nothing, then exactly once at once when shown. Invalidation behaves the same way.
+3. Unit: the worker in snapshot mode reuses the cached capture for plain requests (zero captures). It captures only for snapshot requests and coalesces a burst of requests into one capture after the settle delay. A failed capture falls back to the wallpaper source. Tested with a fake capture function.
+4. Native: a dedicated test window marked exclude-from-capture is absent from a snapshot of its own rectangle, and present when not excluded. The snapshot covers only the test window's rectangle, and its pixels are never written to disk.
+5. Config: `source` accepts only "snapshot" or "wallpaper". `section_tint_opacity` is validated to [0, 1].
+6. Unchanged: with the feature off, the 8 legacy CPU/GPU outputs plus pre-blur CPU 8 are byte-identical. Static idle is 0/0. The workspace tests and fmt pass, and so do the drawer native and panel regressions. The release is a fresh offline build.
+
+Not tested by automation: what the owner's real screen looks like through the frost (privacy); the owner checks by eye.
+
+### Frosted sections and screen-snapshot frost result: 2026-12-02, all gates PASS
+
+1. Section frost composite: the unit test passes. For five colour/tint cases and five backdrops each, the composite equals `tint*colour + (1-tint)*backdrop` within 1e-4. With no frost, the fill is opaque and unchanged.
+2. Planner: the unit tests pass (2). It captures once at startup when visible and never for an unchanged key (100 repeats). A change while visible gives one Settle capture (300 ms). Changes while hidden give no capture, then exactly one Now capture on reveal. Hide and show with no change gives none. Wallpaper invalidation behaves the same way.
+3. Worker cache and queue: the unit test with a fake capture passes. It made 0 captures for 50 plain passes. A burst of 10 requests captured once, at the last request + 300 ms, and was taken once. A failed capture falls back to the wallpaper source. While idle, nothing is queued to wake for.
+4. Native exclusion: included green=1.000; excluded green=0.000 and magenta=1.000; included again after the flag was cleared. Dedicated test windows only; the snapshot was only their 180x120 rectangle, held in memory and never written.
+5. Config: the `source` and `section_tint_opacity` validation test passes.
+6. Unchanged gates:
+   - Feature off: CPU 8/8, GPU 8/8 and pre-blur CPU 8/8 are byte-identical.
+   - The frozen blur gates pass (static idle 0/0, recoveries, placement).
+   - Workspace: 260 passed, 0 failed, 101 ignored; fmt is clean.
+   - Drawer native: 2/2 pass.
+
+Defaults in config/awl.toml: `section_tint_opacity = 0.8` and `source = "snapshot"`.
+
+Not tested by automation:
+- How the owner's real screen looks through the frost (privacy).
+- The capture count and timing of the live app over a real session. Each capture is logged as a `frost_snapshot monitor=N capture=Settle|Now` line in the owner log. The pixels are never logged.
+
+Known limits:
+- In snapshot mode Awl is absent from screenshots and recordings. Set `source = "wallpaper"` to show it again.
+- The power button backing is now frosted too, so during the power menu's opening slide the action circles show faintly under it.
+
+Release: target/snapshot-frost-build/release/Awl-Rust-Dev.exe, SHA-256 7A8A17529AF6BB7F0226C00190B2EF99C238F782C6EF07E55BC60BC5D7E1D442.

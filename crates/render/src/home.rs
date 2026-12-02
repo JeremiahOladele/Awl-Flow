@@ -44,6 +44,37 @@ impl Renderer {
             a: alpha,
         }
     }
+    /// Section surface fill. Over a frost texture it lets the blurred backdrop
+    /// through at `1 - section_tint` (nested `depth` levels keep half of their
+    /// parent's frost); without frost it is the plain opaque shade.
+    pub(super) fn frost_color(&self, value: f32, depth: u32, under: f32) -> D2D1_COLOR_F {
+        use awl_core::wallpaper_blur::{nested_tint, section_fill};
+        if self.section_tint >= 1. || self.current_wallpaper().is_none() {
+            return self.ui_color(value, 1.);
+        }
+        let theme = self.effective_theme();
+        let c = theme.shade(value);
+        let (under, under_tint) = if depth == 0 {
+            (theme.border, theme.border[3] * self.border_opacity)
+        } else {
+            (
+                theme.shade(under),
+                nested_tint(self.section_tint, depth - 1),
+            )
+        };
+        let f = section_fill(
+            [c[0], c[1], c[2]],
+            nested_tint(self.section_tint, depth),
+            [under[0], under[1], under[2]],
+            under_tint,
+        );
+        D2D1_COLOR_F {
+            r: f[0],
+            g: f[1],
+            b: f[2],
+            a: f[3],
+        }
+    }
     pub(super) fn hover_color(&self, alpha: f32) -> D2D1_COLOR_F {
         let c = self.effective_theme().hover;
         D2D1_COLOR_F {
@@ -371,7 +402,11 @@ impl Renderer {
             let s = layout.scale;
             let brush = |v: f32| self.d2d.CreateSolidColorBrush(&self.ui_color(v, 1.), None);
             // Pills read clearly against the frame (owner, 2026-12-02).
-            let outer = brush(0.14)?;
+            let frost = |v: f32, depth: u32, under: f32| {
+                self.d2d
+                    .CreateSolidColorBrush(&self.frost_color(v, depth, under), None)
+            };
+            let outer = frost(0.14, 0, 0.)?;
             let white = brush(0.9)?;
             let rim = brush(0.34)?;
             let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {
@@ -404,7 +439,8 @@ impl Renderer {
             self.d2d.DrawRoundedRectangle(&pill, &rim, s * 0.65, None);
             for tab in &layout.tabs {
                 // Category pills stand out from the outer pill (owner, 2026-12-02).
-                let inner = brush(0.25 + 0.08 * tab.selection)?;
+                let inner_shade = 0.25 + 0.08 * tab.selection;
+                let inner = frost(inner_shade, 1, 0.14)?;
                 let paint_bounds = tab.panel.map_or(tab.bounds, |p| {
                     [
                         p[0].min(tab.bounds[0]),
@@ -425,7 +461,7 @@ impl Renderer {
                             .FillRoundedRectangle(&rounded(panel, 12. * s), &inner);
                     }
                     // Foreground state under the single travelling hover marker.
-                    let active = brush(0.36)?;
+                    let active = frost(0.36, 2, inner_shade)?;
                     for (row, r) in tab.items.iter().enumerate() {
                         if self
                             .dock_icons
@@ -872,7 +908,7 @@ impl Renderer {
             }
             if layout.power_progress > 0. {
                 for (i, r) in layout.power_actions.iter().enumerate() {
-                    let bg = brush(0.10)?;
+                    let bg = frost(0.10, 0, 0.)?;
                     circle(*r, &bg);
                     if let Some(mark) = layout.hover_mark {
                         self.d2d.PushAxisAlignedClip(
@@ -887,7 +923,7 @@ impl Renderer {
                 }
             }
             // The button is above the sliding action visuals, covering their origin.
-            let backing = brush(8. / 255.)?;
+            let backing = frost(8. / 255., 0, 0.)?;
             circle(layout.power, &backing);
             if let Some(mark) = layout.hover_mark {
                 self.d2d.PushAxisAlignedClip(

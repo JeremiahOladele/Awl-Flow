@@ -64,9 +64,78 @@ pub fn tile_origin(still: &Still, image: [u32; 2]) -> [i32; 2] {
         -(still.monitor.y - still.desktop.y).rem_euclid(image[1] as i32),
     ]
 }
+/// Frosted sections (owner, 2026-12-02): fill for a surface drawn over an
+/// already-frosted surface `under` (straight colour shown at `under_tint`), so the
+/// result shows `tint` of `colour` and `1 - tint` of the blurred backdrop.
+/// Returns straight rgba. Opaque `colour` when there is no frost to keep
+/// (`tint >= 1`, `under_tint >= 1`) or the request would be more frosted than
+/// its parent (`tint <= under_tint`).
+pub fn section_fill(colour: [f32; 3], tint: f32, under: [f32; 3], under_tint: f32) -> [f32; 4] {
+    if !(tint < 1. && under_tint < 1. && tint > under_tint) {
+        return [colour[0], colour[1], colour[2], 1.];
+    }
+    let alpha = 1. - (1. - tint) / (1. - under_tint);
+    let keep = (1. - alpha) * under_tint;
+    let c = |i: usize| ((tint * colour[i] - keep * under[i]) / alpha).clamp(0., 1.);
+    [c(0), c(1), c(2), alpha]
+}
+/// Tint of a section nested `depth` levels inside the outermost section:
+/// each level keeps half of its parent's frost.
+pub fn nested_tint(tint: f32, depth: u32) -> f32 {
+    (0..depth).fold(tint, |t, _| t + (1. - t) * 0.5)
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn section_fill_composites_to_the_requested_frost() {
+        let over = |fill: [f32; 4], under: [f32; 3], under_tint: f32, b: f32| {
+            (0..3)
+                .map(|i| {
+                    let base = under_tint * under[i] + (1. - under_tint) * b;
+                    fill[3] * fill[i] + (1. - fill[3]) * base
+                })
+                .collect::<Vec<_>>()
+        };
+        let border = [0.03137; 3];
+        for (colour, tint, under, under_tint) in [
+            ([0.14; 3], 0.8, border, 0.6),
+            ([0.105, 0.11, 0.12], 0.8, border, 0.6),
+            ([0.33; 3], nested_tint(0.8, 1), [0.14; 3], 0.8),
+            (
+                [0.36; 3],
+                nested_tint(0.8, 2),
+                [0.30; 3],
+                nested_tint(0.8, 1),
+            ),
+            ([0.10; 3], 0.75, border, 0.45),
+        ] {
+            let fill = section_fill(colour, tint, under, under_tint);
+            assert!(fill[3] > 0. && fill[3] < 1.);
+            for b in [0., 0.25, 0.5, 0.9, 1.] {
+                let got = over(fill, under, under_tint, b);
+                for i in 0..3 {
+                    let want = tint * colour[i] + (1. - tint) * b;
+                    assert!((got[i] - want).abs() < 1e-4, "{colour:?} {tint} {b}");
+                }
+            }
+        }
+        // No frost to keep: the plain opaque colour.
+        assert_eq!(
+            section_fill([0.14; 3], 1., border, 0.6),
+            [0.14, 0.14, 0.14, 1.]
+        );
+        assert_eq!(
+            section_fill([0.14; 3], 0.8, border, 1.),
+            [0.14, 0.14, 0.14, 1.]
+        );
+        assert_eq!(
+            section_fill([0.14; 3], 0.5, border, 0.6),
+            [0.14, 0.14, 0.14, 1.]
+        );
+        assert_eq!(nested_tint(0.8, 0), 0.8);
+        assert!((nested_tint(0.8, 1) - 0.9).abs() < 1e-6);
+    }
     #[test]
     fn bounds_and_virtual_placement() {
         for (w, h) in [(1920, 1080), (3840, 2160), (800, 10000), (1, 1)] {

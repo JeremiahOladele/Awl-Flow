@@ -21,3 +21,29 @@ fn blur_is_opt_in_and_settings_are_bounded() {
         assert!(Config::parse(&format!("{prefix}{bad}")).is_err(), "{bad}");
     }
 }
+#[test]
+fn frosted_sections_and_snapshot_source_are_validated() {
+    use awl_config::FrostSource;
+    let c = Config::parse("schema_version=2").unwrap();
+    assert_eq!(c.theme.wallpaper_blur.section_tint_opacity, 1.);
+    assert_eq!(c.theme.wallpaper_blur.source, FrostSource::Wallpaper);
+    let prefix = "schema_version=2\n[theme]\nframe_color='#080808'\n[theme.wallpaper_blur]\n";
+    let c = Config::parse(&format!(
+        "{prefix}enabled=true\nsection_tint_opacity=0.8\nsource='snapshot'"
+    ))
+    .unwrap();
+    assert_eq!(c.theme.wallpaper_blur.section_tint_opacity, 0.8);
+    assert_eq!(c.theme.wallpaper_blur.source, FrostSource::Snapshot);
+    let c = Config::parse(&format!("{prefix}source='wallpaper'")).unwrap();
+    assert_eq!(c.theme.wallpaper_blur.source, FrostSource::Wallpaper);
+    for bad in [
+        "source='screen'",
+        "source='Snapshot'",
+        "source=1",
+        "section_tint_opacity=1.5",
+        "section_tint_opacity=-0.1",
+        "section_tint_opacity=nan",
+    ] {
+        assert!(Config::parse(&format!("{prefix}{bad}")).is_err(), "{bad}");
+    }
+}

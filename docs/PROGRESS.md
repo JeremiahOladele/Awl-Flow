@@ -1640,3 +1640,9 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - Cause: the still cover was a layered child of Progman, which has WS_EX_NOREDIRECTIONBITMAP, so it was never composed. Only the border showed the shape.
 - Fix: host it in Progman's visible WorkerW child (the wallpaper layer, below the icons).
 - Reproduction fails before and passes after; all gates pass. Real visibility is owner-run. Release SHA-256 8BBA69CCE144F9A10FF2DD9A20B2DADB251AC191B74F634BBEBF38D4ACB85A3D.
+
+## Overlay fix attempt 2: one top-level overlay — 2026-12-02
+
+- Attempt 1 (WorkerW host) did not show on screen; the owner's logs confirm the cover was drawn but not seen.
+- The switch overlay is now one top-level layered window over the monitor, directly above the desktop and below apps. It shows the dimmed old wallpaper with the new one inside the shape, and is removed at the end.
+- All gates pass. Real visibility is owner-run. Release SHA-256 906C8A0C23DBF52E14CAE293701A1C421B3AC085CE48818D3F5CC17BDBBED10A.

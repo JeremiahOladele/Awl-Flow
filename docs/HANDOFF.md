@@ -1,3 +1,28 @@
+# Current checkpoint: overlay fix attempt 2 (top-level overlay) — 2026-12-02
+
+Branch `main`. Last completed step: fix attempt 2 of 3 is implemented. The reproduction and all gates pass (WALLPAPER_SWITCHING.md "Attempt 2 result: 2026-12-02"). Committed. Next step: owner check. One fix attempt remains. No further slice is authorized.
+
+Open owner-run checks, from the picker (`>wallpaper`), with contrasting wallpapers:
+1. The desktop dims and the new wallpaper fills the growing shape, then covers the screen; no jump at the end.
+2. Open app windows are never covered by the animation.
+3. Nothing is left on screen afterwards, and the desktop icons come back.
+4. If it still shows only the outline, send the newest %LOCALAPPDATA%\Awl-Rust-Dev\logs\wallpaper-switch-<pid>.log.
+
+Release: target/overlay-layer-release/release/Awl-Rust-Dev.exe, SHA-256 906C8A0C23DBF52E14CAE293701A1C421B3AC085CE48818D3F5CC17BDBBED10A.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\overlay-layer-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/overlay-layer-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process ".\target\overlay-layer-release\release\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/overlay-layer-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: overlay cover host fix — 2026-12-02
 
 Branch `main`. Last completed step: fix attempt 1 of 3 is implemented. The reproduction and all gates pass (WALLPAPER_SWITCHING.md "Cover host result: 2026-12-02"). Committed. Next step: owner check. No further slice is authorized.

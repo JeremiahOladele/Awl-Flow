@@ -1761,3 +1761,7 @@ Reason: owner report (no animation, permanent green border). The in-process crea
 ## 2026-12-02: still-wallpaper cover lives in Progman's WorkerW child
 
 Reason: owner report (only the outline grew; no new wallpaper inside the shape). Progman has no redirection surface on build 26300, so its layered children are not drawn. The WorkerW child is the composed wallpaper layer and the host Engine covers already use. Progman / the icon WorkerW remain the fallback for layouts without it.
+
+## 2026-12-02: the switch overlay is a top-level window above the desktop
+
+Reason: the owner's direction ("one massive overlay", removed at the end) after attempt 1 failed. On build 26300 no child window of Progman or its WorkerW was composed. The transient helper window is now top-level, placed directly above the desktop windows, below app windows and Awl. The desktop icons are hidden under it for the 1–2 s of a switch. It is still the helper's transient window; Awl keeps one rendered HWND per monitor.

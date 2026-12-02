@@ -299,3 +299,32 @@ Fix attempts used: 1 of 3. Still covers are now children of Progman's visible Wo
 Not tested (owner-run): that the dim and new wallpaper are actually visible inside the shape. The host test shows the cover now sits in the layer where Engine covers were seen; it does not prove composition on screen.
 
 Release: target/overlay-host-release/release/Awl-Rust-Dev.exe, SHA-256 8BBA69CCE144F9A10FF2DD9A20B2DADB251AC191B74F634BBEBF38D4ACB85A3D.
+
+## Bug slice attempt 2: one top-level overlay above the desktop — 2026-12-02 (gates frozen before measuring)
+
+Owner report after attempt 1: same issue. The owner's run used the new build (overlay-host-release, started 15:06). Its helper logs at 15:07 again say `visible=true front=true` with 67–75 frames drawn, so attempt 1 failed. On this build, no child window inside the desktop host is composed on screen.
+
+Owner direction: one full-screen overlay image, edited live (dim, new wallpaper inside the shape), removed at the end to reveal the real wallpaper underneath.
+
+Fix (attempt 2 of 3): the helper's cover becomes a top-level layered window covering the monitor, placed directly above the desktop windows (Progman / WorkerW) and below every application window. It is not a child of any desktop window. It is still transient and owned by the helper process, as before. Awl's own overlay HWND and app windows stay above it. Consequence: the desktop icons are under the cover for the length of the switch (about 1–2 s).
+
+Gates (all must PASS):
+1. Reproduction (written first, must fail before the fix; native, synthetic gradient only, prints only class names and booleans): a still cover on the primary monitor is a top-level window (its parent is the desktop window), visible, and the first visible top-level window below it is Progman or a WorkerW.
+2. Attempt-1 host test and the overlay unit tests still pass.
+3. Unchanged gates: workspace tests and fmt; app-search native 2/2; identity CPU 8/8 and GPU 8/8; a fresh release.
+
+Owner-run: the dim and the new wallpaper fill the growing shape (local → local, Engine → local, and towards Engine); app windows are not covered; nothing is left behind afterwards.
+
+### Attempt 2 result: 2026-12-02
+
+1. Reproduction `still_cover_is_a_top_level_layer_just_above_the_desktop` (native, synthetic gradient, ignored):
+   - before the fix it FAILED: the cover could not be created in the test process (a layered desktop child);
+   - after the fix it PASSES: `top_level=true visible=true below=Progman`.
+2. The attempt-1 host test passes (`host=WorkerW`). The overlay unit tests pass. The manifest-only `synthetic_cover_fades_hole_and_releases_window` now runs and passes in the test process too.
+3. Unchanged gates: workspace 295 passed, 0 failed, 105 ignored; fmt is clean; app-search native 2/2; identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+
+Removed test: `native_cover_stays_above_a_replacement_wallpaper_child` checked the cover's order among the desktop host's children. The cover is no longer a child, so the test no longer applies. Its purpose (the cover stays above a new wallpaper window) is now covered by `above_desktop`, re-checked on every frame.
+
+Fix attempts used: 2 of 3. Not tested (owner-run): that the overlay is visible on screen during a real switch, and that it never covers app windows.
+
+Release: target/overlay-layer-release/release/Awl-Rust-Dev.exe, SHA-256 906C8A0C23DBF52E14CAE293701A1C421B3AC085CE48818D3F5CC17BDBBED10A.

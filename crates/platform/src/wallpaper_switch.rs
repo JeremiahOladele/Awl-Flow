@@ -153,7 +153,9 @@ unsafe extern "system" fn cover_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM)
         _ => unsafe { DefWindowProcW(hwnd, msg, w, l) },
     }
 }
-/// Frozen old wallpaper only. Layer belongs to the desktop host, below apps and Awl.
+/// The switch overlay: one top-level layered window covering the monitor,
+/// directly above the desktop windows and below every app and Awl. Children
+/// of the desktop host are not composed on Windows build 26300 (2026-12-02).
 pub struct Cover {
     hwnd: HWND,
     dc: HDC,
@@ -195,10 +197,14 @@ fn still_host() -> Option<HWND> {
         Some(progman)
     }
 }
+/// Progman or a WorkerW: the desktop windows the overlay sits on.
+fn is_desktop(hwnd: HWND) -> bool {
+    ["Progman", "WorkerW"].contains(&wallpaper::class(hwnd).as_str())
+}
 impl Cover {
     pub fn from_replay(bounds: Rect, replay: &mut ReplayWindow) -> Result<Self> {
         let source = wallpaper::source_window(bounds, true)?;
-        let parent = wallpaper::desktop_host(source)
+        wallpaper::desktop_host(source)
             .ok_or_else(|| Error::new(E_FAIL, "Current wallpaper desktop host disappeared"))?;
         replay.validate()?;
         let frame = replay.bounds()?;
@@ -229,15 +235,14 @@ impl Cover {
         if replay.owner.is_none() {
             replay.owner = Some(ReplayOwner::bind(replay.hwnd)?);
         }
-        let mut cover = Self::from_pixels(parent, bounds, pixels)?;
+        let mut cover = Self::from_pixels(bounds, pixels)?;
         cover.capture_method = "wallpaper-engine-replay";
         Ok(cover)
     }
     /// A cover over a still Windows wallpaper (`pixels` rendered from its file).
     pub fn still(bounds: Rect, pixels: Vec<u8>) -> Result<Self> {
-        let parent =
-            still_host().ok_or_else(|| Error::new(E_FAIL, "Desktop icon host unavailable"))?;
-        let mut cover = Self::from_pixels(parent, bounds, pixels)?;
+        still_host().ok_or_else(|| Error::new(E_FAIL, "Desktop host unavailable"))?;
+        let mut cover = Self::from_pixels(bounds, pixels)?;
         cover.capture_method = "windows-still-wallpaper";
         Ok(cover)
     }
@@ -281,13 +286,13 @@ impl Cover {
     }
     pub fn capture(bounds: Rect) -> Result<Self> {
         let (source, pixels, method) = wallpaper::transition_pixels(bounds)?;
-        let parent = wallpaper::desktop_host(source)
+        wallpaper::desktop_host(source)
             .ok_or_else(|| Error::new(E_FAIL, "Wallpaper has no supported desktop host"))?;
-        let mut cover = Self::from_pixels(parent, bounds, pixels)?;
+        let mut cover = Self::from_pixels(bounds, pixels)?;
         cover.capture_method = method;
         Ok(cover)
     }
-    fn from_pixels(parent: HWND, bounds: Rect, pixels: Vec<u8>) -> Result<Self> {
+    fn from_pixels(bounds: Rect, pixels: Vec<u8>) -> Result<Self> {
         if bounds.width <= 0
             || bounds.height <= 0
             || pixels.len() != bounds.width as usize * bounds.height as usize * 4
@@ -305,21 +310,16 @@ impl Cover {
             if RegisterClassW(&wc) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(Error::from_thread());
             }
-            let mut position = POINT {
-                x: bounds.x,
-                y: bounds.y,
-            };
-            let _ = ScreenToClient(parent, &mut position);
             let hwnd = CreateWindowExW(
                 WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
                 COVER,
                 w!("Awl wallpaper transition"),
-                WS_CHILD,
-                position.x,
-                position.y,
+                WS_POPUP,
+                bounds.x,
+                bounds.y,
                 bounds.width,
                 bounds.height,
-                Some(parent),
+                None,
                 None,
                 Some(instance.into()),
                 None,
@@ -364,18 +364,7 @@ impl Cover {
             cover
                 .present()
                 .map_err(|e| Error::new(e.code(), format!("UpdateLayeredWindow failed: {e}")))?;
-            // Keep Explorer's icon layer above the cover if it shares this host.
-            let icons =
-                FindWindowExW(Some(parent), None, w!("SHELLDLL_DefView"), None).unwrap_or(HWND_TOP);
-            SetWindowPos(
-                hwnd,
-                Some(icons),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            )?;
+            cover.raise_front()?;
             Ok(cover)
         }
     }
@@ -423,64 +412,65 @@ impl Cover {
         self.present()?;
         self.raise_front()
     }
+    /// Recreate the overlay if it was destroyed, and keep it just above the desktop.
     pub fn refresh_host(&mut self) -> Result<()> {
-        let alive = unsafe { IsWindow(Some(self.hwnd)) }.as_bool();
-        let parent = match wallpaper::source_window(self.bounds, true) {
-            Ok(source) => wallpaper::desktop_host(source).ok_or_else(|| {
-                Error::new(E_FAIL, "Wallpaper desktop host unavailable during reveal")
-            })?,
-            // No wallpaper-owned window (a still wallpaper, or Engine just
-            // closed its own): keep the current host, else the icon host.
-            Err(error) => match unsafe { GetParent(self.hwnd) } {
-                Ok(parent) if alive => parent,
-                _ => still_host().ok_or(error)?,
-            },
-        };
-        if !alive {
+        if !unsafe { IsWindow(Some(self.hwnd)) }.as_bool() {
             let method = self.capture_method;
             let (next, dimmed) = (self.next.take(), self.dimmed);
-            *self = Self::from_pixels(parent, self.bounds, self.pixels.clone())?;
+            *self = Self::from_pixels(self.bounds, self.pixels.clone())?;
             self.capture_method = method;
             self.next = next;
             self.dimmed = dimmed;
-        } else if unsafe { GetParent(self.hwnd) }? != parent {
-            unsafe {
-                SetParent(self.hwnd, Some(parent))?;
-                let mut point = POINT {
-                    x: self.bounds.x,
-                    y: self.bounds.y,
-                };
-                let _ = ScreenToClient(parent, &mut point);
-                SetWindowPos(
-                    self.hwnd,
-                    None,
-                    point.x,
-                    point.y,
-                    self.bounds.width,
-                    self.bounds.height,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                )?;
-            }
         }
         self.raise_front()
     }
+    /// The first visible top-level window below the overlay is a desktop window.
+    fn above_desktop(&self) -> bool {
+        unsafe {
+            let mut below = GetWindow(self.hwnd, GW_HWNDNEXT).ok();
+            while let Some(w) = below {
+                if IsWindowVisible(w).as_bool() {
+                    return is_desktop(w);
+                }
+                below = GetWindow(w, GW_HWNDNEXT).ok();
+            }
+            false
+        }
+    }
     fn raise_front(&self) -> Result<()> {
-        let parent = unsafe { GetParent(self.hwnd) }?;
-        let icons = unsafe { FindWindowExW(Some(parent), None, w!("SHELLDLL_DefView"), None) }
-            .unwrap_or(HWND_TOP);
-        let shown = unsafe { GetWindowLongPtrW(self.hwnd, GWL_STYLE) } as u32 & WS_VISIBLE.0 != 0;
-        let correct = if icons == HWND_TOP {
-            unsafe { GetWindow(parent, GW_CHILD) }.ok() == Some(self.hwnd)
-        } else {
-            unsafe { GetWindow(self.hwnd, GW_HWNDPREV) }.ok() == Some(icons)
-        };
-        if shown && correct {
+        let shown = unsafe { IsWindowVisible(self.hwnd) }.as_bool();
+        if shown && self.above_desktop() {
             return Ok(());
         }
+        let after = unsafe {
+            let mut floor = GetTopWindow(None).ok();
+            while let Some(w) = floor {
+                if w != self.hwnd && IsWindowVisible(w).as_bool() && is_desktop(w) {
+                    break;
+                }
+                floor = GetWindow(w, GW_HWNDNEXT).ok();
+            }
+            let floor =
+                floor.ok_or_else(|| Error::new(E_FAIL, "No desktop window below the overlay"))?;
+            match GetWindow(floor, GW_HWNDPREV).ok() {
+                Some(w) if w == self.hwnd => GetWindow(w, GW_HWNDPREV).ok(),
+                other => other,
+            }
+        };
+        let after = match after {
+            None => HWND_TOP,
+            // No app windows: the topmost band sits right above the desktop.
+            Some(w)
+                if unsafe { GetWindowLongPtrW(w, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0 =>
+            {
+                HWND_NOTOPMOST
+            }
+            Some(w) => w,
+        };
         unsafe {
             SetWindowPos(
                 self.hwnd,
-                Some(icons),
+                Some(after),
                 0,
                 0,
                 0,
@@ -490,17 +480,9 @@ impl Cover {
         }
     }
     pub fn placement(&self) -> Result<(bool, bool)> {
-        let parent = unsafe { GetParent(self.hwnd) }?;
-        let icons = unsafe { FindWindowExW(Some(parent), None, w!("SHELLDLL_DefView"), None) }
-            .unwrap_or(HWND_TOP);
-        let front = if icons == HWND_TOP {
-            unsafe { GetWindow(parent, GW_CHILD) }.ok() == Some(self.hwnd)
-        } else {
-            unsafe { GetWindow(self.hwnd, GW_HWNDPREV) }.ok() == Some(icons)
-        };
         Ok((
-            unsafe { IsWindowVisible(self.hwnd.into()) }.as_bool(),
-            front,
+            unsafe { IsWindowVisible(self.hwnd) }.as_bool(),
+            self.above_desktop(),
         ))
     }
     pub fn pump() -> bool {
@@ -759,6 +741,33 @@ mod tests {
             assert_eq!(ex & WS_EX_NOREDIRECTIONBITMAP.0, 0, "host={class}");
         }
     }
+    /// Native, synthetic gradient only: prints only class names and booleans.
+    #[test]
+    #[ignore = "shows a synthetic cover on the desktop for a moment"]
+    fn still_cover_is_a_top_level_layer_just_above_the_desktop() {
+        let mut bounds = crate::monitors().unwrap()[0].bounds;
+        bounds.width = bounds.width.min(640);
+        bounds.height = bounds.height.min(360);
+        let pixels = (0..bounds.width * bounds.height)
+            .flat_map(|i| [(i % 251) as u8, 90, 160, 255])
+            .collect();
+        let cover = Cover::still(bounds, pixels).unwrap();
+        unsafe {
+            let top_level = GetAncestor(cover.hwnd, GA_PARENT) == GetDesktopWindow();
+            let mut below = GetWindow(cover.hwnd, GW_HWNDNEXT).ok();
+            while let Some(w) = below.filter(|w| !IsWindowVisible(*w).as_bool()) {
+                below = GetWindow(w, GW_HWNDNEXT).ok();
+            }
+            let below = below.map(wallpaper::class).unwrap_or_default();
+            let visible = IsWindowVisible(cover.hwnd).as_bool();
+            println!("top_level={top_level} visible={visible} below={below}");
+            assert!(top_level && visible, "below={below}");
+            assert!(
+                ["Progman", "WorkerW"].contains(&below.as_str()),
+                "below={below}"
+            );
+        }
+    }
     #[test]
     fn scanline_raster_is_byte_identical_to_the_full_distance_mask() {
         let (w, h) = (240, 180);
@@ -919,69 +928,6 @@ mod tests {
             .collect();
         std::fs::write(out.join("overlay-5-engine-p050.bgra"), &live).unwrap();
         println!("overlay_frames exported=6 synthetic=true size={w}x{h}");
-    }
-    #[test]
-    #[ignore = "native synthetic child ordering; requires production Windows-aware manifest"]
-    fn native_cover_stays_above_a_replacement_wallpaper_child() {
-        let _apartment = Apartment::new().unwrap();
-        unsafe {
-            let parent = CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                w!("STATIC"),
-                w!("Synthetic wallpaper host"),
-                WS_POPUP,
-                0,
-                0,
-                320,
-                240,
-                None,
-                None,
-                None,
-                None,
-            )
-            .unwrap();
-            let cover = Cover::from_pixels(
-                parent,
-                Rect {
-                    x: 0,
-                    y: 0,
-                    width: 320,
-                    height: 240,
-                },
-                [30, 60, 90, 255].repeat(320 * 240),
-            )
-            .unwrap();
-            let replacement = CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                w!("STATIC"),
-                w!("Synthetic new wallpaper"),
-                WS_CHILD | WS_VISIBLE,
-                0,
-                0,
-                320,
-                240,
-                Some(parent),
-                None,
-                None,
-                None,
-            )
-            .unwrap();
-            SetWindowPos(
-                replacement,
-                Some(HWND_TOP),
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-            )
-            .unwrap();
-            assert_eq!(GetWindow(parent, GW_CHILD).unwrap(), replacement);
-            cover.raise_front().unwrap();
-            assert_eq!(GetWindow(parent, GW_CHILD).unwrap(), cover.hwnd);
-            drop(cover);
-            let _ = DestroyWindow(parent);
-        }
     }
     #[test]
     #[ignore = "synthetic release raster timing; no HWND or desktop capture"]
@@ -1169,7 +1115,7 @@ mod tests {
                 height: 480,
             };
             let mut cover =
-                Cover::from_pixels(parent, bounds, [30, 60, 90, 255].repeat(640 * 480)).unwrap();
+                Cover::from_pixels(bounds, [30, 60, 90, 255].repeat(640 * 480)).unwrap();
             let hwnd = cover.hwnd;
             let shape = Shape {
                 sides: 3,

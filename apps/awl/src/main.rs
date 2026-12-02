@@ -2222,6 +2222,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     state.sync(&home_categories);
                 }
             }
+            if app_search.take_quit() {
+                // QUIT_COMMAND.md: the same path as `--quit` and the quit
+                // hotkey; the loop ends and the normal teardown runs.
+                let _ = writeln!(log, "quit_command requested");
+                if let Err(error) = awl_platform::request_shutdown_for(Some(std::process::id())) {
+                    let _ = writeln!(log, "quit_command failed error={error}");
+                }
+            }
             if let Some(hide) = app_search.take_recording_change() {
                 // Order matters: Awl must never be in a snapshot. Hiding
                 // excludes Awl before snapshots restart; showing stops

@@ -46,6 +46,8 @@ pub struct Search {
     command_mode: Vec<bool>,
     /// The last command run. Commands are stubs for now (APP_SEARCH_COMMANDS.md).
     pub(crate) ran: Option<Command>,
+    /// Quit Awl was run; main closes the app (QUIT_COMMAND.md).
+    quit: bool,
     /// Wallpaper picker (WALLPAPER_PICKER.md): saved list, per-monitor
     /// carousel, the press on an add-sheet target, and the apply backend.
     pub(crate) library: Library,
@@ -270,7 +272,7 @@ mod tests {
         search.states[0].show();
         assert_eq!(search.matches(0), vec![1, 0]);
         search.states[0].text(">");
-        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4, 5]);
+        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4, 5, 6]);
         search.states[0].text("wall");
         assert_eq!(search.matches(0), vec![3]);
         // Enter runs the selected command; search stays open, nothing launches.
@@ -284,6 +286,12 @@ mod tests {
         assert_eq!(search.ran, Some(Command::Calculator));
         search.action(0, Action::Command(99), &[]);
         assert_eq!(search.ran, Some(Command::Calculator));
+        // QUIT_COMMAND.md gate Q2: only Quit Awl requests a quit, once.
+        assert!(!search.take_quit(), "other commands never quit");
+        search.action(0, Action::Command(6), &[]);
+        assert_eq!(search.ran, Some(Command::Quit));
+        assert!(search.take_quit());
+        assert!(!search.take_quit(), "reported once");
         // Quick Browse is a stub (QUICK_BROWSE_AND_SLIDER_ICONS.md gate 2).
         search.action(0, Action::Command(4), &[]);
         assert_eq!(search.ran, Some(Command::QuickBrowse));
@@ -618,6 +626,7 @@ impl Search {
             matches_cache: (0..count).map(|_| std::cell::RefCell::new(None)).collect(),
             command_mode: vec![false; count],
             ran: None,
+            quit: false,
             library: Library::new(
                 enabled.then(library::store_path).flatten(),
                 if enabled {
@@ -950,8 +959,16 @@ impl Search {
     }
     /// Each command's behaviour is a later slice; for now running one only
     /// records it and leaves search open.
+    /// Whether Quit Awl was run since the last call.
+    pub fn take_quit(&mut self) -> bool {
+        std::mem::take(&mut self.quit)
+    }
     fn run_command(&mut self, i: usize, command: Command) {
         self.ran = Some(command);
+        if command == Command::Quit {
+            self.quit = true;
+            return;
+        }
         if command == Command::Config {
             self.states[i].set_settings(true);
             self.pressed[i] = None;

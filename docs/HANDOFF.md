@@ -1,28 +1,28 @@
-# Current checkpoint: notification list motion (checkpoint 3) — 2026-12-02
+# Current checkpoint: Quit command — 2026-12-02
 
-Branch `main`. Last completed step: the overlap fix, per-notification delete, and the swipe and fall motion. All gates pass (NOTIFICATION_ACCESS.md "Checkpoint 3 result"). Committed. Next step: owner check. No further slice is authorized.
+Branch `main`. Last completed step: the Quit Awl command, with the owner's option A (6 visible rows, scroll to the 7th). All gates pass (QUIT_COMMAND.md "Owner decision and result"). Committed. Next step: owner check. No further slice is authorized.
 
 Update the identity copy first (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\notification-motion-release\release\Awl-Rust-Dev.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\quit-command-release\release\Awl-Rust-Dev.exe
 ```
 
 Open owner-run checks:
-1. Expand cards until the list is long: you can scroll every card clear of the bottom-right button.
-2. In an expanded card, the small x on a notification swipes it right, then the gap closes, and it is gone from Windows' notification centre too. If it is the app's last one, the whole card swipes.
-3. Clear all: the cards fall out of view, then the tab shows "No notifications".
+1. Type `>`, scroll down once: Quit Awl is the last row (`>quit` filters to it).
+2. Run it: Awl closes on every monitor, and the taskbar comes back if it was hidden.
+3. The log ends with the normal `exit` lines.
 
-Release: target/notification-motion-release/release/Awl-Rust-Dev.exe, SHA-256 3C96DCECC78CECB49E1FAE89C5CC657177A7EE30C3DF750FAD6A59166F26E739.
+Release: target/quit-command-release/release/Awl-Rust-Dev.exe, SHA-256 AB6EE07320E0FEF51C9AADE2435D3847024FDC2A86CE12867880AA0021614089.
 
 Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/notification-motion-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/quit-command-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/notification-motion-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/quit-command-owner.log'
 ```
 
 Earlier checkpoints follow.

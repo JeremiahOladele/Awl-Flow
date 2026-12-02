@@ -10,6 +10,7 @@ pub fn command_glyph(c: Command) -> u16 {
         Command::Wallpaper => 0xE91B,
         Command::QuickBrowse => 0xE774,
         Command::Config => 0xE713,
+        Command::Quit => 0xE7E8,
     }
 }
 impl Renderer {

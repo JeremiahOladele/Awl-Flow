@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 Quit Awl command: `>quit` closes Awl through the normal teardown (taskbar given back if hidden); listed last, one scroll below Config (owner chose 6 visible rows). All gates pass (316 tests; CPU 8/8, GPU unchanged). Release target/quit-command-release (SHA-256 AB6EE07320E0FEF51C9AADE2435D3847024FDC2A86CE12867880AA0021614089); owner check open.
+
 2026-12-02 notification list checkpoint 3: fixed expanded cards ending under the clear button; expanded cards get a per-notification delete button; a deleted notification swipes right and the gap closes; clear all makes the cards fall out of view (pushing each other, no overlap) before Windows is cleared. All gates pass (316 tests; CPU 8/8, GPU unchanged). Release target/notification-motion-release (SHA-256 3C96DCECC78CECB49E1FAE89C5CC657177A7EE30C3DF750FAD6A59166F26E739); owner check open.
 
 2026-12-02 notification access checkpoint 2: the Notifications tab lists real notifications as one card per app (logo, name, time, count badge that expands), with scrolling, change events and clear all; contents stay in memory and are never logged. All gates pass (310 tests; CPU 8/8, GPU unchanged). Release target/notification-list-release (SHA-256 20E68FBC40D31451E3B2EB33BD4CA9BCF22454C471F61A08FAC20BA433797939); owner check open.

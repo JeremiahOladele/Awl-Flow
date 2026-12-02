@@ -1807,3 +1807,7 @@ Reason: owner asked to display actual notifications, from a reference design.
 Reason: owner asked for a swipe on a single delete and a fall on clear all, and for a per-notification delete button in expanded cards.
 - Windows is called (`RemoveNotification` or `ClearNotifications`) only when the motion ends. Ids removed here are filtered from reloads until Windows stops listing them, so they do not come back mid-way.
 - The fall starts newest first (frozen gate D4). Upper cards push lower cards along instead of overlapping them.
+
+## 2026-12-02: Quit Awl uses the existing teardown; the command list keeps 6 rows
+
+Reason: owner asked for a command that closes everything and returns Windows to its defaults. Awl changes only the taskbar (when `hide_taskbar` is on), so the existing quit path already does this. The command posts `WM_CLOSE` to Awl's own overlay, the same as `--quit`. Wallpaper, radio states, settings and the package identity are the owner's choices and are not reverted. The owner chose to keep 6 visible rows, so Quit Awl is reached by scrolling.

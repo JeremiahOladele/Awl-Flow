@@ -112,6 +112,9 @@ impl Renderer {
         let Some(view) = &self.app_search else {
             return Ok(());
         };
+        if let Some(picker) = &view.picker {
+            return self.draw_wallpaper_picker(view, picker);
+        }
         let s = view.scale;
         unsafe {
             let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {

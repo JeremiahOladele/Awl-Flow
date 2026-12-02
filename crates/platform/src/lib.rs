@@ -1251,6 +1251,7 @@ pub mod quick_controls;
 pub mod screen_snapshot;
 pub mod wallpaper;
 mod wallpaper_capture;
+pub mod wallpaper_set;
 pub mod wallpaper_still;
 pub mod wallpaper_switch;
 

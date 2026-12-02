@@ -6,6 +6,7 @@ mod gpu;
 mod home;
 mod quick_controls;
 mod system_drawer;
+mod wallpaper_picker;
 pub use system_drawer::glyph as setting_glyph;
 pub mod wallpaper_blur;
 mod wipe;
@@ -103,6 +104,9 @@ pub struct Renderer {
     pub app_search_names: std::sync::Arc<Vec<String>>,
     pub app_search_icons: std::sync::Arc<Vec<DockIcon>>,
     pub app_search_descriptions: std::sync::Arc<Vec<Option<String>>>,
+    /// Wallpaper picker titles and cover thumbnails (premultiplied BGRA, THUMB_W x THUMB_H).
+    pub wallpaper_titles: std::sync::Arc<Vec<String>>,
+    pub wallpaper_thumbs: std::sync::Arc<Vec<Option<std::sync::Arc<Vec<u8>>>>>,
     app_search_text_cache: RefCell<std::collections::BTreeMap<(u32, u32, String), String>>,
     wallpaper_cache: Vec<Option<wallpaper_blur::WallpaperImport>>,
     wallpaper_index: usize,
@@ -317,6 +321,8 @@ impl Renderer {
                 app_search_names: std::sync::Arc::new(Vec::new()),
                 app_search_icons: std::sync::Arc::new(Vec::new()),
                 app_search_descriptions: std::sync::Arc::new(Vec::new()),
+                wallpaper_titles: std::sync::Arc::new(Vec::new()),
+                wallpaper_thumbs: std::sync::Arc::new(Vec::new()),
                 app_search_text_cache: RefCell::new(std::collections::BTreeMap::new()),
                 wallpaper_cache: Vec::new(),
                 wallpaper_index: 0,

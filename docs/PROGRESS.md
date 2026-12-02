@@ -1591,3 +1591,11 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - Each command has an icon, a name and a description. Running a command is an empty stub for now.
 - All frozen gates pass (APP_SEARCH_COMMANDS.md). The owner check is open.
 - Release SHA-256 F0782EDDB60B41D96EC6A18F540E3874EF42F69D531BF52C5DD2388FBEBD1FA3.
+
+## Wallpaper picker — 2026-12-02
+
+- The Wallpaper command widens app search to both screen edges and shows a row of wallpapers. The middle card is selected, bigger and lifted.
+- A "+" card opens an add sheet: pick an image or a Wallpaper Engine project.json, or paste a Workshop link.
+- Picking applies it. Wallpaper Engine items must be subscribed. Local images close Engine's wallpaper on that monitor and set the Windows one.
+- All frozen gates pass (WALLPAPER_PICKER.md). Real switching is owner-run.
+- Release SHA-256 EBCED44E4A5275AC60EE3D6F0146A3BC26D13DE80BFA18E35504BC1A6B334420.

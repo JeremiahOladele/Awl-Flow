@@ -1,7 +1,9 @@
 //! App-search controller; catalog and keyboard hook have process lifetime.
+use super::wallpaper_library::{self as library, Backend, Library};
 use awl_core::{
     Rect,
     app_search::{self, Action, Command, Highlight, OpenOrigin, RowMotion, State, View},
+    wallpaper_picker::{self as picker, Activate, AddSheet, AddTarget, Picker},
 };
 use awl_platform::{
     Overlay,
@@ -43,6 +45,22 @@ pub struct Search {
     command_mode: Vec<bool>,
     /// The last command run. Commands are stubs for now (APP_SEARCH_COMMANDS.md).
     pub(crate) ran: Option<Command>,
+    /// Wallpaper picker (WALLPAPER_PICKER.md): saved list, per-monitor
+    /// carousel, the press on an add-sheet target, and the apply backend.
+    pub(crate) library: Library,
+    pickers: Vec<Picker>,
+    add_pressed: Vec<Option<Option<AddTarget>>>,
+    pub(crate) backend: Box<dyn Backend>,
+}
+/// Backend for builds without the shell (tests): never touches the desktop.
+struct Unavailable;
+impl Backend for Unavailable {
+    fn engine(&mut self, _: &std::path::Path, _: usize) -> Result<(), String> {
+        Err("Wallpapers are unavailable".into())
+    }
+    fn local(&mut self, _: &std::path::Path, _: usize) -> Result<(), String> {
+        Err("Wallpapers are unavailable".into())
+    }
 }
 
 impl Drop for Search {
@@ -212,6 +230,83 @@ mod tests {
         assert!(!search.hidden_view[0]);
     }
     #[test]
+    fn wallpaper_command_opens_picker_adds_links_and_applies_through_backend() {
+        use super::super::wallpaper_library::{self as lib, tests as fx};
+        use std::{cell::RefCell, path::PathBuf, rc::Rc};
+        struct Recorder(Rc<RefCell<Vec<(String, PathBuf, usize)>>>);
+        impl Backend for Recorder {
+            fn engine(&mut self, p: &std::path::Path, m: usize) -> Result<(), String> {
+                self.0.borrow_mut().push(("engine".into(), p.to_owned(), m));
+                Ok(())
+            }
+            fn local(&mut self, p: &std::path::Path, m: usize) -> Result<(), String> {
+                self.0.borrow_mut().push(("local".into(), p.to_owned(), m));
+                Ok(())
+            }
+        }
+        let dir = fx::fixture("controller");
+        let steam = fx::steam(&dir, 42);
+        let store = dir.join("wallpapers.json");
+        let calls = Rc::new(RefCell::new(Vec::new()));
+        let mut search = Search::new(1, false).unwrap();
+        search.library = Library::new(Some(store.clone()), vec![steam], false);
+        search.backend = Box::new(Recorder(calls.clone()));
+        search.states[0].show();
+        search.states[0].text(">wall");
+        assert_eq!(search.matches(0), vec![3]);
+        search.action(0, Action::Command(3), &[]);
+        assert!(search.states[0].picker && search.states[0].open);
+        while search.states[0].wide.advance(1. / 60.) {}
+        assert_eq!(search.states[0].wide.value, 1.);
+        // Empty library: Enter on the "+" card opens the add sheet.
+        search.picker_key(0, 0x0d, false, &[]);
+        assert!(search.pickers[0].adding.is_some());
+        search.picker_text(0, "not a link");
+        search.picker_key(0, 0x0d, false, &[]);
+        assert!(search.pickers[0].adding.as_ref().unwrap().error.is_some());
+        assert_eq!(search.library.count(), 0);
+        search.picker_key(0, 0x08, true, &[]);
+        search.picker_text(
+            0,
+            "https://steamcommunity.com/sharedfiles/filedetails/?id=42",
+        );
+        search.picker_key(0, 0x0d, false, &[]);
+        assert!(search.pickers[0].adding.is_none());
+        assert_eq!(search.library.count(), 1);
+        assert_eq!(search.pickers[0].selected, 0);
+        assert_eq!(lib::load(&store).unwrap(), search.library.entries);
+        // Arrows move between the wallpaper and "+"; Esc closes only the sheet.
+        search.picker_key(0, 0x27, false, &[]);
+        assert_eq!(search.pickers[0].selected, 1);
+        search.picker_key(0, 0x0d, false, &[]);
+        search.picker_text(0, "43");
+        search.picker_key(0, 0x0d, false, &[]);
+        assert_eq!(search.library.count(), 2);
+        assert_eq!(search.pickers[0].selected, 1);
+        // Not subscribed: an error, no backend call, search stays open.
+        search.picker_key(0, 0x0d, false, &[]);
+        assert_eq!(search.states[0].error.as_deref(), Some(lib::NOT_SUBSCRIBED));
+        assert!(calls.borrow().is_empty() && search.states[0].open);
+        // Subscribed: one engine call with its project; search closes.
+        search.picker_key(0, 0x25, false, &[]);
+        search.picker_key(0, 0x0d, false, &[]);
+        assert_eq!(calls.borrow().len(), 1);
+        assert!(calls.borrow()[0].1.ends_with("42/project.json"));
+        assert!(!search.states[0].open);
+        // Backspace returns to the command list; Esc closes search.
+        search.states[0].show();
+        search.states[0].text(">wall");
+        search.action(0, Action::Command(3), &[]);
+        search.picker_key(0, 0x08, false, &[]);
+        assert!(!search.states[0].picker);
+        while search.states[0].wide.advance(1. / 60.) {}
+        assert_eq!(search.states[0].wide.value, 0.);
+        assert_eq!(search.matches(0), vec![3]);
+        search.action(0, Action::Command(3), &[]);
+        search.picker_key(0, 0x1b, false, &[]);
+        assert!(!search.states[0].open);
+    }
+    #[test]
     fn favorite_hide_restore_and_failed_save_preserve_choices() {
         let mut search = Search::new(1, false).unwrap();
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -316,6 +411,22 @@ impl Search {
             matches_cache: (0..count).map(|_| std::cell::RefCell::new(None)).collect(),
             command_mode: vec![false; count],
             ran: None,
+            library: Library::new(
+                enabled.then(library::store_path).flatten(),
+                if enabled {
+                    super::wallpaper_theme::steam_libraries()
+                } else {
+                    Vec::new()
+                },
+                enabled,
+            ),
+            pickers: (0..count).map(|_| Picker::default()).collect(),
+            add_pressed: vec![None; count],
+            backend: if enabled {
+                Box::new(library::Desktop)
+            } else {
+                Box::new(Unavailable)
+            },
         })
     }
     pub fn take_dock_favorites(&mut self) -> Option<Vec<awl_platform::app_catalog::App>> {
@@ -575,8 +686,182 @@ impl Search {
     }
     /// Each command's behaviour is a later slice; for now running one only
     /// records it and leaves search open.
-    fn run_command(&mut self, _i: usize, command: Command) {
+    fn run_command(&mut self, i: usize, command: Command) {
         self.ran = Some(command);
+        if command == Command::Wallpaper {
+            self.states[i].set_picker(true);
+            self.pickers[i] = Picker::default();
+            self.add_pressed[i] = None;
+            self.pressed[i] = None;
+        }
+    }
+    fn picker_count(&self) -> usize {
+        self.library.count() + 1
+    }
+    /// The section's span for the border field this frame.
+    pub fn span(&self, i: usize, w: f64, h: f64) -> (f64, f64) {
+        app_search::span(w, h, self.states[i].wide.value)
+    }
+    fn activate(&mut self, i: usize, activate: Activate) {
+        match activate {
+            Activate::Add => {
+                self.pickers[i].adding = Some(AddSheet::default());
+                self.states[i].error = None;
+            }
+            Activate::Apply(index) => match self.library.apply(index, i, self.backend.as_mut()) {
+                Ok(()) => self.close(),
+                Err(e) => self.states[i].error = Some(e),
+            },
+        }
+    }
+    fn added(&mut self, i: usize, result: Result<usize, String>) {
+        match result {
+            Ok(index) => {
+                self.pickers[i].adding = None;
+                let count = self.picker_count();
+                self.pickers[i].select(index, count);
+            }
+            Err(e) => {
+                if let Some(sheet) = &mut self.pickers[i].adding {
+                    sheet.error = Some(e);
+                }
+            }
+        }
+    }
+    fn add_link(&mut self, i: usize) {
+        let Some(link) = self.pickers[i].adding.as_ref().map(|a| a.link.clone()) else {
+            return;
+        };
+        let result = self.library.add_link(&link);
+        self.added(i, result);
+    }
+    fn choose_file(&mut self, i: usize, overlays: &[Overlay]) {
+        let Some(overlay) = overlays.get(i) else {
+            return;
+        };
+        // The dialog takes the keyboard: end this search session first so
+        // its focus loss is stale, and drop clicks made inside the dialog.
+        input::end();
+        let chosen = awl_platform::wallpaper_set::choose_file(overlay.hwnd);
+        input::begin(overlay.hwnd);
+        let _ = awl_platform::edge_reveal::take_presses();
+        match chosen {
+            Ok(Some(path)) => {
+                let result = self.library.add_file(&path);
+                self.added(i, result);
+            }
+            Ok(None) => {}
+            Err(_) => self.added(i, Err("The file dialog couldn't open".into())),
+        }
+    }
+    fn picker_text(&mut self, i: usize, text: &str) {
+        if let Some(sheet) = &mut self.pickers[i].adding {
+            for c in text.chars().filter(|c| !c.is_control()) {
+                if sheet.link.chars().count() < picker::LINK_LIMIT {
+                    sheet.link.push(c);
+                }
+            }
+            sheet.error = None;
+        }
+    }
+    fn picker_key(&mut self, i: usize, key: u16, ctrl: bool, overlays: &[Overlay]) {
+        if self.pickers[i].adding.is_some() {
+            match key {
+                0x1b => self.pickers[i].adding = None,
+                0x08 => {
+                    if let Some(sheet) = &mut self.pickers[i].adding {
+                        if ctrl {
+                            sheet.link.clear();
+                        } else {
+                            sheet.link.pop();
+                        }
+                        sheet.error = None;
+                    }
+                }
+                0x0d => self.add_link(i),
+                0x56 if ctrl => {
+                    if let Some(text) = overlays.get(i).and_then(|o| {
+                        awl_platform::wallpaper_set::clipboard_text(o.hwnd, picker::LINK_LIMIT)
+                    }) {
+                        self.picker_text(i, text.trim());
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+        match key {
+            0x1b => self.close(),
+            0x08 => self.states[i].set_picker(false),
+            _ => {
+                let count = self.picker_count();
+                if let Some(activate) = self.pickers[i].key(key, count) {
+                    self.activate(i, activate);
+                }
+            }
+        }
+    }
+    fn picker_pointer(
+        &mut self,
+        i: usize,
+        kind: Kind,
+        x: f32,
+        y: f32,
+        bounds: [f32; 4],
+        overlays: &[Overlay],
+    ) {
+        let scale = overlays.get(i).map_or(1., |o| o.dpi as f32 / 96.);
+        let count = self.picker_count();
+        if self.pickers[i].adding.is_some() {
+            let layout = picker::add_layout(bounds, scale);
+            match kind {
+                Kind::Down => {
+                    if let Some(o) = overlays.get(i) {
+                        input::begin(o.hwnd);
+                    }
+                    self.add_pressed[i] = Some(picker::add_hit(&layout, x, y));
+                }
+                Kind::Up => {
+                    let Some(pressed) = self.add_pressed[i].take() else {
+                        return;
+                    };
+                    let now = picker::add_hit(&layout, x, y);
+                    if pressed != now {
+                        return;
+                    }
+                    match now {
+                        Some(AddTarget::ChooseFile) => self.choose_file(i, overlays),
+                        Some(AddTarget::AddLink) => self.add_link(i),
+                        Some(AddTarget::Close) => self.pickers[i].adding = None,
+                        Some(AddTarget::Link) => {}
+                        None => {
+                            if !app_search::contains(layout.sheet, x, y) {
+                                self.pickers[i].adding = None;
+                            }
+                        }
+                    }
+                }
+                Kind::Cancel => self.add_pressed[i] = None,
+                _ => {}
+            }
+            return;
+        }
+        match kind {
+            Kind::Down => {
+                if let Some(o) = overlays.get(i) {
+                    input::begin(o.hwnd);
+                }
+                self.pickers[i].press(x);
+            }
+            Kind::Move => self.pickers[i].drag_to(x, count, scale),
+            Kind::Up => {
+                if let Some(activate) = self.pickers[i].release(x, y, bounds, count, scale) {
+                    self.activate(i, activate);
+                }
+            }
+            Kind::Cancel => self.pickers[i].cancel(count),
+            _ => {}
+        }
     }
     fn launch(&mut self, i: usize, index: usize, overlays: &[Overlay]) {
         if self.apps.get(index).is_some_and(|a| {
@@ -599,6 +884,9 @@ impl Search {
     }
     pub fn poll(&mut self, overlays: &[Overlay], _entries: u32) -> bool {
         let mut changed = false;
+        if self.library.poll() {
+            changed |= self.states.iter().any(|s| s.open && s.picker);
+        }
         if let Some(result) = self.worker.as_ref().and_then(|w| w.take()) {
             self.ready = true;
             match result {
@@ -688,7 +976,15 @@ impl Search {
                         .filter(|i| self.states[*i].open)
                     {
                         if let Some(view) = &self.views[i] {
-                            if app_search::contains(view.bounds, x as f32, y as f32) {
+                            if self.states[i].picker {
+                                if app_search::contains(view.bounds, x as f32, y as f32)
+                                    && self.pickers[i].adding.is_none()
+                                {
+                                    let count = self.picker_count();
+                                    self.pickers[i].wheel(delta, count);
+                                    changed = true;
+                                }
+                            } else if app_search::contains(view.bounds, x as f32, y as f32) {
                                 let count = self.matches(i).len();
                                 self.states[i].scroll(delta, count, view.rows.len().max(1));
                                 self.pressed[i] = None;
@@ -730,6 +1026,11 @@ impl Search {
                         .position(|o| o.hwnd.0 as usize == hwnd)
                         .filter(|i| self.states[*i].open)
                     {
+                        if self.states[i].picker {
+                            self.picker_key(i, key, ctrl, overlays);
+                            changed = true;
+                            continue;
+                        }
                         let count = self.matches(i).len();
                         match key {
                             0x1b => self.close(),
@@ -777,7 +1078,11 @@ impl Search {
                             } else {
                                 String::from_utf16_lossy(&[value])
                             };
-                            self.states[i].text(&text);
+                            if self.states[i].picker {
+                                self.picker_text(i, &text);
+                            } else {
+                                self.states[i].text(&text);
+                            }
                         }
                         changed = true;
                     }
@@ -833,6 +1138,14 @@ impl Search {
         };
         let (x, y) = (event.x as f32, event.y as f32);
         let inside = app_search::contains(view.bounds, x, y);
+        if self.states[i].open
+            && self.states[i].picker
+            && (inside || self.pickers[i].dragging() || self.add_pressed[i].is_some())
+        {
+            let bounds = view.bounds;
+            self.picker_pointer(i, event.kind, x, y, bounds, overlays);
+            return true;
+        }
         let hit = view.hit(x, y);
         let action = view.action(x, y);
         if !inside {
@@ -886,7 +1199,9 @@ impl Search {
         renderer: &mut Renderer,
     ) -> (bool, bool) {
         let mut active = self.states[i].growth.advance(dt);
+        active |= self.states[i].wide.advance(dt);
         let scale = dpi as f32 / 96.;
+        let picking = self.states[i].picker;
         let commands = app_search::command_filter(&self.states[i].query).is_some();
         if self.command_mode[i] != commands {
             // Rows switch between apps and commands: no motion across lists.
@@ -895,7 +1210,7 @@ impl Search {
             self.highlights[i] = Highlight::default();
             self.pressed[i] = None;
         }
-        let rows = if self.states[i].growth.value > 0. {
+        let rows = if self.states[i].growth.value > 0. && !picking {
             self.matches(i)
         } else {
             Vec::new()
@@ -932,6 +1247,10 @@ impl Search {
             active |= self.mode_motion[i].advance(dt);
             v.hidden_mix = Some(self.mode_motion[i].value);
             active |= self.row_motion[i].update(v, dt);
+            if picking {
+                active |= self.pickers[i].advance(dt);
+                v.picker = Some(self.pickers[i].view(v.bounds, self.picker_count(), scale));
+            }
         } else {
             self.row_motion[i] = RowMotion::default();
             self.mode_motion[i] = awl_core::ui_motion::Ease::new(0., 0.16);
@@ -960,5 +1279,7 @@ impl Search {
         renderer.app_search_names = self.names.clone();
         renderer.app_search_icons = self.icons.clone();
         renderer.app_search_descriptions = self.descriptions.clone();
+        renderer.wallpaper_titles = self.library.titles.clone();
+        renderer.wallpaper_thumbs = self.library.thumbs.clone();
     }
 }

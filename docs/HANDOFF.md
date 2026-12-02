@@ -1,3 +1,24 @@
+# Current checkpoint: wallpaper picker — 2026-12-02
+
+Branch `main`. Last completed step: the picker is implemented, all frozen gates pass (WALLPAPER_PICKER.md "Result"), and it is committed. Next step: owner check of real switching. No further slice is authorized.
+
+Open owner-run checks:
+1. Open app search, type `>`, and pick Wallpaper. The section widens to both screen edges and shows a "+" card.
+2. Click "+" → "Choose a file": add a local image. Also add a Wallpaper Engine project.json.
+3. Click "+", paste a Workshop link (Ctrl+V), then Add. Try one you're subscribed to and one you aren't.
+4. Browse by dragging, scrolling and pressing ← →. The middle card should grow and lift smoothly.
+5. Pick a Wallpaper Engine item: Engine should switch (with the reveal if Engine is running).
+6. Pick a local image: Engine's wallpaper should close on that monitor and the Windows wallpaper should be set.
+
+Release: target/wallpaper-picker-release/release/Awl-Rust-Dev.exe, SHA-256 EBCED44E4A5275AC60EE3D6F0146A3BC26D13DE80BFA18E35504BC1A6B334420.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\wallpaper-picker-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/wallpaper-picker-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: app search command mode — 2026-12-02
 
 Branch `main`. Last completed step: command mode is implemented, all frozen gates pass (APP_SEARCH_COMMANDS.md "Result"), and it is committed. Next step: owner check. No further slice is authorized; each command's behaviour is a separate, future slice.

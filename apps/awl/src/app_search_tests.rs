@@ -433,6 +433,78 @@ fn app_search_native_growth_idle_preview() {
             &out.join("commands.bgra"),
         )
         .unwrap();
+    // Wallpaper picker (WALLPAPER_PICKER.md): widened section, synthetic
+    // gradient thumbnails only.
+    use awl_core::wallpaper_picker::{AddSheet, Picker, THUMB_H, THUMB_W};
+    let gradient = |a: [u8; 3], c: [u8; 3]| {
+        let mut pixels = Vec::with_capacity((THUMB_W * THUMB_H * 4) as usize);
+        for y in 0..THUMB_H {
+            for x in 0..THUMB_W {
+                let t = (x + y) as f32 / (THUMB_W + THUMB_H) as f32;
+                let mix = |i: usize| (a[i] as f32 + (c[i] as f32 - a[i] as f32) * t) as u8;
+                pixels.extend([mix(2), mix(1), mix(0), 255]);
+            }
+        }
+        Some(std::sync::Arc::new(pixels))
+    };
+    renderer.wallpaper_titles = std::sync::Arc::new(
+        [
+            "Generated dunes",
+            "Generated scene",
+            "Workshop 43 · not subscribed",
+        ]
+        .map(String::from)
+        .to_vec(),
+    );
+    renderer.wallpaper_thumbs = std::sync::Arc::new(vec![
+        gradient([230, 150, 70], [120, 40, 90]),
+        gradient([40, 120, 200], [20, 200, 160]),
+        None,
+    ]);
+    let mut wide = State::default();
+    wide.show();
+    wide.growth.advance(1.);
+    wide.set_picker(true);
+    let mut picker = Picker::default();
+    picker.snap(1, 4);
+    for (step, name) in [
+        (0.06, "picker-widening"),
+        (1., "picker"),
+        (0., "picker-add"),
+    ] {
+        wide.wide.advance(step);
+        if name == "picker-add" {
+            picker.adding = Some(AddSheet {
+                link: "steamcommunity.com/sharedfiles/filedetails/?id=42".into(),
+                error: None,
+            });
+        }
+        let mut view = wide.view(800., 600., 1., &[], false).unwrap();
+        view.picker = Some(picker.view(view.bounds, 4, 1.));
+        let mut section = search::section(800., 600.);
+        (section.from, section.to) = search::span(800., 600., wide.wide.value);
+        let field = BorderField::new(800., 600., awl_core::BorderSpec::default())
+            .unwrap()
+            .with_sections(vec![section], 12.)
+            .unwrap()
+            .with_section_depths(&[440.])
+            .unwrap();
+        let snapshot = field.shader_snapshot(b, 96).unwrap();
+        renderer.app_search = Some(view);
+        renderer.invalidate_dock();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        assert_eq!(scene.surface_ids(), ids);
+        renderer
+            .export_shader_frame(
+                &frame,
+                &snapshot,
+                renderer.theme.border,
+                &out.join(format!("{name}.bgra")),
+            )
+            .unwrap();
+    }
     let mut hidden = state.view(800., 600., 1., &[7], false).unwrap();
     hidden.hidden_view = true;
     hidden.query.clear();
@@ -470,6 +542,6 @@ fn app_search_native_growth_idle_preview() {
     assert!(renderer.app_search.is_none());
     assert_eq!(renderer.scene_rebuilds, rebuilds);
     assert_eq!(renderer.empty_content_commits, 0);
-    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=15");
+    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=18");
     renderer.release_scene(scene);
 }

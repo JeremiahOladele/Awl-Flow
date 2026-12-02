@@ -611,13 +611,28 @@ impl WinKeys {
 pub fn dimensions(w: f32, h: f32) -> [f32; 2] {
     [(w - 32.).clamp(80., WIDTH), (h - 48.).clamp(80., 440.)]
 }
+/// Seconds for the section to widen to the screen edges (wallpaper picker).
+pub const WIDE_SECONDS: f64 = 0.22;
+/// The section's span along the bottom edge. `wide` 0 is the centred search
+/// width; 1 touches both screen edges (WALLPAPER_PICKER.md).
+pub fn span(w: f64, h: f64, wide: f32) -> (f64, f64) {
+    let [width, _] = dimensions(w as f32, h as f32);
+    let from = (w - width as f64) / 2.;
+    let to = (w + width as f64) / 2.;
+    let t = wide.clamp(0., 1.) as f64;
+    if t <= 0. {
+        return (from, to);
+    }
+    (from * (1. - t), to + (w - to) * t)
+}
 pub fn section(w: f64, h: f64) -> Section {
-    let [width, height] = dimensions(w as f32, h as f32);
+    let [_, height] = dimensions(w as f32, h as f32);
+    let (from, to) = span(w, h, 0.);
     Section {
         id: ID.into(),
         edge: Edge::Bottom,
-        from: (w - width as f64) / 2.,
-        to: (w + width as f64) / 2.,
+        from,
+        to,
         depth: height as f64,
         corner_radius: 22.,
         label: String::new(),
@@ -679,6 +694,10 @@ pub struct View {
     pub catalog_revision: u64,
     /// Command mode: rows index `COMMANDS`, no favorite/hide buttons.
     pub commands: bool,
+    /// Section widening toward the screen edges (wallpaper picker), 0..1.
+    pub wide: f32,
+    /// The wallpaper picker replaces rows and input while set.
+    pub picker: Option<crate::wallpaper_picker::PickerView>,
 }
 impl View {
     pub fn hidden_button(&self) -> [f32; 4] {
@@ -730,6 +749,9 @@ pub struct State {
     wheel_remainder: i32,
     pub hovered: Option<usize>,
     pub error: Option<String>,
+    /// Wallpaper picker mode: the section widens and lists wallpapers.
+    pub picker: bool,
+    pub wide: Ease,
 }
 impl Default for State {
     fn default() -> Self {
@@ -742,6 +764,8 @@ impl Default for State {
             wheel_remainder: 0,
             hovered: None,
             error: None,
+            picker: false,
+            wide: Ease::new(0., WIDE_SECONDS),
         }
     }
 }
@@ -771,7 +795,16 @@ impl State {
         self.query.clear();
         self.selected = 0;
         self.error = None;
+        self.picker = false;
+        self.wide = Ease::new(0., WIDE_SECONDS);
         self.growth.target(1.);
+    }
+    /// Enter or leave the wallpaper picker; the section widens or narrows.
+    pub fn set_picker(&mut self, on: bool) {
+        self.picker = on;
+        self.error = None;
+        self.reset_scroll();
+        self.wide.target(if on { 1. } else { 0. });
     }
     pub fn close(&mut self) {
         self.open = false;
@@ -812,12 +845,17 @@ impl State {
         }
         let [width, max_height] = dimensions(w, h);
         let capacity = ((max_height - 112.) / ROW_PITCH).floor().max(1.) as usize;
-        let height = if self.query.trim().is_empty() || loading {
+        let height = if self.picker || self.query.trim().is_empty() || loading {
             max_height
         } else {
             (100. + matches.len().min(capacity).max(1) as f32 * ROW_PITCH).min(max_height)
         };
-        let left = (w - width) / 2.;
+        let (left, width) = if self.wide.value > 0. {
+            let (from, to) = span(w as f64, h as f64, self.wide.value);
+            (from as f32, (to - from) as f32)
+        } else {
+            ((w - width) / 2., width)
+        };
         let top = h - height * self.growth.value;
         let rect = |r: [f32; 4]| r.map(|v| v * scale);
         let input = [
@@ -876,6 +914,8 @@ impl State {
             error: self.error.clone(),
             catalog_revision: 0,
             commands: command_filter(&self.query).is_some(),
+            wide: self.wide.value,
+            picker: None,
         })
     }
 }
@@ -1194,6 +1234,52 @@ mod tests {
             let (x, y) = center(view.hidden_button());
             assert_eq!(view.action(x, y), Some(Action::HiddenView));
             assert!((r[3] - r[1] - ROW_HEIGHT * scale).abs() < 0.001);
+        }
+    }
+    #[test]
+    fn span_widens_from_search_width_to_screen_edges() {
+        for (w, h) in [(640., 300.), (800., 600.), (1920., 1080.), (3840., 2160.)] {
+            let old = section(w, h);
+            assert_eq!(span(w, h, 0.), (old.from, old.to));
+            assert_eq!(span(w, h, 1.), (0., w));
+            let mut last = span(w, h, 0.);
+            for step in 1..=20 {
+                let next = span(w, h, step as f32 / 20.);
+                assert!(next.0 <= last.0 && next.1 >= last.1);
+                last = next;
+            }
+            for wide in [0., 0.5, 1.] {
+                let (from, to) = span(w, h, wide);
+                let mut s = section(w, h);
+                s.from = from;
+                s.to = to;
+                crate::BorderField::new(w, h, crate::BorderSpec::default())
+                    .unwrap()
+                    .with_sections(vec![s], 40.)
+                    .unwrap();
+            }
+            let mut state = State::default();
+            state.show();
+            state.growth.advance(1.);
+            let narrow = state.view(w as f32, h as f32, 1., &[], false).unwrap();
+            state.set_picker(true);
+            while state.wide.advance(1. / 60.) {}
+            let wide = state.view(w as f32, h as f32, 1., &[], false).unwrap();
+            assert_eq!([wide.bounds[0], wide.bounds[2]], [0., w as f32]);
+            assert_eq!(
+                wide.bounds[3] - wide.bounds[1],
+                narrow.bounds[3] - narrow.bounds[1]
+            );
+            assert_eq!(wide.wide, 1.);
+            state.set_picker(false);
+            while state.wide.advance(1. / 60.) {}
+            assert_eq!(
+                state
+                    .view(w as f32, h as f32, 1., &[], false)
+                    .unwrap()
+                    .bounds,
+                narrow.bounds
+            );
         }
     }
     #[test]

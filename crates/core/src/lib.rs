@@ -1980,6 +1980,7 @@ pub mod frost_snapshot;
 pub mod quick_controls;
 pub mod refresh;
 pub mod wallpaper_blur;
+pub mod wallpaper_picker;
 pub mod wallpaper_reveal;
 
 #[cfg(test)]

@@ -27,6 +27,7 @@ mod system_drawer_native_tests;
 mod wallpaper_blur;
 #[cfg(test)]
 mod wallpaper_blur_tests;
+mod wallpaper_library;
 mod wallpaper_replay;
 mod wallpaper_switch;
 mod wallpaper_theme;
@@ -632,6 +633,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             0.,
         );
         let mut reserve = nominal.clone();
+        // The wallpaper picker widens search to both screen edges.
+        if let Some(section) = reserve
+            .iter_mut()
+            .find(|s| s.id == awl_core::app_search::ID)
+        {
+            section.from = 0.;
+            section.to = b.width as f64 / scale;
+        }
         if config.home_dock {
             let index = reserve.len() - 2;
             reserve[index].from = 8.;
@@ -2386,6 +2395,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     b.height as f64 / scale,
                     drawer_monitors[i].drawer.progress(),
                 );
+                if let Some(section) = nominal
+                    .iter_mut()
+                    .find(|s| s.id == awl_core::app_search::ID)
+                {
+                    (section.from, section.to) =
+                        app_search.span(i, b.width as f64 / scale, b.height as f64 / scale);
+                }
                 if let Some(panel) = home_views[i].as_ref().and_then(|v| v.background.as_ref()) {
                     if let Some(section) = nominal.iter_mut().find(|s| s.id == background::TITLE_ID)
                     {

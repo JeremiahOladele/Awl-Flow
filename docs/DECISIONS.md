@@ -1709,3 +1709,15 @@ Reason: owner request.
 ## 2026-12-02: app search command mode via a `>` prefix
 
 Reason: owner request. Commands live in `awl_core::app_search::COMMANDS` and reuse the app-row layout and ranking. Rows index the command list while the query starts with `>`. Row motion resets when the mode flips, so rows never animate between unrelated lists. Each command's action is an empty stub until its own slice. The fourth command is named "Converter" (the owner said "conversion"); a rename is a one-line change.
+
+## 2026-12-02: wallpaper picker inside the search section
+
+Reason: owner request. Kept to one HWND: the app-search section's span eases to the full monitor width (`app_search::span`), and the section list is rebuilt per frame as before. The startup superset reserve covers the full width; the identity baselines were unchanged.
+
+Wallpaper Engine items reuse the owner-verified `--switch-wallpaper` helper, or start Engine with `openWallpaper` when it isn't running. Local images close Engine's wallpaper on that monitor, then call `IDesktopWallpaper::SetWallpaper` for that monitor only, on a background thread.
+
+The list (paths and Workshop ids only) is stored at `%LOCALAPPDATA%\Awl-Rust-Dev\wallpapers.json`. Thumbnails are cover-cropped by WIC off the UI thread.
+
+The Windows file dialog is a system dialog. The search session is ended around it, and clicks made inside it are dropped.
+
+No new crates. Added `windows` features: `Win32_UI_Shell_Common`, `Win32_System_DataExchange` and `Win32_System_Memory`. Steam library discovery was moved into `wallpaper_theme::steam_libraries`, with the same behaviour.

@@ -27,6 +27,13 @@ pub(super) fn engine() -> Option<PathBuf> {
     if process_path.is_some() {
         return process_path;
     }
+    steam_libraries()
+        .into_iter()
+        .map(|p| p.join("steamapps/common/wallpaper_engine/wallpaper64.exe"))
+        .find(|p| p.is_file())
+}
+/// Steam's default roots plus every library listed in libraryfolders.vdf.
+pub(super) fn steam_libraries() -> Vec<PathBuf> {
     let mut steam_roots = Vec::new();
     for variable in ["ProgramFiles(x86)", "ProgramFiles"] {
         if let Some(root) = std::env::var_os(variable) {
@@ -47,9 +54,6 @@ pub(super) fn engine() -> Option<PathBuf> {
         }
     }
     libraries
-        .into_iter()
-        .map(|p| p.join("steamapps/common/wallpaper_engine/wallpaper64.exe"))
-        .find(|p| p.is_file())
 }
 pub(super) fn engine_running() -> bool {
     awl_platform::background::process_present("wallpaper32.exe")

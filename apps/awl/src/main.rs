@@ -2603,8 +2603,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         continue;
                     }
                     if section.id == awl_core::app_search::ID {
-                        *depth = section.depth
-                            * f64::from(app_search.depth_ratio(i, b, overlays[i].dpi));
+                        *depth = awl_core::app_search::section_depth(
+                            section.depth,
+                            app_search.depth_ratio(i, b, overlays[i].dpi),
+                        );
                         section_moving |= old_depths[section_index] != *depth;
                         continue;
                     }

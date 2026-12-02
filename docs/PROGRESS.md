@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-02 bug fix: random exit when opening app search ("invalid active section depths"). Reproduced with irregular frame timing; fixed in 2 attempts (f64 depth cap at the field limit; list top and rows ride with the section while it springs). All gates pass (317 tests; CPU 8/8, GPU unchanged). Release target/search-crash-release (SHA-256 11AF3BF55656C6FA8193578F91F585B95F44B58A4AA8546C2E345B4F87AFF41C); owner check open.
+
 2026-12-02 Quit Awl command: `>quit` closes Awl through the normal teardown (taskbar given back if hidden); listed last, one scroll below Config (owner chose 6 visible rows). All gates pass (316 tests; CPU 8/8, GPU unchanged). Release target/quit-command-release (SHA-256 AB6EE07320E0FEF51C9AADE2435D3847024FDC2A86CE12867880AA0021614089); owner check open.
 
 2026-12-02 notification list checkpoint 3: fixed expanded cards ending under the clear button; expanded cards get a per-notification delete button; a deleted notification swipes right and the gap closes; clear all makes the cards fall out of view (pushing each other, no overlap) before Windows is cleared. All gates pass (316 tests; CPU 8/8, GPU unchanged). Release target/notification-motion-release (SHA-256 3C96DCECC78CECB49E1FAE89C5CC657177A7EE30C3DF750FAD6A59166F26E739); owner check open.

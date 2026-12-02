@@ -80,3 +80,31 @@ All 8 identity cases, run report-only (a scratch copy of tools/run-wallpaper-blu
   - bottom-attached-96: 148 pixels, max 2
 
 Committed with the release target/spring-release (SHA-256 CB770C4703DF187A2E7E7570C15834B401560A0E2C80BE0D815DA5D05FDCBE4E). Owner feel check still open.
+
+## Bug: random exit when opening app search — 2026-12-02
+
+Owner report: "Crash happening sometimes when i open app search. randomly."
+
+Evidence:
+- Windows recorded no application crash for Awl.
+- The owner log `target/notification-motion-owner.log` ends with `FAILED invalid active section depths`, one frame after search began opening (search depth 361 of 440). The frame loop returns that error, so Awl exits.
+
+Reproduction (written first; it failed):
+- Test: `app_search::open_depth_tests::opening_search_depth_is_always_accepted_by_the_field`.
+- It opens search exactly as the app does (spring growth, row motion, the `depth_ratio` clamp), twice per case, at regular frame rates and at 400 seeded irregular frame sequences of 4–120 ms (stalls like a blur or snapshot completing mid-open).
+- It failed with depth 484.0000104904175 (ratio 1.1, first frame 67 ms).
+
+Causes, both confirmed:
+1. The list's top edge and its rows run their own overshooting "landing" curve. During the section's spring they were retargeted every frame, so their overshoot stacked on the spring's; the section top also stretches to cover its first row. With irregular frames the ratio exceeded the 10% room and hit the clamp.
+2. The clamp is in f32. f32 1.1 is 1.10000002, above the field's f64 limit (nominal × 1.1), so a ratio at the clamp gave a depth the field rejects.
+
+Fix attempt 1:
+- `section_depth` caps the depth in f64 at exactly the field's limit; main and the test use the same function.
+- While the section's growth is active, the list top follows the section exactly (`RowMotion::snap_top`).
+- Result: no depth rejected, but the ratio still reached the clamp, because the rows' landing still stretched the top.
+
+Fix attempt 2: `snap_top` also lets the rows ride with the section while it springs. Their own landing motion still runs when the list changes (typing, scrolling, hide/favourite). Result: the reproduction passes; worst ratio 1.0873, which is the spring's own peak.
+
+Gates: workspace 317 passed, 0 failed, 110 ignored; fmt clean; app-search native 2/2. The opening frames were reviewed by eye: rows stay inside the panel throughout. Identity CPU 8/8; GPU byte-identical to the accepted spring release in 8/8 cases.
+
+Release: target/search-crash-release/release/Awl-Rust-Dev.exe, SHA-256 11AF3BF55656C6FA8193578F91F585B95F44B58A4AA8546C2E345B4F87AFF41C.

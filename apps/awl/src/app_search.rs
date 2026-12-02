@@ -1667,6 +1667,9 @@ impl Search {
             self.mode_motion[i].target(if v.hidden_view { 1. } else { 0. });
             active |= self.mode_motion[i].advance(dt);
             v.hidden_mix = Some(self.mode_motion[i].value);
+            if self.states[i].growth.active() {
+                self.row_motion[i].snap_top(v);
+            }
             active |= self.row_motion[i].update(v, dt);
             if let Some(settings) = &mut v.settings {
                 settings.on = self.hide_recordings;

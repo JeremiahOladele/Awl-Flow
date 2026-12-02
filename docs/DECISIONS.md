@@ -1811,3 +1811,7 @@ Reason: owner asked for a swipe on a single delete and a fall on clear all, and 
 ## 2026-12-02: Quit Awl uses the existing teardown; the command list keeps 6 rows
 
 Reason: owner asked for a command that closes everything and returns Windows to its defaults. Awl changes only the taskbar (when `hide_taskbar` is on), so the existing quit path already does this. The command posts `WM_CLOSE` to Awl's own overlay, the same as `--quit`. Wallpaper, radio states, settings and the package identity are the owner's choices and are not reverted. The owner chose to keep 6 visible rows, so Quit Awl is reached by scrolling.
+
+## 2026-12-02: while a section springs, its contents ride with it
+
+Reason: the search crash (SPRING_MOTION.md "Bug"). Stacking the rows' landing overshoot on the section spring exceeded the reserved overshoot room. The section spring is now the only overshoot during opening and closing. Depths handed to the field are capped in f64 at its exact limit.

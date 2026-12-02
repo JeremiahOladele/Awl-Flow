@@ -1,28 +1,28 @@
-# Current checkpoint: Quit command — 2026-12-02
+# Current checkpoint: app search crash fix — 2026-12-02
 
-Branch `main`. Last completed step: the Quit Awl command, with the owner's option A (6 visible rows, scroll to the 7th). All gates pass (QUIT_COMMAND.md "Owner decision and result"). Committed. Next step: owner check. No further slice is authorized.
+Branch `main`. Last completed step: the random exit when opening search is reproduced and fixed (fix attempt 2 of 3). All gates pass (SPRING_MOTION.md "Bug: random exit when opening app search"). Committed. Next step: owner check. No further slice is authorized.
 
 Update the identity copy first (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\quit-command-release\release\Awl-Rust-Dev.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\search-crash-release\release\Awl-Rust-Dev.exe
 ```
 
 Open owner-run checks:
-1. Type `>`, scroll down once: Quit Awl is the last row (`>quit` filters to it).
-2. Run it: Awl closes on every monitor, and the taskbar comes back if it was hidden.
-3. The log ends with the normal `exit` lines.
+1. Open and close app search many times, also while other things are busy (a wallpaper switch, the drawer open). Awl stays running.
+2. The search still springs open; its list moves with the panel.
+3. If Awl ever exits again, send the log; its last lines name the failure.
 
-Release: target/quit-command-release/release/Awl-Rust-Dev.exe, SHA-256 AB6EE07320E0FEF51C9AADE2435D3847024FDC2A86CE12867880AA0021614089.
+Release: target/search-crash-release/release/Awl-Rust-Dev.exe, SHA-256 11AF3BF55656C6FA8193578F91F585B95F44B58A4AA8546C2E345B4F87AFF41C.
 
 Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/quit-command-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/search-crash-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/quit-command-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/search-crash-owner.log'
 ```
 
 Earlier checkpoints follow.

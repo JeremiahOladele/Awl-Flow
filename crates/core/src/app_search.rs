@@ -258,6 +258,18 @@ pub struct RowMotion {
     top: Option<RowEase>,
 }
 impl RowMotion {
+    /// While the section itself springs open or closed, the list top follows
+    /// it exactly; its own landing overshoot would add to the spring's.
+    pub fn snap_top(&mut self, view: &View) {
+        self.top = Some(RowEase::new(view.bounds[1]));
+        // Rows ride with the section too; their landing would stretch the
+        // section top above the spring (bounds cover the first row).
+        for (index, rect) in &view.rows {
+            if let Some(row) = self.rows.get_mut(index) {
+                row.rect = rect.map(RowEase::new);
+            }
+        }
+    }
     pub fn click(&mut self, index: usize, hidden: Option<bool>) {
         if let Some(row) = self.rows.get_mut(&index) {
             row.pulse = Some(0.);
@@ -689,6 +701,12 @@ pub fn picker_panel(w: f32, h: f32, scale: f32, wide: f32) -> [f32; 4] {
         to as f32 * scale,
         h * scale,
     ]
+}
+/// Active field depth for the search section from its view ratio. Capped in
+/// f64 at exactly the field's limit (nominal x (1 + OVERSHOOT_ROOM)): an f32
+/// ratio clamped at 1.1 rounds above it and the field rejects the frame.
+pub fn section_depth(nominal: f64, ratio: f32) -> f64 {
+    (nominal * f64::from(ratio.max(0.))).min(nominal * (1. + crate::OVERSHOOT_ROOM))
 }
 pub fn section(w: f64, h: f64) -> Section {
     let [_, height] = dimensions(w as f32, h as f32);
@@ -1681,5 +1699,98 @@ mod tests {
             assert_eq!(t.y, b.bottom() - 1);
             assert!(t.x < b.x + b.width / 2);
         }
+    }
+}
+
+#[cfg(test)]
+mod open_depth_tests {
+    use super::*;
+    use crate::{BorderField, BorderSpec};
+    /// Owner report 2026-12-02 ("crash … when I open app search, randomly";
+    /// log: "FAILED invalid active section depths"). Opening search the way
+    /// the app does (spring growth, row-top motion, depth ratio clamp) must
+    /// always give the field a depth it accepts, at any frame rate.
+    #[test]
+    fn opening_search_depth_is_always_accepted_by_the_field() {
+        let (w, h) = (1600f32, 900f32);
+        let nominal = section(w as f64, h as f64);
+        let field = BorderField::new(w as f64, h as f64, BorderSpec::default())
+            .unwrap()
+            .with_sections(vec![nominal.clone()], 40.)
+            .unwrap();
+        let max = dimensions(w, h)[1];
+        let matches: Vec<usize> = (0..40).collect();
+        let mut worst = 0f32;
+        // Regular rates, then irregular frames (stalls up to 120 ms, as when a
+        // blur or snapshot completes mid-open), from a fixed pseudo-random seed.
+        let mut seed = 0x2545_f491_u32;
+        let mut cases: Vec<(f64, f64)> = vec![
+            (1. / 60., 1. / 60.),
+            (0.028, 1. / 60.),
+            (1. / 30., 1. / 30.),
+            (0.005, 0.011),
+            (1. / 144., 1. / 144.),
+        ];
+        for _ in 0..400 {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let a = 0.004 + f64::from(seed % 1000) / 1000. * 0.116;
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            cases.push((a, 0.004 + f64::from(seed % 1000) / 1000. * 0.116));
+        }
+        for (first, rest) in cases {
+            // Twice: the second open starts from the previous session's row top.
+            let mut state = State::default();
+            let mut motion = RowMotion::default();
+            for _ in 0..2 {
+                state.show();
+                let mut dt = first;
+                for _ in 0..200 {
+                    state.growth.advance(dt);
+                    if let Some(mut v) = state.view(w, h, 1., &matches, false) {
+                        // Exactly the app's `Search::frame` and `depth_ratio` at 96 DPI.
+                        if state.growth.active() {
+                            motion.snap_top(&v);
+                        }
+                        motion.update(&mut v, dt);
+                        let ratio =
+                            ((h - v.bounds[1]) / max).clamp(0., 1. + crate::OVERSHOOT_ROOM as f32);
+                        worst = worst.max(ratio);
+                        let depth = section_depth(nominal.depth, ratio);
+                        assert!(
+                            field.clone().with_section_depths(&[depth]).is_ok(),
+                            "rejected depth {depth} (ratio {ratio}) first_dt {first}"
+                        );
+                    }
+                    dt = rest;
+                }
+                state.open = false;
+                state.growth.target(0.);
+                for _ in 0..60 {
+                    state.growth.advance(1. / 60.);
+                    if let Some(mut v) = state.view(w, h, 1., &matches, false) {
+                        if state.growth.active() {
+                            motion.snap_top(&v);
+                        }
+                        motion.update(&mut v, 1. / 60.);
+                    }
+                }
+            }
+        }
+        println!("OPEN_DEPTH worst_ratio={worst}");
+        assert!(
+            f64::from(worst) <= 1. + crate::OVERSHOOT_ROOM,
+            "the section spring alone fits the room"
+        );
+        // The cap itself: a ratio at the f32 clamp gives exactly the limit.
+        let limit = nominal.depth * (1. + crate::OVERSHOOT_ROOM);
+        assert_eq!(
+            section_depth(nominal.depth, 1. + crate::OVERSHOOT_ROOM as f32),
+            limit
+        );
+        assert!(field.clone().with_section_depths(&[limit]).is_ok());
     }
 }

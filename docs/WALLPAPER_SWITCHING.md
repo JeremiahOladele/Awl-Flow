@@ -133,3 +133,82 @@ recorded in prior reveal-native-manifest receipts.
 API references:
 - https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow
 - https://learn.microsoft.com/en-us/uwp/api/windows.graphics.capture.direct3d11captureframepool
+
+## Owner request 2026-12-02 — dim overlay, centre shape for every switch; gates frozen before code
+
+Owner request:
+- When a new wallpaper is picked, the whole screen gets a mostly transparent dark overlay, not just the border.
+- A rounded triangle, square or pentagon starts at the exact centre and grows until it covers the screen. The new wallpaper shows inside it.
+- The same overlay decides when each part of the border changes colour.
+
+Owner decisions (2026-12-02):
+- All four switch directions get it: local → local, Engine → local, local → Engine and Engine → Engine.
+- The helper draws local images itself during the animation and sets the real Windows wallpaper underneath once the shape covers the screen.
+- The shape grows from the screen centre (unchanged).
+
+Design:
+- **Dim.** The frozen old frame is shown darkened by DIM = 0.25. The darkening fades in over 0.15 s as soon as the cover appears, during preparation. Inside the shape the new wallpaper is shown undimmed. The dim lives in the transient desktop cover, below apps and Awl.
+- **Shapes.** Shapes are rounded triangles, squares and pentagons only (3–5 sides; hexagons are dropped). The centre, the 0.9 s timeline, the border following the shape (shared timeline and mask) and the soft edge are unchanged.
+- **Old frame.**
+  - Engine showing: the existing exact capture or replay.
+  - Still Windows wallpaper: rendered at full resolution from the current wallpaper file with the user's fit mode and background colour, all six positions. These are read-only, as already done for the frost blur.
+- **Target.**
+  - Engine target: live under the cover (existing).
+  - Local target (`--switch-wallpaper <image> --local`): decoded with the same fit mode and drawn inside the shape by the cover. Once the cover shows the full new image, the Windows wallpaper is set, then Engine's wallpaper on that monitor is closed (if any). After a bounded settle of 0.6 s the cover is removed.
+- **Cover host.** For a still wallpaper the cover is a child of the window that holds the desktop icons, placed just below them. A missing Engine window no longer aborts a reveal that has already started.
+- **Fallbacks.** If a cover cannot be prepared, the switch happens without a reveal, as before:
+  - local target: set the Windows wallpaper, then close Engine's;
+  - Engine target: a plain switch.
+- **Border palette.** While Engine runs but has no wallpaper on a monitor, the palette now comes from the Windows wallpaper instead of "source-unavailable". So the border can match local wallpapers, and the shape's colours are not undone afterwards.
+- **Picker backend.** The picker's local switch runs the helper. If the helper fails, it falls back to the direct set.
+
+Gates (all must PASS):
+1. Shapes: from_seed produces only 3–5 sides, and all three occur. Coverage stays monotonic and full at the end (existing test, now 3–5).
+2. Dim: dim(0) = 0, dim(≥0.15 s) = DIM, monotonic in between.
+3. Cover raster (synthetic buffers):
+   - With dim 0 and no new image, the output is byte-identical to before (existing test unchanged).
+   - With dim, pixels outside the shape are old × (1 − DIM), opaque.
+   - With a new image, pixels deep inside the shape equal the new image exactly. At progress 1 the frame equals the new image. Edge pixels lie between dimmed-old and new.
+   - Without a new image, the inside is transparent (a hole).
+4. Still frame: a pure layout test for Fill, Fit, Stretch, Center, Tile and Span. It checks the background colour outside the image, the image corners and the crop on synthetic images. Transparent pixels composite over the background.
+5. Plan: an exact frame or an Engine selection keeps Reveal or Replay. A still frame gives Still. Nothing available gives Plain.
+6. Palette source: Engine running with a selection on the monitor → Engine; running without one → Windows wallpaper.
+7. Native synthetic preview: four cover frames (dimmed start, 0.3, 0.7, end) from synthetic gradients, reviewed by eye. Raster timing at 1600×900 with dim and a new image is reported (not gated).
+8. Unchanged gates:
+   - workspace tests and fmt;
+   - app-search native 2/2;
+   - identity CPU 8/8 and GPU 8/8;
+   - a fresh release.
+
+Owner-run: all four switch directions from the picker. The screen dims, the shape grows from the centre with the new wallpaper inside, the border recolours as the shape reaches it, and there is no jump at the end.
+
+### Result: 2026-12-02
+
+1. Shapes: PASS.
+   - `seeds_give_only_triangles_squares_and_pentagons` (512 seeds; all three occur).
+   - `all_shapes_grow_monotonically_and_cover_every_corner`, now over 3–5 sides.
+2. Dim: PASS. `dim_fades_in_to_the_overlay_strength`.
+3. Cover raster: PASS.
+   - `scanline_raster_is_byte_identical_to_the_full_distance_mask` is unchanged (dim 0, no new image).
+   - `dimmed_old_and_still_new_frames_blend_through_the_shape`: dimmed old outside, the exact new image inside, edges in between, each pixel only moving towards the new image, the new image at the end, and a hole without one.
+4. Still frame: PASS. `visible_part_matches_every_position` covers Fill, Fit, Stretch, Center and Span; `frames_paint_background_image_and_tiles` covers the background, transparency over the background, and tiles with a negative origin.
+5. Plan: PASS. `continuity_plan_uses_the_still_wallpaper_before_a_plain_switch`.
+6. Palette source: PASS. `palette_comes_from_the_windows_wallpaper_when_engine_shows_nothing`.
+7. Native synthetic preview: PASS.
+   - Six frames in target/overlay-review were reviewed by eye: before, dimmed, 0.3, 0.7, end, and the Engine hole at 0.5. Generated gradients only.
+   - Raster timing at 1600×900 with a new image: median 4,810 µs, max 18,808 µs over 30 frames (reported, not gated).
+8. Unchanged gates: PASS.
+   - Workspace 295 passed, 0 failed, 103 ignored; fmt is clean.
+   - App-search native 2/2.
+   - Identity CPU 8/8, GPU 8/8, pre-blur CPU 8/8.
+
+Changed an existing test: the manifest-only native test `synthetic_cover_fades_hole_and_releases_window` now expects the dimmed old frame at progress 0. This is the intended behaviour change; the test was not run here because it needs the production manifest.
+
+Not tested (owner-run):
+- Real switches in all four directions.
+- Whether the cover shows above a still wallpaper on this Windows build (it is hosted with the desktop icons).
+- That the end of a local switch has no visible jump. The 0.6 s settle is a bounded guess at the shell's own wallpaper fade.
+
+Memory: a local switch keeps a third full frame (the new image) while it runs, about 8 MiB more at 1920×1080 or 33 MiB more at 3840×2160.
+
+Release: target/overlay-reveal-release/release/Awl-Rust-Dev.exe, SHA-256 2AE72E99E231298A00FE48F4C23255F50CF962914109F6CE777A350644BFF70C.

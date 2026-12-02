@@ -94,6 +94,8 @@ struct Options {
     window_fixture: Option<PathBuf>,
     opaque_fixture: Option<PathBuf>,
     switch_wallpaper: Option<PathBuf>,
+    /// The switch target is a still image for the Windows wallpaper.
+    local: bool,
     monitor: usize,
 }
 fn options() -> Result<Options, Box<dyn Error>> {
@@ -114,6 +116,7 @@ fn options() -> Result<Options, Box<dyn Error>> {
         window_fixture: None,
         opaque_fixture: None,
         switch_wallpaper: None,
+        local: false,
         monitor: 0,
     };
     while let Some(arg) = args.next() {
@@ -125,6 +128,7 @@ fn options() -> Result<Options, Box<dyn Error>> {
                         .into(),
                 )
             }
+            "--local" => result.local = true,
             "--monitor" => {
                 result.monitor = args.next().ok_or("--monitor needs an index")?.parse()?
             }
@@ -194,7 +198,7 @@ fn invalidate_pending_exact(requested: &mut [u64], generation: &mut u64) {
 }
 fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     if let Some(path) = &options.switch_wallpaper {
-        return wallpaper_switch::run(path, options.monitor, log);
+        return wallpaper_switch::run(path, options.monitor, options.local, log);
     }
     let config = Config::load(options.config.as_deref())?;
     writeln!(

@@ -150,3 +150,103 @@ pub fn decode(path: &std::path::Path) -> Result<Image> {
         })
     }
 }
+
+/// A full-resolution monitor frame of the Windows still wallpaper described by
+/// `still` (its fit mode and background colour), opaque premultiplied BGRA.
+/// No path means a solid-colour desktop. Read-only; used for the switch
+/// overlay (WALLPAPER_SWITCHING.md, 2026-12-02).
+pub fn frame(still: &Still) -> Result<Vec<u8>> {
+    use awl_core::wallpaper_blur::{destination, paint, paint_tiled, tile_origin, visible};
+    let (w, h) = (still.monitor.width as u32, still.monitor.height as u32);
+    if w == 0 || h == 0 || w as u64 * h as u64 > 16_777_216 {
+        return Err(Error::new(E_FAIL, "monitor exceeds the frame budget"));
+    }
+    let c = still
+        .background
+        .map(|v| (v.clamp(0., 1.) * 255.).round() as u8);
+    let background = [c[2], c[1], c[0], 255];
+    let Some(path) = &still.path else {
+        return Ok(background.repeat((w * h) as usize));
+    };
+    if std::fs::metadata(path)
+        .map_err(|e| Error::new(E_FAIL, e.to_string()))?
+        .len()
+        > 256 * 1024 * 1024
+    {
+        return Err(Error::new(E_FAIL, "wallpaper file exceeds decode limit"));
+    }
+    unsafe {
+        let factory: IWICImagingFactory =
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .to_string_lossy()
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let decoder = factory.CreateDecoderFromFilename(
+            PCWSTR(wide.as_ptr()),
+            None,
+            windows::Win32::Foundation::GENERIC_READ,
+            WICDecodeMetadataCacheOnLoad,
+        )?;
+        let source = decoder.GetFrame(0)?;
+        let (mut iw, mut ih) = (0, 0);
+        source.GetSize(&mut iw, &mut ih)?;
+        if iw == 0 || ih == 0 || iw > 100000 || ih > 100000 {
+            return Err(Error::new(E_FAIL, "odd wallpaper dimensions"));
+        }
+        let read = |bitmap: &IWICBitmapSource, size: [u32; 2]| -> Result<Vec<u8>> {
+            let converter = factory.CreateFormatConverter()?;
+            converter.Initialize(
+                bitmap,
+                &GUID_WICPixelFormat32bppPBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.,
+                WICBitmapPaletteTypeCustom,
+            )?;
+            let mut pixels = vec![0; (size[0] * size[1] * 4) as usize];
+            converter.CopyPixels(std::ptr::null(), size[0] * 4, &mut pixels)?;
+            Ok(pixels)
+        };
+        if still.position == Position::Tile {
+            if iw as u64 * ih as u64 > 16_777_216 {
+                return Err(Error::new(E_FAIL, "tile exceeds the frame budget"));
+            }
+            let pixels = read(&source.cast()?, [iw, ih])?;
+            return Ok(paint_tiled(
+                w,
+                h,
+                background,
+                &pixels,
+                [iw, ih],
+                tile_origin(still, [iw, ih]),
+            ));
+        }
+        let Some((src, dst)) = visible(destination(still, [iw, ih]), [w, h], [iw, ih]) else {
+            return Ok(background.repeat((w * h) as usize));
+        };
+        let clipper = factory.CreateBitmapClipper()?;
+        clipper.Initialize(
+            &source,
+            &WICRect {
+                X: src[0] as i32,
+                Y: src[1] as i32,
+                Width: src[2] as i32,
+                Height: src[3] as i32,
+            },
+        )?;
+        let scaler = factory.CreateBitmapScaler()?;
+        scaler.Initialize(&clipper, dst[2], dst[3], WICBitmapInterpolationModeFant)?;
+        let pixels = read(&scaler.cast()?, [dst[2], dst[3]])?;
+        Ok(paint(
+            w,
+            h,
+            background,
+            &pixels,
+            [dst[2], dst[3]],
+            [dst[0], dst[1]],
+        ))
+    }
+}

@@ -511,9 +511,12 @@ impl<J> Drop for Queue<J> {
 enum Job {
     /// Through the `--switch-wallpaper` helper; waits for it to finish.
     Switch(PathBuf, usize),
-    /// Close Engine's wallpaper (if any), then set the Windows wallpaper.
+    /// Through the helper with `--local` (dim overlay and shape reveal);
+    /// if it fails, close Engine's wallpaper (if any) and set the Windows
+    /// wallpaper directly.
     Local {
         image: PathBuf,
+        monitor: usize,
         bounds: awl_core::Rect,
         engine: Option<(PathBuf, usize)>,
     },
@@ -522,18 +525,26 @@ fn run_job(job: Job) {
     use std::os::windows::process::CommandExt;
     match job {
         Job::Switch(project, monitor) => {
-            if let Ok(mut child) = super::wallpaper_switch::request(&project, monitor) {
+            if let Ok(mut child) = super::wallpaper_switch::request(&project, monitor, false) {
                 let _ = child.wait();
             }
         }
         Job::Local {
             image,
+            monitor,
             bounds,
             engine,
         } => {
             // Keep the keyboard with search while Engine closes its
             // wallpaper and the shell sets the new one.
             awl_platform::app_search::lock_foreground(true);
+            let revealed = super::wallpaper_switch::request(&image, monitor, true)
+                .and_then(|mut child| child.wait())
+                .is_ok_and(|status| status.success());
+            if revealed {
+                awl_platform::app_search::lock_foreground(false);
+                return;
+            }
             if let Some((engine, index)) = engine {
                 let _ = std::process::Command::new(engine)
                     .arg("-control")
@@ -607,6 +618,7 @@ impl Backend for Desktop {
         // Off the UI thread: Engine's command and the shell call can block.
         self.submit(Job::Local {
             image: image.to_owned(),
+            monitor,
             bounds,
             engine,
         });

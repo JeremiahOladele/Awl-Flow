@@ -59,6 +59,12 @@ pub(super) fn engine_running() -> bool {
     awl_platform::background::process_present("wallpaper32.exe")
         || awl_platform::background::process_present("wallpaper64.exe")
 }
+/// Whether Wallpaper Engine shows this monitor's wallpaper. When it runs but
+/// has no wallpaper here (for example after the picker set a local image),
+/// the border palette comes from the Windows wallpaper (WALLPAPER_SWITCHING.md).
+fn engine_owns_monitor(engine_active: bool, selected: bool) -> bool {
+    engine_active && selected
+}
 pub(super) fn configured_wallpaper(
     config: &Path,
     monitor: &awl_platform::Monitor,
@@ -256,7 +262,14 @@ impl Worker {
                                     source: "live-wallpaper-window",
                                 };
                             }
-                            if engine_active {
+                            let selected = active_engine
+                                .as_ref()
+                                .filter(|_| engine_active)
+                                .and_then(|e| {
+                                    configured_wallpaper(&e.parent()?.join("config.json"), m, index)
+                                })
+                                .is_some();
+                            if engine_owns_monitor(engine_active, selected) {
                                 return Sample {
                                     palette: None,
                                     source: "wallpaper-engine-source-unavailable",
@@ -317,6 +330,16 @@ impl Drop for Worker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn palette_comes_from_the_windows_wallpaper_when_engine_shows_nothing() {
+        assert!(engine_owns_monitor(true, true));
+        assert!(
+            !engine_owns_monitor(true, false),
+            "Engine runs, nothing here"
+        );
+        assert!(!engine_owns_monitor(false, true));
+        assert!(!engine_owns_monitor(false, false));
+    }
     #[test]
     fn engine_selection_tracks_monitor_location_and_changed_active_scene() {
         let mut config = serde_json::json!({"owner":{"general":{"user":{"monitormap":{"//./DISPLAY1":{"location":1}}},"wallpaperconfig":{"selectedwallpapers":{"Monitor0":{"file":"green/scene.pkg"},"Monitor1":{"file":"blue/scene.pkg"}}}}}});

@@ -1,3 +1,23 @@
+# Current checkpoint: wallpaper switch overlay — 2026-12-02
+
+Branch `main`. Last completed step: the dim overlay and centre shape for every switch are implemented, and all frozen gates pass (WALLPAPER_SWITCHING.md "Result: 2026-12-02"). Committed. Next step: owner check. No further slice is authorized.
+
+Open owner-run checks, from the picker (`>wallpaper`):
+1. Local → local, Engine → local, local → Engine and Engine → Engine. The desktop dims slightly, a rounded triangle, square or pentagon grows from the centre with the new wallpaper inside, and the border recolours as the shape passes.
+2. There is no jump or flash when the animation ends, especially when switching to a local image.
+3. After switching to a local image, the border keeps the new wallpaper's colours.
+
+Helper logs: %LOCALAPPDATA%\Awl-Rust-Dev\logs\wallpaper-switch-<pid>.log. `continuity=` says which path ran: exact frame, replay, still wallpaper or plain switch.
+
+Release: target/overlay-reveal-release/release/Awl-Rust-Dev.exe, SHA-256 2AE72E99E231298A00FE48F4C23255F50CF962914109F6CE777A350644BFF70C.
+
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" ".\target\overlay-reveal-release\release\Awl-Rust-Dev.exe" --config config/awl.toml --log target/overlay-reveal-owner.log
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: picker stays open on a local switch — 2026-12-02
 
 Branch `main`. Last completed step: bug fix attempt 1 is implemented. The reproduction and all gates pass (WALLPAPER_PICKER.md "Bug result"). Committed. Next step: owner check. Two fix attempts remain if it still closes. No further slice is authorized.

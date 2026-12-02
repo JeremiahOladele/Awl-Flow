@@ -84,6 +84,182 @@ pub fn section_fill(colour: [f32; 3], tint: f32, under: [f32; 3], under_tint: f3
 pub fn nested_tint(tint: f32, depth: u32) -> f32 {
     (0..depth).fold(tint, |t, _| t + (1. - t) * 0.5)
 }
+/// The part of an image drawn at `dest` (monitor pixels, from `destination`)
+/// that lands on a `monitor`-sized frame: the source rectangle in image
+/// pixels and the destination rectangle in monitor pixels, both [x, y, w, h].
+/// None when nothing is visible. Used to render a full-resolution still
+/// wallpaper frame for the switch overlay (WALLPAPER_SWITCHING.md).
+pub fn visible(dest: [f32; 4], monitor: [u32; 2], image: [u32; 2]) -> Option<([u32; 4], [u32; 4])> {
+    let (dw, dh) = (dest[2] - dest[0], dest[3] - dest[1]);
+    if !(dw > 0. && dh > 0.) || image[0] == 0 || image[1] == 0 {
+        return None;
+    }
+    let x0 = dest[0].round().max(0.);
+    let y0 = dest[1].round().max(0.);
+    let x1 = dest[2].round().min(monitor[0] as f32);
+    let y1 = dest[3].round().min(monitor[1] as f32);
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let (sx, sy) = (image[0] as f32 / dw, image[1] as f32 / dh);
+    let s0 = (((x0 - dest[0]) * sx).floor().max(0.) as u32).min(image[0] - 1);
+    let t0 = (((y0 - dest[1]) * sy).floor().max(0.) as u32).min(image[1] - 1);
+    let s1 = (((x1 - dest[0]) * sx).ceil() as u32).clamp(s0 + 1, image[0]);
+    let t1 = (((y1 - dest[1]) * sy).ceil() as u32).clamp(t0 + 1, image[1]);
+    Some((
+        [s0, t0, s1 - s0, t1 - t0],
+        [x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32],
+    ))
+}
+/// Premultiplied BGRA `pixel` over an opaque `background`.
+fn over(pixel: &[u8], background: [u8; 4]) -> [u8; 4] {
+    let a = pixel[3] as u32;
+    let mut out = [0, 0, 0, 255];
+    for c in 0..3 {
+        out[c] = (pixel[c] as u32 + (background[c] as u32 * (255 - a) + 127) / 255).min(255) as u8;
+    }
+    out
+}
+/// A `width`×`height` frame of `background` (BGRA) with `image` (premultiplied
+/// BGRA, `size`) drawn at `at` = [x, y] (`size` pixels, already scaled).
+pub fn paint(
+    width: u32,
+    height: u32,
+    background: [u8; 4],
+    image: &[u8],
+    size: [u32; 2],
+    at: [u32; 2],
+) -> Vec<u8> {
+    let mut out = background.repeat((width * height) as usize);
+    for y in 0..size[1].min(height.saturating_sub(at[1])) {
+        for x in 0..size[0].min(width.saturating_sub(at[0])) {
+            let s = ((y * size[0] + x) * 4) as usize;
+            let d = (((at[1] + y) * width + at[0] + x) * 4) as usize;
+            out[d..d + 4].copy_from_slice(&over(&image[s..s + 4], background));
+        }
+    }
+    out
+}
+/// A frame tiled with `image` (original size) starting at `origin`.
+pub fn paint_tiled(
+    width: u32,
+    height: u32,
+    background: [u8; 4],
+    image: &[u8],
+    size: [u32; 2],
+    origin: [i32; 2],
+) -> Vec<u8> {
+    let mut out = vec![0; (width * height * 4) as usize];
+    for y in 0..height {
+        let ty = (y as i32 - origin[1]).rem_euclid(size[1] as i32) as u32;
+        for x in 0..width {
+            let tx = (x as i32 - origin[0]).rem_euclid(size[0] as i32) as u32;
+            let s = ((ty * size[0] + tx) * 4) as usize;
+            let d = ((y * width + x) * 4) as usize;
+            out[d..d + 4].copy_from_slice(&over(&image[s..s + 4], background));
+        }
+    }
+    out
+}
+#[cfg(test)]
+mod still_frame_tests {
+    use super::*;
+    fn still(position: Position) -> Still {
+        Still {
+            path: None,
+            monitor: Rect {
+                x: 100,
+                y: 0,
+                width: 400,
+                height: 200,
+            },
+            desktop: Rect {
+                x: 0,
+                y: 0,
+                width: 800,
+                height: 200,
+            },
+            position,
+            background: [0., 0., 1., 1.],
+        }
+    }
+    #[test]
+    fn visible_part_matches_every_position() {
+        let m = [400, 200];
+        // Fill: a 200x200 image covers 400x400, cropped to the middle half.
+        let s = still(Position::Fill);
+        let (src, dst) = visible(destination(&s, [200, 200]), m, [200, 200]).unwrap();
+        assert_eq!(dst, [0, 0, 400, 200]);
+        assert_eq!(src, [0, 50, 200, 100]);
+        // Fit: a 200x200 image becomes 200x200 centred, background beside it.
+        let (src, dst) = visible(
+            destination(&still(Position::Fit), [200, 200]),
+            m,
+            [200, 200],
+        )
+        .unwrap();
+        assert_eq!((src, dst), ([0, 0, 200, 200], [100, 0, 200, 200]));
+        // Stretch: the whole image onto the whole monitor.
+        let (src, dst) = visible(
+            destination(&still(Position::Stretch), [50, 20]),
+            m,
+            [50, 20],
+        )
+        .unwrap();
+        assert_eq!((src, dst), ([0, 0, 50, 20], [0, 0, 400, 200]));
+        // Center: a larger image is cropped, a smaller one is centred.
+        let (src, dst) = visible(
+            destination(&still(Position::Center), [800, 400]),
+            m,
+            [800, 400],
+        )
+        .unwrap();
+        assert_eq!((src, dst), ([200, 100, 400, 200], [0, 0, 400, 200]));
+        let (src, dst) = visible(
+            destination(&still(Position::Center), [100, 50]),
+            m,
+            [100, 50],
+        )
+        .unwrap();
+        assert_eq!((src, dst), ([0, 0, 100, 50], [150, 75, 100, 50]));
+        // Span: the desktop is 800 wide; this monitor shows x 100..500 of it.
+        let (src, dst) = visible(
+            destination(&still(Position::Span), [800, 200]),
+            m,
+            [800, 200],
+        )
+        .unwrap();
+        assert_eq!((src, dst), ([100, 0, 400, 200], [0, 0, 400, 200]));
+        assert_eq!(visible([500., 0., 600., 10.], m, [10, 10]), None);
+        assert_eq!(visible([0., 0., 0., 10.], m, [10, 10]), None);
+    }
+    #[test]
+    fn frames_paint_background_image_and_tiles() {
+        let red = [0u8, 0, 255, 255];
+        let blue = [255u8, 0, 0, 255];
+        let frame = paint(6, 4, blue, &red.repeat(4), [2, 2], [2, 1]);
+        for y in 0..4 {
+            for x in 0..6 {
+                let p = &frame[(y * 6 + x) * 4..][..4];
+                let inside = (2..4).contains(&x) && (1..3).contains(&y);
+                assert_eq!(p, if inside { red } else { blue }, "{x} {y}");
+            }
+        }
+        // A half-transparent premultiplied pixel composites over the background.
+        let half = [0u8, 0, 128, 128];
+        let frame = paint(1, 1, blue, &half, [1, 1], [0, 0]);
+        assert_eq!(frame, vec![127, 0, 128, 255]);
+        // Tiles repeat from the origin, including negative origins.
+        let tile = [red, blue, blue, red].concat();
+        let frame = paint_tiled(4, 2, [0, 0, 0, 255], &tile, [2, 2], [-1, 0]);
+        let at = |x: usize, y: usize| frame[(y * 4 + x) * 4..][..4].to_vec();
+        assert_eq!(at(0, 0), blue.to_vec());
+        assert_eq!(at(1, 0), red.to_vec());
+        assert_eq!(at(0, 1), red.to_vec());
+        assert_eq!(at(3, 0), red.to_vec());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

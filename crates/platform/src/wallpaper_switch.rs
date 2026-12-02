@@ -160,9 +160,33 @@ pub struct Cover {
     bitmap: HBITMAP,
     old: HGDIOBJ,
     data: *mut u8,
+    /// The old frame; darkened in place once the dim has faded in.
     pixels: Vec<u8>,
+    /// A still target drawn inside the shape (a local wallpaper switch).
+    next: Option<Vec<u8>>,
+    /// The dim is applied to `pixels` (WALLPAPER_SWITCHING.md, 2026-12-02).
+    dimmed: bool,
     pub bounds: Rect,
     pub capture_method: &'static str,
+}
+/// The window that holds the desktop icons (Progman, or the WorkerW that
+/// Explorer moved them to). A cover over a still Windows wallpaper is its
+/// child, just below the icons.
+fn still_host() -> Option<HWND> {
+    unsafe {
+        let progman = FindWindowW(w!("Progman"), None).ok()?;
+        if FindWindowExW(Some(progman), None, w!("SHELLDLL_DefView"), None).is_ok() {
+            return Some(progman);
+        }
+        let mut worker = None;
+        while let Ok(w) = FindWindowExW(None, worker, w!("WorkerW"), None) {
+            if FindWindowExW(Some(w), None, w!("SHELLDLL_DefView"), None).is_ok() {
+                return Some(w);
+            }
+            worker = Some(w);
+        }
+        Some(progman)
+    }
 }
 impl Cover {
     pub fn from_replay(bounds: Rect, replay: &mut ReplayWindow) -> Result<Self> {
@@ -201,6 +225,52 @@ impl Cover {
         let mut cover = Self::from_pixels(parent, bounds, pixels)?;
         cover.capture_method = "wallpaper-engine-replay";
         Ok(cover)
+    }
+    /// A cover over a still Windows wallpaper (`pixels` rendered from its file).
+    pub fn still(bounds: Rect, pixels: Vec<u8>) -> Result<Self> {
+        let parent =
+            still_host().ok_or_else(|| Error::new(E_FAIL, "Desktop icon host unavailable"))?;
+        let mut cover = Self::from_pixels(parent, bounds, pixels)?;
+        cover.capture_method = "windows-still-wallpaper";
+        Ok(cover)
+    }
+    /// Draw this still frame inside the shape instead of a hole (local target).
+    pub fn set_next(&mut self, pixels: Vec<u8>) -> Result<()> {
+        if pixels.len() != self.pixels.len() {
+            return Err(Error::new(E_INVALIDARG, "Invalid new wallpaper frame"));
+        }
+        self.next = Some(pixels);
+        Ok(())
+    }
+    /// Show the old frame darkened by `amount` (the dim fading in).
+    pub fn dim_to(&mut self, amount: f32) -> Result<()> {
+        if self.dimmed {
+            return Ok(());
+        }
+        let dest = unsafe { std::slice::from_raw_parts_mut(self.data, self.pixels.len()) };
+        darken(&self.pixels, dest, amount);
+        self.present()?;
+        self.raise_front()
+    }
+    /// Apply the full dim to the old frame once, so each reveal frame only copies.
+    fn bake_dim(&mut self) {
+        if !self.dimmed {
+            let source = self.pixels.clone();
+            darken(&source, &mut self.pixels, awl_core::wallpaper_reveal::DIM);
+            self.dimmed = true;
+        }
+    }
+    /// After a full reveal of a still target: keep showing it (also if the
+    /// window must be recreated) until the real wallpaper is in place.
+    pub fn finish(&mut self) -> Result<()> {
+        if let Some(next) = self.next.take() {
+            self.pixels = next;
+            self.dimmed = true;
+            let dest = unsafe { std::slice::from_raw_parts_mut(self.data, self.pixels.len()) };
+            dest.copy_from_slice(&self.pixels);
+            self.present()?;
+        }
+        self.raise_front()
     }
     pub fn capture(bounds: Rect) -> Result<Self> {
         let (source, pixels, method) = wallpaper::transition_pixels(bounds)?;
@@ -278,6 +348,8 @@ impl Cover {
                 old,
                 data: data.cast(),
                 pixels,
+                next: None,
+                dimmed: false,
                 bounds,
                 capture_method: "synthetic",
             };
@@ -330,9 +402,11 @@ impl Cover {
         if !unsafe { IsWindow(Some(self.hwnd)) }.as_bool() {
             self.refresh_host()?;
         }
+        self.bake_dim();
         let dest = unsafe { std::slice::from_raw_parts_mut(self.data, self.pixels.len()) };
         raster_cover(
             &self.pixels,
+            self.next.as_deref(),
             dest,
             self.bounds.width as usize,
             self.bounds.height as usize,
@@ -343,14 +417,25 @@ impl Cover {
         self.raise_front()
     }
     pub fn refresh_host(&mut self) -> Result<()> {
-        let source = wallpaper::source_window(self.bounds, true)?;
-        let parent = wallpaper::desktop_host(source).ok_or_else(|| {
-            Error::new(E_FAIL, "Wallpaper desktop host unavailable during reveal")
-        })?;
-        if !unsafe { IsWindow(Some(self.hwnd)) }.as_bool() {
+        let alive = unsafe { IsWindow(Some(self.hwnd)) }.as_bool();
+        let parent = match wallpaper::source_window(self.bounds, true) {
+            Ok(source) => wallpaper::desktop_host(source).ok_or_else(|| {
+                Error::new(E_FAIL, "Wallpaper desktop host unavailable during reveal")
+            })?,
+            // No wallpaper-owned window (a still wallpaper, or Engine just
+            // closed its own): keep the current host, else the icon host.
+            Err(error) => match unsafe { GetParent(self.hwnd) } {
+                Ok(parent) if alive => parent,
+                _ => still_host().ok_or(error)?,
+            },
+        };
+        if !alive {
             let method = self.capture_method;
+            let (next, dimmed) = (self.next.take(), self.dimmed);
             *self = Self::from_pixels(parent, self.bounds, self.pixels.clone())?;
             self.capture_method = method;
+            self.next = next;
+            self.dimmed = dimmed;
         } else if unsafe { GetParent(self.hwnd) }? != parent {
             unsafe {
                 SetParent(self.hwnd, Some(parent))?;
@@ -426,8 +511,21 @@ impl Cover {
     }
 }
 
+/// Old frame darkened by `amount` (colour only; alpha kept).
+fn darken(source: &[u8], dest: &mut [u8], amount: f32) {
+    let k = (255. * (1. - amount.clamp(0., 1.))).round() as u32;
+    for (d, s) in dest.chunks_exact_mut(4).zip(source.chunks_exact(4)) {
+        for c in 0..3 {
+            d[c] = ((s[c] as u32 * k + 127) / 255) as u8;
+        }
+        d[3] = s[3];
+    }
+}
+/// One reveal frame: the (already dimmed) old frame outside the shape, and
+/// inside it either a hole onto the live new wallpaper or the still `next`.
 fn raster_cover(
     source: &[u8],
+    next: Option<&[u8]>,
     dest: &mut [u8],
     width: usize,
     height: usize,
@@ -439,7 +537,10 @@ fn raster_cover(
         return;
     }
     if progress >= 1. {
-        dest.fill(0);
+        match next {
+            Some(next) => dest.copy_from_slice(next),
+            None => dest.fill(0),
+        }
         return;
     }
     let mask = shape.frame(width as f32, height as f32, progress);
@@ -447,15 +548,31 @@ fn raster_cover(
         let row = y * width * 4;
         dest[row..row + width * 4].copy_from_slice(&source[row..row + width * 4]);
         let (outer, inner) = mask.row_spans(y as f32 + 0.5, width);
-        dest[row + inner.start * 4..row + inner.end * 4].fill(0);
+        let middle = row + inner.start * 4..row + inner.end * 4;
+        match next {
+            Some(next) => dest[middle.clone()].copy_from_slice(&next[middle]),
+            None => dest[middle].fill(0),
+        }
         for x in (outer.start..inner.start).chain(inner.end..outer.end) {
             let i = row + x * 4;
             let alpha =
                 (255. * (1. - mask.coverage(x as f32 + 0.5, y as f32 + 0.5))).round() as u32;
-            for c in 0..3 {
-                dest[i + c] = ((source[i + c] as u32 * alpha + 127) / 255) as u8;
+            match next {
+                Some(next) => {
+                    for c in 0..4 {
+                        dest[i + c] = ((source[i + c] as u32 * alpha
+                            + next[i + c] as u32 * (255 - alpha)
+                            + 127)
+                            / 255) as u8;
+                    }
+                }
+                None => {
+                    for c in 0..3 {
+                        dest[i + c] = ((source[i + c] as u32 * alpha + 127) / 255) as u8;
+                    }
+                    dest[i + 3] = alpha as u8;
+                }
             }
-            dest[i + 3] = alpha as u8;
         }
     }
 }
@@ -624,7 +741,7 @@ mod tests {
                 };
                 let mask = shape.frame(w as f32, h as f32, progress);
                 let mut actual = vec![0; source.len()];
-                raster_cover(&source, &mut actual, w, h, shape, progress);
+                raster_cover(&source, None, &mut actual, w, h, shape, progress);
                 for y in 0..h {
                     for x in 0..w {
                         let i = (y * w + x) * 4;
@@ -642,6 +759,136 @@ mod tests {
                 }
             }
         }
+    }
+    #[test]
+    fn dimmed_old_and_still_new_frames_blend_through_the_shape() {
+        let (w, h) = (240, 180);
+        let old: Vec<u8> = (0..w * h)
+            .flat_map(|i| [(i % 251) as u8, (i % 97) as u8 + 100, 200, 255])
+            .collect();
+        let new: Vec<u8> = (0..w * h)
+            .flat_map(|i| [30, (i % 173) as u8, (i % 89) as u8 + 60, 255])
+            .collect();
+        let mut dimmed = vec![0; old.len()];
+        darken(&old, &mut dimmed, awl_core::wallpaper_reveal::DIM);
+        let k = 191; // round(255 * 0.75)
+        for (d, o) in dimmed.chunks_exact(4).zip(old.chunks_exact(4)) {
+            for c in 0..3 {
+                assert_eq!(d[c] as u32, (o[c] as u32 * k + 127) / 255);
+            }
+            assert_eq!(d[3], 255);
+        }
+        // No dim changes nothing.
+        let mut same = vec![0; old.len()];
+        darken(&old, &mut same, 0.);
+        assert_eq!(same, old);
+        for sides in 3..=5 {
+            let shape = Shape {
+                sides,
+                rotation: 0.37,
+            };
+            let mut last: Option<Vec<u8>> = None;
+            for progress in [0., 0.1, 0.3, 0.5, 0.7, 0.9, 1.] {
+                let mask = shape.frame(w as f32, h as f32, progress);
+                let mut out = vec![0; old.len()];
+                raster_cover(&dimmed, Some(&new), &mut out, w, h, shape, progress);
+                let mut hole = vec![0; old.len()];
+                raster_cover(&dimmed, None, &mut hole, w, h, shape, progress);
+                for y in 0..h {
+                    for x in 0..w {
+                        let i = (y * w + x) * 4;
+                        let c = mask.coverage(x as f32 + 0.5, y as f32 + 0.5);
+                        let p = &out[i..i + 4];
+                        assert_eq!(p[3], 255, "opaque with a new image");
+                        if c == 0. {
+                            assert_eq!(p, &dimmed[i..i + 4], "outside is dimmed old");
+                        } else if c == 1. {
+                            assert_eq!(p, &new[i..i + 4], "inside is the new image");
+                            assert_eq!(hole[i + 3], 0, "inside is a hole without one");
+                        } else {
+                            for ch in 0..3 {
+                                let (a, b) = (
+                                    dimmed[i + ch].min(new[i + ch]),
+                                    dimmed[i + ch].max(new[i + ch]),
+                                );
+                                assert!(p[ch] >= a && p[ch] <= b, "edge blends");
+                            }
+                        }
+                        // Each pixel only moves towards the new image.
+                        if let Some(prev) = &last {
+                            for ch in 0..3 {
+                                let before = (prev[i + ch] as i32 - new[i + ch] as i32).abs();
+                                let now = (p[ch] as i32 - new[i + ch] as i32).abs();
+                                assert!(now <= before + 1, "monotonic {x} {y}");
+                            }
+                        }
+                    }
+                }
+                if progress == 1. {
+                    assert_eq!(out, new);
+                    assert!(hole.iter().all(|v| *v == 0));
+                }
+                if progress == 0. {
+                    assert_eq!(out, dimmed);
+                }
+                last = Some(out);
+            }
+        }
+    }
+    #[test]
+    #[ignore = "synthetic overlay frames for review; generated gradients only, no desktop"]
+    fn synthetic_overlay_frames_export() {
+        let (w, h) = (800usize, 450usize);
+        let gradient = |a: [f32; 3], b: [f32; 3]| -> Vec<u8> {
+            (0..w * h)
+                .flat_map(|i| {
+                    let (x, y) = ((i % w) as f32 / w as f32, (i / w) as f32 / h as f32);
+                    let t = (x * 0.7 + y * 0.3).clamp(0., 1.);
+                    let c = |k: usize| (255. * (a[k] + (b[k] - a[k]) * t)) as u8;
+                    [c(2), c(1), c(0), 255]
+                })
+                .collect()
+        };
+        let old = gradient([0.95, 0.6, 0.3], [0.5, 0.15, 0.35]);
+        let new = gradient([0.1, 0.45, 0.8], [0.1, 0.8, 0.6]);
+        let mut dimmed = vec![0; old.len()];
+        darken(&old, &mut dimmed, awl_core::wallpaper_reveal::DIM);
+        let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/overlay-review");
+        std::fs::create_dir_all(&out).unwrap();
+        let shape = Shape {
+            sides: 5,
+            rotation: 0.37,
+        };
+        let mut frame = vec![0; old.len()];
+        std::fs::write(out.join("overlay-0-before.bgra"), &old).unwrap();
+        for (name, progress) in [
+            ("1-dimmed", 0.),
+            ("2-p030", 0.3),
+            ("3-p070", 0.7),
+            ("4-end", 1.),
+        ] {
+            raster_cover(&dimmed, Some(&new), &mut frame, w, h, shape, progress);
+            std::fs::write(out.join(format!("overlay-{name}.bgra")), &frame).unwrap();
+        }
+        // Engine target: a hole onto the live wallpaper, composited for review.
+        raster_cover(&dimmed, None, &mut frame, w, h, shape, 0.5);
+        let live: Vec<u8> = frame
+            .chunks_exact(4)
+            .zip(new.chunks_exact(4))
+            .flat_map(|(c, n)| {
+                let a = c[3] as u32;
+                [0, 1, 2, 3].map(|k| {
+                    if k == 3 {
+                        255
+                    } else {
+                        (c[k] as u32 + (n[k] as u32 * (255 - a) + 127) / 255).min(255) as u8
+                    }
+                })
+            })
+            .collect();
+        std::fs::write(out.join("overlay-5-engine-p050.bgra"), &live).unwrap();
+        println!("overlay_frames exported=6 synthetic=true size={w}x{h}");
     }
     #[test]
     #[ignore = "native synthetic child ordering; requires production Windows-aware manifest"]
@@ -711,12 +958,14 @@ mod tests {
     fn release_cover_raster_timing() {
         let (w, h) = (1600, 900);
         let source = [19u8, 70, 113, 255].repeat(w * h);
+        let next = [200u8, 120, 40, 255].repeat(w * h);
         let mut dest = vec![0; source.len()];
         let mut samples = Vec::new();
         for i in 1..=30 {
             let start = std::time::Instant::now();
             raster_cover(
                 &source,
+                Some(&next),
                 &mut dest,
                 w,
                 h,
@@ -730,7 +979,7 @@ mod tests {
         }
         samples.sort();
         println!(
-            "cover_raster 1600x900 median_us={} max_us={} frames=30",
+            "cover_raster 1600x900 with_new_image=true median_us={} max_us={} frames=30",
             samples[15], samples[29]
         );
     }
@@ -900,7 +1149,14 @@ mod tests {
                 cover.update(shape, progress).unwrap();
                 let bytes = std::slice::from_raw_parts(cover.data, cover.pixels.len());
                 if progress == 0. {
-                    assert!(bytes.chunks_exact(4).all(|p| p == [30, 60, 90, 255]));
+                    // The old frame is shown with the switch dim applied.
+                    let mut dimmed = [0; 4];
+                    darken(
+                        &[30, 60, 90, 255],
+                        &mut dimmed,
+                        awl_core::wallpaper_reveal::DIM,
+                    );
+                    assert!(bytes.chunks_exact(4).all(|p| p == dimmed));
                 }
                 if progress == 1. {
                     assert!(bytes.iter().all(|v| *v == 0));

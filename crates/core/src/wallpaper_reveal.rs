@@ -1,4 +1,17 @@
 //! Shared wallpaper/UI reveal geometry. Pixel coordinates; no desktop access.
+/// The old wallpaper is darkened by this fraction while a switch runs
+/// (WALLPAPER_SWITCHING.md, 2026-12-02).
+pub const DIM: f32 = 0.25;
+/// Seconds for the darkening to fade in once the cover appears.
+pub const DIM_SECONDS: f32 = 0.15;
+/// Darkening `seconds` after the cover appeared: 0 → DIM, smoothly.
+pub fn dim(seconds: f32) -> f32 {
+    let t = (seconds / DIM_SECONDS).clamp(0., 1.);
+    if t.is_nan() {
+        return 0.;
+    }
+    DIM * t * t * (3. - 2. * t)
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
     pub sides: u32,
@@ -10,7 +23,8 @@ impl Shape {
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         Self {
-            sides: 3 + ((mixed >> 32) % 4) as u32,
+            // Owner, 2026-12-02: triangle, square or pentagon.
+            sides: 3 + ((mixed >> 32) % 3) as u32,
             rotation: (mixed as u32 as f32 / u32::MAX as f32) * std::f32::consts::TAU,
         }
     }
@@ -163,7 +177,7 @@ mod tests {
     use super::*;
     #[test]
     fn all_shapes_grow_monotonically_and_cover_every_corner() {
-        for sides in 3..=6 {
+        for sides in 3..=5 {
             for rotation in [0., 0.7, 2.] {
                 let shape = Shape { sides, rotation };
                 for (w, h) in [(640., 480.), (1920., 1080.), (3840., 2160.)] {
@@ -187,5 +201,28 @@ mod tests {
         let shapes: Vec<_> = (0..16).map(Shape::from_seed).collect();
         assert!(shapes.iter().all(|s| s.valid()));
         assert!(shapes.windows(2).any(|s| s[0].sides != s[1].sides));
+    }
+    #[test]
+    fn seeds_give_only_triangles_squares_and_pentagons() {
+        let mut seen = [false; 7];
+        for seed in 0..512u64 {
+            let sides = Shape::from_seed(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)).sides;
+            assert!((3..=5).contains(&sides), "{sides}");
+            seen[sides as usize] = true;
+        }
+        assert!(seen[3] && seen[4] && seen[5]);
+    }
+    #[test]
+    fn dim_fades_in_to_the_overlay_strength() {
+        assert_eq!(dim(0.), 0.);
+        assert_eq!(dim(-1.), 0.);
+        assert_eq!(dim(DIM_SECONDS), DIM);
+        assert_eq!(dim(10.), DIM);
+        let mut last = 0.;
+        for i in 0..=30 {
+            let d = dim(i as f32 * DIM_SECONDS / 30.);
+            assert!(d >= last && d <= DIM);
+            last = d;
+        }
     }
 }

@@ -1620,3 +1620,10 @@ and unrelated features remain on hold. APP_SEARCH.md contains exact receipts.
 - While the picker is open, a focus loss to the desktop or to Wallpaper Engine no longer closes search; search takes the keyboard back.
 - The local switch locks foreground changes while it runs.
 - Gates pass. This is not verified on the real desktop yet. Release SHA-256 8ACA4B98F87F835A6ED6242A7094985FDA68DE8B0A9735F53057012E1F1D1DEF.
+
+## Wallpaper switch overlay — 2026-12-02
+
+- Every picker switch (local ↔ Engine, either way) now dims the whole desktop and grows a rounded triangle, square or pentagon from the screen centre, with the new wallpaper inside it. The border recolours as the shape reaches it.
+- Local images are drawn by the switch helper and set as the Windows wallpaper under the full cover.
+- While Engine runs without a wallpaper on a monitor, the border palette now comes from the Windows wallpaper.
+- Gates pass (WALLPAPER_SWITCHING.md "Result: 2026-12-02"). Real switching is owner-run. Release SHA-256 2AE72E99E231298A00FE48F4C23255F50CF962914109F6CE777A350644BFF70C.

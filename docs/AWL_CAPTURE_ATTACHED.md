@@ -80,3 +80,15 @@ Owner-run checks (to be listed in HANDOFF.md):
 Changed 0.4.0 assertions (owner decision, marked "0.5.0 (owner)"): the pill is at the top right; a press outside the review does not close it; Play plays in the panel.
 
 Not tested: real sound output (A7 is muted); playback of a real long recording; the live overlay on the owner's monitors (region, topdash riding by click, the report on a narrow screen); multi-monitor; the drawer gate in a debug build (pre-existing fixture overflow).
+
+## 0.5.1 bug fix (2026-12-03)
+
+Owner report on 0.5.0: Print Screen dimmed the screen but the bar never showed (only the hint); a drawn region could not be taken; Esc "crashed" Awl.
+
+Causes (each reproduced by a failing test first):
+- Z-order: DirectComposition's `AddVisual(visual, insertAbove, NULL)` puts the visual at the bottom when insertAbove is TRUE and at the top when FALSE (Microsoft's documentation: "above no sibling"). 0.5.0 had them reversed: the opaque picking layer went on top of the border's strips and hid the bar (so there was no Capture button), and the player's video went under the review panel. The A8 previews composited in code, so they could not see it. New native test `picking_layer_sits_under_the_border_strips` (dedicated topmost test window, composed pixels): before, the border pixel was the dimmed layer (128,0,0); after, the border (8,8,8) with the layer (128,0,0) in the middle.
+- Esc: the Esc hotkey id equalled the quit hotkey id (both 0x4157), and the message loop treats that id as "quit": Esc ended Awl cleanly (no panic; the log ends with the normal exit lines). It existed since the Performance panel (commit 78e438d), so Esc on the open Performance panel quit Awl too. New test `escape_hotkey_does_not_quit_the_message_loop` (posted Esc hotkey, then a wake, through the real loop): failed before, passes after. Esc now has its own id 0x415B.
+
+Fix attempts: 1 (both fixed by the first attempt).
+Not tested natively: the video's place above the review strips (same documented rule, the A7 player test runs without a window).
+Gates after the fix: workspace 361 passed, 0 failed, 119 ignored; fmt clean; clippy 137; z-order native pass; A7 pass; A8 36 previews; app-search 2/2; Performance native pass; capture grab pass; R6, R7 pass; drawer 116 cases idle 0/0 (--release); identity CPU 8/8, GPU byte-identical to spring-gpu 8/8. Release releases/Awl-Rust-Dev-0.5.1.exe, SHA-256 A438FAE7B10B616C49F3CA5E2481451B37927328022A453B02D8CC488B446912.

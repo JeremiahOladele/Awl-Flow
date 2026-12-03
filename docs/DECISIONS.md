@@ -1,5 +1,9 @@
 # Awl decisions
 
+2026-12-03 0.5.1 bug fix (owner report: no bar, Esc crashed):
+- The picking layer is added at the bottom and the player's video at the top of the overlay's visuals (`AddVisual` with no reference: TRUE = bottom, FALSE = top). Reason: 0.5.0 had them reversed and the layer hid the bar.
+- The Esc hotkey has its own id (0x415B). Reason: it shared the quit hotkey's id, so Esc quit Awl (since the Performance panel).
+
 2026-12-03 0.5.0 Awl Capture attached to the border (AWL_CAPTURE_ATTACHED.md):
 - Owner (asked before building): the capture bar, review panel and recording report are real sections of the border's one distance field ("Yes, real sections"); after a capture the desktop is live and the review stays until Done, close or Esc ("Desktop live"); recordings play inside the review with Media Foundation, with sound ("Yes, with sound").
 - Bump fix: the closed topdash (Performance) pulls back past the blend like search, the drawer and quick controls already did, in proportion to how open it is. Reason: a depth-0 section still adds a fillet to the smooth union. A1 measures 0 difference.

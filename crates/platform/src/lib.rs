@@ -1164,7 +1164,8 @@ impl Drop for ExactRegionWorker {
 
 /// Esc while a click-to-close panel is open (PERFORMANCE_PANEL.md):
 /// registered on that overlay only while the panel is open.
-const ESCAPE_ID: i32 = 0x4157;
+// Its own id: the quit hotkey is 0x4157 (sharing it made Esc quit Awl).
+const ESCAPE_ID: i32 = 0x415B;
 static ESCAPE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn escape_hotkey(hwnd: HWND, on: bool) -> bool {
     unsafe {
@@ -1440,6 +1441,30 @@ mod identity_side_effect_tests {
         .unwrap();
         println!(
             "identity_hotkey independent_threads=true second_blocked=true released=true hardware_keys_generated=false"
+        );
+    }
+}
+
+#[cfg(test)]
+mod escape_hotkey_tests {
+    use super::*;
+    /// 0.5.1 bug fix: Esc (Awl Capture, the Performance panel) must not end
+    /// Awl. A posted Esc hotkey, then a wake: the loop must reach the wake.
+    #[test]
+    fn escape_hotkey_does_not_quit_the_message_loop() {
+        unsafe {
+            let thread = windows::Win32::System::Threading::GetCurrentThreadId();
+            PostThreadMessageW(thread, WM_HOTKEY, WPARAM(ESCAPE_ID as usize), LPARAM(0)).unwrap();
+            PostThreadMessageW(thread, pointer::WAKE, WPARAM(0), LPARAM(0)).unwrap();
+        }
+        let mut woke = false;
+        let result = message_loop_events(|| {
+            woke = true;
+            Err(Error::from(E_ABORT))
+        });
+        assert!(
+            woke && result.is_err(),
+            "Esc ended the loop as the quit hotkey"
         );
     }
 }

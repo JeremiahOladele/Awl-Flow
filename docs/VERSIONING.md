@@ -16,6 +16,7 @@ History:
 - 0.3.0 (2026-12-03): Config sliders (frost, element contrast, animation speed, springiness) and the slower bell-curve Performance animation. releases/Awl-Rust-Dev-0.3.0.exe, SHA-256 C3C892E580835723F695AE8D0CE5A8EBE13947238AF179731910ECA5E07DD286.
 - 0.4.0 (2026-12-03): Awl Capture: Print Screen opens screenshots and screen recording (Full screen, Window, Region; MP4 with microphone, quality list, recording pill) with a review page; Config switch. releases/Awl-Rust-Dev-0.4.0.exe, SHA-256 2D3815F0D5B39B0FF643E1DD229C87891ED2FCF570FE7D52D4C9762732308E52 (rebuilt with recording by owner decision; the step-1-only build C5282A4B… is replaced).
 - 0.5.0 (2026-12-03): Awl Capture attached to the border (bar, review and recording report are sections of the border and ride down with the open topdash), recordings play inside the review panel, and the closed topdash's bump is gone. releases/Awl-Rust-Dev-0.5.0.exe, SHA-256 CAA2A298171871CD62B346C8B7EFC7F81B1D7CB54EE29DBA5ECACAD5E854F3EA.
+- 0.5.1 (2026-12-03): bug fix: Awl Capture's bar was hidden under the picking layer (no Capture button), and Esc quit Awl (its hotkey shared the quit hotkey's id; also on the Performance panel). releases/Awl-Rust-Dev-0.5.1.exe, SHA-256 A438FAE7B10B616C49F3CA5E2481451B37927328022A453B02D8CC488B446912.
 
 ## Building a release (no per-change folders)
 

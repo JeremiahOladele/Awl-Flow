@@ -229,7 +229,9 @@ impl Renderer {
             if let Some(old) = layer.root.take() {
                 let _ = old.RemoveVisual(&layer.visual);
             }
-            scene._root.AddVisual(&layer.visual, true, None)?;
+            // Above every strip (the review panel): with no reference visual,
+            // insertAbove = FALSE means "below no sibling", the top.
+            scene._root.AddVisual(&layer.visual, false, None)?;
             self.composition.Commit()?;
         }
         layer.root = Some(scene._root.clone());

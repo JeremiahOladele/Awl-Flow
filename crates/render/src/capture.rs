@@ -188,7 +188,9 @@ impl Renderer {
                 let _ = old.RemoveVisual(&layer.visual);
             }
             // Below every strip: the border and the bar draw over it.
-            scene._root.AddVisual(&layer.visual, false, None)?;
+            // (With no reference visual, insertAbove = TRUE means "above no
+            // sibling": the bottom of the z-order.)
+            scene._root.AddVisual(&layer.visual, true, None)?;
             self.composition.Commit()?;
         }
         layer.root = Some(scene._root.clone());
@@ -982,5 +984,94 @@ impl Renderer {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod z_order_tests {
+    use super::*;
+    use windows::Win32::Graphics::Gdi::{GetDC, GetPixel, ReleaseDC};
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    use windows::core::w;
+
+    /// The composed screen colour at `(x, y)` as (r, g, b).
+    fn screen(x: i32, y: i32) -> (u8, u8, u8) {
+        unsafe {
+            let dc = GetDC(None);
+            let c = GetPixel(dc, x, y).0;
+            ReleaseDC(None, dc);
+            (c as u8, (c >> 8) as u8, (c >> 16) as u8)
+        }
+    }
+
+    /// 0.5.1 bug fix: the picking layer must sit under the border's strips
+    /// (the bar is drawn in them). A dedicated topmost test window shows a
+    /// pure-red frozen screen; the border pixel must not be the layer's.
+    #[test]
+    #[ignore = "native: dedicated topmost test window; reads composed screen pixels"]
+    fn picking_layer_sits_under_the_border_strips() {
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().unwrap();
+            let (x0, y0, w, h) = (120, 120, 320, 240);
+            let hwnd = CreateWindowExW(
+                WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+                w!("STATIC"),
+                w!("Synthetic capture z-order"),
+                WS_POPUP,
+                x0,
+                y0,
+                w,
+                h,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            let bounds = Rect {
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+            };
+            let field = awl_core::BorderField::new(
+                f64::from(w),
+                f64::from(h),
+                awl_core::BorderSpec::default(),
+            )
+            .unwrap();
+            let frame = FrameGeometry::from_field(bounds, 96, &field).unwrap();
+            let snapshot = field.shader_snapshot(bounds, 96).unwrap();
+            let mut renderer = Renderer::new().unwrap();
+            let scene = renderer
+                .attach_field(hwnd, &frame, &snapshot, renderer.theme.border)
+                .unwrap();
+            let red: Vec<u8> = (0..w * h).flat_map(|_| [0u8, 0, 255, 255]).collect();
+            let layer = renderer
+                .open_capture_layer(&scene, &red, w as u32, h as u32)
+                .unwrap();
+            let model = Capture::new([w as f32, h as f32], 1., 12., Vec::new());
+            renderer.draw_capture_layer(&layer, &model).unwrap();
+            renderer.composition.Commit().unwrap();
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            for _ in 0..10 {
+                let _ = windows::Win32::Graphics::Dwm::DwmFlush();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            // Inside the left border and in the middle of the window.
+            let border = screen(x0 + 3, y0 + h / 2);
+            let middle = screen(x0 + w / 2, y0 + h / 2);
+            println!("Z border={border:?} middle={middle:?}");
+            renderer.close_capture_layer(layer);
+            drop(scene);
+            let _ = DestroyWindow(hwnd);
+            let reddish = |c: (u8, u8, u8)| c.0 > 40 && c.0 > 2 * c.1.max(c.2);
+            assert!(reddish(middle), "the layer must show in the middle");
+            assert!(
+                !reddish(border),
+                "the border strip must draw over the layer"
+            );
+        }
     }
 }

@@ -1,0 +1,923 @@
+//! Owner-requested measurements and synthetic review using production geometry/rendering.
+use super::*;
+use awl_core::{
+    home_dock::{Category as C, Groups, Hit},
+    ui_motion::DockMotion,
+};
+#[test]
+fn compact_shell_layout_keeps_scaled_input_and_motion_aligned() {
+    let c = Config::load(None).unwrap();
+    for dpi in [96, 120, 144, 192] {
+        for height in [480, 600, 900, 1080] {
+            let scale = dpi as f32 / 96.;
+            let b = Rect {
+                x: 0,
+                y: 0,
+                width: (800. * scale) as i32,
+                height: (height as f32 * scale) as i32,
+            };
+            let state = Groups::default();
+            let target = home_layout(&c, &state, b, dpi, &[C::Home]).unwrap();
+            if let Some(logo) = target.logo {
+                assert!((logo[2] - logo[0] - 35. * scale).abs() < 0.01);
+                assert_eq!(
+                    target.hit((logo[0] + logo[2]) / 2., (logo[1] + logo[3]) / 2.),
+                    Some(Hit::Logo)
+                );
+            }
+            assert!(
+                (target.tabs[0].header[2] - target.tabs[0].header[0] - 28. * scale).abs() < 0.01
+            );
+            assert_eq!(target.clock.is_some(), c.clock_enabled && height >= 560);
+            let mut motion = DockMotion::default();
+            let (view, active) = motion.update(target, 1.);
+            assert!(!active);
+            let r = view.tabs[0].header;
+            assert_eq!(
+                view.hit((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.),
+                Some(Hit::Home)
+            );
+        }
+    }
+}
+#[test]
+#[ignore = "native scene texture accounting at requested physical resolutions and DPIs"]
+fn hover_scene_texture_totals() {
+    let _apartment = Apartment::new().unwrap();
+    awl_platform::register_class().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    renderer.frame_underlay = true;
+    let mut rows = String::from(
+        "width,height,dpi,swapchain_buffers,label_textures,total_scene_bytes,detached_both_total_bytes\n",
+    );
+    for (w, h) in [(1920, 1080), (3840, 2160)] {
+        for dpi in [96u32, 120, 144] {
+            let scale = dpi as f64 / 96.;
+            let b = Rect {
+                x: 0,
+                y: 0,
+                width: w,
+                height: h,
+            };
+            let overlay = Overlay::new(awl_platform::Monitor {
+                name: "Awl synthetic texture accounting".into(),
+                bounds: b,
+                work: b,
+            })
+            .unwrap();
+            let d = hover_detail::Detail::default();
+            let sections =
+                hover_detail::sections(&c, w as f64 / scale, h as f64 / scale, &d).unwrap();
+            let count = sections.len();
+            let depths = sections
+                .iter()
+                .map(|s| {
+                    if s.id == hover_detail::ID || s.id == power_section::ID {
+                        0.
+                    } else {
+                        s.depth
+                    }
+                })
+                .collect::<Vec<_>>();
+            let f = BorderField::new(
+                w as f64 / scale,
+                h as f64 / scale,
+                c.border_spec(w as f64 / scale, h as f64 / scale).unwrap(),
+            )
+            .unwrap()
+            .with_sections(sections, c.frame.merge_blend_radius)
+            .unwrap()
+            .with_section_depths(&depths)
+            .unwrap();
+            let frame = FrameGeometry::from_field(b, dpi, &f).unwrap();
+            let scene = renderer
+                .attach_field(
+                    overlay.hwnd,
+                    &frame,
+                    &f.shader_snapshot(b, dpi).unwrap(),
+                    c.color().unwrap(),
+                )
+                .unwrap();
+            let buffers = scene.pixel_buffer_bytes;
+            let labels = scene.label_texture_bytes;
+            assert_eq!(buffers, 2 * labels);
+            renderer.release_scene(scene);
+            let detached = f
+                .with_free_section(
+                    count - 2,
+                    [500. / scale, 400. / scale],
+                    [hover_detail::DEPTH, hover_detail::HEIGHT],
+                )
+                .unwrap()
+                .with_free_section(
+                    count - 1,
+                    [800. / scale, 600. / scale],
+                    [power_section::DEPTH, 74.],
+                )
+                .unwrap();
+            let free_frame = detached.motion_frame(b, dpi, &frame.strips).unwrap();
+            let free_scene = renderer
+                .attach_field(
+                    overlay.hwnd,
+                    &free_frame,
+                    &detached.shader_snapshot(b, dpi).unwrap(),
+                    c.color().unwrap(),
+                )
+                .unwrap();
+            let free_total = free_scene.pixel_buffer_bytes + free_scene.label_texture_bytes;
+            renderer.release_scene(free_scene);
+            let row = format!(
+                "{w},{h},{dpi},{buffers},{labels},{},{free_total}\n",
+                buffers + labels
+            );
+            print!("MEMORY {row}");
+            rows.push_str(&row);
+        }
+    }
+    std::fs::write(
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/hover-final-memory.csv"),
+        rows,
+    )
+    .unwrap();
+}
+#[test]
+#[ignore = "synthetic adjacent-hover frames and app/status-aligned detail growth; no personal content"]
+fn hover_owner_review_exports() {
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    renderer.frame_underlay = true;
+    renderer.dock_icons = (0..2)
+        .map(|_| awl_render::DockIcon {
+            pixels: vec![180u8; 32 * 32 * 4].into(),
+            size: 32,
+            active: false,
+            running: true,
+        })
+        .collect();
+    let b = Rect {
+        x: 0,
+        y: 0,
+        width: 640,
+        height: 600,
+    };
+    let cats = [C::Home, C::Music];
+    let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/hover-final-review");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut state = Groups::default();
+    state.status_enabled = true;
+    let mut motion = DockMotion::default();
+    state.hovered = Some(Hit::Home);
+    motion.update(state.layout(58.5, 600., 1., &cats).unwrap(), 0.5);
+    state.hovered = Some(Hit::Section(C::Music));
+    let mut peak = 35.0f32;
+    for n in 0..13 {
+        let (layout, active) = motion.update(
+            state.layout(58.5, 600., 1., &cats).unwrap(),
+            if n == 0 { 0. } else { 1. / 60. },
+        );
+        let r = layout.hover_mark.unwrap().rect;
+        peak = peak.max(r[3] - r[1]);
+        if [0, 2, 4, 12].contains(&n) {
+            let d = hover_detail::Detail::default();
+            let sections = hover_detail::sections(&c, 640., 600., &d).unwrap();
+            let depths = vec![0.; sections.len()];
+            let f = BorderField::new(640., 600., c.border_spec(640., 600.).unwrap())
+                .unwrap()
+                .with_sections(sections, c.frame.merge_blend_radius)
+                .unwrap()
+                .with_section_depths(&depths)
+                .unwrap();
+            let frame = FrameGeometry::from_field(b, 96, &f).unwrap();
+            renderer.home_dock = Some(layout);
+            renderer
+                .export_shader_frame(
+                    &frame,
+                    &f.shader_snapshot(b, 96).unwrap(),
+                    c.color().unwrap(),
+                    &out.join(format!("stretch-{n}.bgra")),
+                )
+                .unwrap();
+        }
+        if n == 12 {
+            assert!(!active);
+        }
+    }
+    assert!(peak > 35. * 1.35);
+    println!(
+        "adjacent_peak_height={peak} ratio={} settle_ms=200",
+        peak / 35.
+    );
+    for (name, hit, text) in [
+        ("app", Hit::App(0), "Fixture Editor"),
+        ("status", Hit::Status(0), "Fixture Wi-Fi: no internet"),
+    ] {
+        state.selected = Some(C::Home);
+        state.hovered = Some(hit);
+        let mut motion = DockMotion::default();
+        let (layout, _) = motion.update(state.layout(58.5, 600., 1., &cats).unwrap(), 0.5);
+        let r = layout.hover_rect().unwrap();
+        let mut d = hover_detail::Detail::default();
+        d.y = (r[1] + r[3]) as f64 / 2.;
+        d.text = text.into();
+        d.fit(
+            &renderer,
+            c.frame
+                .border_left_thickness
+                .unwrap_or(c.frame.border_thickness),
+            640.,
+        )
+        .unwrap();
+        d.observe(Some(hit), 0, 0., false);
+        assert_eq!(d.ready(0.199), None);
+        d.ready(0.2);
+        for n in 0..12 {
+            d.growth.advance(1. / 60.);
+            if [2, 11].contains(&n) {
+                let sections = hover_detail::sections(&c, 640., 600., &d).unwrap();
+                let depths = sections
+                    .iter()
+                    .map(|s| {
+                        if s.id == hover_detail::ID {
+                            d.active_depth(s.depth)
+                        } else {
+                            0.
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let f = BorderField::new(640., 600., c.border_spec(640., 600.).unwrap())
+                    .unwrap()
+                    .with_sections(sections, c.frame.merge_blend_radius)
+                    .unwrap()
+                    .with_section_depths(&depths)
+                    .unwrap();
+                let frame = FrameGeometry::from_field(b, 96, &f).unwrap();
+                renderer.home_dock = Some(layout.clone());
+                renderer
+                    .export_shader_frame(
+                        &frame,
+                        &f.shader_snapshot(b, 96).unwrap(),
+                        c.color().unwrap(),
+                        &out.join(format!("{name}-{n}.bgra")),
+                    )
+                    .unwrap();
+            }
+        }
+    }
+    println!("review_exports=8 synthetic_only=true");
+}
+
+#[test]
+#[ignore = "synthetic dock-matched status controls and reference clock; no desktop capture"]
+fn clock_status_reference_exports() {
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    renderer.frame_underlay = true;
+    renderer.border_opacity = 0.9;
+    renderer.logo = Some(awl_render::DockIcon {
+        pixels: awl_platform::image::decode(include_bytes!("../../../assets/awl-mark.png"), 48, 48)
+            .unwrap()
+            .into(),
+        size: 48,
+        active: false,
+        running: false,
+    });
+    renderer.dock_icons = (0..2)
+        .map(|_| awl_render::DockIcon {
+            pixels: vec![180u8; 32 * 32 * 4].into(),
+            size: 32,
+            active: false,
+            running: true,
+        })
+        .collect();
+    for height in [600, 900, 1080] {
+        let b = Rect {
+            x: 0,
+            y: 0,
+            width: 640,
+            height,
+        };
+        let mut state = Groups::default();
+        state.status_enabled = true;
+        state.selected = Some(C::Home);
+        let mut motion = DockMotion::default();
+        let (mut layout, active) = motion.update(
+            home_layout(&c, &state, b, 96, &[C::Home, C::Music]).unwrap(),
+            0.5,
+        );
+        assert!(!active);
+        layout.clock_time = Some(awl_core::system_status::Clock {
+            weekday: 0,
+            day: 11,
+            hour: 23,
+            minute: 2,
+        });
+        layout.status_values = awl_core::system_status::Snapshot {
+            wifi: awl_core::system_status::Wifi::Internet,
+            bluetooth: awl_core::system_status::Radio::On,
+            battery: awl_core::system_status::Battery::Charging,
+            charge: Some(64),
+            network: None,
+            ..Default::default()
+        };
+        renderer.home_dock = Some(layout);
+        let sections =
+            hover_detail::sections(&c, 640., height as f64, &hover_detail::Detail::default())
+                .unwrap();
+        let depths = vec![0.; sections.len()];
+        let f = BorderField::new(
+            640.,
+            height as f64,
+            c.border_spec(640., height as f64).unwrap(),
+        )
+        .unwrap()
+        .with_sections(sections, c.frame.merge_blend_radius)
+        .unwrap()
+        .with_section_depths(&depths)
+        .unwrap();
+        let frame = FrameGeometry::from_field(b, 96, &f).unwrap();
+        let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/clock-repair-review-{height}.bgra"));
+        renderer
+            .export_shader_frame(
+                &frame,
+                &f.shader_snapshot(b, 96).unwrap(),
+                c.color().unwrap(),
+                &out,
+            )
+            .unwrap();
+    }
+    println!(
+        "clock_status_reference_exports=3 heights=600,900,1080 date_and_status_synthetic=true"
+    );
+}
+
+#[test]
+#[ignore = "synthetic background panel review; no process enumeration or actions"]
+fn background_reference_exports() {
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    renderer.frame_underlay = true;
+    renderer.dock_icons = (0..2)
+        .map(|_| awl_render::DockIcon {
+            pixels: vec![180u8; 32 * 32 * 4].into(),
+            size: 32,
+            active: false,
+            running: true,
+        })
+        .collect();
+    for (height, count, label) in [(900, 3, "inline"), (600, 40, "grid"), (300, 511, "paged")] {
+        let b = Rect {
+            x: 0,
+            y: 0,
+            width: 640,
+            height,
+        };
+        let mut state = Groups::default();
+        state.status_enabled = true;
+        state.background_enabled = true;
+        state.selected = Some(C::Home);
+        let mut motion = DockMotion::default();
+        let (mut layout, active) = motion.update(
+            state
+                .layout(58.5, height as f32, 1., &[C::Home, C::Music])
+                .unwrap(),
+            0.5,
+        );
+        assert!(!active);
+        layout.clock_time = Some(awl_core::system_status::Clock {
+            weekday: 0,
+            day: 11,
+            hour: 23,
+            minute: 2,
+        });
+        layout.status_values = awl_core::system_status::Snapshot {
+            wifi: awl_core::system_status::Wifi::Internet,
+            bluetooth: awl_core::system_status::Radio::On,
+            battery: awl_core::system_status::Battery::Charging,
+            charge: Some(64),
+            network: None,
+            ..Default::default()
+        };
+        let mut panel = awl_core::background::Panel::fit(&layout, 640., count, 0, 1.);
+        panel.title = "Synthetic background program".into();
+        assert_eq!(panel.grid, label != "inline");
+        renderer.background_icons = (0..count)
+            .map(|_| awl_render::DockIcon {
+                pixels: awl_platform::dock::generic(32, 0xffffff),
+                size: 32,
+                active: false,
+                running: true,
+            })
+            .collect();
+        layout.background = Some(panel.clone());
+        layout.hovered = Some(Hit::BackgroundApp(0));
+        layout.hold = Some((Hit::BackgroundApp(0), 0.65));
+        let (layout, _) = DockMotion::default().update(layout, 0.5);
+        renderer.home_dock = Some(layout);
+        let mut sections =
+            hover_detail::sections(&c, 640., height as f64, &hover_detail::Detail::default())
+                .unwrap();
+        let mut depths = vec![0.; sections.len()];
+        let index = sections
+            .iter()
+            .position(|s| s.id == super::background::ID)
+            .unwrap();
+        super::background::configure(&mut sections[index], &panel, 1.);
+        depths[index] = if panel.grid {
+            sections[index].depth
+        } else {
+            0.
+        };
+        let header_index = sections
+            .iter()
+            .position(|s| s.id == super::background::TITLE_ID)
+            .unwrap();
+        sections[header_index].from = panel.header[1] as f64;
+        sections[header_index].to = panel.header[3] as f64;
+        sections[header_index].depth = panel.header[2] as f64;
+        depths[header_index] = 0.;
+        let f = BorderField::new(
+            640.,
+            height as f64,
+            c.border_spec(640., height as f64).unwrap(),
+        )
+        .unwrap()
+        .with_sections(sections, c.frame.merge_blend_radius)
+        .unwrap()
+        .with_section_depths(&depths)
+        .unwrap();
+        let frame = FrameGeometry::from_field(b, 96, &f).unwrap();
+        let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/background-review-{label}.bgra"));
+        renderer
+            .export_shader_frame(
+                &frame,
+                &f.shader_snapshot(b, 96).unwrap(),
+                c.color().unwrap(),
+                &out,
+            )
+            .unwrap();
+    }
+    println!("background_reference_exports=3 inline_grid_paged=true synthetic_only=true");
+}
+
+#[test]
+#[ignore = "synthetic wallpaper palette and bundled mark review"]
+fn wallpaper_theme_reference_exports() {
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    renderer.frame_underlay = true;
+    let mut sample = vec![170, 170, 225, 255].repeat(80);
+    for color in [
+        [16, 18, 5, 255],
+        [30, 35, 12, 255],
+        [50, 65, 20, 255],
+        [80, 90, 40, 255],
+        [100, 120, 60, 255],
+        [200, 210, 180, 255],
+        [255, 255, 255, 255],
+        [180, 170, 100, 255],
+        [120, 110, 90, 255],
+    ] {
+        sample.extend(color.repeat(12));
+    }
+    renderer.theme = awl_core::theme::Palette::extract(&sample).unwrap().theme();
+    renderer.logo = Some(awl_render::DockIcon {
+        pixels: awl_platform::image::decode(include_bytes!("../../../assets/awl-mark.png"), 48, 48)
+            .unwrap()
+            .into(),
+        size: 48,
+        active: false,
+        running: false,
+    });
+    renderer.dock_icons = (0..2)
+        .map(|_| awl_render::DockIcon {
+            pixels: vec![180u8; 32 * 32 * 4].into(),
+            size: 32,
+            active: false,
+            running: true,
+        })
+        .collect();
+    for (height, count, label) in [(900, 3, "inline"), (600, 40, "grid"), (300, 511, "paged")] {
+        let b = Rect {
+            x: 0,
+            y: 0,
+            width: 640,
+            height,
+        };
+        let mut state = Groups::default();
+        state.status_enabled = true;
+        state.background_enabled = true;
+        state.selected = Some(C::Home);
+        let mut motion = DockMotion::default();
+        let (mut layout, active) = motion.update(
+            state
+                .layout(58.5, height as f32, 1., &[C::Home, C::Music])
+                .unwrap(),
+            0.5,
+        );
+        assert!(!active);
+        layout.clock_time = Some(awl_core::system_status::Clock {
+            weekday: 0,
+            day: 11,
+            hour: 23,
+            minute: 2,
+        });
+        layout.status_values = awl_core::system_status::Snapshot {
+            wifi: awl_core::system_status::Wifi::Internet,
+            bluetooth: awl_core::system_status::Radio::On,
+            battery: awl_core::system_status::Battery::Charging,
+            charge: Some(64),
+            network: None,
+            ..Default::default()
+        };
+        let mut panel = awl_core::background::Panel::fit(&layout, 640., count, 0, 1.);
+        panel.title = "Synthetic background program".into();
+        assert_eq!(panel.grid, label != "inline");
+        renderer.background_icons = (0..count)
+            .map(|_| awl_render::DockIcon {
+                pixels: awl_platform::dock::generic(32, 0xffffff),
+                size: 32,
+                active: false,
+                running: true,
+            })
+            .collect();
+        layout.background = Some(panel.clone());
+        layout.hovered = Some(Hit::BackgroundApp(0));
+        layout.hold = Some((Hit::BackgroundApp(0), 0.65));
+        let (layout, _) = DockMotion::default().update(layout, 0.5);
+        renderer.home_dock = Some(layout);
+        let mut sections =
+            hover_detail::sections(&c, 640., height as f64, &hover_detail::Detail::default())
+                .unwrap();
+        let mut depths = vec![0.; sections.len()];
+        let index = sections
+            .iter()
+            .position(|s| s.id == super::background::ID)
+            .unwrap();
+        super::background::configure(&mut sections[index], &panel, 1.);
+        depths[index] = if panel.grid {
+            sections[index].depth
+        } else {
+            0.
+        };
+        let header_index = sections
+            .iter()
+            .position(|s| s.id == super::background::TITLE_ID)
+            .unwrap();
+        sections[header_index].from = panel.header[1] as f64;
+        sections[header_index].to = panel.header[3] as f64;
+        sections[header_index].depth = panel.header[2] as f64;
+        depths[header_index] = 0.;
+        let f = BorderField::new(
+            640.,
+            height as f64,
+            c.border_spec(640., height as f64).unwrap(),
+        )
+        .unwrap()
+        .with_sections(sections, c.frame.merge_blend_radius)
+        .unwrap()
+        .with_section_depths(&depths)
+        .unwrap();
+        let frame = FrameGeometry::from_field(b, 96, &f).unwrap();
+        let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/wallpaper-theme-review-{label}.bgra"));
+        renderer
+            .export_shader_frame(
+                &frame,
+                &f.shader_snapshot(b, 96).unwrap(),
+                renderer.theme.border,
+                &out,
+            )
+            .unwrap();
+        if label == "grid" {
+            let old = renderer.theme;
+            let new = awl_core::theme::Theme {
+                border: [0.025, 0.065, 0.12, 1.],
+                hover: [0.12, 0.3, 0.5, 1.],
+                text: [0.94, 0.96, 0.97, 1.],
+                themed: true,
+            };
+            renderer.theme = new;
+            let snapshot = f.shader_snapshot(b, 96).unwrap();
+            let directory = out.parent().unwrap();
+            let settled = directory.join("theme-wipe-settled.bgra");
+            renderer
+                .export_shader_frame(&frame, &snapshot, new.border, &settled)
+                .unwrap();
+            for (index, progress) in [0., 0.25, 0.5, 0.75, 1.].into_iter().enumerate() {
+                renderer.theme_wipe = Some(awl_render::ThemeWipe {
+                    from: old,
+                    progress,
+                    bounds: b,
+                    shape: None,
+                });
+                let path = directory.join(format!("theme-wipe-{index}.bgra"));
+                renderer
+                    .export_shader_frame(&frame, &snapshot, new.border, &path)
+                    .unwrap();
+                if index == 0 {
+                    assert_eq!(
+                        std::fs::read(&path).unwrap(),
+                        std::fs::read(&out).unwrap(),
+                        "wipe starts byte-identically at previous theme"
+                    );
+                }
+                if index == 4 {
+                    assert_eq!(
+                        std::fs::read(&path).unwrap(),
+                        std::fs::read(&settled).unwrap(),
+                        "wipe ends byte-identically at next theme"
+                    );
+                }
+            }
+            for sides in [3, 4] {
+                for (index, progress) in [0., 0.35, 0.65, 1.].into_iter().enumerate() {
+                    let shape = awl_core::wallpaper_reveal::Shape {
+                        sides,
+                        rotation: 0.2,
+                    };
+                    renderer.theme_wipe = Some(awl_render::ThemeWipe {
+                        from: old,
+                        progress,
+                        bounds: b,
+                        shape: Some(shape),
+                    });
+                    let path = directory.join(format!("shape-reveal-{sides}-{index}.bgra"));
+                    renderer
+                        .export_shader_frame(&frame, &snapshot, new.border, &path)
+                        .unwrap();
+                    let actual = std::fs::read(&path).unwrap();
+                    let previous = std::fs::read(&out).unwrap();
+                    let next = std::fs::read(&settled).unwrap();
+                    if index == 0 {
+                        assert_eq!(actual, previous);
+                    }
+                    if index == 3 {
+                        assert_eq!(actual, next);
+                    }
+                    for (x, y) in [(1, 300), (639, 300), (320, 1), (320, 599)] {
+                        let alpha = shape
+                            .frame(640., 600., progress)
+                            .coverage(x as f32 + 0.5, y as f32 + 0.5);
+                        let offset = (y * 640 + x) * 4;
+                        for c in 0..3 {
+                            let expected = previous[offset + c] as f32
+                                + (next[offset + c] as f32 - previous[offset + c] as f32) * alpha;
+                            assert!(
+                                (actual[offset + c] as f32 - expected).abs() <= 2.,
+                                "shared shape mismatch sides={sides} progress={progress} x={x} y={y}"
+                            );
+                        }
+                    }
+                }
+            }
+            renderer.theme_wipe = None;
+            renderer.theme = old;
+        }
+    }
+    println!("wallpaper_theme_reference_exports=3 bundled_logo=true synthetic_only=true");
+}
+#[test]
+#[ignore = "synthetic right-edge controls; no live volume/brightness changes"]
+fn quick_controls_review_exports() {
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    let mut panel = awl_core::quick_controls::Panel::default();
+    panel.values = [Some(75), Some(60)];
+    panel.growth.target(1.);
+    panel.growth.advance(1.);
+    for dpi in [96, 144] {
+        let scale = dpi as f32 / 96.;
+        let bounds = Rect {
+            x: 0,
+            y: 0,
+            width: (640. * scale) as i32,
+            height: (600. * scale) as i32,
+        };
+        let section = awl_core::quick_controls::Panel::section(640., 600.);
+        let field = BorderField::new(640., 600., c.border_spec(640., 600.).unwrap())
+            .unwrap()
+            .with_sections(vec![section], c.frame.merge_blend_radius)
+            .unwrap();
+        let frame = FrameGeometry::from_field(bounds, dpi, &field).unwrap();
+        let snapshot = field.shader_snapshot(bounds, dpi).unwrap();
+        for held in [None, Some(0), Some(1)] {
+            panel.held = held;
+            renderer.quick_controls = panel.view(640., 600., scale);
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../../target/quick-controls-{dpi}-{}.bgra",
+                held.map_or(2, |v| v)
+            ));
+            renderer
+                .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+                .unwrap();
+        }
+    }
+}
+/// QUICK_BROWSE_AND_SLIDER_ICONS.md gate 5: knob icons at several levels.
+#[test]
+#[ignore = "synthetic right-edge controls; no live volume/brightness changes"]
+fn quick_controls_level_icon_exports() {
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    let mut panel = awl_core::quick_controls::Panel::default();
+    panel.growth.target(1.);
+    panel.growth.advance(1.);
+    let dpi = 192;
+    let scale = 2.;
+    let bounds = Rect {
+        x: 0,
+        y: 0,
+        width: 1280,
+        height: 1200,
+    };
+    let section = awl_core::quick_controls::Panel::section(640., 600.);
+    let field = BorderField::new(640., 600., c.border_spec(640., 600.).unwrap())
+        .unwrap()
+        .with_sections(vec![section], c.frame.merge_blend_radius)
+        .unwrap();
+    let frame = FrameGeometry::from_field(bounds, dpi, &field).unwrap();
+    let snapshot = field.shader_snapshot(bounds, dpi).unwrap();
+    for level in [0u8, 20, 50, 90] {
+        panel.values = [Some(level), Some(level)];
+        renderer.quick_controls = panel.view(640., 600., scale);
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/quick-controls-level-{level}.bgra"));
+        renderer
+            .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+            .unwrap();
+    }
+    println!("quick_controls_level_exports=4 synthetic_only=true");
+}
+/// PERFORMANCE_PANEL.md gate P4: the panel open with generated stats (no real
+/// machine names), and closed (flat top border).
+#[test]
+#[ignore = "synthetic Performance panel; generated stats only, no sampling"]
+fn performance_panel_review_exports() {
+    use awl_core::performance as perf;
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(None).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    let gib = 1024u64.pow(3);
+    let stats = perf::Stats {
+        cpu_name: "Generated CPU 12-core".into(),
+        cpu: Some(7.),
+        gpu_name: "Generated GPU 8 GB".into(),
+        gpu: Some(38.),
+        gpu_temp: Some(63.),
+        memory: Some((75 * gib / 10, 164 * gib / 10)),
+        drives: vec![perf::Drive {
+            name: "C:".into(),
+            used: 1226 * gib / 10,
+            total: 5026 * gib / 10,
+        }],
+        down: Some(1740.),
+        up: Some(920.),
+        totals: Some((23 * gib, 77 * gib / 10)),
+    };
+    for (w, h, open, moment) in [
+        (1600u32, 900u32, true, 9.),
+        (1280, 720, true, 9.),
+        (1600, 900, false, 0.),
+        (1600, 900, true, 0.12),
+        (1600, 900, true, 0.30),
+        (1600, 900, true, 0.55),
+    ] {
+        let (wf, hf) = (f64::from(w), f64::from(h));
+        let mut panel = perf::Panel::default();
+        for i in 0..40 {
+            let mut s = stats.clone();
+            s.down = Some(1000. + 900. * ((i as f64) * 0.7).sin().abs());
+            panel.push(s);
+        }
+        panel.set_power(perf::Power::Charging(80));
+        if open {
+            panel.set_open(true);
+            // `moment` seconds into the opening (9 = settled).
+            let mut t = 0.;
+            while t < moment {
+                panel.advance(1. / 60.);
+                t += 1. / 60.;
+            }
+        }
+        let bounds = Rect {
+            x: 0,
+            y: 0,
+            width: w as i32,
+            height: h as i32,
+        };
+        let section = perf::section(wf, hf);
+        let depth = panel.depth(section.depth);
+        let field = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+            .unwrap()
+            .with_sections(vec![section], c.frame.merge_blend_radius)
+            .unwrap()
+            .with_section_depths(&[depth])
+            .unwrap();
+        let frame = FrameGeometry::from_field(bounds, 96, &field).unwrap();
+        let snapshot = field.shader_snapshot(bounds, 96).unwrap();
+        renderer.performance = panel.view(wf, hf, 1., perf::Power::Charging(80));
+        assert_eq!(renderer.performance.is_some(), open);
+        let name = match (open, moment) {
+            (false, _) => "closed".to_string(),
+            (true, m) if m > 1. => "open".to_string(),
+            (true, m) => format!("opening-{}ms", (m * 1000.) as u32),
+        };
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/performance-{w}x{h}-{name}.bgra"));
+        renderer
+            .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+            .unwrap();
+    }
+    println!("performance_exports=6 synthetic_only=true");
+}
+/// Owner report 2026-12-03: values only update after closing and reopening.
+/// With the panel open and still, a new sample must repaint its strip; an
+/// unchanged frame must not.
+#[test]
+#[ignore = "native synthetic: Performance values repaint while open; dedicated test window"]
+fn performance_values_repaint_while_open() {
+    use awl_core::performance as perf;
+    let _apartment = Apartment::new().unwrap();
+    awl_platform::register_class().unwrap();
+    let c = Config::load(None).unwrap();
+    let b = Rect {
+        x: 0,
+        y: 0,
+        width: 1280,
+        height: 720,
+    };
+    let overlay = awl_platform::Overlay::new(awl_platform::Monitor {
+        name: "Awl synthetic performance".into(),
+        bounds: b,
+        work: b,
+    })
+    .unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    let (w, h) = (1280., 720.);
+    let mut panel = perf::Panel::default();
+    panel.set_open(true);
+    panel.growth.advance(1.);
+    let section = perf::section(w, h);
+    let field = BorderField::new(w, h, c.border_spec(w, h).unwrap())
+        .unwrap()
+        .with_sections(vec![section.clone()], c.frame.merge_blend_radius)
+        .unwrap()
+        .with_section_depths(&[panel.depth(section.depth)])
+        .unwrap();
+    let frame = FrameGeometry::from_field(b, 96, &field).unwrap();
+    let snapshot = field.shader_snapshot(b, 96).unwrap();
+    let scene = renderer
+        .attach_field(overlay.hwnd, &frame, &snapshot, c.color().unwrap())
+        .unwrap();
+    let sample = |cpu: f32| perf::Stats {
+        cpu_name: "Generated CPU".into(),
+        cpu: Some(cpu),
+        ..Default::default()
+    };
+    panel.push(sample(7.));
+    while panel.advance(1. / 60.) {}
+    renderer.performance = panel.view(w, h, 1., perf::Power::None);
+    renderer
+        .redraw_field(&scene, &snapshot, c.color().unwrap())
+        .unwrap();
+    let settled = renderer.label_redraws;
+    renderer
+        .redraw_field(&scene, &snapshot, c.color().unwrap())
+        .unwrap();
+    assert_eq!(
+        renderer.label_redraws, settled,
+        "nothing changed: no repaint"
+    );
+    panel.push(sample(55.));
+    // The app advances the panel each frame; the value starts gliding.
+    panel.advance(1. / 60.);
+    renderer.performance = panel.view(w, h, 1., perf::Power::None);
+    renderer
+        .redraw_field(&scene, &snapshot, c.color().unwrap())
+        .unwrap();
+    assert!(
+        renderer.label_redraws > settled,
+        "a new sample must repaint the open panel"
+    );
+    println!("PERF_LIVE repaint=true");
+}

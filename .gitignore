@@ -1,0 +1,22 @@
+/target/
+/evidence/
+/releases/
+/awl-1a.log
+
+# Regenerable readbacks and historical candidates remain local.
+/docs/evidence/b1/visual/**/*.bgra
+/docs/evidence/b1/visual/**/native.contours.json
+/docs/evidence/b1/visual/*/
+!/docs/evidence/b1/visual/verified/
+
+# Regenerable B2 GPU readbacks and large uncompressed contour exports.
+/docs/evidence/b2/visual/**/*.bgra
+/docs/evidence/b2/visual/**/*.contours.json
+/logs/
+/apps/*/target/
+
+# Development-only records and tools (owner, 2026-12-03): kept locally, not published.
+/docs/
+/design/
+/tools/
+/AGENTS.md

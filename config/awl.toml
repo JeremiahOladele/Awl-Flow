@@ -1,0 +1,39 @@
+schema_version = 2
+home_dock = true
+clock_enabled = true
+hide_taskbar = true
+
+[frame]
+border_thickness = 39
+border_left_thickness = 46.8
+border_top_thickness = 12
+border_right_thickness = 12
+border_bottom_thickness = 12
+inner_corner_radius = 28
+end_fillet = 20
+border_box_corner_radius = 14
+yield_to_taskbar = true
+
+[theme]
+wallpaper = true
+frame_color = "#080808"
+frame_underlay = true
+
+[theme.wallpaper_blur]
+# Frosted-glass border (owner, 2026-12-02): the wallpaper shows through,
+# blurred, under a 60% tint. Raise tint_opacity toward 1.0 for a darker frame.
+enabled = true
+tint_opacity = 0.6
+blur_radius = 24
+saturation = 1.2
+grain = 0.012
+# Sections inside the border (pills, search box, drawer panel) are frosted
+# too, but less: 80% their own colour, 20% blurred backdrop. 1.0 = opaque.
+section_tint_opacity = 0.8
+# "snapshot": blur a one-shot screen snapshot, retaken only when windows open,
+# close, move, minimize or change focus, or the wallpaper changes, and only
+# while the border is visible. Awl is then excluded from screen capture (it
+# will not appear in screenshots or recordings).
+# "wallpaper": blur the wallpaper image; Awl stays visible in recordings.
+source = "snapshot"
+

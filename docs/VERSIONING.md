@@ -41,3 +41,5 @@ Kept in `evidence/baselines/` (git-ignored, local), so a clean never removes the
 - `target/` held 91 GB in 259 folders: a 36 GB debug cache and one full release build per change. It was deleted after the frozen references were copied to `evidence/baselines/` and checked byte-for-byte.
 - The project went from about 97 GB to about 5.7 GB. Almost all of what is left is `docs/evidence` (about 3 GB of timing traces from November and about 2 GB of image readbacks). It was kept: some of it is tracked in git as records, and deleting it is the owner's call.
 - The first builds after the clean-up are slower while the caches refill.
+- Owner, 2026-12-03: "Delete regenerable parts". `git clean -X` removed the git-ignored readbacks in `docs/evidence` (4,533 files, 1.97 GB, b1/b2 visual; untracked only, the `verified/` set kept). Tracked evidence (about 3.1 GB) is unchanged.
+- After that: the project without `target` is 3.7 GB (`docs/evidence` 3.1 GB, `.git` 0.5 GB). `target` holds one debug and one release cache (about 5 GB in normal use) and grows only incrementally.

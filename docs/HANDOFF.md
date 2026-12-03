@@ -11,7 +11,7 @@ Open owner-run checks:
 1. Open the Performance panel: the bars slide out, the gauges sweep up and the battery fills like a water tank (a small wave), then everything settles on the real values.
 2. Leave it open: new readings glide rather than jump.
 3. The log's first line says "Awl-Rust-Dev v0.2.0".
-4. Decide whether the ~5 GB of old evidence in docs/evidence (Nov timing traces and image readbacks) should go.
+4. Done: the regenerable evidence readbacks (1.97 GB) were deleted at the owner's request; the tracked evidence (about 3.1 GB) stays.
 
 Release: releases/Awl-Rust-Dev-0.2.0.exe, SHA-256 61799880FE050FEB3BD87BE182C9E576C21F9EE87A9866B9776F9135D60C8A74.
 

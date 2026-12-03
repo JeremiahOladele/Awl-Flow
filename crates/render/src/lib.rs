@@ -150,6 +150,8 @@ pub struct Renderer {
     gpu_failure: Option<String>,
     pub presents: u64,
     pub commits: u64,
+    /// Strip content (label surface) repaints; tests check what triggers one.
+    pub label_redraws: u64,
     pub last_path_ns: u128,
     pub last_draw_ns: u128,
     pub last_present_wait_ns: u128,
@@ -181,6 +183,7 @@ struct StripScene {
             Option<awl_core::home_dock::Layout>,
             Option<awl_core::quick_controls::View>,
             Option<awl_core::system_panel::DrawerView>,
+            Option<awl_core::performance::View>,
         )>,
     >,
 }
@@ -348,6 +351,7 @@ impl Renderer {
                 gpu,
                 gpu_failure,
                 presents: 0,
+                label_redraws: 0,
                 commits: 0,
                 last_path_ns: 0,
                 last_draw_ns: 0,
@@ -737,6 +741,7 @@ impl Renderer {
                         self.home_dock.clone(),
                         self.quick_for_band(*band),
                         self.drawer_for_band(*band),
+                        self.performance_for_band(*band),
                     ))),
                 });
             }
@@ -808,6 +813,8 @@ impl Renderer {
                     self.home_dock.clone(),
                     self.quick_for_band(strip.band),
                     self.drawer_for_band(strip.band),
+                    // New samples repaint the open panel (2026-12-03 fix).
+                    self.performance_for_band(strip.band),
                 );
                 let mut old_label = strip.old_label.borrow_mut();
                 let changed = strip.label_revision.borrow().as_ref() != Some(&revision)
@@ -816,6 +823,7 @@ impl Renderer {
                     self.draw_shader_labels(&label.bitmap, strip.band, field)?;
                     *old_label = self.make_old_labels(strip.band, field)?;
                     *strip.label_revision.borrow_mut() = Some(revision);
+                    self.label_redraws += 1;
                 }
                 if self.theme_wipe.is_none() {
                     *old_label = None;

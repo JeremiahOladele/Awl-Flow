@@ -837,3 +837,72 @@ fn performance_panel_review_exports() {
     }
     println!("performance_exports=3 synthetic_only=true");
 }
+/// Owner report 2026-12-03: values only update after closing and reopening.
+/// With the panel open and still, a new sample must repaint its strip; an
+/// unchanged frame must not.
+#[test]
+#[ignore = "native synthetic: Performance values repaint while open; dedicated test window"]
+fn performance_values_repaint_while_open() {
+    use awl_core::performance as perf;
+    let _apartment = Apartment::new().unwrap();
+    awl_platform::register_class().unwrap();
+    let c = Config::load(None).unwrap();
+    let b = Rect {
+        x: 0,
+        y: 0,
+        width: 1280,
+        height: 720,
+    };
+    let overlay = awl_platform::Overlay::new(awl_platform::Monitor {
+        name: "Awl synthetic performance".into(),
+        bounds: b,
+        work: b,
+    })
+    .unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    let (w, h) = (1280., 720.);
+    let mut panel = perf::Panel::default();
+    panel.set_open(true);
+    panel.growth.advance(1.);
+    let section = perf::section(w, h);
+    let field = BorderField::new(w, h, c.border_spec(w, h).unwrap())
+        .unwrap()
+        .with_sections(vec![section.clone()], c.frame.merge_blend_radius)
+        .unwrap()
+        .with_section_depths(&[panel.depth(section.depth)])
+        .unwrap();
+    let frame = FrameGeometry::from_field(b, 96, &field).unwrap();
+    let snapshot = field.shader_snapshot(b, 96).unwrap();
+    let scene = renderer
+        .attach_field(overlay.hwnd, &frame, &snapshot, c.color().unwrap())
+        .unwrap();
+    let sample = |cpu: f32| perf::Stats {
+        cpu_name: "Generated CPU".into(),
+        cpu: Some(cpu),
+        ..Default::default()
+    };
+    panel.push(sample(7.));
+    renderer.performance = panel.view(w, h, 1., perf::Power::None);
+    renderer
+        .redraw_field(&scene, &snapshot, c.color().unwrap())
+        .unwrap();
+    let settled = renderer.label_redraws;
+    renderer
+        .redraw_field(&scene, &snapshot, c.color().unwrap())
+        .unwrap();
+    assert_eq!(
+        renderer.label_redraws, settled,
+        "nothing changed: no repaint"
+    );
+    panel.push(sample(55.));
+    renderer.performance = panel.view(w, h, 1., perf::Power::None);
+    renderer
+        .redraw_field(&scene, &snapshot, c.color().unwrap())
+        .unwrap();
+    assert!(
+        renderer.label_redraws > settled,
+        "a new sample must repaint the open panel"
+    );
+    println!("PERF_LIVE repaint=true");
+}

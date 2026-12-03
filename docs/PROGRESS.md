@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-03 bug fix: Performance panel values now update live while it is open (the panel view joined the strip repaint key). Reproduced first; fixed in 1 attempt; all gates pass. Release target/performance-live-release (SHA-256 F6EE619250B56F1C38BC7C549FC1834AC16E6A90E42703899E03AA8ACC6398C4); owner check open.
+
 2026-12-03 top-edge Performance panel: a click on the top border drops it down; one Performance tab with CPU, GPU, Battery, Storage, Network and Memory cards from live, visible-only sampling (no CPU temperature, owner choice); outside click or Esc closes. Picker plate now covers the name. All gates pass (325 tests; CPU 8/8, GPU unchanged). Release target/performance-release (SHA-256 1E406BD385ADEA3550D3B612DB6F15E7B2BE62F55108905C6831009B611DB5EA); owner check open.
 
 2026-12-03 wallpaper picker: Delete removes the middle wallpaper from the list (files untouched) and selects the right neighbour, else the left, else "+"; the selected card sits on a frosted plate instead of an outline. All gates pass (321 tests; CPU 8/8, GPU unchanged). Release target/wallpaper-delete-release (SHA-256 1E553368556981CD8A1FA23A14521376074B39181B0598F7C67301ECAA4AD3A0); owner check open.

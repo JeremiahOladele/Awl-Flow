@@ -29,6 +29,13 @@ impl Renderer {
                 && v.panel[3] > band.y as f32
         })
     }
+    /// The panel view when it shows in `band` (part of a strip's repaint key).
+    pub(super) fn performance_for_band(&self, band: Rect) -> Option<View> {
+        self.performance
+            .as_ref()
+            .filter(|_| self.performance_intersects(band))
+            .cloned()
+    }
     /// A 270° gauge (open at the bottom), polyline-approximated.
     unsafe fn gauge(
         &self,

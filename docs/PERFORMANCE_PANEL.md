@@ -94,3 +94,17 @@ Not tested automatically:
 - the feel of the drop.
 
 Release: target/performance-release/release/Awl-Rust-Dev.exe, SHA-256 1E406BD385ADEA3550D3B612DB6F15E7B2BE62F55108905C6831009B611DB5EA.
+
+## Bug: values only update after closing and reopening — 2026-12-03
+
+Owner report: "have the values update live. instead of having to close & open."
+
+Cause: the sampler did deliver a new sample every second, and the frame ran. But a strip repaints its content only when its cached repaint key changes. That key held the drawer's view but not the panel's, so at rest new values never repainted. While the panel moves, its changing shape repaints it, which is why reopening showed new numbers.
+
+Reproduction (written first; it failed with "a new sample must repaint the open panel"): `hover_review_tests::performance_values_repaint_while_open`. It uses a dedicated synthetic window and the panel open and still. It checks that an unchanged frame does not repaint and a new sample does, through a new `Renderer::label_redraws` counter (a plain count like `presents`).
+
+Fix attempt 1: the panel's view for the band is part of the strip repaint key (`performance_for_band`). The reproduction passes, and the unchanged frame still does not repaint.
+
+Gates: workspace 325 passed, 0 failed, 113 ignored; fmt clean; app-search native 2/2; drawer native (116 cases, idle 0/0). Identity CPU 8/8; GPU byte-identical to the accepted spring release in 8/8 cases.
+
+Release: target/performance-live-release/release/Awl-Rust-Dev.exe, SHA-256 F6EE619250B56F1C38BC7C549FC1834AC16E6A90E42703899E03AA8ACC6398C4.

@@ -1838,3 +1838,7 @@ Reason: owner request, with a reference image and answers ("Hide it" for CPU tem
 - GPU temperature comes from D3DKMT adapter perf data and is hidden when the driver reports none.
 - Esc is a hotkey registered only while the panel is open.
 - New features of the existing windows crate: `Win32_System_Registry`, `Win32_NetworkManagement_IpHelper`, `Win32_NetworkManagement_Ndis`, `Win32_Networking_WinSock`.
+
+## 2026-12-03: every content view that can change at rest belongs in the strip repaint key
+
+Reason: the Performance panel showed stale values until reopened. Its view is now part of the key, like the drawer's. `Renderer::label_redraws` counts content repaints so tests can prove both "repaints on change" and "no repaint at rest".

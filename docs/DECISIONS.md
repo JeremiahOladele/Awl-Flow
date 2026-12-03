@@ -1854,3 +1854,11 @@ Reason: owner asked for gauges and the battery to "animate into place" on open. 
 ## 2026-12-03: identity scripts accept versioned release names
 
 Reason: owner hit "Binary must be Awl-Rust-Dev.exe" running Update-IdentityBinary.ps1 with releases\Awl-Rust-Dev-0.2.0.exe. The scripts had not been updated with the new release naming. Register-Identity.ps1 and Update-IdentityBinary.ps1 now accept Awl-Rust-Dev.exe or Awl-Rust-Dev-<major>.<minor>.<patch>.exe (case-sensitive, so other files are still refused). Either is copied into the identity folder as Awl-Rust-Dev.exe. Scripts parse-checked; they are owner-run, so the agent did not run them.
+
+## 2026-12-03: appearance sliders in Config; bell-curve speed for the Performance values
+
+Reason: owner asked for frost, element contrast, animation speed and springiness controls, and for a slower Performance animation with a bell-curve speed.
+- Springiness is capped at today's spring, because the sections' overshoot room is 10% and the spring peaks near 9%.
+- Speed and springiness are process-wide motion settings.
+- Contrast touches only translucent element fills and element shades, not text or the border.
+- The defaults reproduce 0.2.0 exactly; identity confirms it.

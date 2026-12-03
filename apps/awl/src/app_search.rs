@@ -66,6 +66,12 @@ pub struct Search {
     settings_path: Option<std::path::PathBuf>,
     settings_error: bool,
     recording_change: Option<bool>,
+    /// Appearance sliders (CONFIG_SLIDERS.md): current values, the change
+    /// main has not applied yet, the highlighted row and a running drag.
+    appearance: awl_core::appearance::Appearance,
+    appearance_change: Option<awl_core::appearance::Appearance>,
+    settings_focus: Vec<usize>,
+    slider_drag: Vec<Option<usize>>,
     settings_pressed: Vec<bool>,
 }
 /// Backend for builds without the shell (tests): never touches the desktop.
@@ -654,6 +660,10 @@ impl Search {
             settings: settings.unwrap_or_default(),
             settings_path,
             recording_change: None,
+            appearance: awl_core::appearance::Appearance::defaults(1.),
+            appearance_change: None,
+            settings_focus: vec![0; count],
+            slider_drag: vec![None; count],
             settings_pressed: vec![false; count],
             edge_dwell: Default::default(),
             edge_clock: std::time::Instant::now(),
@@ -984,6 +994,100 @@ impl Search {
         self.hide_recordings = self.settings.hide_from_recordings.unwrap_or(default);
         self.hide_recordings
     }
+    /// The effective appearance: saved values over the defaults (`config_frost`
+    /// is the config file's border tint). Main applies it at startup.
+    pub fn appearance_default(&mut self, config_frost: f32) -> awl_core::appearance::Appearance {
+        let mut a = awl_core::appearance::Appearance::defaults(config_frost);
+        for slider in awl_core::appearance::SLIDERS {
+            if let Some(v) = self.settings.slider(slider) {
+                a.set(slider, v);
+            }
+        }
+        self.appearance = a;
+        a
+    }
+    /// An appearance change not yet applied by main (once per release or key).
+    pub fn take_appearance_change(&mut self) -> Option<awl_core::appearance::Appearance> {
+        self.appearance_change.take()
+    }
+    fn save_settings(&mut self, i: usize) {
+        self.states[i].error = match self.settings_path.as_ref().map(|p| self.settings.save(p)) {
+            Some(Err(_)) => Some("Couldn't save settings".into()),
+            _ => {
+                self.settings_error = false;
+                None
+            }
+        };
+    }
+    /// Set slider `n`; `commit` saves it and reports the change to main.
+    fn set_slider(&mut self, i: usize, n: usize, value: f32, commit: bool) {
+        let slider = awl_core::appearance::SLIDERS[n];
+        self.appearance.set(slider, value);
+        if commit {
+            self.settings
+                .set_slider(slider, self.appearance.get(slider));
+            self.appearance_change = Some(self.appearance);
+            self.save_settings(i);
+        }
+    }
+    /// A pointer event in the Config view (pixels), given its layout.
+    fn settings_event(
+        &mut self,
+        i: usize,
+        kind: Kind,
+        x: f32,
+        y: f32,
+        view: &app_search::SettingsView,
+    ) {
+        let fraction = |t: [f32; 4]| ((x - t[0]) / (t[2] - t[0]).max(1.)).clamp(0., 1.);
+        let slider_at = view
+            .sliders
+            .iter()
+            .position(|r| app_search::contains(r.row, x, y));
+        let on_switch = app_search::contains(view.row, x, y);
+        match kind {
+            Kind::Down => {
+                if on_switch {
+                    self.settings_focus[i] = 0;
+                } else if let Some(n) = slider_at {
+                    self.settings_focus[i] = n + 1;
+                    let t = view.sliders[n].track;
+                    if x >= t[0] - 10. && x <= t[2] + 10. {
+                        let slider = view.sliders[n].slider;
+                        self.slider_drag[i] = Some(n);
+                        self.set_slider(i, n, slider.from_fraction(fraction(t)), false);
+                    }
+                }
+                self.settings_pointer(i, kind, on_switch);
+            }
+            Kind::Up | Kind::Cancel => {
+                if let Some(n) = self.slider_drag[i].take() {
+                    let t = view.sliders[n].track;
+                    let slider = view.sliders[n].slider;
+                    let value = if kind == Kind::Up {
+                        slider.from_fraction(fraction(t))
+                    } else {
+                        self.appearance.get(slider)
+                    };
+                    self.set_slider(i, n, value, true);
+                    self.settings_pressed[i] = false;
+                } else {
+                    self.settings_pointer(i, kind, on_switch);
+                }
+            }
+            _ => {
+                if let Some(n) = self.slider_drag[i] {
+                    let t = view.sliders[n].track;
+                    let slider = view.sliders[n].slider;
+                    self.set_slider(i, n, slider.from_fraction(fraction(t)), false);
+                } else if on_switch {
+                    self.settings_focus[i] = 0;
+                } else if let Some(n) = slider_at {
+                    self.settings_focus[i] = n + 1;
+                }
+            }
+        }
+    }
     /// A flip of "hide from recordings" not yet applied by main.
     pub fn take_recording_change(&mut self) -> Option<bool> {
         self.recording_change.take()
@@ -1023,10 +1127,18 @@ impl Search {
         }
     }
     fn settings_key(&mut self, i: usize, key: u16) {
+        let focus = self.settings_focus[i];
         match key {
             0x1b => self.close(),
             0x08 => self.states[i].set_settings(false),
-            0x0d | 0x20 => self.toggle_recordings(i),
+            0x0d | 0x20 if focus == 0 => self.toggle_recordings(i),
+            0x26 => self.settings_focus[i] = focus.saturating_sub(1),
+            0x28 => self.settings_focus[i] = (focus + 1).min(app_search::SETTINGS_ROWS - 1),
+            0x25 | 0x27 if focus >= 1 => {
+                let slider = awl_core::appearance::SLIDERS[focus - 1];
+                let value = slider.stepped(self.appearance.get(slider), key == 0x27);
+                self.set_slider(i, focus - 1, value, true);
+            }
             _ => {}
         }
     }
@@ -1044,6 +1156,8 @@ impl Search {
         }
         if command == Command::Config {
             self.states[i].set_settings(true);
+            self.settings_focus[i] = 0;
+            self.slider_drag[i] = None;
             self.pressed[i] = None;
             self.settings_pressed[i] = false;
         }
@@ -1644,19 +1758,18 @@ impl Search {
         };
         let (x, y) = (event.x as f32, event.y as f32);
         let inside = app_search::contains(view.bounds, x, y);
-        if let Some(row) = view
-            .settings
-            .as_ref()
-            .map(|s| s.row)
-            .filter(|_| self.states[i].open && self.states[i].settings && inside)
-        {
+        if let Some(settings) = view.settings.clone().filter(|_| {
+            self.states[i].open
+                && self.states[i].settings
+                && (inside || self.slider_drag[i].is_some())
+        }) {
             if matches!(event.kind, Kind::Down)
                 && input::begin(overlays[i].hwnd)
                 && self.states[i].error.as_deref() == Some("Click search to type")
             {
                 self.states[i].error = None;
             }
-            self.settings_pointer(i, event.kind, app_search::contains(row, x, y));
+            self.settings_event(i, event.kind, x, y, &settings);
             return true;
         }
         if self.states[i].open
@@ -1773,6 +1886,12 @@ impl Search {
             active |= self.row_motion[i].update(v, dt);
             if let Some(settings) = &mut v.settings {
                 settings.on = self.hide_recordings;
+                settings.focus = self.settings_focus[i];
+                for r in &mut settings.sliders {
+                    let v = self.appearance.get(r.slider);
+                    r.fraction = r.slider.fraction(v);
+                    r.text = r.slider.text(v);
+                }
                 if self.settings_error && v.error.is_none() {
                     v.error = Some("Settings couldn't be loaded; using the default".into());
                 }
@@ -1822,5 +1941,105 @@ impl Search {
         renderer.app_search_descriptions = self.descriptions.clone();
         renderer.wallpaper_titles = self.library.titles.clone();
         renderer.wallpaper_thumbs = self.library.thumbs.clone();
+    }
+}
+
+#[cfg(test)]
+mod appearance_controller_tests {
+    use super::*;
+    use awl_core::appearance::{SLIDERS, Slider};
+    /// CONFIG_SLIDERS.md gate C6 (no settings file: Search is built without
+    /// the shell, so nothing is written and nothing is applied).
+    #[test]
+    fn config_sliders_focus_step_and_drag() {
+        let mut search = Search::new(1, false).unwrap();
+        let start = search.appearance_default(0.6);
+        assert_eq!(start.frost, 0.6);
+        search.states[0].show();
+        search.states[0].text(">conf");
+        search.action(0, Action::Command(5), &[]);
+        assert!(search.states[0].settings);
+        // Up/Down move the highlight and clamp.
+        search.settings_key(0, 0x26);
+        assert_eq!(search.settings_focus[0], 0);
+        for _ in 0..10 {
+            search.settings_key(0, 0x28);
+        }
+        assert_eq!(search.settings_focus[0], SLIDERS.len());
+        // Enter/Space only flip the switch on the switch row.
+        search.settings_key(0, 0x0d);
+        assert_eq!(search.take_recording_change(), None);
+        // Left/Right step the highlighted slider (Springiness), save, report.
+        search.settings_key(0, 0x25);
+        let a = search.take_appearance_change().unwrap();
+        assert!((a.springiness - 0.95).abs() < 1e-5);
+        assert_eq!(search.take_appearance_change(), None, "reported once");
+        search.settings_key(0, 0x27);
+        assert_eq!(search.take_appearance_change().unwrap().springiness, 1.);
+        search.settings_key(0, 0x27);
+        assert_eq!(
+            search.take_appearance_change().unwrap().springiness,
+            1.,
+            "clamps"
+        );
+        // On the switch row Left/Right do nothing; Enter flips it.
+        for _ in 0..10 {
+            search.settings_key(0, 0x26);
+        }
+        search.settings_key(0, 0x27);
+        assert_eq!(search.take_appearance_change(), None);
+        search.settings_key(0, 0x20);
+        assert!(search.take_recording_change().is_some());
+        // Press-drag-release on the Frost track: one change, at release.
+        search.states[0].growth.advance(1.);
+        let view = search.states[0].view(800., 600., 1., &[], false).unwrap();
+        let settings = view.settings.unwrap();
+        let frost = &settings.sliders[0];
+        assert_eq!(frost.slider, Slider::Frost);
+        let t = frost.track;
+        let y = (frost.row[1] + frost.row[3]) / 2.;
+        search.settings_event(0, Kind::Down, t[0], y, &settings);
+        assert_eq!(search.settings_focus[0], 1);
+        assert_eq!(search.appearance.frost, 0.2, "set from the pointer");
+        search.settings_event(0, Kind::Move, (t[0] + t[2]) / 2., y, &settings);
+        assert!((search.appearance.frost - 0.6).abs() < 1e-5);
+        assert_eq!(
+            search.take_appearance_change(),
+            None,
+            "nothing while dragging"
+        );
+        // Outside the panel (far right, far below) the drag keeps tracking.
+        search.settings_event(0, Kind::Move, t[2] + 500., y + 400., &settings);
+        assert_eq!(search.appearance.frost, 1.);
+        search.settings_event(0, Kind::Up, t[2] + 500., y + 400., &settings);
+        let a = search.take_appearance_change().unwrap();
+        assert_eq!(a.frost, 1.);
+        assert_eq!(
+            search.take_appearance_change(),
+            None,
+            "one change per release"
+        );
+        assert!(search.slider_drag[0].is_none());
+        assert_eq!(
+            search.take_recording_change(),
+            None,
+            "the drag never flips the switch"
+        );
+        // Hover highlights the row under the pointer.
+        let speed = &settings.sliders[2];
+        search.settings_event(
+            0,
+            Kind::Hover,
+            speed.row[0] + 4.,
+            (speed.row[1] + speed.row[3]) / 2.,
+            &settings,
+        );
+        assert_eq!(search.settings_focus[0], 3);
+        // Backspace and Esc as before.
+        search.settings_key(0, 0x08);
+        assert!(!search.states[0].settings && search.states[0].open);
+        search.action(0, Action::Command(5), &[]);
+        search.settings_key(0, 0x1b);
+        assert!(!search.states[0].open);
     }
 }

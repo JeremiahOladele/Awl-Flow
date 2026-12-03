@@ -547,6 +547,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         log,
         "recording_hidden={hide_recordings} frost_snapshot={frost_snapshot}"
     );
+    // Owner appearance (CONFIG_SLIDERS.md): saved values over the defaults.
+    let appearance = app_search.appearance_default(config.theme.wallpaper_blur.tint_opacity);
+    apply_appearance(&mut renderer, &appearance, &config);
     awl_platform::edge_reveal::set_search_regions(if config.home_dock {
         overlays
             .iter()
@@ -2311,6 +2314,21 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let _ = writeln!(log, "quit_command failed error={error}");
                 }
             }
+            if let Some(a) = app_search.take_appearance_change() {
+                // Live: border and sections redraw with the new frost,
+                // elements with the new contrast; motion uses the new speed
+                // and springiness from now on.
+                apply_appearance(&mut renderer, &a, &config);
+                for changed in theme_paint_changed.iter_mut() {
+                    *changed = true;
+                }
+                renderer.invalidate_dock();
+                let _ = writeln!(
+                    log,
+                    "appearance frost={:.2} contrast={:.1} speed={:.1} springiness={:.2}",
+                    a.frost, a.contrast, a.speed, a.springiness
+                );
+            }
             if let Some(hide) = app_search.take_recording_change() {
                 // Order matters: Awl must never be in a snapshot. Hiding
                 // excludes Awl before snapshots restart; showing stops
@@ -3145,13 +3163,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         renderer.purge_caches();
                         let mut cpu_renderer = Renderer::new_cpu()?;
                         cpu_renderer.frame_underlay = config.theme.frame_underlay;
-                        cpu_renderer.border_opacity = if config.home_dock {
-                            config.theme.wallpaper_blur.tint_opacity
-                        } else {
-                            1.
-                        };
-                        cpu_renderer.section_tint =
-                            config.theme.wallpaper_blur.section_tint_opacity;
+                        // Keep the owner's live appearance (CONFIG_SLIDERS.md).
+                        cpu_renderer.border_opacity = renderer.border_opacity;
+                        cpu_renderer.section_tint = renderer.section_tint;
+                        cpu_renderer.contrast = renderer.contrast;
                         cpu_renderer.reveal = opening.value;
                         cpu_renderer.logo = renderer.logo.clone();
                         cpu_renderer.theme = renderer.theme;
@@ -3267,13 +3282,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         match Renderer::new() {
                             Ok(mut gpu_renderer) if gpu_renderer.gpu_active() => {
                                 gpu_renderer.frame_underlay = config.theme.frame_underlay;
-                                gpu_renderer.border_opacity = if config.home_dock {
-                                    config.theme.wallpaper_blur.tint_opacity
-                                } else {
-                                    1.
-                                };
-                                gpu_renderer.section_tint =
-                                    config.theme.wallpaper_blur.section_tint_opacity;
+                                // Keep the owner's live appearance (CONFIG_SLIDERS.md).
+                                gpu_renderer.border_opacity = renderer.border_opacity;
+                                gpu_renderer.section_tint = renderer.section_tint;
+                                gpu_renderer.contrast = renderer.contrast;
                                 gpu_renderer.logo = renderer.logo.clone();
                                 gpu_renderer.theme = renderer.theme;
                                 gpu_renderer.reveal = opening.value;
@@ -3792,4 +3804,22 @@ fn perf_power(s: &awl_core::system_status::Snapshot) -> awl_core::performance::P
         (Battery::Discharging, Some(c)) => Power::OnBattery(c),
         (Battery::PluggedIn | Battery::Idle, Some(c)) => Power::PluggedIn(c),
     }
+}
+
+/// Apply the owner's appearance (CONFIG_SLIDERS.md) to the renderer and the
+/// shared motion settings. The defaults reproduce the config file exactly.
+fn apply_appearance(
+    renderer: &mut Renderer,
+    a: &awl_core::appearance::Appearance,
+    config: &awl_config::Config,
+) {
+    let blur = &config.theme.wallpaper_blur;
+    if config.home_dock {
+        renderer.border_opacity = a.frost;
+    }
+    renderer.section_tint =
+        awl_core::appearance::section_tint(a.frost, blur.tint_opacity, blur.section_tint_opacity);
+    renderer.contrast = a.contrast;
+    awl_core::ui_motion::set_speed(a.speed);
+    awl_core::ui_motion::set_springiness(a.springiness);
 }

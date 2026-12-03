@@ -789,7 +789,8 @@ pub struct View {
     /// The Config view (SEARCH_CONFIG.md) replaces rows while set.
     pub settings: Option<SettingsView>,
 }
-/// The Config view: a title and one switch row (pixels).
+/// The Config view: a title, the recording switch row and the appearance
+/// slider rows (pixels; CONFIG_SLIDERS.md).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingsView {
     pub title: [f32; 4],
@@ -797,7 +798,22 @@ pub struct SettingsView {
     pub switch: [f32; 4],
     /// Hide Awl from recordings.
     pub on: bool,
+    pub sliders: Vec<SliderRow>,
+    /// Highlighted row: 0 = the switch, 1.. = `sliders[n - 1]`.
+    pub focus: usize,
 }
+#[derive(Clone, Debug, PartialEq)]
+pub struct SliderRow {
+    pub slider: crate::appearance::Slider,
+    pub row: [f32; 4],
+    pub track: [f32; 4],
+    pub value: [f32; 4],
+    /// Filled in by the app: position on the track and the value text.
+    pub fraction: f32,
+    pub text: String,
+}
+/// Rows in the Config view: the switch and the four sliders.
+pub const SETTINGS_ROWS: usize = 1 + crate::appearance::SLIDERS.len();
 impl View {
     pub fn hidden_button(&self) -> [f32; 4] {
         let y = (self.input[1] + self.input[3]) / 2.;
@@ -961,7 +977,7 @@ impl State {
         let height = if self.picker {
             picker_height(w, h)
         } else if self.settings {
-            (100. + 2. * ROW_PITCH).min(max_height)
+            (100. + (1 + SETTINGS_ROWS) as f32 * ROW_PITCH).min(max_height)
         } else if self.query.trim().is_empty() || loading {
             max_height
         } else {
@@ -1034,21 +1050,45 @@ impl State {
             wide: self.wide.value,
             picker: None,
             settings: self.settings.then(|| {
-                let row = rect([
-                    left + 12.,
-                    input[1] - 12. - ROW_HEIGHT,
-                    left + width - 12.,
-                    input[1] - 12.,
-                ]);
-                let middle = input[1] - 12. - ROW_HEIGHT / 2.;
+                // Row k (0 = switch, 1.. = sliders) from the top; the last
+                // one sits just above the input.
+                let bottom = |k: usize| input[1] - 12. - (SETTINGS_ROWS - 1 - k) as f32 * ROW_PITCH;
+                let row_at = |k: usize| {
+                    [
+                        left + 12.,
+                        bottom(k) - ROW_HEIGHT,
+                        left + width - 12.,
+                        bottom(k),
+                    ]
+                };
+                let first = row_at(0);
+                let middle = (first[1] + first[3]) / 2.;
+                let sliders = crate::appearance::SLIDERS
+                    .iter()
+                    .enumerate()
+                    .map(|(n, &slider)| {
+                        let r = row_at(n + 1);
+                        let mid = (r[1] + r[3]) / 2.;
+                        let track_right = r[2] - 76.;
+                        SliderRow {
+                            slider,
+                            row: rect(r),
+                            track: rect([left + width * 0.5, mid - 3., track_right, mid + 3.]),
+                            value: rect([track_right + 10., mid - 11., r[2] - 12., mid + 11.]),
+                            fraction: 0.,
+                            text: String::new(),
+                        }
+                    })
+                    .collect();
                 SettingsView {
+                    // The switch row shifted up one row, as before.
                     title: rect([
                         left + 24.,
-                        input[1] - 12. - ROW_PITCH - ROW_HEIGHT,
+                        first[1] - ROW_PITCH,
                         left + width - 24.,
-                        input[1] - 12. - ROW_PITCH,
+                        first[3] - ROW_PITCH,
                     ]),
-                    row,
+                    row: rect(first),
                     switch: rect([
                         left + width - 28. - 44.,
                         middle - 12.,
@@ -1056,6 +1096,8 @@ impl State {
                         middle + 12.,
                     ]),
                     on: false,
+                    sliders,
+                    focus: 0,
                 }
             }),
         })
@@ -1801,5 +1843,46 @@ mod open_depth_tests {
             limit
         );
         assert!(field.clone().with_section_depths(&[limit]).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod config_rows_tests {
+    use super::*;
+    fn inside(a: [f32; 4], b: [f32; 4]) -> bool {
+        a[0] >= b[0] - 0.01 && a[1] >= b[1] - 0.01 && a[2] <= b[2] + 0.01 && a[3] <= b[3] + 0.01
+    }
+    fn overlap(a: [f32; 4], b: [f32; 4]) -> bool {
+        a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+    }
+    /// CONFIG_SLIDERS.md gate C5.
+    #[test]
+    fn config_view_six_rows_fit_without_overlap() {
+        for scale in [1f32, 1.25, 1.5, 2.] {
+            let mut state = State::default();
+            state.show();
+            state.growth.advance(1.);
+            state.text(">config");
+            state.set_settings(true);
+            let view = state.view(800., 600., scale, &[], false).unwrap();
+            let s = view.settings.clone().unwrap();
+            assert_eq!(s.sliders.len(), SETTINGS_ROWS - 1);
+            let [_, max_height] = dimensions(800., 600.);
+            assert!(view.bounds[3] - view.bounds[1] <= max_height * scale + 0.5);
+            let mut rows = vec![s.title, s.row];
+            rows.extend(s.sliders.iter().map(|r| r.row));
+            for (i, r) in rows.iter().enumerate() {
+                assert!(inside(*r, view.bounds), "scale {scale} row {i}");
+                assert!(r[3] <= view.input[1], "above the input");
+                for other in &rows[i + 1..] {
+                    assert!(!overlap(*r, *other), "scale {scale} rows overlap");
+                }
+            }
+            assert!(inside(s.switch, s.row));
+            for r in &s.sliders {
+                assert!(inside(r.track, r.row) && inside(r.value, r.row));
+                assert!(r.track[2] <= r.value[0], "value text right of the track");
+            }
+        }
     }
 }

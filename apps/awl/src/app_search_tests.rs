@@ -443,21 +443,38 @@ fn app_search_native_growth_idle_preview() {
     config.growth.advance(1.);
     config.text(">config");
     config.set_settings(true);
-    for (name, view) in [
+    // CONFIG_SLIDERS.md C7: the six rows with values (defaults, one row
+    // highlighted), and the same view at frost 20% / 100% and contrast 2.0x.
+    let with_values = |on: bool, focus: usize| {
+        let mut v = config.view(800., 600., 1., &[], false).unwrap();
+        let s = v.settings.as_mut().unwrap();
+        s.on = on;
+        s.focus = focus;
+        let defaults = awl_core::appearance::Appearance::defaults(0.6);
+        for r in &mut s.sliders {
+            let value = defaults.get(r.slider);
+            r.fraction = r.slider.fraction(value);
+            r.text = r.slider.text(value);
+        }
+        v
+    };
+    let (opacity, tint) = (renderer.border_opacity, renderer.section_tint);
+    for (name, view, frost, contrast) in [
         (
             "placeholder",
             empty.view(800., 600., 1., &[], false).unwrap(),
+            None,
+            1.,
         ),
-        ("config-on", {
-            let mut v = config.view(800., 600., 1., &[], false).unwrap();
-            v.settings.as_mut().unwrap().on = true;
-            v
-        }),
-        (
-            "config-off",
-            config.view(800., 600., 1., &[], false).unwrap(),
-        ),
+        ("config-on", with_values(true, 2), None, 1.),
+        ("config-off", with_values(false, 0), None, 1.),
+        ("config-frost-20", with_values(true, 1), Some(0.2), 1.),
+        ("config-frost-100", with_values(true, 1), Some(1.), 1.),
+        ("config-contrast-2", with_values(true, 2), None, 2.),
     ] {
+        renderer.border_opacity = frost.unwrap_or(opacity);
+        renderer.section_tint = frost.map_or(tint, |f| (f + 0.2).min(1.));
+        renderer.contrast = contrast;
         renderer.app_search = Some(view);
         renderer.invalidate_dock();
         renderer
@@ -473,6 +490,9 @@ fn app_search_native_growth_idle_preview() {
             )
             .unwrap();
     }
+    renderer.border_opacity = opacity;
+    renderer.section_tint = tint;
+    renderer.contrast = 1.;
     // Wallpaper picker (WALLPAPER_PICKER.md): widened section, synthetic
     // gradient thumbnails only.
     use awl_core::wallpaper_picker::{AddSheet, Picker, THUMB_H, THUMB_W};

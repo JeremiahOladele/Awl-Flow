@@ -2,10 +2,44 @@
 //! choices are stored; a missing value means the config file's default.
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Settings {
     /// Hide Awl's overlays from screenshots and recordings.
     pub hide_from_recordings: Option<bool>,
+    /// Appearance sliders (CONFIG_SLIDERS.md); None = the default.
+    pub frost: Option<f32>,
+    pub contrast: Option<f32>,
+    pub speed: Option<f32>,
+    pub springiness: Option<f32>,
+}
+use awl_core::appearance::Slider;
+/// The JSON key for each appearance slider.
+fn key(slider: Slider) -> &'static str {
+    match slider {
+        Slider::Frost => "frost",
+        Slider::Contrast => "element_contrast",
+        Slider::Speed => "animation_speed",
+        Slider::Springiness => "springiness",
+    }
+}
+impl Settings {
+    pub fn slider(&self, slider: Slider) -> Option<f32> {
+        match slider {
+            Slider::Frost => self.frost,
+            Slider::Contrast => self.contrast,
+            Slider::Speed => self.speed,
+            Slider::Springiness => self.springiness,
+        }
+    }
+    pub fn set_slider(&mut self, slider: Slider, value: f32) {
+        let slot = match slider {
+            Slider::Frost => &mut self.frost,
+            Slider::Contrast => &mut self.contrast,
+            Slider::Speed => &mut self.speed,
+            Slider::Springiness => &mut self.springiness,
+        };
+        *slot = Some(value);
+    }
 }
 const LIMIT: u64 = 64 * 1024;
 impl Settings {
@@ -38,9 +72,21 @@ impl Settings {
                     .ok_or_else(|| std::io::Error::other("invalid settings"))?,
             ),
         };
-        Ok(Self {
+        let mut settings = Self {
             hide_from_recordings,
-        })
+            ..Self::default()
+        };
+        for slider in awl_core::appearance::SLIDERS {
+            if let Some(v) = object.get(key(slider)) {
+                let value = v
+                    .as_f64()
+                    .map(|v| v as f32)
+                    .filter(|v| slider.valid(*v))
+                    .ok_or_else(|| std::io::Error::other("invalid settings"))?;
+                settings.set_slider(slider, slider.clamp(value));
+            }
+        }
+        Ok(settings)
     }
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if let Some(parent) = path.parent() {
@@ -49,6 +95,13 @@ impl Settings {
         let mut json = serde_json::Map::new();
         if let Some(v) = self.hide_from_recordings {
             json.insert("hide_from_recordings".into(), v.into());
+        }
+        for slider in awl_core::appearance::SLIDERS {
+            if let Some(v) = self.slider(slider) {
+                // Rounded to the slider's step so the file stays readable.
+                let v = (f64::from(v) * 100.).round() / 100.;
+                json.insert(key(slider).into(), v.into());
+            }
         }
         let bytes = serde_json::to_vec_pretty(&serde_json::Value::Object(json))?;
         let temp = path.with_extension("json.tmp");
@@ -69,6 +122,7 @@ mod tests {
         for value in [Some(true), Some(false), None] {
             let s = Settings {
                 hide_from_recordings: value,
+                ..Default::default()
             };
             s.save(&path).unwrap();
             assert_eq!(Settings::load(&path).unwrap(), s);
@@ -82,6 +136,44 @@ mod tests {
             std::fs::write(&path, &bytes).unwrap();
             assert!(Settings::load(&path).is_err());
             assert_eq!(std::fs::read(&path).unwrap(), bytes, "left untouched");
+        }
+    }
+}
+
+#[cfg(test)]
+mod appearance_tests {
+    use super::*;
+    /// CONFIG_SLIDERS.md gate C4.
+    #[test]
+    fn appearance_values_round_trip_and_bad_values_are_errors() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/settings-fixture-appearance");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        let mut s = Settings::default();
+        s.hide_from_recordings = Some(false);
+        s.frost = Some(0.35);
+        s.contrast = Some(1.7);
+        s.speed = Some(0.5);
+        s.springiness = Some(0.);
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).unwrap(), s);
+        // Missing values stay unset (the defaults apply).
+        std::fs::write(&path, br#"{"hide_from_recordings":true}"#).unwrap();
+        let only = Settings::load(&path).unwrap();
+        assert_eq!(
+            (only.frost, only.contrast, only.speed, only.springiness),
+            (None, None, None, None)
+        );
+        for bad in [
+            br#"{"frost":5}"#.to_vec(),
+            br#"{"element_contrast":0.1}"#.to_vec(),
+            br#"{"animation_speed":"fast"}"#.to_vec(),
+            br#"{"springiness":-1}"#.to_vec(),
+        ] {
+            std::fs::write(&path, &bad).unwrap();
+            assert!(Settings::load(&path).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), bad, "left untouched");
         }
     }
 }

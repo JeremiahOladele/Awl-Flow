@@ -4,13 +4,75 @@ pub const HOVER_LEAD_SECONDS: f64 = 0.08;
 pub const HOVER_TRAIL_SECONDS: f64 = 0.18;
 pub const HOVER_STRETCH_GAIN: f32 = 1.6;
 pub const HOVER_STRETCH_CAP_DIP: f32 = 48.;
-/// Spring curve (SPRING_MOTION.md): 0 at 0, exactly 1 at 1, one overshoot
-/// of about 9% near t = 0.34 and a tiny dip before settling.
-pub fn spring_curve(t: f32) -> f32 {
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Owner settings (CONFIG_SLIDERS.md): animation speed multiplier and
+/// springiness (0 = no overshoot, 1 = the full spring). Stored as f32 bits;
+/// the defaults (1.0, 1.0) give exactly the motion of 0.2.0.
+static SPEED: AtomicU32 = AtomicU32::new(0x3F80_0000);
+static SPRINGINESS: AtomicU32 = AtomicU32::new(0x3F80_0000);
+pub fn set_speed(speed: f32) {
+    SPEED.store(speed.clamp(0.25, 4.).to_bits(), Ordering::Relaxed);
+}
+pub fn speed() -> f32 {
+    f32::from_bits(SPEED.load(Ordering::Relaxed))
+}
+pub fn set_springiness(k: f32) {
+    SPRINGINESS.store(k.clamp(0., 1.).to_bits(), Ordering::Relaxed);
+}
+pub fn springiness() -> f32 {
+    f32::from_bits(SPRINGINESS.load(Ordering::Relaxed))
+}
+/// `dt` as the motion sees it at animation speed `speed` (2.0 = twice as fast).
+pub fn scaled_dt(dt: f64, speed: f32) -> f64 {
+    dt.max(0.) * f64::from(speed)
+}
+fn ease_out(t: f32) -> f32 {
+    1. - (1. - t).powi(3)
+}
+fn full_spring(t: f32) -> f32 {
     const DAMPING: f32 = 5.;
     const FREQUENCY: f32 = 7.;
-    let t = t.clamp(0., 1.);
     1. - (1. - t) * (-DAMPING * t).exp() * (FREQUENCY * t).cos()
+}
+/// Spring curve at springiness `k`: a blend of the plain ease-out (k = 0, no
+/// overshoot) and the full spring (k = 1: one overshoot of about 9% near
+/// t = 0.34, a tiny dip, exact settle). Never past the full spring's peak.
+pub fn spring_curve_with(t: f32, k: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    let k = k.clamp(0., 1.);
+    (1. - k) * ease_out(t) + k * full_spring(t)
+}
+/// Spring curve at the owner's springiness (SPRING_MOTION.md).
+pub fn spring_curve(t: f32) -> f32 {
+    spring_curve_with(t, springiness())
+}
+/// Error function (Abramowitz–Stegun 7.1.26, error < 1.5e-7).
+fn erf(x: f32) -> f32 {
+    let sign = x.signum();
+    let x = x.abs();
+    let t = 1. / (1. + 0.327_591_1 * x);
+    let poly = t
+        * (0.254_829_6
+            + t * (-0.284_496_74 + t * (1.421_413_8 + t * (-1.453_152_1 + t * 1.061_405_4))));
+    sign * (1. - poly * (-x * x).exp())
+}
+/// Spread of the bell, as a fraction of the duration.
+pub const BELL_SIGMA: f32 = 0.17;
+/// Bell-curve speed (CONFIG_SLIDERS.md): the speed over time is a Gaussian
+/// centred at the middle, so it starts slowly, is fastest halfway and eases
+/// in gently. Exactly 0 at 0 and 1 at 1; never overshoots.
+pub fn bell_curve(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    let scale = 1. / (BELL_SIGMA * std::f32::consts::SQRT_2);
+    let edge = erf(0.5 * scale);
+    ((erf((t - 0.5) * scale) + edge) / (2. * edge)).clamp(0., 1.)
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Curve {
+    EaseOut,
+    Spring,
+    Bell,
 }
 #[derive(Clone, Copy, Debug)]
 pub struct Ease {
@@ -19,7 +81,7 @@ pub struct Ease {
     target: f32,
     elapsed: f64,
     duration: f64,
-    spring: bool,
+    curve: Curve,
 }
 impl Ease {
     pub fn new(value: f32, duration: f64) -> Self {
@@ -29,14 +91,21 @@ impl Ease {
             target: value,
             elapsed: duration,
             duration,
-            spring: false,
+            curve: Curve::EaseOut,
         }
     }
     /// Opening, resizing and expanding motion: overshoots and settles in the
     /// same duration. Never goes below 0 when both ends are at or above 0.
     pub fn spring(value: f32, duration: f64) -> Self {
         Self {
-            spring: true,
+            curve: Curve::Spring,
+            ..Self::new(value, duration)
+        }
+    }
+    /// Bell-curve speed: slow start, fast middle, gentle landing.
+    pub fn bell(value: f32, duration: f64) -> Self {
+        Self {
+            curve: Curve::Bell,
             ..Self::new(value, duration)
         }
     }
@@ -51,19 +120,19 @@ impl Ease {
         if !self.active() {
             return false;
         }
-        self.elapsed = (self.elapsed + dt.max(0.)).min(self.duration);
+        self.elapsed = (self.elapsed + scaled_dt(dt, speed())).min(self.duration);
         let t = (self.elapsed / self.duration) as f32;
-        let eased = if self.spring {
-            spring_curve(t)
-        } else {
-            1. - (1. - t).powi(3)
+        let eased = match self.curve {
+            Curve::Spring => spring_curve(t),
+            Curve::Bell => bell_curve(t),
+            Curve::EaseOut => ease_out(t),
         };
         self.value = if self.elapsed >= self.duration {
             self.target
         } else {
             self.from + (self.target - self.from) * eased
         };
-        if self.spring && self.from >= 0. && self.target >= 0. {
+        if self.curve == Curve::Spring && self.from >= 0. && self.target >= 0. {
             self.value = self.value.max(0.);
         }
         self.active()
@@ -71,7 +140,7 @@ impl Ease {
     /// A spring stays active until its duration ends, even when it passes
     /// through the target on the way to its overshoot.
     pub fn active(&self) -> bool {
-        self.value != self.target || (self.spring && self.elapsed < self.duration)
+        self.value != self.target || (self.curve == Curve::Spring && self.elapsed < self.duration)
     }
 }
 #[derive(Default)]
@@ -435,5 +504,76 @@ mod tests {
         let (e, active) = m.update(s.layout(39., 900., 1., 5).unwrap(), 0.2);
         assert!(!active && e.items.is_empty());
         assert_eq!(e.selection, 0.);
+    }
+}
+
+#[cfg(test)]
+mod curve_tests {
+    use super::*;
+    /// CONFIG_SLIDERS.md gate C1 (pure; never touches the global settings).
+    #[test]
+    fn bell_curve_is_symmetric_monotonic_and_exact_at_the_ends() {
+        assert_eq!(bell_curve(0.), 0.);
+        assert_eq!(bell_curve(1.), 1.);
+        assert!((bell_curve(0.5) - 0.5).abs() < 1e-4);
+        let mut last = 0.;
+        let mut fastest = (0., 0.);
+        for i in 1..=1000 {
+            let t = i as f32 / 1000.;
+            let v = bell_curve(t);
+            assert!(v >= last && v <= 1.);
+            assert!(
+                (v + bell_curve(1. - t) - 1.).abs() < 1e-4,
+                "symmetric at {t}"
+            );
+            if v - last > fastest.1 {
+                fastest = (t, v - last);
+            }
+            last = v;
+        }
+        assert!(
+            (1. / 3. ..=2. / 3.).contains(&fastest.0),
+            "speed peaks mid-way: {}",
+            fastest.0
+        );
+        // Slow start: the first 10% of time covers well under 10% of the way.
+        assert!(bell_curve(0.1) < 0.02);
+        let mut e = Ease::bell(0., 1.6);
+        e.target(1.);
+        let mut t = 0.;
+        while e.advance(1. / 60.) {
+            t += 1. / 60.;
+            assert!(e.value <= 1.);
+        }
+        assert!((t - 1.6f64).abs() < 2. / 60.);
+        assert_eq!(e.value, 1.);
+        assert!(!e.active());
+    }
+    /// Gate C3 (motion parts): springiness blend and speed scaling.
+    #[test]
+    fn springiness_blends_and_speed_scales() {
+        for i in 0..=100 {
+            let t = i as f32 / 100.;
+            assert_eq!(spring_curve_with(t, 1.), full_spring(t));
+            assert!((spring_curve_with(t, 0.) - ease_out(t)).abs() < 1e-6);
+            assert!(spring_curve_with(t, 0.) <= 1.);
+        }
+        for step in 0..=20 {
+            let k = step as f32 * 0.05;
+            let peak = (0..=1000)
+                .map(|i| spring_curve_with(i as f32 / 1000., k))
+                .fold(0f32, f32::max);
+            assert!(
+                f64::from(peak) <= 1. + crate::OVERSHOOT_ROOM,
+                "k {k} peak {peak}"
+            );
+            assert_eq!(spring_curve_with(1., k), 1.);
+        }
+        assert_eq!(scaled_dt(0.016, 2.), 0.032);
+        assert_eq!(scaled_dt(0.016, 0.5), 0.008);
+        assert_eq!(scaled_dt(-1., 2.), 0.);
+        // The defaults are 0.2.0's motion.
+        assert_eq!(speed(), 1.);
+        assert_eq!(springiness(), 1.);
     }
 }

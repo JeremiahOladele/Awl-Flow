@@ -1,29 +1,29 @@
-# Current checkpoint: v0.2.0 (animated Performance values) and project clean-up — 2026-12-03
+# Current checkpoint: v0.3.0 — Config sliders and bell-curve Performance animation — 2026-12-03
 
-Branch `main`. Last completed step: release 0.2.0, the clean-up and the versioning set-up (docs/VERSIONING.md). All gates pass (PERFORMANCE_PANEL.md "0.2.0 result"). Committed. Next step: owner check. No further slice is authorized.
+Branch `main`. Last completed step: release 0.3.0. All gates pass (CONFIG_SLIDERS.md "Result"). Committed. Next step: owner check. No further slice is authorized.
 
-Releases now come from `releases/` (git-ignored); `target/` is disposable. Update the identity copy (quit Awl, then in PowerShell):
+Update the identity copy (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-0.2.0.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-0.3.0.exe
 ```
 
 Open owner-run checks:
-1. Open the Performance panel: the bars slide out, the gauges sweep up and the battery fills like a water tank (a small wave), then everything settles on the real values.
-2. Leave it open: new readings glide rather than jump.
-3. The log's first line says "Awl-Rust-Dev v0.2.0".
-4. Done: the regenerable evidence readbacks (1.97 GB) were deleted at the owner's request; the tracked evidence (about 3.1 GB) stays.
+1. `>config`: six rows. Up and Down move the highlight; Left and Right change a slider; drag a slider with the pointer.
+2. Frost: lower is more see-through, 100% is solid. Element contrast: pills, cards and the sidebar stand out more. Animation speed: everything moves faster or slower. Springiness: 0% means no bounce.
+3. Restart Awl: the values are kept (in %LOCALAPPDATA%\Awl-Rust-Dev\settings.json).
+4. The Performance panel: the values rise slowly, speeding up then easing in (about 1.6 s at 1.0× speed).
 
-Release: releases/Awl-Rust-Dev-0.2.0.exe, SHA-256 61799880FE050FEB3BD87BE182C9E576C21F9EE87A9866B9776F9135D60C8A74.
+Release: releases/Awl-Rust-Dev-0.3.0.exe, SHA-256 C3C892E580835723F695AE8D0CE5A8EBE13947238AF179731910ECA5E07DD286.
 
 Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/awl-0.2.0-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/awl-0.3.0-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/awl-0.2.0-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/awl-0.3.0-owner.log'
 ```
 
 Earlier checkpoints follow.

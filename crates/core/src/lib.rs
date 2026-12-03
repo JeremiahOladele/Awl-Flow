@@ -1,5 +1,6 @@
 //! One monitor-local distance field; bounded contours feed both D2D and Win32 regions.
 pub mod app_categories;
+pub mod appearance;
 pub mod auto_hide;
 pub mod drag;
 pub mod hold;

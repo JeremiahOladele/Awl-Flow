@@ -131,6 +131,8 @@ pub struct Renderer {
     pub border_opacity: f32,
     /// Frosted sections: share of their own colour over the frost (1 = opaque).
     pub section_tint: f32,
+    /// Element contrast multiplier (CONFIG_SLIDERS.md); 1 = unchanged.
+    pub contrast: f32,
     pub dock_icons: Vec<DockIcon>,
     pub background_icons: Vec<DockIcon>,
     pub scene_rebuilds: u64,
@@ -372,6 +374,7 @@ impl Renderer {
                 frame_underlay: false,
                 border_opacity: 1.,
                 section_tint: 1.,
+                contrast: 1.,
                 home_dock: None,
                 reveal: 1.,
                 detail_close: false,

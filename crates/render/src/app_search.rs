@@ -368,6 +368,9 @@ impl Renderer {
                     .d2d
                     .CreateSolidColorBrush(&self.ui_color(0.94, 0.06), None)?;
                 self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
+                if settings.focus == 0 {
+                    self.glass(row, 9. * s, 1., s)?;
+                }
                 let label = [
                     row[0] + 16. * s,
                     row[1],
@@ -424,6 +427,85 @@ impl Renderer {
                 } else {
                     self.d2d.DrawRoundedRectangle(&pill, &muted, 1.5 * s, None);
                     self.d2d.FillEllipse(&knob, &muted);
+                }
+                // Appearance sliders (CONFIG_SLIDERS.md).
+                let rail = self
+                    .d2d
+                    .CreateSolidColorBrush(&self.ui_color(0.94, 0.18), None)?;
+                for (n, r) in settings.sliders.iter().enumerate() {
+                    let row = r.row;
+                    self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
+                    if settings.focus == n + 1 {
+                        self.glass(row, 9. * s, 1., s)?;
+                    }
+                    let label = [row[0] + 16. * s, row[1], r.track[0] - 12. * s, row[3]];
+                    text(
+                        r.slider.label(),
+                        [label[0], row[1] + 2. * s, label[2], row[1] + 25. * s],
+                        15.,
+                        &white,
+                    )?;
+                    let available = ((label[2] - label[0]) / s).max(1.);
+                    let description =
+                        self.fit_search_label(r.slider.description(), available, 12.)?;
+                    text(
+                        &description,
+                        [label[0], row[1] + 24. * s, label[2], row[3] - 2. * s],
+                        12.,
+                        &muted,
+                    )?;
+                    let t = r.track;
+                    let bar = |right: f32| D2D1_ROUNDED_RECT {
+                        rect: D2D_RECT_F {
+                            left: t[0],
+                            top: t[1],
+                            right,
+                            bottom: t[3],
+                        },
+                        radiusX: (t[3] - t[1]) / 2.,
+                        radiusY: (t[3] - t[1]) / 2.,
+                    };
+                    self.d2d.FillRoundedRectangle(&bar(t[2]), &rail);
+                    let x = t[0] + (t[2] - t[0]) * r.fraction.clamp(0., 1.);
+                    self.d2d
+                        .FillRoundedRectangle(&bar(x.max(t[0] + 1.)), &white);
+                    self.d2d.FillEllipse(
+                        &D2D1_ELLIPSE {
+                            point: Vector2 {
+                                X: x,
+                                Y: (t[1] + t[3]) / 2.,
+                            },
+                            radiusX: 8. * s,
+                            radiusY: 8. * s,
+                        },
+                        &white,
+                    );
+                    let f = self.text_factory.CreateTextFormat(
+                        w!("Segoe UI"),
+                        None,
+                        DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                        DWRITE_FONT_STYLE_NORMAL,
+                        DWRITE_FONT_STRETCH_NORMAL,
+                        13. * s,
+                        w!("en-US"),
+                    )?;
+                    f.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
+                    f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+                    let value: Vec<u16> = r.text.encode_utf16().collect();
+                    let v = r.value;
+                    self.d2d.DrawText(
+                        &value,
+                        &f,
+                        &D2D_RECT_F {
+                            left: v[0],
+                            top: v[1],
+                            right: v[2],
+                            bottom: v[3],
+                        },
+                        &white,
+                        D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                        DWRITE_MEASURING_MODE_NATURAL,
+                    );
                 }
             }
             if view.rows.is_empty() && view.settings.is_none() {

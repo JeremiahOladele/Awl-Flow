@@ -35,8 +35,24 @@ impl Renderer {
         Ok(())
     }
 
+    /// Element contrast (CONFIG_SLIDERS.md): element shades below the text
+    /// level move further from the border colour. Exactly unchanged at 1.0.
+    fn contrasted(&self, value: f32) -> f32 {
+        if self.contrast == 1. || value >= 0.8 {
+            value
+        } else {
+            (value * self.contrast).clamp(0., 0.79)
+        }
+    }
     pub(super) fn ui_color(&self, value: f32, alpha: f32) -> D2D1_COLOR_F {
-        let c = self.effective_theme().shade(value);
+        let c = self.effective_theme().shade(self.contrasted(value));
+        // Translucent element fills (cards, pills, highlights) scale with the
+        // contrast; text (alpha >= 0.35) does not.
+        let alpha = if self.contrast != 1. && alpha < 0.35 {
+            (alpha * self.contrast).min(1.)
+        } else {
+            alpha
+        };
         D2D1_COLOR_F {
             r: c[0],
             g: c[1],
@@ -49,6 +65,7 @@ impl Renderer {
     /// parent's frost); without frost it is the plain opaque shade.
     pub(super) fn frost_color(&self, value: f32, depth: u32, under: f32) -> D2D1_COLOR_F {
         use awl_core::wallpaper_blur::{nested_tint, section_fill};
+        let value = self.contrasted(value);
         if self.section_tint >= 1. || self.current_wallpaper().is_none() {
             return self.ui_color(value, 1.);
         }

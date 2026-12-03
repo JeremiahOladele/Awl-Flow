@@ -9,8 +9,9 @@ pub const WIDTH_MAX: f64 = 880.;
 pub const SIDE_MARGIN: f64 = 80.;
 pub const DEPTH: f64 = 372.;
 pub const OPEN_SECONDS: f64 = 0.26;
-/// Gauges, bars and the battery ease to each reading over this (0.2.0).
-pub const FILL_SECONDS: f64 = 0.9;
+/// Gauges, bars and the battery ease to each reading over this, with a
+/// bell-curve speed (0.3.0, CONFIG_SLIDERS.md; was 0.9 s with the spring).
+pub const FILL_SECONDS: f64 = 1.6;
 /// Largest battery wave height while the fill moves (DIP).
 pub const WAVE_MAX: f32 = 6.;
 /// Indices into `Panel::fills`.
@@ -331,7 +332,7 @@ pub struct Panel {
     pub power: Power,
 }
 fn fill() -> Ease {
-    Ease::spring(0., FILL_SECONDS)
+    Ease::bell(0., FILL_SECONDS)
 }
 impl Default for Panel {
     fn default() -> Self {
@@ -966,6 +967,10 @@ mod fill_tests {
             ];
             for i in 0..5 {
                 assert!((0. ..=1.).contains(&shown[i]));
+                assert!(
+                    shown[i] <= targets[i] + 1e-6,
+                    "{i} never passes its reading"
+                );
                 if crossed[i].is_none() && shown[i] >= targets[i] - 1e-4 {
                     crossed[i] = Some(t);
                 }
@@ -990,7 +995,8 @@ mod fill_tests {
                 (shown[i] - targets[i]).abs() < 1e-6,
                 "{i} lands on its reading"
             );
-            assert!(crossed[i].is_some_and(|c| c <= 0.6), "{i} reaches it early");
+            // Bell curve (0.3.0): it arrives only at the end, never past it.
+            assert!(crossed[i].is_some(), "{i} reaches its reading");
         }
         assert_eq!(v.cpu.value.1, "70%");
     }

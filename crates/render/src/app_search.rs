@@ -361,72 +361,87 @@ impl Renderer {
             }
             self.d2d.PopAxisAlignedClip();
             if let Some(settings) = &view.settings {
-                // Config view (SEARCH_CONFIG.md): a title and one flat switch row.
+                // Config view (SEARCH_CONFIG.md): a title and two flat switch
+                // rows (the second from AWL_CAPTURE_SCREENSHOTS.md).
                 text("Config", settings.title, 15., &white)?;
-                let row = settings.row;
                 let fill = self
                     .d2d
                     .CreateSolidColorBrush(&self.ui_color(0.94, 0.06), None)?;
-                self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
-                if settings.focus == 0 {
-                    self.glass(row, 9. * s, 1., s)?;
-                }
-                let label = [
-                    row[0] + 16. * s,
-                    row[1],
-                    settings.switch[0] - 12. * s,
-                    row[3],
+                let switches = [
+                    (
+                        settings.row,
+                        settings.switch,
+                        settings.on,
+                        "Hide Awl from recordings",
+                        if settings.on {
+                            "Screenshots and recordings won't show Awl"
+                        } else {
+                            "Awl shows up in screenshots and recordings"
+                        },
+                    ),
+                    (
+                        settings.capture_row,
+                        settings.capture_switch,
+                        settings.capture_on,
+                        "Print Screen opens Awl Capture",
+                        if settings.capture_on {
+                            "Instead of the Windows Snipping Tool"
+                        } else {
+                            "Print Screen opens the Windows Snipping Tool"
+                        },
+                    ),
                 ];
-                text(
-                    "Hide Awl from recordings",
-                    [label[0], row[1] + 2. * s, label[2], row[1] + 25. * s],
-                    15.,
-                    &white,
-                )?;
-                let description = if settings.on {
-                    "Screenshots and recordings won't show Awl"
-                } else {
-                    "Awl shows up in screenshots and recordings"
-                };
-                let available = ((label[2] - label[0]) / s).max(1.);
-                let description = self.fit_search_label(description, available, 12.)?;
-                text(
-                    &description,
-                    [label[0], row[1] + 24. * s, label[2], row[3] - 2. * s],
-                    12.,
-                    &muted,
-                )?;
-                let track = settings.switch;
-                let radius = (track[3] - track[1]) / 2.;
-                let pill = D2D1_ROUNDED_RECT {
-                    rect: D2D_RECT_F {
-                        left: track[0],
-                        top: track[1],
-                        right: track[2],
-                        bottom: track[3],
-                    },
-                    radiusX: radius,
-                    radiusY: radius,
-                };
-                let knob_x = if settings.on {
-                    track[2] - radius
-                } else {
-                    track[0] + radius
-                };
-                let knob = D2D1_ELLIPSE {
-                    point: Vector2 {
-                        X: knob_x,
-                        Y: (track[1] + track[3]) / 2.,
-                    },
-                    radiusX: radius - 4. * s,
-                    radiusY: radius - 4. * s,
-                };
-                if settings.on {
-                    self.d2d.FillRoundedRectangle(&pill, &white);
-                    self.d2d.FillEllipse(&knob, &hover);
-                } else {
-                    self.d2d.DrawRoundedRectangle(&pill, &muted, 1.5 * s, None);
-                    self.d2d.FillEllipse(&knob, &muted);
+                for (k, (row, track, on, title, description)) in switches.into_iter().enumerate() {
+                    self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
+                    if settings.focus == k {
+                        self.glass(row, 9. * s, 1., s)?;
+                    }
+                    let label = [row[0] + 16. * s, row[1], track[0] - 12. * s, row[3]];
+                    text(
+                        title,
+                        [label[0], row[1] + 1. * s, label[2], row[1] + 22. * s],
+                        15.,
+                        &white,
+                    )?;
+                    let available = ((label[2] - label[0]) / s).max(1.);
+                    let description = self.fit_search_label(description, available, 12.)?;
+                    text(
+                        &description,
+                        [label[0], row[1] + 21. * s, label[2], row[3]],
+                        12.,
+                        &muted,
+                    )?;
+                    let radius = (track[3] - track[1]) / 2.;
+                    let pill = D2D1_ROUNDED_RECT {
+                        rect: D2D_RECT_F {
+                            left: track[0],
+                            top: track[1],
+                            right: track[2],
+                            bottom: track[3],
+                        },
+                        radiusX: radius,
+                        radiusY: radius,
+                    };
+                    let knob_x = if on {
+                        track[2] - radius
+                    } else {
+                        track[0] + radius
+                    };
+                    let knob = D2D1_ELLIPSE {
+                        point: Vector2 {
+                            X: knob_x,
+                            Y: (track[1] + track[3]) / 2.,
+                        },
+                        radiusX: radius - 4. * s,
+                        radiusY: radius - 4. * s,
+                    };
+                    if on {
+                        self.d2d.FillRoundedRectangle(&pill, &white);
+                        self.d2d.FillEllipse(&knob, &hover);
+                    } else {
+                        self.d2d.DrawRoundedRectangle(&pill, &muted, 1.5 * s, None);
+                        self.d2d.FillEllipse(&knob, &muted);
+                    }
                 }
                 // Appearance sliders (CONFIG_SLIDERS.md).
                 let rail = self
@@ -435,13 +450,13 @@ impl Renderer {
                 for (n, r) in settings.sliders.iter().enumerate() {
                     let row = r.row;
                     self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
-                    if settings.focus == n + 1 {
+                    if settings.focus == n + awl_core::app_search::FIRST_SLIDER_ROW {
                         self.glass(row, 9. * s, 1., s)?;
                     }
                     let label = [row[0] + 16. * s, row[1], r.track[0] - 12. * s, row[3]];
                     text(
                         r.slider.label(),
-                        [label[0], row[1] + 2. * s, label[2], row[1] + 25. * s],
+                        [label[0], row[1] + 1. * s, label[2], row[1] + 22. * s],
                         15.,
                         &white,
                     )?;
@@ -450,7 +465,7 @@ impl Renderer {
                         self.fit_search_label(r.slider.description(), available, 12.)?;
                     text(
                         &description,
-                        [label[0], row[1] + 24. * s, label[2], row[3] - 2. * s],
+                        [label[0], row[1] + 21. * s, label[2], row[3]],
                         12.,
                         &muted,
                     )?;

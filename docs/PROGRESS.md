@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-03 v0.4.0: Awl Capture step 1: Print Screen opens a frosted capture bar (Full screen, Window, Region) over a frozen, dimmed screen; the shot (with Awl's frost, even when hidden from recordings) saves as PNG to Pictures › Screenshots and opens a review page (Copy, Save as…, Compressor/Converter stubs). Config switch "Print Screen opens Awl Capture" (default on). All gates pass (346 tests; CPU 8/8, GPU unchanged). Release releases/Awl-Rust-Dev-0.4.0.exe (SHA-256 C5282A4BA9F3EE0EAD9650785D5014B2F5309F11ECAC1A33CB2502F1CB2EABD9); owner check open. Recording is a later step.
+
 2026-12-03 v0.3.0: Config gains Frost, Element contrast, Animation speed and Springiness sliders (saved, applied live; defaults identical to before); Performance values animate slower (1.6 s) with a bell-curve speed. All gates pass (333 tests; CPU 8/8, GPU unchanged). Release releases/Awl-Rust-Dev-0.3.0.exe (SHA-256 C3C892E580835723F695AE8D0CE5A8EBE13947238AF179731910ECA5E07DD286); owner check open.
 
 2026-12-03 v0.2.0: Performance panel values animate into place on open (gauges sweep, bars slide, battery fills like a water tank) and glide on new readings. Project cleaned from ~97 GB to ~5.7 GB (target removed; frozen references moved to evidence/baselines). Versioning MAJOR.MINOR.PATCH begins (0.1.0 = previous state). All gates pass (327 tests; CPU 8/8, GPU unchanged). Release releases/Awl-Rust-Dev-0.2.0.exe (SHA-256 61799880FE050FEB3BD87BE182C9E576C21F9EE87A9866B9776F9135D60C8A74); owner check open.

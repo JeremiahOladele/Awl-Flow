@@ -23,6 +23,8 @@ pub enum Event {
     Focused(usize, usize, bool),
     FocusLost(usize, usize),
     Scroll(usize, i32, i32, i16),
+    /// Print Screen opens Awl Capture (AWL_CAPTURE_SCREENSHOTS.md).
+    Capture,
 }
 static EVENTS: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 thread_local! { static ROUTER: Cell<Option<BareWin>> = const { Cell::new(None) }; }
@@ -37,6 +39,12 @@ static PREVIOUS: AtomicUsize = AtomicUsize::new(0);
 static SESSION: AtomicUsize = AtomicUsize::new(0);
 static VERIFY_PENDING: AtomicBool = AtomicBool::new(false);
 static ARMED: AtomicBool = AtomicBool::new(false);
+/// Print Screen opens Awl Capture while set (the Config switch).
+static PRINT_SCREEN: AtomicBool = AtomicBool::new(false);
+/// Turn the Print Screen takeover on or off (needs the hook to be running).
+pub fn set_print_screen(on: bool) {
+    PRINT_SCREEN.store(on, Ordering::Release);
+}
 const FOCUS_REQUEST: u32 = WM_APP + 63;
 const EDGE_DEADLINE: usize = 0x4159;
 /// Dedicated one-shot search deadline, separate from hover/status dwell.
@@ -66,6 +74,9 @@ pub fn take() -> Vec<Event> {
     let control = CONTROL.swap(0, Ordering::AcqRel);
     if control & 2 != 0 {
         events.push(Event::Shortcut);
+    }
+    if control & 4 != 0 {
+        events.push(Event::Capture);
     }
     if control & 1 != 0 {
         events.push(Event::Toggle);
@@ -322,6 +333,30 @@ fn control_wake() {
     crate::wallpaper::wake(OWNER.load(Ordering::Relaxed));
 }
 unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
+        let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+        let modified = || unsafe {
+            [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN]
+                .iter()
+                .any(|k| GetAsyncKeyState(k.0 as i32) < 0)
+        };
+        match awl_core::capture::print_screen_route(
+            event.vkCode as u16,
+            down,
+            event.flags.contains(LLKHF_INJECTED),
+            PRINT_SCREEN.load(Ordering::Acquire),
+            modified,
+        ) {
+            awl_core::capture::KeyRoute::Pass => {}
+            awl_core::capture::KeyRoute::Block => return LRESULT(1),
+            awl_core::capture::KeyRoute::Open => {
+                CONTROL.fetch_or(4, Ordering::Release);
+                control_wake();
+                return LRESULT(1);
+            }
+        }
+    }
     if code == HC_ACTION as i32 && ARMED.load(Ordering::Acquire) {
         let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
         if !event.flags.contains(LLKHF_INJECTED) {

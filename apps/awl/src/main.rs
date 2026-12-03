@@ -8,6 +8,7 @@ mod app_search_tests;
 #[cfg(test)]
 mod auto_hide_tests;
 mod background;
+mod capture;
 mod dock;
 mod drag_summary;
 #[cfg(test)]
@@ -550,6 +551,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     // Owner appearance (CONFIG_SLIDERS.md): saved values over the defaults.
     let appearance = app_search.appearance_default(config.theme.wallpaper_blur.tint_opacity);
     apply_appearance(&mut renderer, &appearance, &config);
+    // Awl Capture (AWL_CAPTURE_SCREENSHOTS.md): Print Screen opens it when on.
+    let print_screen = app_search.print_screen_default() && config.home_dock;
+    awl_platform::app_search::set_print_screen(print_screen);
+    writeln!(log, "print_screen_capture={print_screen}")?;
+    let mut capture: Option<capture::Session> = None;
     awl_platform::edge_reveal::set_search_regions(if config.home_dock {
         overlays
             .iter()
@@ -898,6 +904,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             let mut dragged_release = vec![false; overlays.len()];
             let mut home_changed = false;
             let mut search_activity = app_search.poll(&overlays, 0);
+            let mut capture_activity = false;
+            let mut capture_close = false;
+            if let Some(outcome) = awl_platform::capture::take_save_as() {
+                let _ = writeln!(log, "capture save_as={outcome:?}");
+                if let Some(session) = &mut capture {
+                    session.save_as_done(outcome);
+                    capture_activity = true;
+                }
+            }
             let mut blur_changed = vec![false; overlays.len()];
             let mut quick_activity = false;
             let mut shape_changed = vec![false; overlays.len()];
@@ -1113,16 +1128,23 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     quick_activity = true;
                 }
                 // Performance panel: Esc closes, sampling only while visible.
+                // Awl Capture takes Esc first while it is open.
                 if awl_platform::take_escape() {
-                    for p in &mut perf_panels {
-                        p.set_open(false);
+                    if capture.is_some() {
+                        capture_close = true;
+                        capture_activity = true;
+                    } else {
+                        for p in &mut perf_panels {
+                            p.set_open(false);
+                        }
+                        quick_activity = true;
                     }
-                    quick_activity = true;
                 }
                 for (j, p) in perf_panels.iter().enumerate() {
-                    if perf_escape[j] != p.open {
-                        perf_escape[j] = p.open;
-                        awl_platform::escape_hotkey(overlays[j].hwnd, p.open);
+                    let want = p.open || capture.as_ref().is_some_and(|c| c.monitor == j);
+                    if perf_escape[j] != want {
+                        perf_escape[j] = want;
+                        awl_platform::escape_hotkey(overlays[j].hwnd, want);
                     }
                 }
                 if let Some(worker) = &perf_worker {
@@ -1342,6 +1364,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let point = [f64::from(event.x) / scale, f64::from(event.y) / scale];
                 use awl_core::drag::Phase;
                 use awl_platform::pointer::Kind;
+                // Awl Capture's layer takes all input on its monitor.
+                if let Some(session) = capture.as_mut().filter(|c| c.monitor == i) {
+                    let step = session.pointer(
+                        event.kind,
+                        event.x as f32,
+                        event.y as f32,
+                        &overlays[i],
+                        &renderer,
+                        &mut *log,
+                    );
+                    capture_activity |= step.changed;
+                    capture_close |= step.close;
+                    continue;
+                }
                 if opening.active() && matches!(event.kind, Kind::Down | Kind::Up) {
                     continue;
                 }
@@ -2240,6 +2276,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 && !icons_ready
                 && !home_changed
                 && !quick_activity
+                && !capture_activity
+                && !capture_close
                 && !search_activity
                 && !blur_changed.iter().any(|v| *v)
                 && !edge_changed
@@ -2280,6 +2318,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 motion_active |= theme.active();
             }
             motion_active |= holds.iter().any(|h| h.active());
+            if let Some(session) = &mut capture {
+                motion_active |= session.advance(dt);
+            }
             {
                 // Notification swipes and the clear-all fall (shared by every
                 // monitor's drawer); active only while something moves.
@@ -2304,6 +2345,40 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 home_categories = dock.as_ref().unwrap().categories();
                 for state in &mut home_states {
                     state.sync(&home_categories);
+                }
+            }
+            if let Some(on) = app_search.take_print_screen_change() {
+                awl_platform::app_search::set_print_screen(on && config.home_dock);
+                let _ = writeln!(log, "print_screen_capture={on}");
+            }
+            if app_search.take_capture_request() && capture.is_none() && config.home_dock {
+                let p = awl_platform::pointer::position();
+                let i = overlays
+                    .iter()
+                    .position(|o| {
+                        p.is_some_and(|p| {
+                            let b = o.monitor.bounds;
+                            p[0] >= b.x && p[0] < b.right() && p[1] >= b.y && p[1] < b.bottom()
+                        })
+                    })
+                    .unwrap_or(0);
+                if let Some(scene) = &scenes[i] {
+                    match capture::Session::open(i, &overlays, scene, &renderer, perf_border as f32)
+                    {
+                        Ok(session) => {
+                            let _ = writeln!(
+                                log,
+                                "capture opened monitor={i} windows={}",
+                                session.model.windows.len()
+                            );
+                            capture = Some(session);
+                            // The bar slides in from the border: keep ticking.
+                            motion_active = true;
+                        }
+                        Err(error) => {
+                            let _ = writeln!(log, "capture open_failed error={error}");
+                        }
+                    }
                 }
             }
             if app_search.take_quit() {
@@ -3602,6 +3677,25 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     "generation={generation} presents={} commits={} opening_settled=true",
                     renderer.presents, renderer.commits
                 );
+            }
+            // Awl Capture: paint its layer, or close it and give the overlay
+            // its own region back.
+            if capture_close {
+                if let Some(session) = capture.take() {
+                    let i = session.monitor;
+                    session.close(&renderer, &overlays[i]);
+                    overlays[i].apply_region_excluding(&frames[i], &signatures[i].1)?;
+                    let _ = writeln!(log, "capture closed monitor={i}");
+                }
+            } else if let Some(session) = &mut capture {
+                let i = session.monitor;
+                if let Err(error) = session.draw(&mut renderer, scenes[i].as_ref()) {
+                    let _ = writeln!(log, "capture draw_failed error={error}");
+                    if let Some(session) = capture.take() {
+                        session.close(&renderer, &overlays[i]);
+                        overlays[i].apply_region_excluding(&frames[i], &signatures[i].1)?;
+                    }
+                }
             }
             if let Some(update) = clock_update {
                 let exclusive = !renderer_recovered

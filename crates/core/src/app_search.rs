@@ -789,8 +789,9 @@ pub struct View {
     /// The Config view (SEARCH_CONFIG.md) replaces rows while set.
     pub settings: Option<SettingsView>,
 }
-/// The Config view: a title, the recording switch row and the appearance
-/// slider rows (pixels; CONFIG_SLIDERS.md).
+/// The Config view: a title, the recording switch row, the Print Screen
+/// switch row (AWL_CAPTURE_SCREENSHOTS.md) and the appearance slider rows
+/// (pixels; CONFIG_SLIDERS.md).
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingsView {
     pub title: [f32; 4],
@@ -798,8 +799,13 @@ pub struct SettingsView {
     pub switch: [f32; 4],
     /// Hide Awl from recordings.
     pub on: bool,
+    /// "Print Screen opens Awl Capture": its row and switch.
+    pub capture_row: [f32; 4],
+    pub capture_switch: [f32; 4],
+    pub capture_on: bool,
     pub sliders: Vec<SliderRow>,
-    /// Highlighted row: 0 = the switch, 1.. = `sliders[n - 1]`.
+    /// Highlighted row: 0 = the recording switch, 1 = the Print Screen
+    /// switch, 2.. = `sliders[n - 2]`.
     pub focus: usize,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -812,8 +818,15 @@ pub struct SliderRow {
     pub fraction: f32,
     pub text: String,
 }
-/// Rows in the Config view: the switch and the four sliders.
-pub const SETTINGS_ROWS: usize = 1 + crate::appearance::SLIDERS.len();
+/// Rows in the Config view: two switches and the four sliders.
+pub const SETTINGS_ROWS: usize = 2 + crate::appearance::SLIDERS.len();
+/// The focus index of the first slider row.
+pub const FIRST_SLIDER_ROW: usize = 2;
+/// Config row pitch and height, and the title band (AWL_CAPTURE_SCREENSHOTS.md:
+/// seven rows fit the panel's 440 DIP limit).
+pub const SETTINGS_PITCH: f32 = 44.;
+pub const SETTINGS_ROW_HEIGHT: f32 = 40.;
+pub const SETTINGS_TITLE: f32 = 30.;
 impl View {
     pub fn hidden_button(&self) -> [f32; 4] {
         let y = (self.input[1] + self.input[3]) / 2.;
@@ -977,7 +990,7 @@ impl State {
         let height = if self.picker {
             picker_height(w, h)
         } else if self.settings {
-            (100. + (1 + SETTINGS_ROWS) as f32 * ROW_PITCH).min(max_height)
+            (100. + SETTINGS_TITLE + SETTINGS_ROWS as f32 * SETTINGS_PITCH).min(max_height)
         } else if self.query.trim().is_empty() || loading {
             max_height
         } else {
@@ -1050,24 +1063,34 @@ impl State {
             wide: self.wide.value,
             picker: None,
             settings: self.settings.then(|| {
-                // Row k (0 = switch, 1.. = sliders) from the top; the last
-                // one sits just above the input.
-                let bottom = |k: usize| input[1] - 12. - (SETTINGS_ROWS - 1 - k) as f32 * ROW_PITCH;
+                // Row k (0, 1 = switches, 2.. = sliders) from the top; the
+                // last one sits just above the input.
+                let bottom =
+                    |k: usize| input[1] - 12. - (SETTINGS_ROWS - 1 - k) as f32 * SETTINGS_PITCH;
                 let row_at = |k: usize| {
                     [
                         left + 12.,
-                        bottom(k) - ROW_HEIGHT,
+                        bottom(k) - SETTINGS_ROW_HEIGHT,
                         left + width - 12.,
                         bottom(k),
                     ]
                 };
+                let switch_in = |r: [f32; 4]| {
+                    let middle = (r[1] + r[3]) / 2.;
+                    [
+                        left + width - 28. - 44.,
+                        middle - 12.,
+                        left + width - 28.,
+                        middle + 12.,
+                    ]
+                };
                 let first = row_at(0);
-                let middle = (first[1] + first[3]) / 2.;
+                let second = row_at(1);
                 let sliders = crate::appearance::SLIDERS
                     .iter()
                     .enumerate()
                     .map(|(n, &slider)| {
-                        let r = row_at(n + 1);
+                        let r = row_at(n + FIRST_SLIDER_ROW);
                         let mid = (r[1] + r[3]) / 2.;
                         let track_right = r[2] - 76.;
                         SliderRow {
@@ -1081,21 +1104,19 @@ impl State {
                     })
                     .collect();
                 SettingsView {
-                    // The switch row shifted up one row, as before.
+                    // The title band just above the first row.
                     title: rect([
                         left + 24.,
-                        first[1] - ROW_PITCH,
+                        first[1] - SETTINGS_TITLE - 2.,
                         left + width - 24.,
-                        first[3] - ROW_PITCH,
+                        first[1] - 2.,
                     ]),
                     row: rect(first),
-                    switch: rect([
-                        left + width - 28. - 44.,
-                        middle - 12.,
-                        left + width - 28.,
-                        middle + 12.,
-                    ]),
+                    switch: rect(switch_in(first)),
                     on: false,
+                    capture_row: rect(second),
+                    capture_switch: rect(switch_in(second)),
+                    capture_on: false,
                     sliders,
                     focus: 0,
                 }
@@ -1855,9 +1876,10 @@ mod config_rows_tests {
     fn overlap(a: [f32; 4], b: [f32; 4]) -> bool {
         a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
     }
-    /// CONFIG_SLIDERS.md gate C5.
+    /// CONFIG_SLIDERS.md gate C5, with the Print Screen row added
+    /// (AWL_CAPTURE_SCREENSHOTS.md K3: seven rows).
     #[test]
-    fn config_view_six_rows_fit_without_overlap() {
+    fn config_view_seven_rows_fit_without_overlap() {
         for scale in [1f32, 1.25, 1.5, 2.] {
             let mut state = State::default();
             state.show();
@@ -1866,11 +1888,12 @@ mod config_rows_tests {
             state.set_settings(true);
             let view = state.view(800., 600., scale, &[], false).unwrap();
             let s = view.settings.clone().unwrap();
-            assert_eq!(s.sliders.len(), SETTINGS_ROWS - 1);
+            assert_eq!(s.sliders.len(), SETTINGS_ROWS - FIRST_SLIDER_ROW);
             let [_, max_height] = dimensions(800., 600.);
             assert!(view.bounds[3] - view.bounds[1] <= max_height * scale + 0.5);
-            let mut rows = vec![s.title, s.row];
+            let mut rows = vec![s.title, s.row, s.capture_row];
             rows.extend(s.sliders.iter().map(|r| r.row));
+            assert_eq!(rows.len(), 1 + SETTINGS_ROWS, "the title and seven rows");
             for (i, r) in rows.iter().enumerate() {
                 assert!(inside(*r, view.bounds), "scale {scale} row {i}");
                 assert!(r[3] <= view.input[1], "above the input");
@@ -1879,6 +1902,7 @@ mod config_rows_tests {
                 }
             }
             assert!(inside(s.switch, s.row));
+            assert!(inside(s.capture_switch, s.capture_row));
             for r in &s.sliders {
                 assert!(inside(r.track, r.row) && inside(r.value, r.row));
                 assert!(r.track[2] <= r.value[0], "value text right of the track");

@@ -1,3 +1,35 @@
+# Current checkpoint: v0.4.0 — Awl Capture step 1 (screenshots and review page) — 2026-12-03
+
+Branch `main`. Slice: Awl Capture step 1 (owner: "Yes, screenshots first"; temporary layer chosen by the owner). Last completed step: release 0.4.0; all gates pass (AWL_CAPTURE_SCREENSHOTS.md "Result"). Committed. Next step: owner check. Not authorized yet: recording, the recording pill, live size, microphone, quality list (later Awl Capture steps). Mockup: https://claude.ai/artifact/JVJsFKf9uMNMwKKcQHp73p
+
+Update the identity copy (quit Awl, then in PowerShell):
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-0.4.0.exe
+```
+
+Open owner-run checks:
+1. Press Print Screen: Awl Capture opens on the monitor under the pointer, and the Windows Snipping Tool does not. In `>config`, turn "Print Screen opens Awl Capture" off: Print Screen goes to Windows again.
+2. Region (drag a box, drag a corner, drag inside), Window (click one) and Full screen each give the right picture. Awl's frosted border is in it, also with "Hide Awl from recordings" on.
+3. The review page: Copy, then paste into another app; Save as… saves a copy; the file is in Pictures › Screenshots.
+4. Esc, the close button, Done and a click outside the page all close it; afterwards Awl works normally (hover, panels, search).
+
+Known, outside this slice: the ignored native test `wallpaper_capture::tests::native_gpu_window_capture_fills_full_frame` fails, the same on 0.3.0.
+
+Release: releases/Awl-Rust-Dev-0.4.0.exe, SHA-256 C5282A4BA9F3EE0EAD9650785D5014B2F5309F11ECAC1A33CB2502F1CB2EABD9.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/awl-0.4.0-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/awl-0.4.0-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: v0.3.0 — Config sliders and bell-curve Performance animation — 2026-12-03
 
 Branch `main`. Last completed step: release 0.3.0. All gates pass (CONFIG_SLIDERS.md "Result"). Committed. Next step: owner check. No further slice is authorized.

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 pub struct Settings {
     /// Hide Awl's overlays from screenshots and recordings.
     pub hide_from_recordings: Option<bool>,
+    /// Print Screen opens Awl Capture (AWL_CAPTURE_SCREENSHOTS.md); None = on.
+    pub print_screen_capture: Option<bool>,
     /// Appearance sliders (CONFIG_SLIDERS.md); None = the default.
     pub frost: Option<f32>,
     pub contrast: Option<f32>,
@@ -65,15 +67,18 @@ impl Settings {
         let object = json
             .as_object()
             .ok_or_else(|| std::io::Error::other("invalid settings"))?;
-        let hide_from_recordings = match object.get("hide_from_recordings") {
-            None => None,
-            Some(v) => Some(
-                v.as_bool()
-                    .ok_or_else(|| std::io::Error::other("invalid settings"))?,
-            ),
+        let flag = |name: &str| -> std::io::Result<Option<bool>> {
+            match object.get(name) {
+                None => Ok(None),
+                Some(v) => v
+                    .as_bool()
+                    .map(Some)
+                    .ok_or_else(|| std::io::Error::other("invalid settings")),
+            }
         };
         let mut settings = Self {
-            hide_from_recordings,
+            hide_from_recordings: flag("hide_from_recordings")?,
+            print_screen_capture: flag("print_screen_capture")?,
             ..Self::default()
         };
         for slider in awl_core::appearance::SLIDERS {
@@ -95,6 +100,9 @@ impl Settings {
         let mut json = serde_json::Map::new();
         if let Some(v) = self.hide_from_recordings {
             json.insert("hide_from_recordings".into(), v.into());
+        }
+        if let Some(v) = self.print_screen_capture {
+            json.insert("print_screen_capture".into(), v.into());
         }
         for slider in awl_core::appearance::SLIDERS {
             if let Some(v) = self.slider(slider) {
@@ -174,6 +182,42 @@ mod appearance_tests {
             std::fs::write(&path, &bad).unwrap();
             assert!(Settings::load(&path).is_err());
             assert_eq!(std::fs::read(&path).unwrap(), bad, "left untouched");
+        }
+    }
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+    /// AWL_CAPTURE_SCREENSHOTS.md gate K2.
+    #[test]
+    fn print_screen_switch_round_trips_defaults_on_and_rejects_bad_values() {
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/settings-fixture-capture");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        let missing = Settings::load(&path).unwrap();
+        assert_eq!(missing.print_screen_capture, None);
+        assert!(
+            missing.print_screen_capture.unwrap_or(true),
+            "on when missing"
+        );
+        for value in [Some(true), Some(false)] {
+            let s = Settings {
+                print_screen_capture: value,
+                hide_from_recordings: Some(true),
+                ..Default::default()
+            };
+            s.save(&path).unwrap();
+            assert_eq!(Settings::load(&path).unwrap(), s);
+        }
+        for bytes in [
+            br#"{"print_screen_capture":"yes"}"#.to_vec(),
+            br#"{"print_screen_capture":1}"#.to_vec(),
+        ] {
+            std::fs::write(&path, &bytes).unwrap();
+            assert!(Settings::load(&path).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), bytes, "left untouched");
         }
     }
 }

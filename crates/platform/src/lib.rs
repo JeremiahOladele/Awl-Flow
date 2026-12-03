@@ -1,4 +1,5 @@
 //! Native lifetime/input-region boundary. Called only on the UI thread.
+pub mod capture;
 pub mod clock;
 pub mod dock;
 mod dock_property;
@@ -248,6 +249,9 @@ pub struct Overlay {
     pub hwnd: HWND,
     pub monitor: Monitor,
     pub dpi: u32,
+    /// While set (Awl Capture's layer is up), the window region is the whole
+    /// monitor and the shell's own region installs are skipped.
+    region_lock: std::cell::Cell<bool>,
 }
 impl Overlay {
     pub fn new(monitor: Monitor) -> Result<Self> {
@@ -288,7 +292,12 @@ impl Overlay {
             }
             return Err(Error::new(E_FAIL, "GetDpiForWindow returned zero"));
         }
-        Ok(Self { hwnd, monitor, dpi })
+        Ok(Self {
+            hwnd,
+            monitor,
+            dpi,
+            region_lock: std::cell::Cell::new(false),
+        })
     }
 
     pub fn frame_bounds(&self) -> Rect {
@@ -302,11 +311,33 @@ impl Overlay {
     pub fn apply_region(&self, frame: &FrameGeometry) -> Result<(u128, u128)> {
         self.apply_region_excluding(frame, &[])
     }
+    /// Awl Capture (AWL_CAPTURE_SCREENSHOTS.md): `true` makes the whole
+    /// monitor the window region and holds it; `false` releases the hold
+    /// (the caller then installs the shell's region again).
+    pub fn lock_full_region(&self, on: bool) -> Result<()> {
+        self.region_lock.set(false);
+        if on {
+            let b = self.frame_bounds();
+            let full = Region::new(unsafe { CreateRectRgn(0, 0, b.width, b.height) })?;
+            if unsafe { SetWindowRgn(self.hwnd, Some(full.0), true) } == 0 {
+                return Err(Error::from_thread());
+            }
+            std::mem::forget(full);
+            self.region_lock.set(true);
+        }
+        Ok(())
+    }
+    pub fn region_locked(&self) -> bool {
+        self.region_lock.get()
+    }
     pub fn apply_region_excluding(
         &self,
         frame: &FrameGeometry,
         excluded: &[Rect],
     ) -> Result<(u128, u128)> {
+        if self.region_lock.get() {
+            return Ok((0, 0));
+        }
         let start = std::time::Instant::now();
         let expanded = exact_input_region(frame, excluded)?;
         let build = start.elapsed().as_micros();
@@ -320,6 +351,9 @@ impl Overlay {
     }
     /// Installs an owner-authorized motion superset derived from the shared contour.
     pub fn apply_motion_region(&self, source: &Region, excluded: &[Rect]) -> Result<(u128, u128)> {
+        if self.region_lock.get() {
+            return Ok((0, 0));
+        }
         let start = std::time::Instant::now();
         let copy = Region::new(unsafe { CreateRectRgn(0, 0, 0, 0) })?;
         if unsafe { CombineRgn(Some(copy.0), Some(source.0), Some(source.0), RGN_COPY) }
@@ -343,6 +377,9 @@ impl Overlay {
         Ok((build, install.elapsed().as_micros()))
     }
     pub fn install_prepared_region(&self, region: Region) -> Result<u128> {
+        if self.region_lock.get() {
+            return Ok(0);
+        }
         let install = std::time::Instant::now();
         if unsafe { SetWindowRgn(self.hwnd, Some(region.0), false) } == 0 {
             return Err(Error::from_thread());

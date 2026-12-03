@@ -66,13 +66,18 @@ pub struct Search {
     settings_path: Option<std::path::PathBuf>,
     settings_error: bool,
     recording_change: Option<bool>,
+    /// Print Screen opens Awl Capture (AWL_CAPTURE_SCREENSHOTS.md).
+    print_screen: bool,
+    print_screen_change: Option<bool>,
+    /// Print Screen was pressed (hook event) since main last asked.
+    capture_request: bool,
     /// Appearance sliders (CONFIG_SLIDERS.md): current values, the change
     /// main has not applied yet, the highlighted row and a running drag.
     appearance: awl_core::appearance::Appearance,
     appearance_change: Option<awl_core::appearance::Appearance>,
     settings_focus: Vec<usize>,
     slider_drag: Vec<Option<usize>>,
-    settings_pressed: Vec<bool>,
+    settings_pressed: Vec<Option<usize>>,
 }
 /// Backend for builds without the shell (tests): never touches the desktop.
 struct Unavailable;
@@ -660,11 +665,14 @@ impl Search {
             settings: settings.unwrap_or_default(),
             settings_path,
             recording_change: None,
+            print_screen: true,
+            print_screen_change: None,
+            capture_request: false,
             appearance: awl_core::appearance::Appearance::defaults(1.),
             appearance_change: None,
             settings_focus: vec![0; count],
             slider_drag: vec![None; count],
-            settings_pressed: vec![false; count],
+            settings_pressed: vec![None; count],
             edge_dwell: Default::default(),
             edge_clock: std::time::Instant::now(),
             edge_timer: None,
@@ -1045,12 +1053,16 @@ impl Search {
             .iter()
             .position(|r| app_search::contains(r.row, x, y));
         let on_switch = app_search::contains(view.row, x, y);
+        let on_capture = app_search::contains(view.capture_row, x, y);
+        let first = app_search::FIRST_SLIDER_ROW;
         match kind {
             Kind::Down => {
                 if on_switch {
                     self.settings_focus[i] = 0;
+                } else if on_capture {
+                    self.settings_focus[i] = 1;
                 } else if let Some(n) = slider_at {
-                    self.settings_focus[i] = n + 1;
+                    self.settings_focus[i] = n + first;
                     let t = view.sliders[n].track;
                     if x >= t[0] - 10. && x <= t[2] + 10. {
                         let slider = view.sliders[n].slider;
@@ -1058,7 +1070,7 @@ impl Search {
                         self.set_slider(i, n, slider.from_fraction(fraction(t)), false);
                     }
                 }
-                self.settings_pointer(i, kind, on_switch);
+                self.settings_switch(i, kind, on_switch, on_capture);
             }
             Kind::Up | Kind::Cancel => {
                 if let Some(n) = self.slider_drag[i].take() {
@@ -1070,9 +1082,9 @@ impl Search {
                         self.appearance.get(slider)
                     };
                     self.set_slider(i, n, value, true);
-                    self.settings_pressed[i] = false;
+                    self.settings_pressed[i] = None;
                 } else {
-                    self.settings_pointer(i, kind, on_switch);
+                    self.settings_switch(i, kind, on_switch, on_capture);
                 }
             }
             _ => {
@@ -1082,8 +1094,10 @@ impl Search {
                     self.set_slider(i, n, slider.from_fraction(fraction(t)), false);
                 } else if on_switch {
                     self.settings_focus[i] = 0;
+                } else if on_capture {
+                    self.settings_focus[i] = 1;
                 } else if let Some(n) = slider_at {
-                    self.settings_focus[i] = n + 1;
+                    self.settings_focus[i] = n + first;
                 }
             }
         }
@@ -1104,16 +1118,55 @@ impl Search {
             }
         };
     }
-    /// A press or release in the Config view; `on_row` when on the switch row.
+    /// Print Screen opens Awl Capture: the saved choice, on when unset.
+    pub fn print_screen_default(&mut self) -> bool {
+        self.print_screen = self.settings.print_screen_capture.unwrap_or(true);
+        self.print_screen
+    }
+    /// A flip of the Print Screen switch not yet applied by main.
+    pub fn take_print_screen_change(&mut self) -> Option<bool> {
+        self.print_screen_change.take()
+    }
+    /// Whether Print Screen asked for Awl Capture since the last call.
+    pub fn take_capture_request(&mut self) -> bool {
+        std::mem::take(&mut self.capture_request)
+    }
+    fn toggle_print_screen(&mut self, i: usize) {
+        self.print_screen = !self.print_screen;
+        self.settings.print_screen_capture = Some(self.print_screen);
+        self.print_screen_change = Some(self.print_screen);
+        self.save_settings(i);
+    }
+    /// A press or release on the recording switch row (`on_row`); kept for
+    /// the 0.3.0 controller tests.
+    #[cfg(test)]
     fn settings_pointer(&mut self, i: usize, kind: Kind, on_row: bool) {
+        self.settings_switch(i, kind, on_row, false);
+    }
+    /// A press or release in the Config view on a switch row: `on_row` the
+    /// recording switch, `on_capture` the Print Screen switch.
+    fn settings_switch(&mut self, i: usize, kind: Kind, on_row: bool, on_capture: bool) {
+        let at = if on_row {
+            Some(0)
+        } else if on_capture {
+            Some(1)
+        } else {
+            None
+        };
         match kind {
-            Kind::Down => self.settings_pressed[i] = on_row,
+            Kind::Down => self.settings_pressed[i] = at,
             Kind::Up => {
-                if std::mem::take(&mut self.settings_pressed[i]) && on_row {
-                    self.toggle_recordings(i);
+                if let Some(row) =
+                    std::mem::take(&mut self.settings_pressed[i]).filter(|r| Some(*r) == at)
+                {
+                    if row == 0 {
+                        self.toggle_recordings(i);
+                    } else {
+                        self.toggle_print_screen(i);
+                    }
                 }
             }
-            Kind::Cancel => self.settings_pressed[i] = false,
+            Kind::Cancel => self.settings_pressed[i] = None,
             _ => {}
         }
     }
@@ -1132,12 +1185,14 @@ impl Search {
             0x1b => self.close(),
             0x08 => self.states[i].set_settings(false),
             0x0d | 0x20 if focus == 0 => self.toggle_recordings(i),
+            0x0d | 0x20 if focus == 1 => self.toggle_print_screen(i),
             0x26 => self.settings_focus[i] = focus.saturating_sub(1),
             0x28 => self.settings_focus[i] = (focus + 1).min(app_search::SETTINGS_ROWS - 1),
-            0x25 | 0x27 if focus >= 1 => {
-                let slider = awl_core::appearance::SLIDERS[focus - 1];
+            0x25 | 0x27 if focus >= app_search::FIRST_SLIDER_ROW => {
+                let n = focus - app_search::FIRST_SLIDER_ROW;
+                let slider = awl_core::appearance::SLIDERS[n];
                 let value = slider.stepped(self.appearance.get(slider), key == 0x27);
-                self.set_slider(i, focus - 1, value, true);
+                self.set_slider(i, n, value, true);
             }
             _ => {}
         }
@@ -1159,7 +1214,7 @@ impl Search {
             self.settings_focus[i] = 0;
             self.slider_drag[i] = None;
             self.pressed[i] = None;
-            self.settings_pressed[i] = false;
+            self.settings_pressed[i] = None;
         }
         if command == Command::Wallpaper {
             self.states[i].set_picker(true);
@@ -1548,6 +1603,10 @@ impl Search {
         }
         for event in input::take() {
             match event {
+                Event::Capture => {
+                    self.capture_request = true;
+                    changed = true;
+                }
                 Event::Toggle => {
                     if self.any_open() {
                         self.close();
@@ -1886,6 +1945,7 @@ impl Search {
             active |= self.row_motion[i].update(v, dt);
             if let Some(settings) = &mut v.settings {
                 settings.on = self.hide_recordings;
+                settings.capture_on = self.print_screen;
                 settings.focus = self.settings_focus[i];
                 for r in &mut settings.sliders {
                     let v = self.appearance.get(r.slider);
@@ -1965,7 +2025,9 @@ mod appearance_controller_tests {
         for _ in 0..10 {
             search.settings_key(0, 0x28);
         }
-        assert_eq!(search.settings_focus[0], SLIDERS.len());
+        // 0.4.0: the Print Screen switch row is focus 1, so the last
+        // slider is SLIDERS.len() + 1 (same check, one row added).
+        assert_eq!(search.settings_focus[0], SLIDERS.len() + 1);
         // Enter/Space only flip the switch on the switch row.
         search.settings_key(0, 0x0d);
         assert_eq!(search.take_recording_change(), None);
@@ -1999,7 +2061,7 @@ mod appearance_controller_tests {
         let t = frost.track;
         let y = (frost.row[1] + frost.row[3]) / 2.;
         search.settings_event(0, Kind::Down, t[0], y, &settings);
-        assert_eq!(search.settings_focus[0], 1);
+        assert_eq!(search.settings_focus[0], 2);
         assert_eq!(search.appearance.frost, 0.2, "set from the pointer");
         search.settings_event(0, Kind::Move, (t[0] + t[2]) / 2., y, &settings);
         assert!((search.appearance.frost - 0.6).abs() < 1e-5);
@@ -2034,12 +2096,38 @@ mod appearance_controller_tests {
             (speed.row[1] + speed.row[3]) / 2.,
             &settings,
         );
-        assert_eq!(search.settings_focus[0], 3);
+        assert_eq!(search.settings_focus[0], 4);
         // Backspace and Esc as before.
         search.settings_key(0, 0x08);
         assert!(!search.states[0].settings && search.states[0].open);
         search.action(0, Action::Command(5), &[]);
         search.settings_key(0, 0x1b);
         assert!(!search.states[0].open);
+    }
+
+    #[test]
+    fn config_print_screen_switch_flips_and_reports_once() {
+        let mut search = Search::new(1, false).unwrap();
+        assert!(search.print_screen_default());
+        search.states[0].show();
+        search.states[0].text(">conf");
+        search.action(0, Action::Command(5), &[]);
+        assert!(search.states[0].settings);
+        search.settings_key(0, 0x28);
+        assert_eq!(search.settings_focus[0], 1);
+        search.settings_key(0, 0x0d);
+        assert_eq!(search.take_print_screen_change(), Some(false));
+        assert_eq!(search.take_print_screen_change(), None, "reported once");
+        assert_eq!(
+            search.take_recording_change(),
+            None,
+            "other switch untouched"
+        );
+        search.settings_key(0, 0x20);
+        assert_eq!(search.take_print_screen_change(), Some(true));
+        // Left/Right do nothing on a switch row.
+        search.settings_key(0, 0x27);
+        assert_eq!(search.take_appearance_change(), None);
+        assert_eq!(search.take_print_screen_change(), None);
     }
 }

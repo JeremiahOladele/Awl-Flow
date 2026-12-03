@@ -1862,3 +1862,15 @@ Reason: owner asked for frost, element contrast, animation speed and springiness
 - Speed and springiness are process-wide motion settings.
 - Contrast touches only translucent element fills and element shades, not text or the border.
 - The defaults reproduce 0.2.0 exactly; identity confirms it.
+
+## 2026-12-03: Awl Capture picks on a temporary layer in the existing overlay
+
+Reason: the overlay's strips cover only the border, so picking a region needs a full-monitor surface. Owner chose the temporary layer over a second window. While Awl Capture is open, that monitor's overlay gets one extra full-size composition surface and a whole-monitor window region (shell region updates are held); closing removes both. Nothing of it exists while closed.
+
+## 2026-12-03: Awl Capture takes a freeze frame and lifts Awl's capture exclusion for that one grab
+
+Reason: the owner wants Awl's frost in screenshots even with "Hide Awl from recordings" on. Awl draws its frost itself, so lifting `WDA_EXCLUDEFROMCAPTURE` for one GDI grab (then restoring it) is enough; no compositing. All three targets crop that one frozen image, so the picture is what was on screen when Print Screen was pressed.
+
+## 2026-12-03: Print Screen opens Awl Capture by default
+
+Reason: owner asked for Print Screen to open it, overriding the Snipping Tool. It is caught in Awl's existing keyboard hook (no Windows setting changed); only plain Print Screen is taken, and the Config switch gives it back to Windows.

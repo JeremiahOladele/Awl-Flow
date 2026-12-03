@@ -277,7 +277,7 @@ impl Overlay {
             CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_NOREDIRECTIONBITMAP,
                 CLASS,
-                w!("Awl Rust Dev — B1"),
+                w!("Awl Flow"),
                 WS_POPUP,
                 b.x,
                 b.y,

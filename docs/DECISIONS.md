@@ -1,5 +1,11 @@
 # Awl decisions
 
+2026-12-03 0.8.0 the name "Awl Flow" (AWL_FLOW_RENAME.md):
+- Owner: "Accepted. build under the name "Awl Flow"". Awl is the family; the WPF original is Awl Classic (untouched); this Rust edition is Awl Flow. Versions continue (0.8.0); 1.0.0 is kept for the first public release.
+- Renamed what people or Windows see: Awl-Flow.exe, the data folder Awl-Flow, the package identity Awl.Flow (display name "Awl Flow"), the window title, the logo detail and the auto-start value. Kept internal names (crate names, window class, kernel objects, repository folder) to avoid risk for no visible gain.
+- Settings carry over once from the old folder by copying missing files; the old folder is never changed, so 0.7.0 still works. The old auto-start value is removed whenever the new switch is flipped, so two builds never start at sign-in; nothing changes at startup.
+- The identity changes, so the owner registers it again (Windows asks for notification access again). Unregister-Identity.ps1 takes -Name Awl.Rust.Dev for the old one.
+
 2026-12-03 0.7.0 (AWL_070.md), owner request before the first release:
 - Awl Runner runs slower with Chrome-like speed levels: score = distance/20, speed 200 DIP/s +20 every 100 points up to 440 (was 330 rising continuously to 780). Reason: owner, "the game moves way slower".
 - The jump and level-up sounds are synthesized in memory and played with PlaySound (winmm, already in the `windows` crate's Win32_Media_Audio; no new dependency or feature). Tests never play sound.

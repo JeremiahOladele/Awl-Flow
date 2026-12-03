@@ -38,14 +38,14 @@ fn main() {
             .success(),
         "icon resource compilation failed"
     );
-    println!("cargo:rustc-link-arg-bin=Awl-Rust-Dev={}", res.display());
+    println!("cargo:rustc-link-arg-bin=Awl-Flow={}", res.display());
     let manifest =
         std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("awl.manifest");
     println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
     println!("cargo:rerun-if-changed=awl.manifest");
-    println!("cargo:rustc-link-arg-bin=Awl-Rust-Dev=/MANIFEST:EMBED");
+    println!("cargo:rustc-link-arg-bin=Awl-Flow=/MANIFEST:EMBED");
     println!(
-        "cargo:rustc-link-arg-bin=Awl-Rust-Dev=/MANIFESTINPUT:{}",
+        "cargo:rustc-link-arg-bin=Awl-Flow=/MANIFESTINPUT:{}",
         manifest.display()
     );
 }

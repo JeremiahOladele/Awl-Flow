@@ -59,7 +59,8 @@ pub struct Library {
 }
 
 pub fn store_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("Awl-Rust-Dev/wallpapers.json"))
+    std::env::var_os("LOCALAPPDATA")
+        .map(|p| awl_core::product::data_path(std::path::Path::new(&p), "wallpapers.json"))
 }
 
 #[cfg(test)]

@@ -1,3 +1,40 @@
+# Current checkpoint: v0.8.0 — renamed Awl Flow — 2026-12-03
+
+Branch `main`. Slice: AWL_FLOW_RENAME.md (owner: "build under the name Awl Flow"). Last completed step: release 0.8.0; all gates N1–N6 pass (see "Result" in AWL_FLOW_RENAME.md). Committed. Next step: owner steps below (the identity must be registered again because its name changed). Not authorized: 1.0.0 / a public release, Compressor, Converter, Quick Browse, Update.
+
+Owner steps (PowerShell, in the repository folder):
+1. Quit Awl 0.7.0 (if its auto start is on, you can leave it: step 4 removes it).
+2. Register the new identity (Windows will ask for notification access again):
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Register-Identity.ps1 -Binary .\releases\Awl-Flow-0.8.0.exe
+```
+   Optionally remove the old registration:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Unregister-Identity.ps1 -Name Awl.Rust.Dev
+```
+3. Start Awl Flow (lines below). Your wallpaper, favorites, hidden apps, sidebar slots and Config settings should be there (copied from the old folder). Hover the logo: "Awl Flow v0.8.0". Notifications asks for access again.
+4. Config → "Start Awl when you sign in" on: Windows' Startup apps lists Awl-Flow, and the old Awl-Rust-Dev entry is gone.
+(0.7.0's checks 1–5 still apply on 0.8.0.)
+
+Later updates use the new folder: `.\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Flow-<version>.exe`.
+
+Known, outside this slice: the drawer native test overflows in a debug build (run it with --release); `wallpaper_capture::tests::native_gpu_window_capture_fills_full_frame` fails, the same on 0.3.0.
+
+Release: releases/Awl-Flow-0.8.0.exe, SHA-256 864EDA1F86F47452B9F749B4E81871FE146CCF626494BBBAED2DEF8806AF4C11.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" "%LOCALAPPDATA%\Awl-Flow\identity\app\Awl-Flow.exe" --config config/awl.toml --log target/awl-0.8.0-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Flow\identity\app\Awl-Flow.exe" -ArgumentList '--config config/awl.toml --log target/awl-0.8.0-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: v0.7.0 — pre-release changes (runner speed and sounds, version, Calculator, Coming soon, auto start) — 2026-12-03
 
 Branch `main`. Slice: AWL_070.md (owner request of 2026-12-03). Last completed step: release 0.7.0; all gates H1–H10 pass (see "Result" in AWL_070.md). Committed. Next step: owner check, and the owner's choice of a product name (advice in the 0.7.0 report; nothing renamed; a rename changes the dev identity rule in AGENTS.md and needs the owner). Not authorized: renaming, Compressor, Converter, Quick Browse, Update.

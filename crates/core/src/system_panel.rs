@@ -160,9 +160,9 @@ impl Slots {
         let slots: [Setting; SLOT_COUNT] = ids.try_into().map_err(|_| LoadOutcome::WrongCount)?;
         Ok(Self(slots))
     }
-    /// Rust Dev data-folder location under the given LOCALAPPDATA root.
+    /// The data-folder location under the given LOCALAPPDATA root.
     pub fn path(local_app_data: &Path) -> PathBuf {
-        local_app_data.join("Awl-Rust-Dev/sidebar-slots.txt")
+        crate::product::data_path(local_app_data, "sidebar-slots.txt")
     }
     /// Bounded read; every failure yields defaults plus a distinct outcome.
     pub fn load(path: &Path) -> (Self, LoadOutcome) {

@@ -9,6 +9,7 @@ pub mod hold;
 pub mod home_dock;
 pub mod notification_list;
 pub mod performance;
+pub mod product;
 pub mod runner;
 pub mod system_panel;
 pub mod system_status;

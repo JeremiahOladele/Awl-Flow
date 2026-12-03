@@ -691,7 +691,7 @@ impl Search {
             slider_drag: vec![None; count],
             settings_pressed: vec![None; count],
             autostart: Box::new(awl_platform::autostart::Memory::default()),
-            autostart_name: "Awl-Rust-Dev".into(),
+            autostart_name: awl_core::product::DATA_DIR.into(),
             autostart_command: String::new(),
             autostart_on: false,
             calc_hover: vec![None; count],
@@ -1236,6 +1236,9 @@ impl Search {
     }
     fn toggle_autostart(&mut self, i: usize) {
         let on = !self.autostart_on;
+        // AWL_FLOW_RENAME.md: the value from before 0.8.0 never starts the
+        // old build next to this one.
+        let _ = self.autostart.remove(awl_core::product::LEGACY_DIR);
         let result = if on {
             self.autostart
                 .set(&self.autostart_name, &self.autostart_command)
@@ -2409,8 +2412,10 @@ mod release_070_tests {
         let mut s = search();
         let mut store = Memory::default();
         store.values.insert("Other".into(), "x".into());
+        // AWL_FLOW_RENAME.md N3: the value from before 0.8.0.
+        store.values.insert("Awl-Rust-Dev".into(), "old".into());
         s.autostart = Box::new(store);
-        s.autostart_name = "Awl-Rust-Dev".into();
+        assert_eq!(s.autostart_name, "Awl-Flow", "the app's default name");
         s.autostart_command = "\"C:\\a.exe\" --config \"C:\\c.toml\"".into();
         run(&mut s, "Config");
         assert!(s.states[0].settings && !s.autostart_on);
@@ -2421,13 +2426,28 @@ mod release_070_tests {
         s.settings_key(0, 0x0d);
         assert!(s.autostart_on);
         assert_eq!(
-            s.autostart.get("Awl-Rust-Dev").unwrap().as_deref(),
+            s.autostart.get("Awl-Flow").unwrap().as_deref(),
             Some(s.autostart_command.as_str())
+        );
+        assert_eq!(
+            s.autostart.get("Awl-Rust-Dev").unwrap(),
+            None,
+            "legacy removed"
         );
         assert_eq!(s.autostart.get("Other").unwrap().as_deref(), Some("x"));
         s.settings_key(0, 0x20);
         assert!(!s.autostart_on);
-        assert_eq!(s.autostart.get("Awl-Rust-Dev").unwrap(), None);
+        assert_eq!(s.autostart.get("Awl-Flow").unwrap(), None);
+        // Turning it off also removes a legacy value that came back.
+        s.settings_key(0, 0x20);
+        s.autostart.set("Awl-Rust-Dev", "old").unwrap();
+        s.settings_key(0, 0x20);
+        assert!(!s.autostart_on);
+        assert_eq!(
+            s.autostart.get("Awl-Rust-Dev").unwrap(),
+            None,
+            "legacy removed on off"
+        );
         // A click on the row: press and release.
         let v = s.states[0].view(1600., 900., 1., &[], false).unwrap();
         let settings = v.settings.unwrap();

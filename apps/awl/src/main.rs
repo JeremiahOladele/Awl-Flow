@@ -118,7 +118,8 @@ fn options() -> Result<Options, Box<dyn Error>> {
     let mut result = Options {
         config: None,
         log: PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is unavailable")?)
-            .join("Awl-Rust-Dev/logs/b2.log"),
+            .join(awl_core::product::DATA_DIR)
+            .join("logs/b2.log"),
         diagnose: false,
         quit: false,
         quit_pid: None,
@@ -217,7 +218,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let config = Config::load(options.config.as_deref())?;
     writeln!(
         log,
-        "Awl-Rust-Dev v0.0.0 checkpoint=B3 pid={} config={:?} settings={config:?}",
+        "{} v{} pid={} config={:?} settings={config:?}",
+        awl_core::product::NAME,
+        env!("CARGO_PKG_VERSION"),
         std::process::id(),
         options.config
     )?;
@@ -542,6 +545,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         .and_then(|p| p.parent())
         .unwrap_or_else(|| std::path::Path::new("config"))
         .join("app-descriptions.json");
+    // AWL_FLOW_RENAME.md: settings from the folder used before 0.8.0, once.
+    if config.home_dock {
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let copied = awl_core::product::carry_over(std::path::Path::new(&local));
+            let _ = writeln!(log, "carry_over files={}", copied.len());
+        }
+    }
     let mut app_search =
         app_search::Search::with_descriptions(overlays.len(), config.home_dock, description_path)?;
     // Auto start (AWL_070.md): the user's Run key, with this run's exe,
@@ -4098,7 +4108,7 @@ mod identity_manifest_tests {
             attr(embedded, "msix", "packageName"),
             attr(package, "Identity", "Name")
         );
-        assert_eq!(attr(embedded, "msix", "packageName"), "Awl.Rust.Dev");
+        assert_eq!(attr(embedded, "msix", "packageName"), "Awl.Flow");
         assert_eq!(
             attr(embedded, "msix", "publisher"),
             attr(package, "Identity", "Publisher")
@@ -4107,10 +4117,7 @@ mod identity_manifest_tests {
             attr(embedded, "msix", "applicationId"),
             attr(package, "Application", "Id")
         );
-        assert_eq!(
-            attr(package, "Application", "Executable"),
-            "Awl-Rust-Dev.exe"
-        );
+        assert_eq!(attr(package, "Application", "Executable"), "Awl-Flow.exe");
         let capabilities: Vec<&str> = package
             .match_indices("Capability Name=\"")
             .map(|(i, m)| {
@@ -4157,4 +4164,111 @@ fn apply_appearance(
     renderer.contrast = a.contrast;
     awl_core::ui_motion::set_speed(a.speed);
     awl_core::ui_motion::set_springiness(a.springiness);
+}
+
+#[cfg(test)]
+mod rename_tests {
+    /// AWL_FLOW_RENAME.md N1: the data files live under Awl-Flow, and no
+    /// product source names the old identity outside its tests, except the
+    /// carry-over and legacy auto-start constant.
+    #[test]
+    fn n1_names_and_data_paths() {
+        use std::path::{Path, PathBuf};
+        let local = Path::new("D:/local");
+        for p in [
+            awl_core::system_panel::Slots::path(local),
+            awl_core::product::data_path(local, "settings.json"),
+        ] {
+            assert!(p.starts_with("D:/local/Awl-Flow"), "{p:?}");
+        }
+        if std::env::var_os("LOCALAPPDATA").is_some() {
+            for p in [
+                super::settings::Settings::path().unwrap(),
+                super::search_preferences::Preferences::path().unwrap(),
+                super::wallpaper_library::store_path().unwrap(),
+            ] {
+                assert_eq!(
+                    p.parent().unwrap().file_name().unwrap(),
+                    "Awl-Flow",
+                    "{p:?}"
+                );
+            }
+        }
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let mut offenders = Vec::new();
+        let mut stack = vec![root.join("apps"), root.join("crates")];
+        while let Some(dir) = stack.pop() {
+            for e in std::fs::read_dir(&dir).unwrap().flatten() {
+                let p = e.path();
+                let name = p.file_name().unwrap().to_string_lossy().to_string();
+                if p.is_dir() {
+                    if !["target", "tests", "examples"].contains(&name.as_str()) {
+                        stack.push(p);
+                    }
+                    continue;
+                }
+                if !name.ends_with(".rs") || name.contains("tests") || name == "product.rs" {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&p).unwrap();
+                let product = without_test_modules(&text);
+                if product.contains("Awl-Rust-Dev") || product.contains("Awl.Rust.Dev") {
+                    offenders.push(p);
+                }
+            }
+        }
+        assert!(offenders.is_empty(), "{offenders:?}");
+        // The scan sees product code: it finds the name in a product line.
+        let sample = concat!(
+            "fn a() {}\n#[cfg(test)]\nmod t {\n fn b() { \"{x}\" }\n}\n",
+            "const N: &str = \"Awl-Rust-",
+            "Dev\";\n"
+        );
+        assert!(without_test_modules(sample).contains("Awl-Rust-Dev"));
+        assert!(!without_test_modules(sample).contains("fn b"));
+        // And it keeps this file's product code (late in the file too).
+        let main = std::fs::read_to_string(root.join("apps/awl/src/main.rs")).unwrap();
+        let kept = without_test_modules(&main);
+        assert!(kept.contains("fn options()") && kept.contains("fn runner_sound("));
+        assert!(kept.contains("product::carry_over") && !kept.contains("fn n1_names"));
+    }
+    /// The text with every inline `#[cfg(test)] mod name { ... }` removed
+    /// (braces counted; `#[cfg(test)] mod name;` declarations stay).
+    fn without_test_modules(text: &str) -> String {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(at) = rest.find("#[cfg(test)]") {
+            out.push_str(&rest[..at]);
+            let after = &rest[at + "#[cfg(test)]".len()..];
+            let head = after.trim_start();
+            // Brace characters by code so this function's own braces stay
+            // balanced when the scan reads this file.
+            const OPEN: char = '\u{7b}';
+            const CLOSE: char = '\u{7d}';
+            let line_end = head.find('\n').unwrap_or(head.len());
+            if head.starts_with("mod ") && head[..line_end].trim_end().ends_with(OPEN) {
+                let open = after.find(OPEN).unwrap();
+                let mut depth = 0i32;
+                let mut end = after.len();
+                for (i, c) in after[open..].char_indices() {
+                    match c {
+                        OPEN => depth += 1,
+                        CLOSE => {
+                            depth -= 1;
+                            if depth == 0 {
+                                end = open + i + 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                rest = &after[end..];
+            } else {
+                rest = after;
+            }
+        }
+        out.push_str(rest);
+        out
+    }
 }

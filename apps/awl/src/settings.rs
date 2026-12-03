@@ -51,7 +51,7 @@ const LIMIT: u64 = 64 * 1024;
 impl Settings {
     pub fn path() -> Option<PathBuf> {
         std::env::var_os("LOCALAPPDATA")
-            .map(|p| PathBuf::from(p).join("Awl-Rust-Dev/settings.json"))
+            .map(|p| awl_core::product::data_path(Path::new(&p), "settings.json"))
     }
     /// A missing file is the default; an unreadable one is an error.
     pub fn load(path: &Path) -> std::io::Result<Self> {

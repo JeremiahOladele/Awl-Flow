@@ -418,6 +418,7 @@ fn native_taskbar_policy_snapshot() {
             .unwrap_or_default()
             .to_string_lossy();
         if leaf.to_ascii_lowercase().contains("awl")
+            && !leaf.eq_ignore_ascii_case("Awl-Flow.exe")
             && !leaf.eq_ignore_ascii_case("Awl-Rust-Dev.exe")
         {
             other_awl_windows += 1;

@@ -12,7 +12,7 @@ pub struct Preferences {
 impl Preferences {
     pub fn path() -> Option<PathBuf> {
         std::env::var_os("LOCALAPPDATA")
-            .map(|p| PathBuf::from(p).join("Awl-Rust-Dev/search-preferences.json"))
+            .map(|p| awl_core::product::data_path(Path::new(&p), "search-preferences.json"))
     }
     pub fn load(path: &Path) -> std::io::Result<Self> {
         use std::io::Read;

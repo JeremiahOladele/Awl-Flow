@@ -121,7 +121,7 @@ impl Store for Registry {
     }
 }
 
-/// The value's name: the running exe's name without ".exe" (Awl-Rust-Dev).
+/// The value's name: the running exe's name without ".exe" (Awl-Flow).
 pub fn value_name(exe: &Path) -> String {
     exe.file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -173,6 +173,8 @@ mod tests {
             r#""C:\Users\x\AppData\Local\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config "C:\Users\x\Desktop\Awl-Rust\config/awl.toml" --log "D:\logs\a.log""#
         );
         assert_eq!(value_name(exe), "Awl-Rust-Dev");
+        // AWL_FLOW_RENAME.md N1.
+        assert_eq!(value_name(Path::new("D:/apps/Awl-Flow.exe")), "Awl-Flow");
         let mut m = Memory::default();
         m.set("A", "b").unwrap();
         assert_eq!(m.get("A").unwrap().as_deref(), Some("b"));

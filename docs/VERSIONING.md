@@ -2,7 +2,7 @@
 
 ## Version numbers: MAJOR.MINOR.PATCH
 
-The version lives in `Cargo.toml` (`[workspace.package] version`). The exe logs it at startup ("Awl-Rust-Dev vX.Y.Z").
+The version lives in `Cargo.toml` (`[workspace.package] version`). The exe logs it at startup ("Awl Flow vX.Y.Z"; "Awl-Rust-Dev" before 0.8.0).
 
 - MAJOR: big milestones, public releases.
 - MINOR: new features or sections (for example the Performance panel).
@@ -19,6 +19,7 @@ History:
 - 0.5.1 (2026-12-03): bug fix: Awl Capture's bar was hidden under the picking layer (no Capture button), and Esc quit Awl (its hotkey shared the quit hotkey's id; also on the Performance panel). releases/Awl-Rust-Dev-0.5.1.exe, SHA-256 A438FAE7B10B616C49F3CA5E2481451B37927328022A453B02D8CC488B446912.
 - 0.6.0 (2026-12-03): Awl Runner, an original runner game in the Notifications tab when there are no notifications (dot for new ones while playing); the recording report sits in the top-right corner joined to both borders and can be dragged; the move cursor over the capture region. releases/Awl-Rust-Dev-0.6.0.exe, SHA-256 CAF4C68D5FD500671B57FCC2247296A39EDEDE20854D4D3BB6F45167D713074C.
 - 0.7.0 (2026-12-03): slower Awl Runner with a speed level every 100 points, jump and level-up sounds; the Awl detail shows the version; a working Calculator in search; "Coming soon" on Compressor, Converter, Quick Browse and Update; Config switch to start Awl at sign-in. releases/Awl-Rust-Dev-0.7.0.exe, SHA-256 B9817A068CC3B07CFFD89CEDD0267BF3E9841F4704F54BC912A836384B520D27.
+- 0.8.0 (2026-12-03): renamed Awl Flow (owner): Awl-Flow.exe, data folder Awl-Flow (settings carried over once), package identity Awl.Flow, "Awl Flow v0.8.0" in the logo detail, auto-start value Awl-Flow. releases/Awl-Flow-0.8.0.exe, SHA-256 864EDA1F86F47452B9F749B4E81871FE146CCF626494BBBAED2DEF8806AF4C11.
 
 ## Building a release (no per-change folders)
 
@@ -27,9 +28,9 @@ The project had grown to about 91 GB because every change built into its own `ta
 From now on:
 1. Raise the version in `Cargo.toml`.
 2. `cargo build --release -p awl`. This always uses `target/release`, which is reused and incremental. Never pass `--target-dir` for releases.
-3. Copy `target/release/Awl-Rust-Dev.exe` to `releases/Awl-Rust-Dev-<version>.exe` (about 2.5 MB). `releases/` is git-ignored and keeps every shipped exe.
+3. Copy `target/release/Awl-Flow.exe` to `releases/Awl-Flow-<version>.exe` (0.8.0 on; earlier releases are named Awl-Rust-Dev) (about 2.5 MB). `releases/` is git-ignored and keeps every shipped exe.
 4. Point the identity copy at the new exe:
-   `.\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-<version>.exe`
+   `.\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Flow-<version>.exe`
 
 `target/` holds only rebuildable output; deleting it is always safe (`cargo clean`).
 

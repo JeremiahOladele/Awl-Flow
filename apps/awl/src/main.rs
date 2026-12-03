@@ -588,6 +588,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut perf_panels: Vec<awl_core::performance::Panel> =
         (0..overlays.len()).map(|_| Default::default()).collect();
     let mut perf_views: Vec<Option<awl_core::performance::View>> = vec![None; overlays.len()];
+    // Awl Capture's border section per monitor: its drawn view and its
+    // placed rectangle (DIP), AWL_CAPTURE_ATTACHED.md.
+    let mut capture_views: Vec<Option<awl_core::capture::View>> = vec![None; overlays.len()];
+    let mut capture_rects: Vec<Option<[f64; 4]>> = vec![None; overlays.len()];
     let perf_worker = config
         .home_dock
         .then(|| awl_platform::performance::Worker::new().ok())
@@ -689,6 +693,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 b.width as f64 / scale,
                 b.height as f64 / scale,
             );
+            awl_core::capture::reserve(&mut nominal);
         }
         let mut reserve = nominal.clone();
         // The wallpaper picker widens search to both screen edges.
@@ -725,6 +730,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || s.id == awl_core::quick_controls::DRAWER_ID
                     || s.id == awl_core::app_search::ID
                     || s.id == awl_core::performance::ID
+                    || s.id == awl_core::capture::SECTION_ID
                 {
                     return 0.;
                 }
@@ -1377,17 +1383,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let point = [f64::from(event.x) / scale, f64::from(event.y) / scale];
                 use awl_core::drag::Phase;
                 use awl_platform::pointer::Kind;
-                // Awl Capture's layer takes all input on its monitor; while
-                // recording only the pill's area is its own.
+                // Awl Capture takes all input on its monitor while picking;
+                // while recording or reviewing only its section's box.
                 if let Some(session) = capture.as_mut().filter(|c| c.monitor == i) {
                     let (x, y) = (event.x as f32, event.y as f32);
-                    let on_pill = session
-                        .pill_area()
-                        .is_some_and(|b| awl_core::capture::contains(b, x, y));
-                    let own = !session.recording() || on_pill;
-                    if own || event.kind == Kind::Leave || session.model.pill.hovered {
+                    let own = session.model.owns(x, y);
+                    // Leaving the section's box: one Leave clears its hover.
+                    let kind = if own { event.kind } else { Kind::Leave };
+                    if own
+                        || event.kind == Kind::Leave
+                        || session.model.pill.hovered
+                        || session.model.pointer.is_some()
+                    {
                         let step =
-                            session.pointer(event.kind, x, y, &overlays[i], &renderer, &mut *log);
+                            session.pointer(kind, x, y, &overlays[i], &mut renderer, &mut *log);
                         capture_activity |= step.changed;
                         capture_close |= step.close;
                         capture_stop |= step.stop;
@@ -2345,6 +2354,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             motion_active |= holds.iter().any(|h| h.active());
             if let Some(session) = &mut capture {
                 motion_active |= session.advance(dt);
+                // A recording plays in the review page: keep the frames coming.
+                motion_active |= session.playing();
             }
             {
                 // Notification swipes and the clear-all fall (shared by every
@@ -2397,12 +2408,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         .frame
                         .border_left_thickness
                         .unwrap_or(config.frame.border_thickness);
+                    let right = config
+                        .frame
+                        .border_right_thickness
+                        .unwrap_or(config.frame.border_thickness);
+                    let bottom = config
+                        .frame
+                        .border_bottom_thickness
+                        .unwrap_or(config.frame.border_thickness);
                     match capture::Session::open(
                         i,
                         &overlays,
                         scene,
                         &renderer,
-                        [perf_border as f32, left as f32],
+                        [perf_border as f32, left as f32, right as f32, bottom as f32],
                         app_search.capture_prefs(),
                     ) {
                         Ok(session) => {
@@ -2556,11 +2575,41 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     panel_scale,
                     perf_power(&status_values),
                 );
-                let quick_changed = quick_views[i] != new_quick
+                let mut quick_changed = quick_views[i] != new_quick
                     || drawer_views[i] != new_drawer
                     || perf_views[i] != new_perf;
                 perf_views[i] = new_perf;
                 renderer.performance = perf_views[i].clone();
+                // Awl Capture's section: it rides under the open topdash
+                // when their spans meet, frame by frame.
+                let (new_capture, capture_rect) = match capture.as_mut().filter(|c| c.monitor == i)
+                {
+                    Some(session) => {
+                        let (dw, dh) = (
+                            b.width as f64 / f64::from(panel_scale),
+                            b.height as f64 / f64::from(panel_scale),
+                        );
+                        let topdash = perf_panels[i].depth(awl_core::performance::depth(dh));
+                        let ride = if session.model.rides(
+                            awl_core::performance::span(dw),
+                            config.frame.merge_blend_radius,
+                        ) {
+                            topdash
+                        } else {
+                            0.
+                        };
+                        session.model.set_ride(ride as f32);
+                        (Some(session.model.view()), Some(session.model.section()))
+                    }
+                    None => (None, None),
+                };
+                quick_changed |= capture_views[i] != new_capture;
+                capture_views[i] = new_capture;
+                renderer.capture = capture_views[i].clone();
+                if capture_rects[i] != capture_rect {
+                    capture_rects[i] = capture_rect;
+                    pointer_changed[i] = true;
+                }
 
                 quick_views[i] = new_quick;
                 drawer_views[i] = new_drawer;
@@ -2775,6 +2824,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         b.width as f64 / scale,
                         b.height as f64 / scale,
                     );
+                    awl_core::capture::reserve(&mut nominal);
                 }
                 if let Some(section) = nominal
                     .iter_mut()
@@ -2846,6 +2896,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     if section.id == awl_core::performance::ID {
                         *depth = perf_panels[i].depth(section.depth);
                         section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
+                    if section.id == awl_core::capture::SECTION_ID {
+                        // Shaped by Awl Capture as a placed section below.
+                        *depth = 0.;
                         continue;
                     }
                     if section.id == awl_core::quick_controls::DRAWER_ID {
@@ -2958,6 +3013,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     |index| drags[i].free[index].is_some(),
                     [b.width as f64 / scale, b.height as f64 / scale],
                 );
+                shell_geometry::protect_detail(
+                    &config,
+                    &tracker,
+                    &mut windows,
+                    &mut opaque,
+                    overlays[i].dpi,
+                    capture_rects[i].map(|r| [r[0], 0., r[2], r[3]]),
+                );
                 motion_active |= section_moving;
                 let content_only = (dock_changed || ui_changed)
                     && !pointer_changed[i]
@@ -3009,6 +3072,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     .map_or(0, |scene| scene.content_surfaces());
                 let start = std::time::Instant::now();
                 let cpu_start = awl_platform::process_cpu_100ns()?;
+                let capture_index = nominal
+                    .iter()
+                    .position(|s| s.id == awl_core::capture::SECTION_ID);
                 let field = BorderField::new(
                     b.width as f64 / scale,
                     b.height as f64 / scale,
@@ -3019,6 +3085,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 .and_then(|f| f.with_sections(nominal, config.frame.merge_blend_radius))
                 .and_then(|f| f.with_section_depths(&section_depths[i]))
                 .and_then(|f| drags[i].apply(f))
+                .and_then(|f| match (capture_index, capture_rects[i]) {
+                    // Awl Capture's bar, report or review page.
+                    (Some(index), Some(r)) => f.with_free_section(
+                        index,
+                        [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.],
+                        [r[2] - r[0], r[3] - r[1]],
+                    ),
+                    _ => Ok(f),
+                })
                 .and_then(|f| f.with_windows(windows.clone(), spec))
                 .map(BorderField::with_straight_edge_guard)
                 .and_then(|f| {
@@ -3736,38 +3811,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
             }
             if let (Some(area), Some(session)) = (capture_record, capture.as_mut()) {
-                let i = session.monitor;
-                if let Some(scene) = &scenes[i] {
-                    if let Some(worker) = blur_worker.as_ref().filter(|_| frost_snapshot) {
-                        worker.set_snapshots(false);
-                    }
-                    match session.start_recording(area, &overlays, scene, &renderer, &mut *log) {
-                        Ok(()) => {}
-                        Err(_) => {
-                            resume_snapshots(&mut *log);
-                            capture_close = true;
-                        }
+                if let Some(worker) = blur_worker.as_ref().filter(|_| frost_snapshot) {
+                    worker.set_snapshots(false);
+                }
+                match session.start_recording(area, &overlays, &renderer, &mut *log) {
+                    // The report hangs from the border at the top right.
+                    Ok(()) => motion_active = true,
+                    Err(_) => {
+                        resume_snapshots(&mut *log);
+                        capture_close = true;
                     }
                 }
             }
             if capture_stop {
                 if let Some(session) = capture.as_mut().filter(|c| c.recording()) {
-                    let i = session.monitor;
-                    let stopped = match &scenes[i] {
-                        Some(scene) => {
-                            session.stop_recording(&overlays, scene, &renderer, &mut *log)
-                        }
-                        None => Err("no scene".into()),
-                    };
+                    session.stop_recording(&mut renderer, &mut *log);
                     resume_snapshots(&mut *log);
-                    match stopped {
-                        // The review page slides in.
-                        Ok(()) => motion_active = true,
-                        Err(error) => {
-                            let _ = writeln!(log, "capture review_failed error={error}");
-                            capture_close = true;
-                        }
-                    }
+                    // The review page slides out of the border.
+                    motion_active = true;
                 }
             }
             if let Some(session) = capture.as_mut().filter(|_| !capture_close) {
@@ -3783,7 +3844,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 if let Some(session) = capture.take() {
                     let i = session.monitor;
                     let recording = session.recording();
-                    session.close(&renderer, &overlays[i]);
+                    session.close(&mut renderer, &overlays[i]);
+                    // The section closes: the field rebuilds without it.
+                    capture_views[i] = None;
+                    capture_rects[i] = None;
+                    motion_active = true;
                     if recording {
                         resume_snapshots(&mut *log);
                     }
@@ -3792,11 +3857,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
             } else if let Some(session) = &mut capture {
                 let i = session.monitor;
-                if let Err(error) = session.draw(&mut renderer, scenes[i].as_ref()) {
+                if let Err(error) = session.draw(&mut renderer, scenes[i].as_ref(), &mut *log) {
                     let _ = writeln!(log, "capture draw_failed error={error}");
                     if let Some(session) = capture.take() {
                         let recording = session.recording();
-                        session.close(&renderer, &overlays[i]);
+                        session.close(&mut renderer, &overlays[i]);
+                        capture_views[i] = None;
+                        capture_rects[i] = None;
+                        motion_active = true;
                         if recording {
                             resume_snapshots(&mut *log);
                         }

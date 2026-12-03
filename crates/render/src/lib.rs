@@ -1,7 +1,9 @@
 //! Small strip swap chains, one visual root/target per monitor. UI-thread only.
 mod app_search;
 mod capture;
-pub use capture::{CaptureLayer, PillLayer};
+pub use capture::CaptureLayer;
+mod video;
+pub use video::{VideoLayer, VideoState};
 #[cfg(test)]
 mod backdrop_prototype;
 mod glass;
@@ -123,6 +125,11 @@ pub struct Renderer {
     pub system_drawer: Option<awl_core::system_panel::DrawerView>,
     /// Top-edge Performance panel (PERFORMANCE_PANEL.md).
     pub performance: Option<awl_core::performance::View>,
+    /// Awl Capture's border section (AWL_CAPTURE_ATTACHED.md).
+    pub capture: Option<awl_core::capture::View>,
+    /// The review page's preview image and its serial (repaint key).
+    capture_image: Option<(u64, ID2D1Bitmap1)>,
+    capture_serial: u64,
     pub theme: awl_core::theme::Theme,
     pub theme_wipe: Option<ThemeWipe>,
     paint_theme: std::cell::Cell<Option<awl_core::theme::Theme>>,
@@ -187,7 +194,10 @@ struct StripScene {
             Option<awl_core::home_dock::Layout>,
             Option<awl_core::quick_controls::View>,
             Option<awl_core::system_panel::DrawerView>,
-            Option<awl_core::performance::View>,
+            (
+                Option<awl_core::performance::View>,
+                Option<(awl_core::capture::View, u64)>,
+            ),
         )>,
     >,
 }
@@ -364,6 +374,9 @@ impl Renderer {
                 quick_controls: None,
                 system_drawer: None,
                 performance: None,
+                capture: None,
+                capture_image: None,
+                capture_serial: 0,
                 theme: Default::default(),
                 theme_wipe: None,
                 paint_theme: std::cell::Cell::new(None),
@@ -746,7 +759,10 @@ impl Renderer {
                         self.home_dock.clone(),
                         self.quick_for_band(*band),
                         self.drawer_for_band(*band),
-                        self.performance_for_band(*band),
+                        (
+                            self.performance_for_band(*band),
+                            self.capture_for_band(*band),
+                        ),
                     ))),
                 });
             }
@@ -819,7 +835,10 @@ impl Renderer {
                     self.quick_for_band(strip.band),
                     self.drawer_for_band(strip.band),
                     // New samples repaint the open panel (2026-12-03 fix).
-                    self.performance_for_band(strip.band),
+                    (
+                        self.performance_for_band(strip.band),
+                        self.capture_for_band(strip.band),
+                    ),
                 );
                 let mut old_label = strip.old_label.borrow_mut();
                 let changed = strip.label_revision.borrow().as_ref() != Some(&revision)
@@ -1121,6 +1140,7 @@ impl Renderer {
                 self.draw_app_search()?;
                 self.draw_performance()?;
             }
+            self.draw_capture(band)?;
 
             self.d2d.EndDraw(None, None)?;
             self.d2d.SetTarget(None);
@@ -1713,7 +1733,7 @@ impl Renderer {
                 self.d2d.PopLayer();
             }
 
-            if self.home_intersects(*band) {
+            if self.home_intersects(*band) || self.capture_intersects(*band) {
                 let mut mask = D2D1_LAYER_PARAMETERS1 {
                     contentBounds: D2D_RECT_F {
                         left: band.x as f32,
@@ -1734,7 +1754,8 @@ impl Renderer {
                     .and_then(|_| self.draw_quick_controls())
                     .and_then(|_| self.draw_system_drawer())
                     .and_then(|_| self.draw_app_search())
-                    .and_then(|_| self.draw_performance());
+                    .and_then(|_| self.draw_performance())
+                    .and_then(|_| self.draw_capture(*band));
                 self.d2d.PopLayer();
                 result?;
             }

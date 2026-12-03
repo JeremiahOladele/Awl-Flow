@@ -7,6 +7,33 @@ use crate::ui_motion::Ease;
 /// `[x0, y0, x1, y1]` in physical pixels of one monitor.
 pub type Area = [f32; 4];
 
+/// The one runtime border section Awl Capture shapes (AWL_CAPTURE_ATTACHED.md).
+pub const SECTION_ID: &str = "__awl_capture";
+/// Its corner radius (DIP).
+pub const SECTION_RADIUS: f64 = 20.;
+/// How far above the screen the placed section starts (DIP), so it joins
+/// the top border like an attached section.
+pub const SECTION_ABOVE: f64 = 40.;
+
+/// Reserve the (closed) capture section at the front of a monitor's
+/// sections, like the topdash (end-relative indices unchanged).
+pub fn reserve(sections: &mut Vec<crate::Section>) {
+    if !sections.iter().any(|s| s.id == SECTION_ID) {
+        sections.insert(
+            0,
+            crate::Section {
+                id: SECTION_ID.into(),
+                edge: crate::Edge::Top,
+                from: 0.,
+                to: 2.,
+                depth: 0.,
+                corner_radius: SECTION_RADIUS,
+                label: String::new(),
+            },
+        );
+    }
+}
+
 /// Windows virtual-key code of Print Screen.
 pub const VK_SNAPSHOT: u16 = 0x2C;
 /// The smallest region Capture accepts, in pixels per side.
@@ -102,6 +129,8 @@ pub enum Button {
     Play,
     Pause,
     Stop,
+    /// The review player's seek bar.
+    Seek,
 }
 impl Button {
     pub fn label(self) -> &'static str {
@@ -112,7 +141,7 @@ impl Button {
             Self::Capture => "Capture",
             Self::Record => "Record",
             Self::Mic => "Mic",
-            Self::Quality | Self::QualityItem(_) | Self::Close | Self::Play => "",
+            Self::Quality | Self::QualityItem(_) | Self::Close | Self::Play | Self::Seek => "",
             Self::Copy => "Copy",
             Self::SaveAs => "Save as…",
             Self::Compressor => "Compressor",
@@ -221,29 +250,32 @@ pub struct Bar {
     /// The bar's full shape, which may start above the border while sliding.
     pub shape: Area,
     pub buttons: Vec<(Button, Area)>,
-    /// The separator before the primary button.
+    /// The separator before the primary button (or after the mode switch).
     pub separator: Area,
     pub separators: Vec<Area>,
     pub hint: Area,
     /// Buttons show their labels (false on narrow screens: icons only).
     pub labels: bool,
-    /// 1, or 2 when even icons do not fit on one row.
+    /// 1; 2 when even icons do not fit on one row; 3 on the narrowest.
     pub rows: u32,
 }
-/// The Screenshot-mode bar (step 1's call).
+/// The Screenshot-mode bar under 12 DIP side borders (step 1's call).
 pub fn bar(w: f32, h: f32, scale: f32, top: f32, slide: f32) -> Bar {
-    bar_in(w, h, scale, top, slide, Mode::Screenshot)
+    bar_in(w, h, scale, top, slide, Mode::Screenshot, 12.)
 }
-/// The bar for a `w`×`h` pixel monitor at `scale`, under a top border of
-/// `top` DIP, `slide` 0 (hidden behind the border) to 1 (shown).
-pub fn bar_in(w: f32, h: f32, scale: f32, top: f32, slide: f32, mode: Mode) -> Bar {
+/// The bar for a `w`×`h` pixel monitor at `scale`, hanging from the line
+/// `top` DIP down, `slide` 0 (hidden behind the border) to 1 (shown). It
+/// stays 8 DIP inside side borders of `side` DIP (the larger of left and
+/// right), centred on the monitor.
+pub fn bar_in(w: f32, h: f32, scale: f32, top: f32, slide: f32, mode: Mode, side: f32) -> Bar {
     let s = scale;
     let wd = w / s;
     let _ = h;
-    let head = vec![
+    let modes = [
         Slot::B(Button::Mode(Mode::Screenshot), 124., 44.),
         Slot::B(Button::Mode(Mode::Record), 100., 44.),
-        Slot::Sep,
+    ];
+    let targets = [
         Slot::B(Button::Target(Target::Full), 128., 44.),
         Slot::B(Button::Target(Target::Window), 106., 44.),
         Slot::B(Button::Target(Target::Region), 102., 44.),
@@ -258,76 +290,72 @@ pub fn bar_in(w: f32, h: f32, scale: f32, top: f32, slide: f32, mode: Mode) -> B
     } else {
         Button::Capture
     };
-    let one_row = |labels: bool| {
-        let mut v: Vec<Slot> = Vec::new();
-        for s in &head {
-            v.push(copy(s));
-        }
+    let head = || -> Vec<Slot> {
+        let mut v: Vec<Slot> = modes.iter().map(copy).collect();
         v.push(Slot::Sep);
-        if !options.is_empty() {
-            for s in &options {
-                v.push(copy(s));
-            }
+        v.extend(targets.iter().map(copy));
+        v
+    };
+    let tail = || -> Vec<Slot> {
+        let mut v: Vec<Slot> = options.iter().map(copy).collect();
+        if !v.is_empty() {
             v.push(Slot::Sep);
         }
         v.push(Slot::B(primary, 112., 112.));
-        v.push(Slot::B(Button::Close, 40., 40.));
-        let _ = labels;
         v
     };
-    let room = wd - 32.;
-    let single = one_row(true);
-    let (labels, rows) = if slots_width(&single, true) <= room {
-        (true, 1)
+    let mut single = head();
+    single.push(Slot::Sep);
+    single.extend(tail());
+    single.push(Slot::B(Button::Close, 40., 40.));
+    let mut first2 = head();
+    first2.push(Slot::B(Button::Close, 40., 40.));
+    let mut first3: Vec<Slot> = modes.iter().map(copy).collect();
+    first3.push(Slot::Sep);
+    first3.push(Slot::B(Button::Close, 40., 40.));
+    let second3: Vec<Slot> = targets.iter().map(copy).collect();
+    let room = wd - 2. * side - 16.;
+    let (labels, rows): (bool, Vec<Vec<Slot>>) = if slots_width(&single, true) <= room {
+        (true, vec![single])
     } else if slots_width(&single, false) <= room {
-        (false, 1)
+        (false, vec![single])
+    } else if slots_width(&first2, false).max(slots_width(&tail(), false)) <= room {
+        (false, vec![first2, tail()])
     } else {
-        (false, 2)
+        (false, vec![first3, second3, tail()])
     };
+    let row_h = 48.;
+    let height = 62. + (rows.len() as f32 - 1.) * row_h;
+    let y0 = top - (1. - slide) * (height + 30. + 8.);
+    let total = rows
+        .iter()
+        .map(|r| slots_width(r, labels))
+        .fold(0., f32::max);
+    let x0 = (wd - total) / 2.;
     let mut buttons = Vec::new();
     let mut seps = Vec::new();
-    let row_h = 48.;
-    let height = 62. + if rows == 2 { row_h } else { 0. };
-    let total;
-    let y0 = top - (1. - slide) * (height + 30. + 8.);
-    if rows == 1 {
-        total = slots_width(&single, labels);
-        let x0 = (wd - total) / 2.;
-        place(&single, labels, x0, y0, &mut buttons, &mut seps);
-    } else {
-        let mut first: Vec<Slot> = head.iter().map(copy).collect();
-        first.push(Slot::B(Button::Close, 40., 40.));
-        let mut second: Vec<Slot> = options.iter().map(copy).collect();
-        if !second.is_empty() {
-            second.push(Slot::Sep);
-        }
-        second.push(Slot::B(primary, 112., 112.));
-        let (w1, w2) = (slots_width(&first, false), slots_width(&second, false));
-        total = w1.max(w2);
-        let x0 = (wd - total) / 2.;
-        place(&first, false, x0, y0, &mut buttons, &mut seps);
+    for (i, row) in rows.iter().enumerate() {
+        let rw = slots_width(row, labels);
         place(
-            &second,
-            false,
-            x0 + (total - w2) / 2.,
-            y0 + row_h,
+            row,
+            labels,
+            x0 + (total - rw) / 2.,
+            y0 + i as f32 * row_h,
             &mut buttons,
             &mut seps,
         );
     }
-    let x0 = (wd - total) / 2.;
     // The separator before the primary button.
-    let primary_x = buttons
+    let primary_at = buttons
         .iter()
         .find(|b| b.0 == primary)
-        .map_or(0., |b| b.1[0]);
+        .map_or([0.; 4], |b| b.1);
     let separator = seps
         .iter()
         .copied()
-        .filter(|r| r[0] < primary_x)
-        .next_back()
+        .rfind(|r| r[0] < primary_at[0] && r[1] < primary_at[3] && r[3] > primary_at[1])
         .unwrap_or(seps[0]);
-    let hint_w = (wd - 32.).min(440.);
+    let hint_w = room.min(440.);
     let hint = [
         (wd - hint_w) / 2.,
         y0 + height + 8.,
@@ -343,7 +371,7 @@ pub fn bar_in(w: f32, h: f32, scale: f32, top: f32, slide: f32, mode: Mode) -> B
         separators: seps.into_iter().map(px).collect(),
         hint: px(hint),
         labels,
-        rows,
+        rows: rows.len() as u32,
     }
 }
 fn copy(s: &Slot) -> Slot {
@@ -387,10 +415,19 @@ pub fn menu(bar: &Bar, w: f32, scale: f32, list: &[u32]) -> Option<Menu> {
     })
 }
 
+/// The player controls under a recording's preview (pixels).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Transport {
+    pub play: Area,
+    /// The seek bar's hit area (the whole row height); the track is drawn
+    /// along its middle.
+    pub seek: Area,
+    pub time: Area,
+}
 /// The review page hanging from the top border (pixels).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Review {
-    /// Drawn area from the border's inner edge down.
+    /// Drawn area from the attach line down.
     pub bounds: Area,
     pub shape: Area,
     pub title: Area,
@@ -401,41 +438,103 @@ pub struct Review {
     pub buttons: Vec<(Button, Area)>,
     pub separator: Option<Area>,
     pub send_label: Area,
+    /// Action buttons show their labels (false: icons only, narrow screens).
+    pub labels: bool,
+    /// Play/pause, seek bar and time, for recordings.
+    pub transport: Option<Transport>,
 }
-/// The review page for an `image` (pixels) on a `w`×`h` pixel monitor.
+/// Action rows: one row with labels, two rows with labels, one row of icons.
+const REVIEW_ONE_ROW: f32 = 92. + 8. + 112. + 29. + 58. + 124. + 8. + 114.;
+const REVIEW_TWO_ROWS: f32 = 304.;
+fn review_fixed(inner: f32, video: bool) -> f32 {
+    let actions = if !(REVIEW_TWO_ROWS..REVIEW_ONE_ROW).contains(&inner) {
+        40.
+    } else {
+        88.
+    };
+    14. + 40. + 14. + 14. + actions + 18. + if video { 44. } else { 0. }
+}
+fn review_page_width(wd: f32, side: f32) -> f32 {
+    (wd - 2. * side - 16.).min(780.)
+}
+/// The smallest the review page gets (DIP): its preview box at 40 DIP.
+pub fn review_min_height(w: f32, scale: f32, side: f32, video: bool) -> f32 {
+    review_fixed(review_page_width(w / scale, side) - 40., video) + 40.
+}
+/// The screenshot review page under 12 DIP borders (step 1's call).
 pub fn review(w: f32, h: f32, scale: f32, top: f32, slide: f32, image: [u32; 2]) -> Review {
+    review_in(w, h, scale, top, slide, image, 12., 12., false)
+}
+/// The review page for an `image` (pixels) on a `w`×`h` pixel monitor,
+/// hanging from the line `top` DIP down, inside side borders of `side` DIP
+/// and above a bottom border of `bottom` DIP. `video` adds the player row.
+#[allow(clippy::too_many_arguments)]
+pub fn review_in(
+    w: f32,
+    h: f32,
+    scale: f32,
+    top: f32,
+    slide: f32,
+    image: [u32; 2],
+    side: f32,
+    bottom: f32,
+    video: bool,
+) -> Review {
     let s = scale;
     let (wd, hd) = (w / s, h / s);
-    let page_w = (wd - 32.).min(780.);
+    let page_w = review_page_width(wd, side);
     let inner = page_w - 40.;
-    let one_row = 92. + 8. + 112. + 29. + 58. + 124. + 8. + 114.;
-    let single = inner >= one_row;
-    let actions = if single { 40. } else { 88. };
-    let fixed = 14. + 40. + 14. + 14. + actions + 18.;
-    let box_h = (inner * 9. / 16.).min(hd - top - fixed - 16.).max(40.);
+    let fixed = review_fixed(inner, video);
+    let box_h = (inner * 9. / 16.)
+        .min(hd - bottom - top - fixed - 16.)
+        .max(40.);
     let height = fixed + box_h;
     let x0 = (wd - page_w) / 2.;
     let y0 = top - (1. - slide) * (height + 8.);
     let (l, r) = (x0 + 20., x0 + page_w - 20.);
-    let done = [r - 84., y0 + 17., r, y0 + 51.];
+    let close = [r - 36., y0 + 17., r, y0 + 51.];
+    let done = [close[0] - 92., y0 + 17., close[0] - 8., y0 + 51.];
     let title = [l, y0 + 14., done[0] - 12., y0 + 36.];
     let meta = [l, y0 + 36., done[0] - 12., y0 + 54.];
     let frame = [l, y0 + 68., r, y0 + 68. + box_h];
-    let ay = frame[3] + 14.;
-    let mut buttons = vec![
-        (Button::Done, done),
-        (Button::Copy, [l, ay, l + 92., ay + 40.]),
-        (Button::SaveAs, [l + 100., ay, l + 212., ay + 40.]),
-    ];
-    let (separator, sx, sy) = if single {
+    let transport = video.then(|| {
+        let (t, b) = (frame[3] + 8., frame[3] + 44.);
+        Transport {
+            play: [l, t, l + 36., b],
+            seek: [l + 46., t, r - 120., b],
+            time: [r - 110., t, r, b],
+        }
+    });
+    let ay = transport.as_ref().map_or(frame[3], |t| t.play[3]) + 14.;
+    let mut buttons = vec![(Button::Close, close), (Button::Done, done)];
+    let labels = inner >= REVIEW_TWO_ROWS;
+    let (separator, sx, sy, send_w) = if inner >= REVIEW_ONE_ROW {
+        buttons.push((Button::Copy, [l, ay, l + 92., ay + 40.]));
+        buttons.push((Button::SaveAs, [l + 100., ay, l + 212., ay + 40.]));
         let x = l + 212. + 14.;
-        (Some([x, ay + 6., x + 1., ay + 34.]), x + 15., ay)
+        (Some([x, ay + 6., x + 1., ay + 34.]), x + 15., ay, 58.)
+    } else if labels {
+        buttons.push((Button::Copy, [l, ay, l + 92., ay + 40.]));
+        buttons.push((Button::SaveAs, [l + 100., ay, l + 212., ay + 40.]));
+        (None, l, ay + 48., 58.)
     } else {
-        (None, l, ay + 48.)
+        buttons.push((Button::Copy, [l, ay, l + 44., ay + 40.]));
+        buttons.push((Button::SaveAs, [l + 52., ay, l + 96., ay + 40.]));
+        let x = l + 96. + 14.;
+        (Some([x, ay + 6., x + 1., ay + 34.]), x + 15., ay, 0.)
     };
-    let send_label = [sx, sy, sx + 58., sy + 40.];
-    buttons.push((Button::Compressor, [sx + 58., sy, sx + 182., sy + 40.]));
-    buttons.push((Button::Converter, [sx + 190., sy, sx + 304., sy + 40.]));
+    let send_label = [sx, sy, sx + send_w, sy + 40.];
+    let (cw, vw, gap) = if labels {
+        (124., 114., 8.)
+    } else {
+        (44., 44., 8.)
+    };
+    let cx = sx + send_w;
+    buttons.push((Button::Compressor, [cx, sy, cx + cw, sy + 40.]));
+    buttons.push((
+        Button::Converter,
+        [cx + cw + gap, sy, cx + cw + gap + vw, sy + 40.],
+    ));
     let px = |a: Area| a.map(|v| v * s);
     let frame = px(frame);
     // The image at most 1:1, fitted inside the box with its aspect kept.
@@ -444,21 +543,37 @@ pub fn review(w: f32, h: f32, scale: f32, top: f32, slide: f32, image: [u32; 2])
         .min((frame[3] - frame[1]) / ih)
         .min(1.);
     let (fw, fh) = (iw * fit, ih * fit);
-    let (cx, cy) = ((frame[0] + frame[2]) / 2., (frame[1] + frame[3]) / 2.);
+    let (fx, fy) = ((frame[0] + frame[2]) / 2., (frame[1] + frame[3]) / 2.);
+    let image = [fx - fw / 2., fy - fh / 2., fx + fw / 2., fy + fh / 2.];
+    let transport = transport.map(|t| Transport {
+        play: px(t.play),
+        seek: px(t.seek),
+        time: px(t.time),
+    });
+    let mut buttons: Vec<(Button, Area)> = buttons.into_iter().map(|(b, a)| (b, px(a))).collect();
+    if let Some(t) = &transport {
+        // The preview itself plays and pauses; so does the button.
+        buttons.insert(0, (Button::Play, image));
+        buttons.push((Button::Play, t.play));
+        buttons.push((Button::Seek, t.seek));
+    }
     Review {
         bounds: px([x0, top, x0 + page_w, (y0 + height).max(top)]),
         shape: px([x0, y0, x0 + page_w, y0 + height]),
         title: px(title),
         meta: px(meta),
         frame,
-        image: [cx - fw / 2., cy - fh / 2., cx + fw / 2., cy + fh / 2.],
-        buttons: buttons.into_iter().map(|(b, a)| (b, px(a))).collect(),
+        image,
+        buttons,
         separator: separator.map(px),
         send_label: px(send_label),
+        labels,
+        transport,
     }
 }
 
-/// The recording pill in the top-left corner inside the border (pixels).
+/// The recording report (pill) hanging from the top border at the top
+/// right (pixels).
 #[derive(Clone, Debug, PartialEq)]
 pub struct PillLayout {
     pub bounds: Area,
@@ -468,33 +583,47 @@ pub struct PillLayout {
     /// Pause and Stop, only when expanded.
     pub buttons: Vec<(Button, Area)>,
 }
-/// The largest the pill gets, in DIP.
+/// The largest the pill gets, in DIP (one row).
 pub const PILL_SIZE: [f32; 2] = [300., 56.];
-/// The pill for a monitor `w` pixels wide: at most `PILL_SIZE`, and no wider
-/// than the left half of the screen (texts are shortened on narrow screens).
-pub fn pill(w: f32, scale: f32, left: f32, top: f32, expanded: bool) -> PillLayout {
+/// DIP between the pill's right end and the right border (clear of the
+/// border's inner corner).
+pub const PILL_INSET: f32 = 40.;
+/// The pill for a monitor `w` pixels wide, hanging from the line `top` DIP
+/// down, ending `PILL_INSET` left of a right border of `right` DIP and
+/// staying in the right half (narrow screens: Pause and Stop on a second
+/// row).
+pub fn pill(w: f32, scale: f32, right: f32, top: f32, expanded: bool) -> PillLayout {
     let s = scale;
-    let (x0, y0) = (left + 12., top + 12.);
-    let width = (w / s / 2. - x0).clamp(164., PILL_SIZE[0]);
+    let wd = w / s;
+    let x1 = wd - right - PILL_INSET;
     let px = |a: Area| a.map(|v| v * s);
     if !expanded {
+        let x0 = x1 - 48.;
         return PillLayout {
-            bounds: px([x0, y0, x0 + 40., y0 + 40.]),
-            dot: px([x0 + 13., y0 + 13., x0 + 27., y0 + 27.]),
-            title: px([x0, y0, x0, y0]),
-            detail: px([x0, y0, x0, y0]),
+            bounds: px([x0, top, x1, top + 40.]),
+            dot: px([x0 + 17., top + 13., x0 + 31., top + 27.]),
+            title: px([x0, top, x0, top]),
+            detail: px([x0, top, x0, top]),
             buttons: Vec::new(),
         };
     }
-    let (x1, y1) = (x0 + width, y0 + PILL_SIZE[1]);
+    let width = (wd / 2. - right - PILL_INSET).clamp(120., PILL_SIZE[0]);
+    let x0 = x1 - width;
+    let two_rows = width < 236.;
+    let text_r = if two_rows { x1 - 12. } else { x1 - 100. };
+    let (by, height) = if two_rows {
+        (top + 54., 98.)
+    } else {
+        (top + 10., PILL_SIZE[1])
+    };
     PillLayout {
-        bounds: px([x0, y0, x1, y1]),
-        dot: px([x0 + 16., y0 + 21., x0 + 30., y0 + 35.]),
-        title: px([x0 + 42., y0 + 8., x1 - 100., y0 + 29.]),
-        detail: px([x0 + 42., y0 + 29., x1 - 100., y0 + 48.]),
+        bounds: px([x0, top, x1, top + height]),
+        dot: px([x0 + 16., top + 21., x0 + 30., top + 35.]),
+        title: px([x0 + 42., top + 8., text_r, top + 29.]),
+        detail: px([x0 + 42., top + 29., text_r, top + 48.]),
         buttons: vec![
-            (Button::Pause, px([x1 - 92., y0 + 10., x1 - 54., y0 + 46.])),
-            (Button::Stop, px([x1 - 48., y0 + 10., x1 - 10., y0 + 46.])),
+            (Button::Pause, px([x1 - 92., by, x1 - 54., by + 36.])),
+            (Button::Stop, px([x1 - 48., by, x1 - 10., by + 36.])),
         ],
     }
 }
@@ -591,15 +720,75 @@ pub struct Outcome {
     /// Pause (true) or resume (false) the recording.
     pub pause: Option<bool>,
     pub stop: bool,
+    /// Review player: play (true) or pause (false).
+    pub play: Option<bool>,
+    /// Review player: seek to this many seconds.
+    pub seek: Option<f64>,
+}
+
+/// The review player's state as drawn (position in quarter seconds).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Playback {
+    pub playing: bool,
+    pub position: f64,
+    pub duration: f64,
+}
+impl Playback {
+    /// The played share, 0..=1.
+    pub fn fraction(&self) -> f32 {
+        if self.duration <= 0. {
+            0.
+        } else {
+            (self.position / self.duration).clamp(0., 1.) as f32
+        }
+    }
+}
+/// "0:12 / 0:42".
+pub fn play_text(p: &Playback) -> String {
+    format!("{} / {}", clock_text(p.position), clock_text(p.duration))
+}
+/// The pill as drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PillView {
+    pub layout: PillLayout,
+    pub expanded: bool,
+    pub paused: bool,
+    pub title: &'static str,
+    pub detail: String,
+}
+/// Everything the border's capture section draws (AWL_CAPTURE_ATTACHED.md);
+/// compared to decide repaints. Pixels of the monitor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct View {
+    pub scale: f32,
+    /// The attach line: nothing is drawn above it (it is border or topdash).
+    pub clip_top: f32,
+    pub phase: Phase,
+    pub mode: Mode,
+    pub target: Target,
+    pub quality: u32,
+    pub mic: bool,
+    pub enabled: bool,
+    pub menu_open: bool,
+    pub hovered: Option<Button>,
+    pub bar: Option<Bar>,
+    pub review: Option<Review>,
+    pub shot: Option<Shot>,
+    pub pill: Option<PillView>,
+    pub play: Option<Playback>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Capture {
-    /// Monitor size in pixels, DPI scale and the top and left border in DIP.
+    /// Monitor size in pixels, DPI scale and the borders in DIP.
     pub size: [f32; 2],
     pub scale: f32,
     pub top: f32,
     pub left: f32,
+    pub right: f32,
+    pub bottom: f32,
+    /// How far (DIP) the open topdash pushes the section down (0: none).
+    pub ride: f32,
     pub mode: Mode,
     pub target: Target,
     pub region: Option<Area>,
@@ -615,6 +804,9 @@ pub struct Capture {
     pub mic: bool,
     pub menu_open: bool,
     pub pill: Pill,
+    /// The review player, for a recording.
+    pub play: Option<Playback>,
+    seeking: bool,
 }
 impl Capture {
     pub fn new(size: [f32; 2], scale: f32, top: f32, windows: Vec<Area>) -> Self {
@@ -627,6 +819,9 @@ impl Capture {
             scale,
             top,
             left: top,
+            right: top,
+            bottom: top,
+            ride: 0.,
             mode: Mode::Screenshot,
             target: Target::Region,
             region: None,
@@ -641,6 +836,8 @@ impl Capture {
             mic: true,
             menu_open: false,
             pill: Pill::new(),
+            play: None,
+            seeking: false,
         }
     }
     /// Restore the saved quality (when the monitor offers it) and microphone.
@@ -656,6 +853,40 @@ impl Capture {
     pub fn active(&self) -> bool {
         self.slide.active()
     }
+    /// The larger side border (DIP): panels stay inside both.
+    fn side(&self) -> f32 {
+        self.left.max(self.right)
+    }
+    fn video(&self) -> bool {
+        self.shot.as_ref().is_some_and(|s| s.video.is_some())
+    }
+    /// How far the section may ride and still end above the bottom border
+    /// (DIP). Picking never rides.
+    pub fn ride_room(&self) -> f32 {
+        let hd = self.size[1] / self.scale;
+        let height = match self.phase {
+            Phase::Picking => return 0.,
+            Phase::Review => review_min_height(self.size[0], self.scale, self.side(), self.video()),
+            Phase::Recording => {
+                let p = pill(self.size[0], self.scale, self.right, 0., true);
+                (p.bounds[3] - p.bounds[1]) / self.scale
+            }
+        };
+        (hd - self.bottom - 16. - self.top - height).max(0.)
+    }
+    /// The line (DIP) the section hangs from: the top border's inner edge,
+    /// or the open topdash's bottom when riding.
+    pub fn attach(&self) -> f32 {
+        self.top + self.ride.min(self.ride_room())
+    }
+    /// Ride `depth` DIP below the top border (the open topdash); true when
+    /// the layout moved.
+    pub fn set_ride(&mut self, depth: f32) -> bool {
+        let depth = depth.max(0.);
+        let before = self.attach();
+        self.ride = depth;
+        self.attach() != before
+    }
     pub fn bar(&self) -> Bar {
         bar_in(
             self.size[0],
@@ -664,6 +895,7 @@ impl Capture {
             self.top,
             self.slide.value,
             self.mode,
+            self.side(),
         )
     }
     /// The open quality list, if open.
@@ -675,27 +907,111 @@ impl Capture {
     }
     pub fn review(&self) -> Review {
         let image = self.shot.as_ref().map_or([1, 1], |s| s.size);
-        let mut r = review(
+        review_in(
             self.size[0],
             self.size[1],
             self.scale,
-            self.top,
+            self.attach(),
             self.slide.value,
             image,
-        );
-        if self.shot.as_ref().is_some_and(|s| s.video.is_some()) {
-            r.buttons.push((Button::Play, r.image));
-        }
-        r
+            self.side(),
+            self.bottom,
+            self.video(),
+        )
     }
     pub fn pill_layout(&self) -> PillLayout {
         pill(
             self.size[0],
             self.scale,
-            self.left,
-            self.top,
+            self.right,
+            self.attach(),
             self.pill.expanded,
         )
+    }
+    /// The shape this phase gives the border's capture section (pixels).
+    fn shape(&self) -> Area {
+        match self.phase {
+            Phase::Picking => self.bar().shape,
+            Phase::Review => self.review().shape,
+            Phase::Recording => self.pill_layout().bounds,
+        }
+    }
+    /// The capture section's rectangle in DIP `[x0, y0, x1, y1]`: from above
+    /// the screen down to the panel's bottom, so the field joins it to the
+    /// border (or to the topdash it rides under).
+    pub fn section(&self) -> [f64; 4] {
+        let s = f64::from(self.scale);
+        let r = self.shape().map(|v| f64::from(v) / s);
+        let bottom = r[3].max(-SECTION_ABOVE + 2.);
+        // A placed section is at most the screen's height: a tall panel
+        // starts less far above the screen (still above it).
+        let above = SECTION_ABOVE.min(f64::from(self.size[1]) / s - bottom);
+        [r[0], -above, r[2], bottom]
+    }
+    /// Whether the section's span meets the topdash's `span` (DIP), widened
+    /// by the blend radius `merge`: then it rides under the open topdash.
+    pub fn rides(&self, span: (f64, f64), merge: f64) -> bool {
+        let r = self.section();
+        r[0] < span.1 + merge && r[2] > span.0 - merge
+    }
+    /// The visible box that takes input while recording or reviewing
+    /// (pixels): from the attach line down. Picking owns the whole monitor.
+    pub fn owns(&self, x: f32, y: f32) -> bool {
+        match self.phase {
+            Phase::Picking => true,
+            Phase::Review => contains(self.review().bounds, x, y),
+            Phase::Recording => contains(self.pill_layout().bounds, x, y),
+        }
+    }
+    /// What the border's section draws.
+    pub fn view(&self) -> View {
+        let pill = (self.phase == Phase::Recording).then(|| PillView {
+            layout: self.pill_layout(),
+            expanded: self.pill.expanded,
+            paused: self.pill.paused,
+            title: self.pill.title(),
+            detail: self.pill.detail(),
+        });
+        View {
+            scale: self.scale,
+            clip_top: self.attach() * self.scale,
+            phase: self.phase,
+            mode: self.mode,
+            target: self.target,
+            quality: self.quality,
+            mic: self.mic,
+            enabled: self.capture_enabled(),
+            menu_open: self.menu_open,
+            hovered: self.hovered_button(),
+            bar: (self.phase == Phase::Picking).then(|| self.bar()),
+            review: (self.phase == Phase::Review).then(|| self.review()),
+            shot: self.shot.clone(),
+            pill,
+            play: self.play,
+        }
+    }
+    /// The player's state (seconds); true when the drawn state changed. The
+    /// position is drawn in quarter seconds.
+    pub fn set_playback(&mut self, playing: bool, position: f64, duration: f64) -> bool {
+        let Some(p) = &mut self.play else {
+            return false;
+        };
+        let before = *p;
+        p.playing = playing;
+        if duration > 0. {
+            p.duration = duration;
+        }
+        if !self.seeking {
+            p.position = (position.clamp(0., p.duration) * 4.).floor() / 4.;
+        }
+        *p != before
+    }
+    /// The time under `x` on the seek bar (seconds, clamped).
+    fn seek_time(&self, x: f32) -> Option<f64> {
+        let t = self.review().transport?;
+        let p = self.play?;
+        let f = ((x - t.seek[0]) / (t.seek[2] - t.seek[0]).max(1.)).clamp(0., 1.);
+        Some(f64::from(f) * p.duration)
     }
     fn screen(&self) -> Area {
         [0., 0., self.size[0], self.size[1]]
@@ -786,6 +1102,13 @@ impl Capture {
     /// Show the review page for a taken screenshot or a finished recording.
     pub fn show_review(&mut self, shot: Shot) {
         self.phase = Phase::Review;
+        self.play = shot.video.map(|ms| Playback {
+            playing: false,
+            position: 0.,
+            duration: ms as f64 / 1000.,
+        });
+        self.seeking = false;
+        self.ride = 0.;
         self.shot = Some(shot);
         self.drag = None;
         self.menu_open = false;
@@ -831,23 +1154,49 @@ impl Capture {
         match self.phase {
             Phase::Picking => self.picking(kind, x, y, &mut out),
             Phase::Recording => self.recording(kind, x, y, &mut out),
-            Phase::Review => {
-                if kind == Pointer::Down {
-                    match self.button_at(x, y) {
-                        Some(Button::Done) => out.close = true,
-                        Some(b) => out.action = Some(b),
-                        None if !self.on_panel(x, y) => out.close = true,
-                        None => {}
-                    }
-                }
-            }
+            Phase::Review => self.reviewing(kind, x, &mut out),
         }
         out.changed |= out.close
+            || out.play.is_some()
+            || out.seek.is_some()
             || out.action.is_some()
             || out.stop
             || out.pause.is_some()
             || self.hover_state() != before;
         out
+    }
+    /// The review page: its buttons and player. A press outside it is not
+    /// its own (the desktop is live) and closes nothing.
+    fn reviewing(&mut self, kind: Pointer, x: f32, out: &mut Outcome) {
+        let [px, py] = self.pointer.unwrap_or([x, f32::NAN]);
+        match kind {
+            Pointer::Down => match self.button_at(px, py) {
+                Some(Button::Done | Button::Close) => out.close = true,
+                Some(Button::Play) => {
+                    if let Some(p) = &mut self.play {
+                        p.playing = !p.playing;
+                        out.play = Some(p.playing);
+                    }
+                }
+                Some(Button::Seek) => {
+                    self.seeking = true;
+                    out.seek = self.seek_time(x);
+                    if let (Some(p), Some(t)) = (&mut self.play, out.seek) {
+                        p.position = t;
+                    }
+                }
+                Some(b) => out.action = Some(b),
+                None => {}
+            },
+            Pointer::Move if self.seeking => {
+                out.seek = self.seek_time(x);
+                if let (Some(p), Some(t)) = (&mut self.play, out.seek) {
+                    p.position = t;
+                }
+            }
+            Pointer::Up | Pointer::Cancel | Pointer::Leave => self.seeking = false,
+            Pointer::Move => {}
+        }
     }
     fn recording(&mut self, kind: Pointer, x: f32, y: f32, out: &mut Outcome) {
         let inside = kind != Pointer::Leave && contains(self.pill_layout().bounds, x, y);
@@ -1394,7 +1743,8 @@ mod tests {
         assert!(!out.close && out.action.is_none(), "inside the page");
         let (x, y) = centre(button(&c, Button::Done));
         assert!(c.pointer(Pointer::Down, x, y).close);
-        assert!(c.pointer(Pointer::Down, 5., 1070.).close, "outside");
+        // 0.5.0 (owner): the desktop is live; a press outside closes nothing.
+        assert!(!c.pointer(Pointer::Down, 5., 1070.).close, "outside");
         assert!(c.escape().close);
         assert_eq!(
             meta_text(c.shot.as_ref().unwrap()),
@@ -1433,7 +1783,7 @@ mod tests {
         for [w, h] in MONITORS {
             for s in SCALES {
                 for mode in [Mode::Screenshot, Mode::Record] {
-                    let b = bar_in(w, h, s, 12., 1., mode);
+                    let b = bar_in(w, h, s, 12., 1., mode, 12.);
                     tiers.insert((b.labels, b.rows));
                     let screen = [0., 0., w, h];
                     assert!(inside(b.bounds, screen), "{w} {s} {mode:?}");
@@ -1604,7 +1954,8 @@ mod tests {
                     let p = pill(w, s, 12., 12., expanded);
                     assert!(inside(p.bounds, [0., 0., w, h]), "{w} {s}");
                     assert!(p.bounds[0] >= 12. * s && p.bounds[1] >= 12. * s);
-                    assert!(p.bounds[2] <= w / 2. && p.bounds[3] <= h / 2., "top-left");
+                    // 0.5.0 (owner, AWL_CAPTURE_ATTACHED.md): top right, not top left.
+                    assert!(p.bounds[0] >= w / 2. && p.bounds[3] <= h / 2., "top-right");
                     let mut parts = vec![p.dot];
                     if expanded {
                         parts.extend([p.title, p.detail]);
@@ -1684,7 +2035,8 @@ mod tests {
         let play = r.buttons.iter().find(|b| b.0 == Button::Play).unwrap().1;
         assert_eq!(play, r.image);
         let (x, y) = centre(play);
-        assert_eq!(c.pointer(Pointer::Down, x, y).action, Some(Button::Play));
+        // 0.5.0 (owner): it plays in the panel, not in an outside player.
+        assert_eq!(c.pointer(Pointer::Down, x, y).play, Some(true));
     }
 
     #[test]
@@ -1744,5 +2096,430 @@ mod tests {
             out[..4].iter().all(|p| (*p as i32 - mid as i32).abs() <= 1),
             "{out:?}"
         );
+    }
+
+    // ---- 0.5.0: attached to the border (AWL_CAPTURE_ATTACHED.md A1 to A6) ----
+
+    /// Borders as in config/awl.toml: top, right, bottom 12; left 46.8 (DIP).
+    const BORDERS: [f32; 4] = [12., 12., 12., 46.8];
+    fn attached(w: f32, h: f32, s: f32) -> Capture {
+        let mut c = Capture::new([w, h], s, BORDERS[0], Vec::new());
+        c.right = BORDERS[1];
+        c.bottom = BORDERS[2];
+        c.left = BORDERS[3];
+        c.slide = Ease::new(1., 0.);
+        c
+    }
+    fn spec() -> crate::BorderSpec {
+        crate::BorderSpec {
+            thickness: 12.,
+            edge_thickness: Some([12., 12., 12., 46.8]),
+            ..Default::default()
+        }
+    }
+    /// Every phase of one monitor: (name, model).
+    fn phases(w: f32, h: f32, s: f32) -> Vec<(String, Capture)> {
+        let mut out = Vec::new();
+        for mode in [Mode::Screenshot, Mode::Record] {
+            let mut c = attached(w, h, s);
+            c.mode = mode;
+            out.push((format!("bar {mode:?}"), c));
+        }
+        for video in [None, Some(42_400)] {
+            let mut c = attached(w, h, s);
+            c.show_review(Shot {
+                size: [1920, 1080],
+                bytes: Some(1_000_000),
+                note: None,
+                video,
+            });
+            c.slide = Ease::new(1., 0.);
+            out.push((format!("review video={}", video.is_some()), c));
+        }
+        for expanded in [false, true] {
+            let mut c = attached(w, h, s);
+            c.start_recording();
+            c.pill.expanded = expanded;
+            out.push((format!("pill expanded={expanded}"), c));
+        }
+        out
+    }
+    /// Every drawn part of a view (pixels), and whether they may not overlap.
+    fn parts(v: &View) -> Vec<Area> {
+        let mut p = Vec::new();
+        if let Some(b) = &v.bar {
+            p.extend(b.buttons.iter().map(|x| x.1));
+            p.extend(b.separators.iter().copied());
+        }
+        if let Some(r) = &v.review {
+            p.extend(r.buttons.iter().filter(|x| x.1 != r.image).map(|x| x.1));
+            p.extend([r.title, r.meta, r.frame]);
+            if r.send_label[2] > r.send_label[0] {
+                p.push(r.send_label);
+            }
+            p.extend(r.separator);
+            if let Some(t) = &r.transport {
+                p.push(t.time);
+            }
+        }
+        if let Some(pl) = &v.pill {
+            p.push(pl.layout.dot);
+            if pl.expanded {
+                p.extend([pl.layout.title, pl.layout.detail]);
+            }
+            p.extend(pl.layout.buttons.iter().map(|x| x.1));
+        }
+        p
+    }
+    fn dip(a: Area, s: f32) -> Area {
+        a.map(|v| v / s)
+    }
+
+    #[test]
+    fn a2_sections_hold_their_parts_inside_the_borders() {
+        let mut tiers = std::collections::BTreeSet::new();
+        for [w, h] in MONITORS {
+            for s in SCALES {
+                let (wd, hd) = (w / s, h / s);
+                for (name, c) in phases(w, h, s) {
+                    let v = c.view();
+                    let sec = c.section().map(|x| x as f32);
+                    let ctx = format!("{w}x{h} @{s} {name}");
+                    assert!(sec[1] < 0., "{ctx}: starts above the screen");
+                    assert!(sec[3] > BORDERS[0], "{ctx}: ends below the top border");
+                    let inner = [BORDERS[3], 0., wd - BORDERS[1], hd - BORDERS[2]];
+                    assert!(
+                        sec[0] >= inner[0] - 0.01
+                            && sec[2] <= inner[2] + 0.01
+                            && sec[3] <= inner[3] + 0.01,
+                        "{ctx}: inside the borders {sec:?}"
+                    );
+                    let all = parts(&v);
+                    for (i, p) in all.iter().enumerate() {
+                        let d = dip(*p, s);
+                        assert!(
+                            inside(d, [sec[0], 0., sec[2], sec[3]]),
+                            "{ctx}: part {i} {d:?} in {sec:?}"
+                        );
+                        for o in &all[i + 1..] {
+                            assert!(!overlap(*p, *o), "{ctx}: overlap {i}");
+                        }
+                    }
+                    if let Some(r) = &v.review {
+                        assert!(inside(dip(r.image, s), dip(r.frame, s)), "{ctx}");
+                    }
+                    if let Some(b) = &v.bar {
+                        tiers.insert((b.labels, b.rows));
+                    }
+                    if v.pill.is_some() {
+                        assert!(sec[0] >= wd / 2. - 0.01, "{ctx}: right half");
+                        assert!(
+                            sec[2] <= wd - BORDERS[1] - 24. + 0.01,
+                            "{ctx}: clear of the corner"
+                        );
+                    }
+                }
+                // With the topdash fully open the review still ends above
+                // the bottom border.
+                for video in [None, Some(42_400)] {
+                    let mut c = attached(w, h, s);
+                    c.show_review(Shot {
+                        size: [1920, 1080],
+                        bytes: Some(1),
+                        note: None,
+                        video,
+                    });
+                    c.slide = Ease::new(1., 0.);
+                    c.set_ride(crate::performance::depth(f64::from(hd)) as f32);
+                    let r = c.review();
+                    assert!(
+                        r.bounds[3] / s <= hd - BORDERS[2] + 0.01,
+                        "{w}x{h} @{s}: review under the open topdash {:?}",
+                        r.bounds
+                    );
+                }
+            }
+        }
+        println!("A2 bar tiers (labels, rows) = {tiers:?}");
+        assert!(tiers.contains(&(true, 1)), "labels");
+        assert!(tiers.contains(&(false, 1)), "icons");
+        assert!(
+            tiers.contains(&(false, 2)) || tiers.contains(&(false, 3)),
+            "rows"
+        );
+    }
+
+    #[test]
+    fn a3_riding_moves_every_part_by_the_topdash_depth() {
+        let mut fits = 0;
+        let mut capped = Vec::new();
+        for [w, h] in MONITORS {
+            for s in SCALES {
+                let hd = h / s;
+                let d = crate::performance::depth(f64::from(hd)) as f32;
+                for (name, c) in phases(w, h, s) {
+                    if c.phase == Phase::Picking {
+                        let mut r = c.clone();
+                        assert!(!r.set_ride(d), "picking never rides");
+                        continue;
+                    }
+                    let mut zero = c.clone();
+                    zero.set_ride(0.);
+                    assert_eq!(zero.view(), c.view(), "D = 0 is the unridden layout");
+                    let mut r = c.clone();
+                    assert!(r.set_ride(d));
+                    let height = |m: &Capture| {
+                        let sh = m.shape();
+                        sh[3] - sh[1]
+                    };
+                    if d > c.ride_room() || (height(&r) - height(&c)).abs() > 0.01 {
+                        // No room under the open topdash at full size: the
+                        // preview shrinks (design) or the ride stops short.
+                        capped.push(format!("{w}x{h}@{s} {name}"));
+                        continue;
+                    }
+                    let (a, b) = (c.view(), r.view());
+                    let (pa, pb) = (parts(&a), parts(&b));
+                    assert_eq!(pa.len(), pb.len());
+                    let mut moved: Vec<(Area, Area)> = pa.into_iter().zip(pb).collect();
+                    moved.push((c.shape(), r.shape()));
+                    if let (Some(x), Some(y)) = (&a.review, &b.review) {
+                        moved.push((x.image, y.image));
+                        moved.push((x.bounds, y.bounds));
+                    }
+                    for (p, q) in moved {
+                        for k in 0..4 {
+                            let want = if k % 2 == 1 { p[k] + d * s } else { p[k] };
+                            assert!(
+                                (q[k] - want).abs() <= 0.01,
+                                "{w}x{h}@{s} {name}: {p:?} -> {q:?} by {d}"
+                            );
+                        }
+                    }
+                    let sec = (c.section(), r.section());
+                    assert!((sec.1[3] - sec.0[3] - f64::from(d)).abs() < 0.01);
+                    fits += 1;
+                }
+            }
+        }
+        println!(
+            "A3 ride exact in {fits} cases; capped (no room under the open topdash): {capped:?}"
+        );
+        assert!(fits > 0);
+        // The overlap rule: a span meeting the topdash (widened by the
+        // blend) rides; one clear of it does not.
+        let mut c = attached(1920., 1080., 1.);
+        c.start_recording();
+        let sec = c.section();
+        assert!(
+            !c.rides(crate::performance::span(1920.), 40.),
+            "pill clear of the topdash"
+        );
+        assert!(c.rides((sec[0] - 50., sec[0] - 10.), 40.));
+        assert!(!c.rides((sec[0] - 100., sec[0] - 50.), 40.));
+    }
+
+    #[test]
+    fn a1_a4_closed_sections_leave_the_field_and_placed_sections_attach() {
+        use crate::{BorderField, Edge, Section, performance};
+        for (wd, hd) in [(1920., 1080.), (1280., 800.)] {
+            let capture_section = Section {
+                id: SECTION_ID.into(),
+                edge: Edge::Top,
+                from: 0.,
+                to: 2.,
+                depth: 0.,
+                corner_radius: SECTION_RADIUS,
+                label: String::new(),
+            };
+            let base = BorderField::new(wd, hd, spec()).unwrap();
+            // [capture, performance] as main reserves them.
+            let sections = {
+                let mut v = vec![capture_section.clone()];
+                v.push(performance::section(wd, hd));
+                v
+            };
+            let closed = base
+                .clone()
+                .with_sections(sections.clone(), 40.)
+                .unwrap()
+                .with_section_depths(&[0., 0.])
+                .unwrap();
+            let mut worst = 0f64;
+            let mut y = 0.;
+            while y <= 120. {
+                let mut x = 0.;
+                while x <= wd {
+                    worst = worst.max((base.sample(x, y) - closed.sample(x, y)).abs());
+                    x += 2.;
+                }
+                y += 2.;
+            }
+            println!("A1 {wd}x{hd}: closed topdash and capture max difference {worst:e}");
+            assert!(worst <= 1e-9, "A1 closed {wd}x{hd}: {worst}");
+            // Fully open: the topdash is the plain section it was before the
+            // fix (a same-shaped section the fix does not touch).
+            let nominal = performance::depth(hd);
+            let open = base
+                .clone()
+                .with_sections(sections.clone(), 40.)
+                .unwrap()
+                .with_section_depths(&[0., nominal])
+                .unwrap();
+            let mut plain = performance::section(wd, hd);
+            plain.id = "plain".into();
+            let reference = base
+                .clone()
+                .with_sections(vec![capture_section.clone(), plain], 40.)
+                .unwrap()
+                .with_section_depths(&[0., nominal])
+                .unwrap();
+            let mut worst = 0f64;
+            let mut y = 0.;
+            while y <= nominal + 60. {
+                let mut x = 0.;
+                while x <= wd {
+                    worst = worst.max((open.sample(x, y) - reference.sample(x, y)).abs());
+                    x += 2.;
+                }
+                y += 2.;
+            }
+            println!("A1 {wd}x{hd}: open topdash vs unchanged section {worst:e}");
+            assert!(worst <= 1e-9, "A1 open {wd}x{hd}: {worst}");
+            // A4: the placed capture section joins the border; riding, it
+            // joins the open topdash.
+            let s = 1.;
+            for (name, mut c) in phases(wd as f32, hd as f32, s) {
+                for ride in [false, true] {
+                    let mut depths = [0., 0.];
+                    if ride {
+                        if c.phase == Phase::Picking {
+                            continue;
+                        }
+                        if !c.rides(performance::span(wd), 40.) {
+                            continue;
+                        }
+                        depths[1] = nominal;
+                        c.set_ride(nominal as f32);
+                    }
+                    let r = c.section();
+                    let field = base
+                        .clone()
+                        .with_sections(sections.clone(), 40.)
+                        .unwrap()
+                        .with_section_depths(&depths)
+                        .unwrap()
+                        .with_free_section(
+                            0,
+                            [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.],
+                            [r[2] - r[0], r[3] - r[1]],
+                        )
+                        .unwrap();
+                    let v = c.view();
+                    let mut points: Vec<(f64, f64)> = parts(&v)
+                        .iter()
+                        .map(|p| {
+                            let (x, y) = centre(*p);
+                            (f64::from(x), f64::from(y))
+                        })
+                        .collect();
+                    if let Some(rv) = &v.review {
+                        let (x, y) = centre(rv.image);
+                        points.push((f64::from(x), f64::from(y)));
+                    }
+                    let cx = (r[0] + r[2]) / 2.;
+                    let mut y = 0.;
+                    while y <= r[3] - 4. {
+                        points.push((cx, y));
+                        y += 1.;
+                    }
+                    for (x, y) in points {
+                        assert!(
+                            field.sample(x, y) < 0.,
+                            "A4 {wd}x{hd} {name} ride={ride}: gap at ({x}, {y})"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a5_input_belongs_to_the_drawn_section() {
+        let mut c = attached(1920., 1080., 1.);
+        assert!(
+            c.owns(5., 1070.) && c.owns(960., 500.),
+            "picking owns everything"
+        );
+        c.show_review(Shot {
+            size: [1280, 720],
+            bytes: Some(1),
+            note: None,
+            video: None,
+        });
+        c.slide = Ease::new(1., 0.);
+        let r = c.review();
+        let (x, y) = centre(r.frame);
+        assert!(c.owns(x, y));
+        assert!(!c.owns(5., 1070.), "the desktop is live");
+        assert!(!c.owns(x, 6.), "the top border above opens the topdash");
+        assert!(
+            !c.pointer(Pointer::Down, 5., 1070.).close,
+            "outside closes nothing"
+        );
+        for b in [Button::Done, Button::Close] {
+            let mut d = c.clone();
+            let (x, y) = centre(button(&d, b));
+            assert!(d.pointer(Pointer::Down, x, y).close, "{b:?}");
+        }
+        assert!(c.escape().close);
+        c.start_recording();
+        let p = c.pill_layout().bounds;
+        let (x, y) = centre(p);
+        assert!(c.owns(x, y) && !c.owns(x, p[1] - 2.) && !c.owns(100., 500.));
+    }
+
+    #[test]
+    fn a6_player_controls_toggle_seek_and_read() {
+        let mut c = attached(1920., 1080., 1.);
+        c.show_review(Shot {
+            size: [1280, 720],
+            bytes: Some(1),
+            note: None,
+            video: Some(42_400),
+        });
+        c.slide = Ease::new(1., 0.);
+        let r = c.review();
+        let t = r.transport.clone().unwrap();
+        assert!(inside(t.play, r.bounds) && inside(t.seek, r.bounds) && inside(t.time, r.bounds));
+        assert!(!overlap(t.play, t.seek) && !overlap(t.seek, t.time) && !overlap(t.play, t.time));
+        assert!(t.play[1] >= r.frame[3], "under the preview");
+        // The preview and the button both play and pause.
+        let (x, y) = centre(r.image);
+        assert_eq!(c.pointer(Pointer::Down, x, y).play, Some(true));
+        let (x, y) = centre(t.play);
+        assert_eq!(c.pointer(Pointer::Down, x, y).play, Some(false));
+        // The seek bar: a press and a drag ask for the time under the
+        // pointer, clamped.
+        let y = centre(t.seek).1;
+        let mid = (t.seek[0] + t.seek[2]) / 2.;
+        let out = c.pointer(Pointer::Down, mid, y);
+        assert!((out.seek.unwrap() - 21.2).abs() < 0.05, "{:?}", out.seek);
+        let out = c.pointer(Pointer::Move, t.seek[0] - 500., y);
+        assert_eq!(out.seek, Some(0.));
+        let out = c.pointer(Pointer::Move, t.seek[2] + 500., y);
+        assert_eq!(out.seek, Some(42.4));
+        c.pointer(Pointer::Up, t.seek[2] + 500., y);
+        assert_eq!(c.pointer(Pointer::Move, mid, y).seek, None, "released");
+        // The time text and the drawn state (quarter seconds).
+        assert!(c.set_playback(true, 12.3, 42.4));
+        assert_eq!(play_text(&c.play.unwrap()), "0:12 / 0:42");
+        assert!(!c.set_playback(true, 12.4, 42.4), "same quarter second");
+        assert!(c.set_playback(true, 12.6, 42.4));
+        assert!(c.set_playback(false, 12.6, 42.4), "paused");
+        // A screenshot has no player.
+        let mut c = attached(1920., 1080., 1.);
+        c.show_review(Shot::default());
+        assert!(c.review().transport.is_none() && c.play.is_none());
     }
 }

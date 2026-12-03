@@ -1,3 +1,38 @@
+# Current checkpoint: v0.5.0 — Awl Capture attached to the border, in-panel playback, topdash bump — 2026-12-03
+
+Branch `main`. Slice: AWL_CAPTURE_ATTACHED.md (owner request of 2026-12-03). Last completed step: release 0.5.0; all gates A1–A10 pass (see "Result"). Committed. Next step: owner check. Not authorized: Compressor and Converter (still stubs), system sound, any further Awl Capture work.
+
+Update the identity copy (quit Awl, then in PowerShell):
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-0.5.0.exe
+```
+
+Open owner-run checks:
+1. With the topdash closed, the top border is straight: no bump.
+2. Print Screen: the bar grows out of the top border as one shape; picking, Screenshot and Record work as in 0.4.0.
+3. After a screenshot the desktop is live; the review panel hangs from the top border; Copy, Save as… and Done work; Esc closes it; a click elsewhere does not.
+4. Recording: the report hangs from the top border at the top right; click it for time, size, Pause and Stop; Print Screen stops.
+5. After a recording: play it in the panel (picture and sound), pause, seek; nothing opens outside Awl.
+6. With the review open, click the top border to open the topdash: the review moves down with it, attached, and comes back up as it closes. The same for the report on a narrow screen.
+
+Known limits: on a small screen (800×600 at 150 %) the riding review keeps only a thin preview; the report is in the recording (as in 0.4.0); the quality list and hint float under the bar (not sections).
+Known, outside this slice: the drawer native test overflows in a debug build (its fixture's `app.len() as u8 * 23`; passes with --release, same before this change); `wallpaper_capture::tests::native_gpu_window_capture_fills_full_frame` fails, the same on 0.3.0.
+
+Release: releases/Awl-Rust-Dev-0.5.0.exe, SHA-256 CAA2A298171871CD62B346C8B7EFC7F81B1D7CB54EE29DBA5ECACAD5E854F3EA.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/awl-0.5.0-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/awl-0.5.0-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: v0.4.0 — Awl Capture (screenshots and recording) — 2026-12-03
 
 Branch `main`. Slice: Awl Capture steps 1 and 2, released together as 0.4.0 (owner: "put both screenshot and record as 0.4.0, not separately"). Last completed step: release 0.4.0 rebuilt with recording; all gates pass (AWL_CAPTURE_SCREENSHOTS.md "Result" and "Step 2 result"). Committed. Next step: owner check. Not authorized: Compressor and Converter (still stubs), system sound, any further Awl Capture work.

@@ -577,6 +577,18 @@ impl BorderField {
             bounds[0] +=
                 (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
         }
+        if (self.sections[index].id == performance::ID
+            || self.sections[index].id == capture::SECTION_ID)
+            && self.free_sections[index].is_none()
+        {
+            // The closed topdash and the closed capture section retract
+            // above the screen beyond their blend support (no bump at rest;
+            // AWL_CAPTURE_ATTACHED.md A1). Fully open: unchanged.
+            let progress =
+                (self.sections[index].depth / self.section_nominal[index].max(1.)).min(1.);
+            bounds[1] -=
+                (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
+        }
         if self.sections[index].id == app_search::ID && self.free_sections[index].is_none() {
             let progress = self.sections[index].depth / self.section_nominal[index].max(1.);
             bounds[1] +=

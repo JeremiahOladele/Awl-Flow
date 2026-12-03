@@ -1,5 +1,14 @@
 # Awl decisions
 
+2026-12-03 0.5.0 Awl Capture attached to the border (AWL_CAPTURE_ATTACHED.md):
+- Owner (asked before building): the capture bar, review panel and recording report are real sections of the border's one distance field ("Yes, real sections"); after a capture the desktop is live and the review stays until Done, close or Esc ("Desktop live"); recordings play inside the review with Media Foundation, with sound ("Yes, with sound").
+- Bump fix: the closed topdash (Performance) pulls back past the blend like search, the drawer and quick controls already did, in proportion to how open it is. Reason: a depth-0 section still adds a fillet to the smooth union. A1 measures 0 difference.
+- One runtime section `__awl_capture` is reserved on every monitor next to the topdash; closed it has depth 0 and is pulled back; active it is placed as a free section from the capture model's shape. Drawing and input read the same layout.
+- Riding: when the topdash is open and the spans meet (widened by the blend radius), the section hangs from the topdash's current depth. On small screens the review's preview shrinks to stay above the bottom border (listed in A3, not asserted exact).
+- The player runs on its own D3D11 device (video support, multithread-protected) and composes a swap chain over the preview inside the overlay. The Media Engine notify object is a hand-written COM vtable so `windows-core` does not become a direct dependency (AGENTS.md: ask before adding dependencies). The render crate gained only the `windows` features Win32_Media_MediaFoundation and Win32_System_Com.
+- The player is ticked by the main loop only while playing (Media Engine frame-server mode advances with the ticks). Only an S_OK stream tick is a new frame (S_FALSE meant "no frame yet" and drew black: found by A7, fixed).
+- 0.4.0 assertions changed by owner decision (commented "0.5.0 (owner)"): the pill is at the top right; a press outside the review no longer closes it; Play plays in the panel instead of opening the video player.
+
 2026-12-03 Awl Capture step 2 (recording), released inside 0.4.0:
 - Owner: "put both screenshot and record as 0.4.0, not separately". 0.4.0 was rebuilt with recording and replaces the step-1 build (exception to "raise the version for every release", by owner decision).
 - Awl in the recording: frost snapshots pause and Awl's capture exclusion is lifted for the whole recording, then restored and snapshots resume. Reason: the owner wants Awl's frost in recordings; lifting per frame is not possible with Windows Graphics Capture. Cost: the frost holds still and Awl is visible to other capture apps while recording.

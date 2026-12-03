@@ -1,7 +1,7 @@
 //! Small strip swap chains, one visual root/target per monitor. UI-thread only.
 mod app_search;
 mod capture;
-pub use capture::CaptureLayer;
+pub use capture::{CaptureLayer, PillLayer};
 #[cfg(test)]
 mod backdrop_prototype;
 mod glass;

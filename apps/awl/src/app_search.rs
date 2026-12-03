@@ -1131,6 +1131,19 @@ impl Search {
     pub fn take_capture_request(&mut self) -> bool {
         std::mem::take(&mut self.capture_request)
     }
+    /// Awl Capture's saved recording quality and microphone (step 2).
+    pub fn capture_prefs(&self) -> (Option<u32>, bool) {
+        (
+            self.settings.capture_quality,
+            self.settings.capture_microphone.unwrap_or(true),
+        )
+    }
+    /// Save Awl Capture's recording quality and microphone.
+    pub fn set_capture_prefs(&mut self, quality: u32, microphone: bool) {
+        self.settings.capture_quality = Some(quality);
+        self.settings.capture_microphone = Some(microphone);
+        self.save_settings(0);
+    }
     fn toggle_print_screen(&mut self, i: usize) {
         self.print_screen = !self.print_screen;
         self.settings.print_screen_capture = Some(self.print_screen);

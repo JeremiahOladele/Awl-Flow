@@ -11,6 +11,7 @@ pub mod performance;
 pub mod pointer;
 pub mod power;
 pub mod radio_control;
+pub mod recorder;
 pub mod system_status;
 pub mod taskbar_guard;
 pub mod taskbar_pins;
@@ -252,6 +253,8 @@ pub struct Overlay {
     /// While set (Awl Capture's layer is up), the window region is the whole
     /// monitor and the shell's own region installs are skipped.
     region_lock: std::cell::Cell<bool>,
+    /// Awl Capture's recording pill: a rectangle added to every region.
+    region_extra: std::cell::Cell<Option<Rect>>,
 }
 impl Overlay {
     pub fn new(monitor: Monitor) -> Result<Self> {
@@ -297,6 +300,7 @@ impl Overlay {
             monitor,
             dpi,
             region_lock: std::cell::Cell::new(false),
+            region_extra: std::cell::Cell::new(None),
         })
     }
 
@@ -330,6 +334,36 @@ impl Overlay {
     pub fn region_locked(&self) -> bool {
         self.region_lock.get()
     }
+    /// Awl Capture step 2: `Some` adds the recording pill's rectangle
+    /// (window-relative pixels) to the window region, now and in every later
+    /// install, so it takes clicks; `None` stops adding it (the caller then
+    /// installs the shell's region again).
+    pub fn set_extra_region(&self, extra: Option<Rect>) -> Result<()> {
+        self.region_extra.set(extra);
+        if extra.is_some() && !self.region_lock.get() {
+            let current = Region::new(unsafe { CreateRectRgn(0, 0, 0, 0) })?;
+            if unsafe { GetWindowRgn(self.hwnd, current.0) } == RGN_ERROR {
+                return Err(Error::from_thread());
+            }
+            self.add_extra(&current)?;
+            if unsafe { SetWindowRgn(self.hwnd, Some(current.0), true) } == 0 {
+                return Err(Error::from_thread());
+            }
+            std::mem::forget(current);
+        }
+        Ok(())
+    }
+    fn add_extra(&self, region: &Region) -> Result<()> {
+        if let Some(r) = self.region_extra.get() {
+            let add = Region::new(unsafe { CreateRectRgn(r.x, r.y, r.right(), r.bottom()) })?;
+            if unsafe { CombineRgn(Some(region.0), Some(region.0), Some(add.0), RGN_OR) }
+                == RGN_ERROR
+            {
+                return Err(Error::from_thread());
+            }
+        }
+        Ok(())
+    }
     pub fn apply_region_excluding(
         &self,
         frame: &FrameGeometry,
@@ -340,6 +374,7 @@ impl Overlay {
         }
         let start = std::time::Instant::now();
         let expanded = exact_input_region(frame, excluded)?;
+        self.add_extra(&expanded)?;
         let build = start.elapsed().as_micros();
         let install = std::time::Instant::now();
         if unsafe { SetWindowRgn(self.hwnd, Some(expanded.0), false) } == 0 {
@@ -368,6 +403,7 @@ impl Overlay {
                 return Err(Error::from_thread());
             }
         }
+        self.add_extra(&copy)?;
         let build = start.elapsed().as_micros();
         let install = std::time::Instant::now();
         if unsafe { SetWindowRgn(self.hwnd, Some(copy.0), false) } == 0 {
@@ -380,6 +416,7 @@ impl Overlay {
         if self.region_lock.get() {
             return Ok(0);
         }
+        self.add_extra(&region)?;
         let install = std::time::Instant::now();
         if unsafe { SetWindowRgn(self.hwnd, Some(region.0), false) } == 0 {
             return Err(Error::from_thread());

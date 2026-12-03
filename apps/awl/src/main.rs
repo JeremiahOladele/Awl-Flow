@@ -906,12 +906,21 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             let mut search_activity = app_search.poll(&overlays, 0);
             let mut capture_activity = false;
             let mut capture_close = false;
+            let mut capture_stop = false;
+            let mut capture_record: Option<[i32; 4]> = None;
+            let mut capture_prefs = false;
             if let Some(outcome) = awl_platform::capture::take_save_as() {
                 let _ = writeln!(log, "capture save_as={outcome:?}");
                 if let Some(session) = &mut capture {
                     session.save_as_done(outcome);
                     capture_activity = true;
                 }
+            }
+            if let Some(session) = &mut capture {
+                // Recording: the pill's time and size; a writing error stops.
+                let (changed, failed) = session.tick();
+                capture_activity |= changed;
+                capture_stop |= failed;
             }
             let mut blur_changed = vec![false; overlays.len()];
             let mut quick_activity = false;
@@ -1130,7 +1139,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 // Performance panel: Esc closes, sampling only while visible.
                 // Awl Capture takes Esc first while it is open.
                 if awl_platform::take_escape() {
-                    if capture.is_some() {
+                    if capture.as_ref().is_some_and(|c| !c.recording()) {
                         capture_close = true;
                         capture_activity = true;
                     } else {
@@ -1141,7 +1150,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     }
                 }
                 for (j, p) in perf_panels.iter().enumerate() {
-                    let want = p.open || capture.as_ref().is_some_and(|c| c.monitor == j);
+                    // While recording, Esc stays with the other apps.
+                    let want = p.open
+                        || capture
+                            .as_ref()
+                            .is_some_and(|c| c.monitor == j && !c.recording());
                     if perf_escape[j] != want {
                         perf_escape[j] = want;
                         awl_platform::escape_hotkey(overlays[j].hwnd, want);
@@ -1364,19 +1377,28 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let point = [f64::from(event.x) / scale, f64::from(event.y) / scale];
                 use awl_core::drag::Phase;
                 use awl_platform::pointer::Kind;
-                // Awl Capture's layer takes all input on its monitor.
+                // Awl Capture's layer takes all input on its monitor; while
+                // recording only the pill's area is its own.
                 if let Some(session) = capture.as_mut().filter(|c| c.monitor == i) {
-                    let step = session.pointer(
-                        event.kind,
-                        event.x as f32,
-                        event.y as f32,
-                        &overlays[i],
-                        &renderer,
-                        &mut *log,
-                    );
-                    capture_activity |= step.changed;
-                    capture_close |= step.close;
-                    continue;
+                    let (x, y) = (event.x as f32, event.y as f32);
+                    let on_pill = session
+                        .pill_area()
+                        .is_some_and(|b| awl_core::capture::contains(b, x, y));
+                    let own = !session.recording() || on_pill;
+                    if own || event.kind == Kind::Leave || session.model.pill.hovered {
+                        let step =
+                            session.pointer(event.kind, x, y, &overlays[i], &renderer, &mut *log);
+                        capture_activity |= step.changed;
+                        capture_close |= step.close;
+                        capture_stop |= step.stop;
+                        capture_prefs |= step.prefs;
+                        if step.record.is_some() {
+                            capture_record = step.record;
+                        }
+                    }
+                    if own {
+                        continue;
+                    }
                 }
                 if opening.active() && matches!(event.kind, Kind::Down | Kind::Up) {
                     continue;
@@ -2278,6 +2300,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 && !quick_activity
                 && !capture_activity
                 && !capture_close
+                && !capture_stop
+                && capture_record.is_none()
+                && !capture_prefs
                 && !search_activity
                 && !blur_changed.iter().any(|v| *v)
                 && !edge_changed
@@ -2351,7 +2376,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 awl_platform::app_search::set_print_screen(on && config.home_dock);
                 let _ = writeln!(log, "print_screen_capture={on}");
             }
-            if app_search.take_capture_request() && capture.is_none() && config.home_dock {
+            let capture_request = app_search.take_capture_request() && config.home_dock;
+            if capture_request && capture.as_ref().is_some_and(|c| c.recording()) {
+                // Print Screen again ends the recording.
+                capture_stop = true;
+            }
+            if capture_request && capture.is_none() {
                 let p = awl_platform::pointer::position();
                 let i = overlays
                     .iter()
@@ -2363,8 +2393,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     })
                     .unwrap_or(0);
                 if let Some(scene) = &scenes[i] {
-                    match capture::Session::open(i, &overlays, scene, &renderer, perf_border as f32)
-                    {
+                    let left = config
+                        .frame
+                        .border_left_thickness
+                        .unwrap_or(config.frame.border_thickness);
+                    match capture::Session::open(
+                        i,
+                        &overlays,
+                        scene,
+                        &renderer,
+                        [perf_border as f32, left as f32],
+                        app_search.capture_prefs(),
+                    ) {
                         Ok(session) => {
                             let _ = writeln!(
                                 log,
@@ -3678,12 +3718,75 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     renderer.presents, renderer.commits
                 );
             }
-            // Awl Capture: paint its layer, or close it and give the overlay
-            // its own region back.
+            // Awl Capture recording (step 2). Frost snapshots stop before Awl
+            // is lifted into the recording and restart after it is excluded
+            // again (the order Config's "Hide Awl from recordings" uses).
+            let resume_snapshots = |log: &mut File| {
+                if let Some(worker) = blur_worker.as_ref().filter(|_| frost_snapshot) {
+                    worker.set_snapshots(true);
+                    for j in 0..overlays.len() {
+                        worker.snapshot(j, 0);
+                    }
+                    let _ = writeln!(log, "capture frost_snapshots resumed");
+                }
+            };
+            if capture_prefs {
+                if let Some(session) = &capture {
+                    app_search.set_capture_prefs(session.model.quality, session.model.mic);
+                }
+            }
+            if let (Some(area), Some(session)) = (capture_record, capture.as_mut()) {
+                let i = session.monitor;
+                if let Some(scene) = &scenes[i] {
+                    if let Some(worker) = blur_worker.as_ref().filter(|_| frost_snapshot) {
+                        worker.set_snapshots(false);
+                    }
+                    match session.start_recording(area, &overlays, scene, &renderer, &mut *log) {
+                        Ok(()) => {}
+                        Err(_) => {
+                            resume_snapshots(&mut *log);
+                            capture_close = true;
+                        }
+                    }
+                }
+            }
+            if capture_stop {
+                if let Some(session) = capture.as_mut().filter(|c| c.recording()) {
+                    let i = session.monitor;
+                    let stopped = match &scenes[i] {
+                        Some(scene) => {
+                            session.stop_recording(&overlays, scene, &renderer, &mut *log)
+                        }
+                        None => Err("no scene".into()),
+                    };
+                    resume_snapshots(&mut *log);
+                    match stopped {
+                        // The review page slides in.
+                        Ok(()) => motion_active = true,
+                        Err(error) => {
+                            let _ = writeln!(log, "capture review_failed error={error}");
+                            capture_close = true;
+                        }
+                    }
+                }
+            }
+            if let Some(session) = capture.as_mut().filter(|_| !capture_close) {
+                if let Some(change) = session.take_region_change() {
+                    let i = session.monitor;
+                    overlays[i].set_extra_region(change)?;
+                    overlays[i].apply_region_excluding(&frames[i], &signatures[i].1)?;
+                }
+            }
+            // Awl Capture: paint its layer or pill, or close it and give the
+            // overlay its own region back.
             if capture_close {
                 if let Some(session) = capture.take() {
                     let i = session.monitor;
+                    let recording = session.recording();
                     session.close(&renderer, &overlays[i]);
+                    if recording {
+                        resume_snapshots(&mut *log);
+                    }
                     overlays[i].apply_region_excluding(&frames[i], &signatures[i].1)?;
                     let _ = writeln!(log, "capture closed monitor={i}");
                 }
@@ -3692,7 +3795,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 if let Err(error) = session.draw(&mut renderer, scenes[i].as_ref()) {
                     let _ = writeln!(log, "capture draw_failed error={error}");
                     if let Some(session) = capture.take() {
+                        let recording = session.recording();
                         session.close(&renderer, &overlays[i]);
+                        if recording {
+                            resume_snapshots(&mut *log);
+                        }
                         overlays[i].apply_region_excluding(&frames[i], &signatures[i].1)?;
                     }
                 }

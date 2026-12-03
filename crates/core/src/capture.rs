@@ -1,6 +1,7 @@
-//! Awl Capture, step 1: screenshots and the review page
-//! (AWL_CAPTURE_SCREENSHOTS.md). Pure model: layout in physical pixels,
-//! picking, and the review page. The app grabs, crops, saves and draws.
+//! Awl Capture (AWL_CAPTURE_SCREENSHOTS.md): screenshots, recording and the
+//! review page. Pure model: layout in physical pixels, picking, the
+//! recording pill, quality sizes and frame conversion. The app grabs,
+//! records, saves and draws.
 use crate::ui_motion::Ease;
 
 /// `[x0, y0, x1, y1]` in physical pixels of one monitor.
@@ -12,6 +13,12 @@ pub const VK_SNAPSHOT: u16 = 0x2C;
 pub const MIN_REGION: f32 = 8.;
 /// Seconds for the bar or the review page to slide out of the border.
 pub const SLIDE_SECONDS: f64 = 0.32;
+/// Seconds the pill stays expanded after the start or after the pointer leaves.
+pub const PILL_SECONDS: f64 = 3.;
+/// Standard recording heights offered up to the monitor's height.
+pub const QUALITIES: [u32; 8] = [144, 240, 360, 480, 720, 1080, 1440, 2160];
+/// Widest video the encoder is given.
+pub const MAX_VIDEO_WIDTH: u32 = 4096;
 
 /// What the keyboard hook does with a key (AWL_CAPTURE_SCREENSHOTS.md K4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +48,12 @@ pub fn print_screen_route(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Screenshot,
+    Record,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Full,
     Window,
@@ -62,36 +75,142 @@ impl Target {
             Self::Region => "Drag to draw the area. Drag a corner to adjust. Esc cancels.",
         }
     }
+    pub fn record_hint(self) -> &'static str {
+        match self {
+            Self::Full => "Records the whole screen, Awl included. Esc cancels.",
+            Self::Window => "Click a window to record its area. Esc cancels.",
+            Self::Region => "Drag to draw the area, then Record. Esc cancels.",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
+    Mode(Mode),
     Target(Target),
     Capture,
+    Record,
+    Quality,
+    Mic,
+    QualityItem(u32),
     Close,
     Copy,
     SaveAs,
     Compressor,
     Converter,
     Done,
+    Play,
+    Pause,
+    Stop,
 }
 impl Button {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Mode(Mode::Screenshot) => "Screenshot",
+            Self::Mode(Mode::Record) => "Record",
             Self::Target(t) => t.label(),
             Self::Capture => "Capture",
-            Self::Close => "",
+            Self::Record => "Record",
+            Self::Mic => "Mic",
+            Self::Quality | Self::QualityItem(_) | Self::Close | Self::Play => "",
             Self::Copy => "Copy",
             Self::SaveAs => "Save as…",
             Self::Compressor => "Compressor",
             Self::Converter => "Converter",
             Self::Done => "Done",
+            Self::Pause => "Pause",
+            Self::Stop => "Stop",
         }
     }
 }
 
 pub fn contains(r: Area, x: f32, y: f32) -> bool {
     x >= r[0] && x < r[2] && y >= r[1] && y < r[3]
+}
+
+/// Recording heights for a monitor `height` pixels tall: the standard
+/// heights below it, then its own height. Ascending, no duplicates.
+pub fn qualities(height: u32) -> Vec<u32> {
+    let mut list: Vec<u32> = QUALITIES.into_iter().filter(|q| *q < height).collect();
+    list.push(height);
+    list
+}
+/// 1080p, or the monitor's own height when that is smaller.
+pub fn default_quality(list: &[u32]) -> u32 {
+    list.iter()
+        .copied()
+        .find(|q| *q == 1080)
+        .unwrap_or_else(|| list.last().copied().unwrap_or(1080).min(1080))
+}
+/// The video size for an `area` (pixels) at `quality`: the area's aspect,
+/// never enlarged, even sides, at most `MAX_VIDEO_WIDTH` wide.
+pub fn output_size(area: [u32; 2], quality: u32) -> [u32; 2] {
+    let (aw, ah) = (area[0].max(2) as f64, area[1].max(2) as f64);
+    let mut scale = (quality as f64 / ah).min(1.);
+    if aw * scale > MAX_VIDEO_WIDTH as f64 {
+        scale = MAX_VIDEO_WIDTH as f64 / aw;
+    }
+    let even = |v: f64| ((v.round() as u32) & !1).max(2);
+    let w = even(aw * scale).min(area[0].max(2) & !1).max(2);
+    let h = even(ah * scale).min(area[1].max(2) & !1).max(2);
+    [w, h]
+}
+
+enum Slot {
+    B(Button, f32, f32),
+    Sep,
+}
+fn slots_width(slots: &[Slot], labels: bool) -> f32 {
+    let mut w = 24.;
+    let mut last_button = false;
+    for s in slots {
+        match s {
+            Slot::B(_, l, i) => {
+                if last_button {
+                    w += 4.;
+                }
+                w += if labels { *l } else { *i };
+                last_button = true;
+            }
+            Slot::Sep => {
+                w += 21.;
+                last_button = false;
+            }
+        }
+    }
+    w
+}
+/// Place `slots` from `x`, buttons on the row starting at `y`.
+fn place(
+    slots: &[Slot],
+    labels: bool,
+    mut x: f32,
+    y: f32,
+    buttons: &mut Vec<(Button, Area)>,
+    seps: &mut Vec<Area>,
+) {
+    x += 12.;
+    let mut last_button = false;
+    for s in slots {
+        match s {
+            Slot::B(b, l, i) => {
+                if last_button {
+                    x += 4.;
+                }
+                let width = if labels { *l } else { *i };
+                let primary = matches!(b, Button::Capture | Button::Record);
+                let (t, bottom) = if primary { (10., 50.) } else { (11., 49.) };
+                buttons.push((*b, [x, y + t, x + width, y + bottom]));
+                x += width;
+                last_button = true;
+            }
+            Slot::Sep => {
+                seps.push([x + 10., y + 16., x + 11., y + 44.]);
+                x += 21.;
+                last_button = false;
+            }
+        }
+    }
 }
 
 /// The picking bar hanging from the top border (pixels).
@@ -102,39 +221,112 @@ pub struct Bar {
     /// The bar's full shape, which may start above the border while sliding.
     pub shape: Area,
     pub buttons: Vec<(Button, Area)>,
+    /// The separator before the primary button.
     pub separator: Area,
+    pub separators: Vec<Area>,
     pub hint: Area,
-    /// Target buttons show their labels (false on narrow screens: icons only).
+    /// Buttons show their labels (false on narrow screens: icons only).
     pub labels: bool,
+    /// 1, or 2 when even icons do not fit on one row.
+    pub rows: u32,
+}
+/// The Screenshot-mode bar (step 1's call).
+pub fn bar(w: f32, h: f32, scale: f32, top: f32, slide: f32) -> Bar {
+    bar_in(w, h, scale, top, slide, Mode::Screenshot)
 }
 /// The bar for a `w`×`h` pixel monitor at `scale`, under a top border of
 /// `top` DIP, `slide` 0 (hidden behind the border) to 1 (shown).
-pub fn bar(w: f32, h: f32, scale: f32, top: f32, slide: f32) -> Bar {
+pub fn bar_in(w: f32, h: f32, scale: f32, top: f32, slide: f32, mode: Mode) -> Bar {
     let s = scale;
     let wd = w / s;
-    let wide = 12. + 128. + 4. + 106. + 4. + 102. + 10. + 1. + 10. + 112. + 6. + 40. + 12.;
-    let labels = wd - 32. >= wide;
-    let widths: [f32; 3] = if labels {
-        [128., 106., 102.]
-    } else {
-        [44., 44., 44.]
-    };
-    let total = 12. + widths.iter().sum::<f32>() + 8. + 21. + 112. + 6. + 40. + 12.;
-    let height = 62.;
-    let x0 = (wd - total) / 2.;
-    let y0 = top - (1. - slide) * (height + 30. + 8.);
-    let mut buttons = Vec::new();
-    let mut x = x0 + 12.;
-    for (t, width) in TARGETS.iter().zip(widths) {
-        buttons.push((Button::Target(*t), [x, y0 + 11., x + width, y0 + 49.]));
-        x += width + 4.;
+    let _ = h;
+    let head = vec![
+        Slot::B(Button::Mode(Mode::Screenshot), 124., 44.),
+        Slot::B(Button::Mode(Mode::Record), 100., 44.),
+        Slot::Sep,
+        Slot::B(Button::Target(Target::Full), 128., 44.),
+        Slot::B(Button::Target(Target::Window), 106., 44.),
+        Slot::B(Button::Target(Target::Region), 102., 44.),
+    ];
+    let mut options = Vec::new();
+    if mode == Mode::Record {
+        options.push(Slot::B(Button::Quality, 100., 72.));
+        options.push(Slot::B(Button::Mic, 96., 44.));
     }
-    x += 6.;
-    let separator = [x, y0 + 16., x + 1., y0 + 44.];
-    x += 11.;
-    buttons.push((Button::Capture, [x, y0 + 10., x + 112., y0 + 50.]));
-    x += 118.;
-    buttons.push((Button::Close, [x, y0 + 11., x + 40., y0 + 49.]));
+    let primary = if mode == Mode::Record {
+        Button::Record
+    } else {
+        Button::Capture
+    };
+    let one_row = |labels: bool| {
+        let mut v: Vec<Slot> = Vec::new();
+        for s in &head {
+            v.push(copy(s));
+        }
+        v.push(Slot::Sep);
+        if !options.is_empty() {
+            for s in &options {
+                v.push(copy(s));
+            }
+            v.push(Slot::Sep);
+        }
+        v.push(Slot::B(primary, 112., 112.));
+        v.push(Slot::B(Button::Close, 40., 40.));
+        let _ = labels;
+        v
+    };
+    let room = wd - 32.;
+    let single = one_row(true);
+    let (labels, rows) = if slots_width(&single, true) <= room {
+        (true, 1)
+    } else if slots_width(&single, false) <= room {
+        (false, 1)
+    } else {
+        (false, 2)
+    };
+    let mut buttons = Vec::new();
+    let mut seps = Vec::new();
+    let row_h = 48.;
+    let height = 62. + if rows == 2 { row_h } else { 0. };
+    let total;
+    let y0 = top - (1. - slide) * (height + 30. + 8.);
+    if rows == 1 {
+        total = slots_width(&single, labels);
+        let x0 = (wd - total) / 2.;
+        place(&single, labels, x0, y0, &mut buttons, &mut seps);
+    } else {
+        let mut first: Vec<Slot> = head.iter().map(copy).collect();
+        first.push(Slot::B(Button::Close, 40., 40.));
+        let mut second: Vec<Slot> = options.iter().map(copy).collect();
+        if !second.is_empty() {
+            second.push(Slot::Sep);
+        }
+        second.push(Slot::B(primary, 112., 112.));
+        let (w1, w2) = (slots_width(&first, false), slots_width(&second, false));
+        total = w1.max(w2);
+        let x0 = (wd - total) / 2.;
+        place(&first, false, x0, y0, &mut buttons, &mut seps);
+        place(
+            &second,
+            false,
+            x0 + (total - w2) / 2.,
+            y0 + row_h,
+            &mut buttons,
+            &mut seps,
+        );
+    }
+    let x0 = (wd - total) / 2.;
+    // The separator before the primary button.
+    let primary_x = buttons
+        .iter()
+        .find(|b| b.0 == primary)
+        .map_or(0., |b| b.1[0]);
+    let separator = seps
+        .iter()
+        .copied()
+        .filter(|r| r[0] < primary_x)
+        .next_back()
+        .unwrap_or(seps[0]);
     let hint_w = (wd - 32.).min(440.);
     let hint = [
         (wd - hint_w) / 2.,
@@ -143,15 +335,56 @@ pub fn bar(w: f32, h: f32, scale: f32, top: f32, slide: f32) -> Bar {
         y0 + height + 38.,
     ];
     let px = |r: Area| r.map(|v| v * s);
-    let _ = h;
     Bar {
         bounds: px([x0, top, x0 + total, (y0 + height).max(top)]),
         shape: px([x0, y0, x0 + total, y0 + height]),
         buttons: buttons.into_iter().map(|(b, r)| (b, px(r))).collect(),
         separator: px(separator),
+        separators: seps.into_iter().map(px).collect(),
         hint: px(hint),
         labels,
+        rows,
     }
+}
+fn copy(s: &Slot) -> Slot {
+    match s {
+        Slot::B(b, l, i) => Slot::B(*b, *l, *i),
+        Slot::Sep => Slot::Sep,
+    }
+}
+
+/// The open quality list under the quality button (pixels).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Menu {
+    pub bounds: Area,
+    /// Highest quality first.
+    pub items: Vec<(Button, Area)>,
+}
+pub fn menu(bar: &Bar, w: f32, scale: f32, list: &[u32]) -> Option<Menu> {
+    let s = scale;
+    let button = bar.buttons.iter().find(|b| b.0 == Button::Quality)?.1;
+    // Wide enough for "1440p (screen)" and its check mark.
+    let mw = (button[2] - button[0]).max(150. * s);
+    let x0 = button[0].min(w - mw).max(0.);
+    let y0 = bar.shape[3] + 8. * s;
+    let row = 30. * s;
+    let pad = 6. * s;
+    let items = list
+        .iter()
+        .rev()
+        .enumerate()
+        .map(|(i, q)| {
+            let y = y0 + pad + i as f32 * row;
+            (
+                Button::QualityItem(*q),
+                [x0 + pad, y, x0 + mw - pad, y + row],
+            )
+        })
+        .collect::<Vec<_>>();
+    Some(Menu {
+        bounds: [x0, y0, x0 + mw, y0 + 2. * pad + list.len() as f32 * row],
+        items,
+    })
 }
 
 /// The review page hanging from the top border (pixels).
@@ -225,6 +458,92 @@ pub fn review(w: f32, h: f32, scale: f32, top: f32, slide: f32, image: [u32; 2])
     }
 }
 
+/// The recording pill in the top-left corner inside the border (pixels).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PillLayout {
+    pub bounds: Area,
+    pub dot: Area,
+    pub title: Area,
+    pub detail: Area,
+    /// Pause and Stop, only when expanded.
+    pub buttons: Vec<(Button, Area)>,
+}
+/// The largest the pill gets, in DIP.
+pub const PILL_SIZE: [f32; 2] = [300., 56.];
+/// The pill for a monitor `w` pixels wide: at most `PILL_SIZE`, and no wider
+/// than the left half of the screen (texts are shortened on narrow screens).
+pub fn pill(w: f32, scale: f32, left: f32, top: f32, expanded: bool) -> PillLayout {
+    let s = scale;
+    let (x0, y0) = (left + 12., top + 12.);
+    let width = (w / s / 2. - x0).clamp(164., PILL_SIZE[0]);
+    let px = |a: Area| a.map(|v| v * s);
+    if !expanded {
+        return PillLayout {
+            bounds: px([x0, y0, x0 + 40., y0 + 40.]),
+            dot: px([x0 + 13., y0 + 13., x0 + 27., y0 + 27.]),
+            title: px([x0, y0, x0, y0]),
+            detail: px([x0, y0, x0, y0]),
+            buttons: Vec::new(),
+        };
+    }
+    let (x1, y1) = (x0 + width, y0 + PILL_SIZE[1]);
+    PillLayout {
+        bounds: px([x0, y0, x1, y1]),
+        dot: px([x0 + 16., y0 + 21., x0 + 30., y0 + 35.]),
+        title: px([x0 + 42., y0 + 8., x1 - 100., y0 + 29.]),
+        detail: px([x0 + 42., y0 + 29., x1 - 100., y0 + 48.]),
+        buttons: vec![
+            (Button::Pause, px([x1 - 92., y0 + 10., x1 - 54., y0 + 46.])),
+            (Button::Stop, px([x1 - 48., y0 + 10., x1 - 10., y0 + 46.])),
+        ],
+    }
+}
+
+/// The pill's state while recording. Times are seconds since the start on
+/// the wall clock (pauses included).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pill {
+    pub expanded: bool,
+    pub paused: bool,
+    pub hovered: bool,
+    /// Seconds since the start, as last told by `set_clock`.
+    pub clock: f64,
+    collapse_at: Option<f64>,
+    /// Recorded seconds (pauses left out) and bytes on disk, for the text.
+    pub elapsed: f64,
+    pub bytes: u64,
+}
+impl Pill {
+    fn new() -> Self {
+        Self {
+            expanded: true,
+            paused: false,
+            hovered: false,
+            clock: 0.,
+            collapse_at: Some(PILL_SECONDS),
+            elapsed: 0.,
+            bytes: 0,
+        }
+    }
+    /// "Recording started" for the first 3 s, then "Recording" or "Paused".
+    pub fn title(&self) -> &'static str {
+        if self.paused {
+            "Paused"
+        } else if self.clock < PILL_SECONDS {
+            "Recording started"
+        } else {
+            "Recording"
+        }
+    }
+    pub fn detail(&self) -> String {
+        pill_detail(self.elapsed, self.bytes)
+    }
+    /// Ticks are wanted only while expanded (time and size are showing).
+    pub fn wants_ticks(&self) -> bool {
+        self.expanded
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pointer {
     Down,
@@ -236,16 +555,19 @@ pub enum Pointer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Picking,
+    Recording,
     Review,
 }
-/// The taken screenshot as the review page shows it.
+/// The taken screenshot or recording as the review page shows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shot {
     pub size: [u32; 2],
-    /// PNG size on disk; None when saving failed.
+    /// Size on disk; None when saving failed.
     pub bytes: Option<u64>,
     /// A one-line result of the last action ("Copied", "Comes later", …).
     pub note: Option<String>,
+    /// A recording: its length in milliseconds.
+    pub video: Option<u64>,
 }
 #[derive(Clone, Copy, Debug)]
 enum Drag {
@@ -259,17 +581,26 @@ pub struct Outcome {
     pub changed: bool,
     /// Take this monitor-relative pixel rectangle of the frozen screen.
     pub take: Option<[i32; 4]>,
+    /// Start recording this monitor-relative pixel rectangle.
+    pub record: Option<[i32; 4]>,
     pub close: bool,
-    /// A review-page action: Copy, SaveAs, Compressor or Converter.
+    /// A review-page action: Copy, SaveAs, Compressor, Converter or Play.
     pub action: Option<Button>,
+    /// The quality or the microphone changed (to be saved).
+    pub prefs: bool,
+    /// Pause (true) or resume (false) the recording.
+    pub pause: Option<bool>,
+    pub stop: bool,
 }
 
 #[derive(Clone, Debug)]
 pub struct Capture {
-    /// Monitor size in pixels, DPI scale and the top border in DIP.
+    /// Monitor size in pixels, DPI scale and the top and left border in DIP.
     pub size: [f32; 2],
     pub scale: f32,
     pub top: f32,
+    pub left: f32,
+    pub mode: Mode,
     pub target: Target,
     pub region: Option<Area>,
     drag: Option<Drag>,
@@ -279,15 +610,24 @@ pub struct Capture {
     pub phase: Phase,
     pub slide: Ease,
     pub shot: Option<Shot>,
+    pub qualities: Vec<u32>,
+    pub quality: u32,
+    pub mic: bool,
+    pub menu_open: bool,
+    pub pill: Pill,
 }
 impl Capture {
     pub fn new(size: [f32; 2], scale: f32, top: f32, windows: Vec<Area>) -> Self {
         let mut slide = Ease::spring(0., SLIDE_SECONDS);
         slide.target(1.);
+        let qualities = qualities(size[1].round().max(2.) as u32);
+        let quality = default_quality(&qualities);
         Self {
             size,
             scale,
             top,
+            left: top,
+            mode: Mode::Screenshot,
             target: Target::Region,
             region: None,
             drag: None,
@@ -296,7 +636,19 @@ impl Capture {
             phase: Phase::Picking,
             slide,
             shot: None,
+            qualities,
+            quality,
+            mic: true,
+            menu_open: false,
+            pill: Pill::new(),
         }
+    }
+    /// Restore the saved quality (when the monitor offers it) and microphone.
+    pub fn set_prefs(&mut self, quality: Option<u32>, mic: bool) {
+        if let Some(q) = quality.filter(|q| self.qualities.contains(q)) {
+            self.quality = q;
+        }
+        self.mic = mic;
     }
     pub fn advance(&mut self, dt: f64) -> bool {
         self.slide.advance(dt)
@@ -305,23 +657,44 @@ impl Capture {
         self.slide.active()
     }
     pub fn bar(&self) -> Bar {
-        bar(
+        bar_in(
             self.size[0],
             self.size[1],
             self.scale,
             self.top,
             self.slide.value,
+            self.mode,
         )
+    }
+    /// The open quality list, if open.
+    pub fn menu(&self) -> Option<Menu> {
+        if !self.menu_open || self.mode != Mode::Record || self.phase != Phase::Picking {
+            return None;
+        }
+        menu(&self.bar(), self.size[0], self.scale, &self.qualities)
     }
     pub fn review(&self) -> Review {
         let image = self.shot.as_ref().map_or([1, 1], |s| s.size);
-        review(
+        let mut r = review(
             self.size[0],
             self.size[1],
             self.scale,
             self.top,
             self.slide.value,
             image,
+        );
+        if self.shot.as_ref().is_some_and(|s| s.video.is_some()) {
+            r.buttons.push((Button::Play, r.image));
+        }
+        r
+    }
+    pub fn pill_layout(&self) -> PillLayout {
+        pill(
+            self.size[0],
+            self.scale,
+            self.left,
+            self.top,
+            self.pill.expanded,
         )
     }
     fn screen(&self) -> Area {
@@ -330,17 +703,26 @@ impl Capture {
     fn clamp(&self, p: [f32; 2]) -> [f32; 2] {
         [p[0].clamp(0., self.size[0]), p[1].clamp(0., self.size[1])]
     }
-    /// The panel (bar or review page) under the point, as a drawn area.
+    /// The panel (bar, open list or review page) under the point.
     fn on_panel(&self, x: f32, y: f32) -> bool {
         match self.phase {
-            Phase::Picking => contains(self.bar().bounds, x, y),
+            Phase::Picking => {
+                contains(self.bar().bounds, x, y)
+                    || self.menu().is_some_and(|m| contains(m.bounds, x, y))
+            }
             Phase::Review => contains(self.review().bounds, x, y),
+            Phase::Recording => contains(self.pill_layout().bounds, x, y),
         }
     }
     fn button_at(&self, x: f32, y: f32) -> Option<Button> {
         let buttons = match self.phase {
-            Phase::Picking => self.bar().buttons,
+            Phase::Picking => {
+                let mut b = self.menu().map(|m| m.items).unwrap_or_default();
+                b.extend(self.bar().buttons);
+                b
+            }
             Phase::Review => self.review().buttons,
+            Phase::Recording => self.pill_layout().buttons,
         };
         buttons
             .into_iter()
@@ -376,6 +758,7 @@ impl Capture {
             }),
         }
     }
+    /// Capture (or Record) can be pressed.
     pub fn capture_enabled(&self) -> bool {
         match self.target {
             Target::Full => true,
@@ -400,13 +783,38 @@ impl Capture {
             ..Default::default()
         }
     }
-    /// Show the review page for a taken screenshot.
+    /// Show the review page for a taken screenshot or a finished recording.
     pub fn show_review(&mut self, shot: Shot) {
         self.phase = Phase::Review;
         self.shot = Some(shot);
         self.drag = None;
+        self.menu_open = false;
         self.slide = Ease::spring(0., SLIDE_SECONDS);
         self.slide.target(1.);
+    }
+    /// Recording began: the pill shows, expanded, for 3 s.
+    pub fn start_recording(&mut self) {
+        self.phase = Phase::Recording;
+        self.drag = None;
+        self.menu_open = false;
+        self.pointer = None;
+        self.pill = Pill::new();
+    }
+    /// Seconds since the start (wall clock), recorded seconds and bytes.
+    /// True when the pill must be redrawn.
+    pub fn set_clock(&mut self, clock: f64, elapsed: f64, bytes: u64) -> bool {
+        let before = (self.pill.expanded, self.pill.title(), self.pill.detail());
+        self.pill.clock = clock;
+        self.pill.elapsed = elapsed;
+        self.pill.bytes = bytes;
+        if self.pill.expanded
+            && !self.pill.hovered
+            && self.pill.collapse_at.is_some_and(|t| clock >= t)
+        {
+            self.pill.expanded = false;
+            self.pill.collapse_at = None;
+        }
+        (self.pill.expanded, self.pill.title(), self.pill.detail()) != before
     }
     pub fn note(&mut self, note: impl Into<String>) {
         if let Some(shot) = &mut self.shot {
@@ -422,6 +830,7 @@ impl Capture {
         self.pointer = (kind != Pointer::Leave).then_some([x, y]);
         match self.phase {
             Phase::Picking => self.picking(kind, x, y, &mut out),
+            Phase::Recording => self.recording(kind, x, y, &mut out),
             Phase::Review => {
                 if kind == Pointer::Down {
                     match self.button_at(x, y) {
@@ -433,21 +842,90 @@ impl Capture {
                 }
             }
         }
-        out.changed |= out.close || out.action.is_some() || self.hover_state() != before;
+        out.changed |= out.close
+            || out.action.is_some()
+            || out.stop
+            || out.pause.is_some()
+            || self.hover_state() != before;
         out
+    }
+    fn recording(&mut self, kind: Pointer, x: f32, y: f32, out: &mut Outcome) {
+        let inside = kind != Pointer::Leave && contains(self.pill_layout().bounds, x, y);
+        if inside != self.pill.hovered {
+            self.pill.hovered = inside;
+            out.changed = true;
+            if !inside && self.pill.expanded {
+                self.pill.collapse_at = Some(self.pill.clock + PILL_SECONDS);
+            }
+        }
+        if kind != Pointer::Down || !inside {
+            return;
+        }
+        if !self.pill.expanded {
+            self.pill.expanded = true;
+            self.pill.collapse_at = None;
+            out.changed = true;
+            return;
+        }
+        match self.button_at(x, y) {
+            Some(Button::Pause) => {
+                self.pill.paused = !self.pill.paused;
+                out.pause = Some(self.pill.paused);
+            }
+            Some(Button::Stop) => out.stop = true,
+            _ => {
+                self.pill.expanded = false;
+                self.pill.collapse_at = None;
+                out.changed = true;
+            }
+        }
+    }
+    /// Stop asked from outside the pill (Print Screen again).
+    pub fn stop(&mut self) -> Outcome {
+        Outcome {
+            changed: true,
+            stop: true,
+            ..Default::default()
+        }
     }
     fn picking(&mut self, kind: Pointer, x: f32, y: f32, out: &mut Outcome) {
         let p = self.clamp([x, y]);
+        if self.menu_open && kind == Pointer::Down {
+            // The open list takes the press: a quality, or closing it.
+            if let Some(Button::QualityItem(q)) = self.button_at(x, y) {
+                out.prefs = self.quality != q;
+                self.quality = q;
+            }
+            self.menu_open = false;
+            out.changed = true;
+            return;
+        }
         match kind {
             Pointer::Down => {
                 if self.on_panel(x, y) {
                     match self.button_at(x, y) {
+                        Some(Button::Mode(m)) => {
+                            out.changed = self.mode != m;
+                            self.mode = m;
+                        }
                         Some(Button::Target(t)) => {
                             out.changed = self.target != t;
                             self.target = t;
                         }
+                        Some(Button::Quality) => {
+                            self.menu_open = true;
+                            out.changed = true;
+                        }
+                        Some(Button::Mic) => {
+                            self.mic = !self.mic;
+                            out.prefs = true;
+                            out.changed = true;
+                        }
                         Some(Button::Capture) if self.capture_enabled() => {
                             out.take = self.selection().map(Self::take);
+                        }
+                        Some(Button::Record) if self.capture_enabled() => {
+                            out.record = self.selection().map(Self::take);
                         }
                         Some(Button::Close) => out.close = true,
                         _ => {}
@@ -479,7 +957,11 @@ impl Capture {
                         out.changed = true;
                     }
                     Target::Window => {
-                        out.take = self.selection().map(Self::take);
+                        let area = self.selection().map(Self::take);
+                        match self.mode {
+                            Mode::Screenshot => out.take = area,
+                            Mode::Record => out.record = area,
+                        }
                     }
                     Target::Full => {}
                 }
@@ -534,19 +1016,125 @@ pub fn bytes_text(bytes: u64) -> String {
         format!("{} KB", (bytes as f64 / 1024.).ceil().max(1.))
     }
 }
+/// "0:07", "12:30" or "1:02:03" for whole seconds.
+pub fn clock_text(seconds: f64) -> String {
+    let t = seconds.max(0.).floor() as u64;
+    let (h, m, s) = (t / 3600, (t / 60) % 60, t % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+/// The pill's second line: "0:07 · 2.1 MB".
+pub fn pill_detail(elapsed: f64, bytes: u64) -> String {
+    format!("{} · {}", clock_text(elapsed), bytes_text(bytes))
+}
 /// The review page's second line.
 pub fn meta_text(shot: &Shot) -> String {
     if let Some(note) = &shot.note {
         return note.clone();
     }
     let size = size_text(shot.size[0], shot.size[1]);
-    match shot.bytes {
-        Some(b) => format!(
+    match (shot.video, shot.bytes) {
+        (Some(ms), Some(b)) => format!(
+            "{size} · MP4 · {} · {} · saved in Videos › Screen Recordings",
+            clock_text(ms as f64 / 1000.),
+            bytes_text(b)
+        ),
+        (None, Some(b)) => format!(
             "{size} · PNG · {} · saved in Pictures › Screenshots",
             bytes_text(b)
         ),
-        None => format!("{size} · couldn't be saved"),
+        _ => format!("{size} · couldn't be saved"),
     }
+}
+
+/// BGRA (top row first, `stride` bytes a row) to NV12 at `dw`×`dh` (even),
+/// BT.709 limited range. Downscaling averages the covered source pixels.
+/// `scratch` is reused between frames.
+pub fn nv12(
+    src: &[u8],
+    sw: u32,
+    sh: u32,
+    stride: usize,
+    dw: u32,
+    dh: u32,
+    scratch: &mut Vec<[u8; 3]>,
+) -> Vec<u8> {
+    let (sw, sh, dw, dh) = (sw as usize, sh as usize, dw as usize, dh as usize);
+    let ranges = |s: usize, d: usize| -> Vec<(usize, usize)> {
+        (0..d)
+            .map(|i| {
+                let a = i * s / d;
+                let b = ((i + 1) * s).div_ceil(d).max(a + 1).min(s);
+                (a, b)
+            })
+            .collect()
+    };
+    let xs = ranges(sw, dw);
+    let ys = ranges(sh, dh);
+    scratch.clear();
+    scratch.reserve(dw * dh);
+    for &(y0, y1) in &ys {
+        for &(x0, x1) in &xs {
+            if x1 - x0 == 1 && y1 - y0 == 1 {
+                let p = y0 * stride + x0 * 4;
+                scratch.push([src[p + 2], src[p + 1], src[p]]);
+                continue;
+            }
+            let mut sum = [0u32; 3];
+            for y in y0..y1 {
+                let row = &src[y * stride..];
+                for x in x0..x1 {
+                    let p = x * 4;
+                    sum[0] += u32::from(row[p + 2]);
+                    sum[1] += u32::from(row[p + 1]);
+                    sum[2] += u32::from(row[p]);
+                }
+            }
+            let n = ((x1 - x0) * (y1 - y0)) as u32;
+            scratch.push(sum.map(|v| ((v + n / 2) / n) as u8));
+        }
+    }
+    let mut out = vec![0u8; dw * dh * 3 / 2];
+    for (i, rgb) in scratch.iter().enumerate() {
+        out[i] = luma(*rgb);
+    }
+    let uv = &mut out[dw * dh..];
+    for by in 0..dh / 2 {
+        for bx in 0..dw / 2 {
+            let mut sum = [0u32; 3];
+            for (dy, dx) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+                let c = scratch[(by * 2 + dy) * dw + bx * 2 + dx];
+                for k in 0..3 {
+                    sum[k] += u32::from(c[k]);
+                }
+            }
+            let c = sum.map(|v| ((v + 2) / 4) as u8);
+            let (u, v) = chroma(c);
+            uv[by * dw + bx * 2] = u;
+            uv[by * dw + bx * 2 + 1] = v;
+        }
+    }
+    out
+}
+/// BT.709 limited-range luma of an RGB colour.
+pub fn luma(c: [u8; 3]) -> u8 {
+    let [r, g, b] = c.map(f32::from);
+    (16. + 0.1826 * r + 0.6142 * g + 0.0620 * b)
+        .round()
+        .clamp(0., 255.) as u8
+}
+/// BT.709 limited-range chroma (U, V) of an RGB colour.
+pub fn chroma(c: [u8; 3]) -> (u8, u8) {
+    let [r, g, b] = c.map(f32::from);
+    let u = 128. - 0.1006 * r - 0.3386 * g + 0.4392 * b;
+    let v = 128. + 0.4392 * r - 0.3989 * g - 0.0403 * b;
+    (
+        u.round().clamp(0., 255.) as u8,
+        v.round().clamp(0., 255.) as u8,
+    )
 }
 
 #[cfg(test)]
@@ -623,7 +1211,8 @@ mod tests {
                         assert!(!overlap(*r, *o), "{w} {s} overlap");
                     }
                 }
-                assert_eq!(b.buttons.len(), 5);
+                // 0.4.0 step 2 added the Screenshot/Record switch (2 buttons).
+                assert_eq!(b.buttons.len(), 7);
             }
         }
         assert!(bar(1920., 1080., 1., 12., 1.).labels);
@@ -727,6 +1316,7 @@ mod tests {
         let list = match c.phase {
             Phase::Picking => c.bar().buttons,
             Phase::Review => c.review().buttons,
+            Phase::Recording => c.pill_layout().buttons,
         };
         list.into_iter().find(|x| x.0 == b).unwrap().1
     }
@@ -785,6 +1375,7 @@ mod tests {
             size: [1280, 720],
             bytes: Some(400_000),
             note: None,
+            video: None,
         });
         c.slide = Ease::new(1., 0.);
         for b in [
@@ -832,5 +1423,326 @@ mod tests {
         assert!(!c.pointer(Pointer::Move, x + 1., y).changed, "same button");
         assert_eq!(bytes_text(500), "1 KB");
         assert_eq!(bytes_text(12 * 1_048_576), "12 MB");
+    }
+
+    // ---- Step 2: recording (AWL_CAPTURE_SCREENSHOTS.md R1 to R4) ----
+
+    #[test]
+    fn r1_bars_fit_in_every_tier_and_mode() {
+        let mut tiers = std::collections::BTreeSet::new();
+        for [w, h] in MONITORS {
+            for s in SCALES {
+                for mode in [Mode::Screenshot, Mode::Record] {
+                    let b = bar_in(w, h, s, 12., 1., mode);
+                    tiers.insert((b.labels, b.rows));
+                    let screen = [0., 0., w, h];
+                    assert!(inside(b.bounds, screen), "{w} {s} {mode:?}");
+                    assert!((b.bounds[1] - 12. * s).abs() < 0.01);
+                    assert!(b.hint[1] >= b.bounds[3] && inside(b.hint, screen));
+                    let mut parts: Vec<Area> = b.buttons.iter().map(|x| x.1).collect();
+                    parts.extend(b.separators.iter().copied());
+                    for (i, r) in parts.iter().enumerate() {
+                        assert!(inside(*r, b.bounds), "{w} {s} {mode:?} part {i}");
+                        for o in &parts[i + 1..] {
+                            assert!(!overlap(*r, *o), "{w} {s} {mode:?} overlap {i}");
+                        }
+                    }
+                    let has = |x: Button| b.buttons.iter().any(|y| y.0 == x);
+                    assert_eq!(has(Button::Record), mode == Mode::Record);
+                    assert_eq!(has(Button::Capture), mode == Mode::Screenshot);
+                    assert_eq!(has(Button::Quality), mode == Mode::Record);
+                    assert_eq!(has(Button::Mic), mode == Mode::Record);
+                    if mode == Mode::Record {
+                        let list = qualities(h as u32);
+                        let m = menu(&b, w, s, &list).unwrap();
+                        assert!(inside(m.bounds, screen), "menu {w} {s}");
+                        assert!(m.bounds[1] >= b.bounds[3]);
+                        assert_eq!(m.items.len(), list.len());
+                        for (i, (_, r)) in m.items.iter().enumerate() {
+                            assert!(inside(*r, m.bounds));
+                            for o in &m.items[i + 1..] {
+                                assert!(!overlap(*r, o.1));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(tiers.contains(&(true, 1)), "labels used");
+        assert!(tiers.contains(&(false, 1)), "icons used");
+        assert!(tiers.contains(&(false, 2)), "two rows used");
+    }
+
+    #[test]
+    fn r1_record_picking_mode_mic_quality_and_start() {
+        let mut c = capture();
+        c.pointer(Pointer::Down, 600., 500.);
+        c.pointer(Pointer::Move, 400., 300.);
+        c.pointer(Pointer::Up, 400., 300.);
+        let region = c.region;
+        let (x, y) = centre(button(&c, Button::Mode(Mode::Record)));
+        assert!(c.pointer(Pointer::Down, x, y).changed);
+        assert_eq!(c.mode, Mode::Record);
+        assert_eq!((c.target, c.region), (Target::Region, region), "kept");
+        // Mic flips and asks to be saved.
+        assert!(c.mic);
+        let (x, y) = centre(button(&c, Button::Mic));
+        let out = c.pointer(Pointer::Down, x, y);
+        assert!(out.prefs && !c.mic);
+        // The quality list opens; a press outside closes it, drawing nothing.
+        let (x, y) = centre(button(&c, Button::Quality));
+        c.pointer(Pointer::Down, x, y);
+        assert!(c.menu().is_some());
+        let out = c.pointer(Pointer::Down, 1500., 900.);
+        assert!(out.changed && c.menu().is_none());
+        assert_eq!(c.region, region, "no region drawn");
+        // Picking a quality closes the list.
+        c.pointer(Pointer::Down, x, y);
+        let item = c
+            .menu()
+            .unwrap()
+            .items
+            .into_iter()
+            .find(|i| i.0 == Button::QualityItem(720))
+            .unwrap()
+            .1;
+        let (ix, iy) = centre(item);
+        let out = c.pointer(Pointer::Down, ix, iy);
+        assert!(out.prefs && c.quality == 720 && c.menu().is_none());
+        // Record is enabled exactly when Capture would be, and starts.
+        assert!(c.capture_enabled());
+        let (x, y) = centre(button(&c, Button::Record));
+        let out = c.pointer(Pointer::Down, x, y);
+        assert_eq!(out.record, Some([400, 300, 600, 500]));
+        assert_eq!(out.take, None);
+        // Window mode: a click on a window starts recording its area.
+        let mut c = capture();
+        c.mode = Mode::Record;
+        c.target = Target::Window;
+        let (x, y) = centre(button(&c, Button::Record));
+        assert_eq!(c.pointer(Pointer::Down, x, y).record, None, "disabled");
+        let out = c.pointer(Pointer::Down, 120., 500.);
+        assert_eq!(out.record, Some([100, 200, 900, 800]));
+        // Full screen.
+        let mut c = capture();
+        c.mode = Mode::Record;
+        c.target = Target::Full;
+        let (x, y) = centre(button(&c, Button::Record));
+        assert_eq!(
+            c.pointer(Pointer::Down, x, y).record,
+            Some([0, 0, 1920, 1080])
+        );
+        // A tiny region keeps Record disabled.
+        let mut c = capture();
+        c.mode = Mode::Record;
+        c.pointer(Pointer::Down, 300., 700.);
+        c.pointer(Pointer::Up, 303., 703.);
+        let (x, y) = centre(button(&c, Button::Record));
+        assert_eq!(c.pointer(Pointer::Down, x, y).record, None);
+        // Saved preferences: a quality the monitor lacks is ignored.
+        let mut c = capture();
+        c.set_prefs(Some(2160), false);
+        assert_eq!((c.quality, c.mic), (1080, false));
+        c.set_prefs(Some(480), true);
+        assert_eq!((c.quality, c.mic), (480, true));
+    }
+
+    #[test]
+    fn r2_quality_list_default_and_output_size() {
+        assert_eq!(qualities(1080), vec![144, 240, 360, 480, 720, 1080]);
+        assert_eq!(qualities(1440), vec![144, 240, 360, 480, 720, 1080, 1440]);
+        assert_eq!(qualities(1050), vec![144, 240, 360, 480, 720, 1050]);
+        assert_eq!(qualities(600), vec![144, 240, 360, 480, 600]);
+        for h in [600, 768, 900, 1050, 1080, 1200, 1440, 1600, 2160, 2880] {
+            let l = qualities(h);
+            assert!(l.windows(2).all(|p| p[0] < p[1]), "{h}");
+            assert_eq!(*l.last().unwrap(), h);
+            assert!(l[..l.len() - 1].iter().all(|q| QUALITIES.contains(q)));
+        }
+        assert_eq!(default_quality(&qualities(1440)), 1080);
+        assert_eq!(default_quality(&qualities(1080)), 1080);
+        assert_eq!(default_quality(&qualities(900)), 900);
+        for area in [
+            [1920, 1080],
+            [2560, 1440],
+            [1281, 721],
+            [333, 777],
+            [7680, 1080],
+            [9, 9],
+            [3840, 2160],
+        ] {
+            for q in QUALITIES {
+                let [w, h] = output_size(area, q);
+                assert!(w % 2 == 0 && h % 2 == 0, "{area:?} {q}");
+                assert!(w <= area[0].max(2) && h <= area[1].max(2), "{area:?} {q}");
+                assert!(w <= MAX_VIDEO_WIDTH);
+                let ratio = area[0] as f64 / area[1] as f64;
+                assert!(
+                    (w as f64 - h as f64 * ratio).abs() <= 2. + ratio,
+                    "aspect {area:?} {q}: {w}x{h}"
+                );
+                let capped = area[0] as f64 * (q as f64 / area[1] as f64) > 4096.;
+                if area[1] > q && !capped {
+                    assert_eq!(h, q, "{area:?} {q}");
+                }
+            }
+        }
+        assert_eq!(output_size([1920, 1080], 720), [1280, 720]);
+        assert_eq!(
+            output_size([1920, 1080], 1440),
+            [1920, 1080],
+            "never enlarged"
+        );
+        assert_eq!(output_size([7680, 1080], 1080)[0], 4096);
+    }
+
+    #[test]
+    fn r3_pill_shapes_collapse_expand_pause_stop_and_ticks() {
+        for [w, h] in MONITORS {
+            for s in SCALES {
+                for expanded in [false, true] {
+                    let p = pill(w, s, 12., 12., expanded);
+                    assert!(inside(p.bounds, [0., 0., w, h]), "{w} {s}");
+                    assert!(p.bounds[0] >= 12. * s && p.bounds[1] >= 12. * s);
+                    assert!(p.bounds[2] <= w / 2. && p.bounds[3] <= h / 2., "top-left");
+                    let mut parts = vec![p.dot];
+                    if expanded {
+                        parts.extend([p.title, p.detail]);
+                    }
+                    parts.extend(p.buttons.iter().map(|b| b.1));
+                    for (i, r) in parts.iter().enumerate() {
+                        assert!(inside(*r, p.bounds));
+                        for o in &parts[i + 1..] {
+                            assert!(!overlap(*r, *o), "{w} {s} {expanded}");
+                        }
+                    }
+                }
+            }
+        }
+        let mut c = capture();
+        c.start_recording();
+        assert_eq!(c.phase, Phase::Recording);
+        assert!(c.pill.expanded && c.pill.wants_ticks());
+        assert_eq!(c.pill.title(), "Recording started");
+        assert!(c.set_clock(1., 1., 300_000));
+        assert_eq!(c.pill.detail(), "0:01 · 0.3 MB");
+        assert!(c.set_clock(3., 3., 2_202_010), "collapses after 3 s");
+        assert!(!c.pill.expanded && !c.pill.wants_ticks());
+        assert!(!c.set_clock(3.5, 3.5, 2_202_010), "nothing to redraw");
+        // A click on the icon expands it.
+        let (x, y) = centre(c.pill_layout().bounds);
+        assert!(c.pointer(Pointer::Down, x, y).changed);
+        assert!(c.pill.expanded);
+        assert_eq!(c.pill.title(), "Recording");
+        assert_eq!(c.pill.detail(), "0:03 · 2.1 MB");
+        // Hovered, it stays; 3 s after leaving it collapses.
+        assert!(!c.set_clock(20., 20., 3_000_000) || c.pill.expanded);
+        assert!(c.pill.expanded, "stays while hovered");
+        c.pointer(Pointer::Move, 1500., 900.);
+        c.set_clock(22., 22., 3_000_000);
+        assert!(c.pill.expanded);
+        c.set_clock(23.1, 23.1, 3_000_000);
+        assert!(!c.pill.expanded);
+        // Pause and resume, then Stop.
+        c.pointer(Pointer::Down, x, y);
+        let pause = c.pill_layout().buttons[0].1;
+        let out = c.pointer(Pointer::Down, centre(pause).0, centre(pause).1);
+        assert_eq!(out.pause, Some(true));
+        assert_eq!(c.pill.title(), "Paused");
+        let out = c.pointer(Pointer::Down, centre(pause).0, centre(pause).1);
+        assert_eq!(out.pause, Some(false));
+        let stop = c.pill_layout().buttons[1].1;
+        assert!(
+            c.pointer(Pointer::Down, centre(stop).0, centre(stop).1)
+                .stop
+        );
+        // A click on the body collapses it.
+        let body = c.pill_layout().title;
+        c.pointer(Pointer::Down, body[0] + 2., body[1] + 2.);
+        assert!(!c.pill.expanded);
+        assert!(c.stop().stop, "Print Screen stops too");
+        assert_eq!(clock_text(7.9), "0:07");
+        assert_eq!(clock_text(3723.), "1:02:03");
+        assert_eq!(pill_detail(7., 2_202_010), "0:07 · 2.1 MB");
+    }
+
+    #[test]
+    fn r3_recording_review_meta_and_play() {
+        let mut c = capture();
+        c.show_review(Shot {
+            size: [1920, 1080],
+            bytes: Some(12 * 1_048_576),
+            note: None,
+            video: Some(42_400),
+        });
+        c.slide = Ease::new(1., 0.);
+        assert_eq!(
+            meta_text(c.shot.as_ref().unwrap()),
+            "1920 × 1080 · MP4 · 0:42 · 12 MB · saved in Videos › Screen Recordings"
+        );
+        let r = c.review();
+        let play = r.buttons.iter().find(|b| b.0 == Button::Play).unwrap().1;
+        assert_eq!(play, r.image);
+        let (x, y) = centre(play);
+        assert_eq!(c.pointer(Pointer::Down, x, y).action, Some(Button::Play));
+    }
+
+    #[test]
+    fn r4_nv12_colours_orientation_and_averaging() {
+        let mut scratch = Vec::new();
+        // Solid colours: exact BT.709 limited-range values within 1.
+        for rgb in [
+            [0u8, 0, 0],
+            [255, 255, 255],
+            [128, 128, 128],
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+            [40, 90, 200],
+        ] {
+            let src: Vec<u8> = (0..16 * 8)
+                .flat_map(|_| [rgb[2], rgb[1], rgb[0], 255])
+                .collect();
+            let out = nv12(&src, 16, 8, 64, 16, 8, &mut scratch);
+            let [r, g, b] = rgb.map(f64::from);
+            let y = 16. + 0.1826 * r + 0.6142 * g + 0.0620 * b;
+            let u = 128. - 0.1006 * r - 0.3386 * g + 0.4392 * b;
+            let v = 128. + 0.4392 * r - 0.3989 * g - 0.0403 * b;
+            assert_eq!(out.len(), 16 * 8 * 3 / 2);
+            assert!(
+                out[..128].iter().all(|p| (*p as f64 - y).abs() <= 1.),
+                "{rgb:?}"
+            );
+            for k in 0..32 {
+                assert!((out[128 + 2 * k] as f64 - u).abs() <= 1., "u {rgb:?}");
+                assert!((out[128 + 2 * k + 1] as f64 - v).abs() <= 1., "v {rgb:?}");
+            }
+        }
+        // Top white, bottom black, row padding in the source: top stays on top.
+        let (sw, sh, stride) = (10usize, 12usize, 48usize);
+        let mut src = vec![7u8; stride * sh];
+        for y in 0..sh {
+            for x in 0..sw {
+                let v = if y < sh / 2 { 255 } else { 0 };
+                src[y * stride + x * 4..y * stride + x * 4 + 4].copy_from_slice(&[v, v, v, 255]);
+            }
+        }
+        let out = nv12(&src, 10, 12, stride, 10, 12, &mut scratch);
+        assert_eq!(out[0], 235);
+        assert_eq!(out[11 * 10], 16);
+        // Downscaling 4x4 blocks averages them: half white, half black -> mid grey.
+        let mut src = vec![0u8; 8 * 8 * 4];
+        for y in 0..8 {
+            for x in 0..8 {
+                let v = if (x + y) % 2 == 0 { 255 } else { 1 };
+                src[(y * 8 + x) * 4..(y * 8 + x) * 4 + 4].copy_from_slice(&[v, v, v, 255]);
+            }
+        }
+        let out = nv12(&src, 8, 8, 32, 2, 2, &mut scratch);
+        let mid = luma([128, 128, 128]);
+        assert!(
+            out[..4].iter().all(|p| (*p as i32 - mid as i32).abs() <= 1),
+            "{out:?}"
+        );
     }
 }

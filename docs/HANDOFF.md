@@ -1,6 +1,6 @@
-# Current checkpoint: v0.4.0 — Awl Capture step 1 (screenshots and review page) — 2026-12-03
+# Current checkpoint: v0.4.0 — Awl Capture (screenshots and recording) — 2026-12-03
 
-Branch `main`. Slice: Awl Capture step 1 (owner: "Yes, screenshots first"; temporary layer chosen by the owner). Last completed step: release 0.4.0; all gates pass (AWL_CAPTURE_SCREENSHOTS.md "Result"). Committed. Next step: owner check. Not authorized yet: recording, the recording pill, live size, microphone, quality list (later Awl Capture steps). Mockup: https://claude.ai/artifact/JVJsFKf9uMNMwKKcQHp73p
+Branch `main`. Slice: Awl Capture steps 1 and 2, released together as 0.4.0 (owner: "put both screenshot and record as 0.4.0, not separately"). Last completed step: release 0.4.0 rebuilt with recording; all gates pass (AWL_CAPTURE_SCREENSHOTS.md "Result" and "Step 2 result"). Committed. Next step: owner check. Not authorized: Compressor and Converter (still stubs), system sound, any further Awl Capture work.
 
 Update the identity copy (quit Awl, then in PowerShell):
 ```powershell
@@ -12,10 +12,16 @@ Open owner-run checks:
 2. Region (drag a box, drag a corner, drag inside), Window (click one) and Full screen each give the right picture. Awl's frosted border is in it, also with "Hide Awl from recordings" on.
 3. The review page: Copy, then paste into another app; Save as… saves a copy; the file is in Pictures › Screenshots.
 4. Esc, the close button, Done and a click outside the page all close it; afterwards Awl works normally (hover, panels, search).
+5. Print Screen, then Record: Full screen, Window and Region each record the right area; the video plays; the file is in Videos › Screen Recordings.
+6. The pill: "Recording started" for 3 s, then the icon; a click shows the time and size growing; Pause and Resume; Stop, or Print Screen, ends it.
+7. Mic on: your voice is in the video; Mic off: no sound. Each quality gives the expected size.
+8. Awl's frosted border is in the recording, also with "Hide Awl from recordings" on, and afterwards Awl is hidden from other recorders again.
+9. The review page after recording: the preview opens the video; Copy, then paste into a folder; Save as… saves a copy.
 
+Known limits: the pill is in the recording; the frost holds still while recording; Awl is visible to other capture apps while recording; Window recording keeps the area from the click; microphone only, no system sound.
 Known, outside this slice: the ignored native test `wallpaper_capture::tests::native_gpu_window_capture_fills_full_frame` fails, the same on 0.3.0.
 
-Release: releases/Awl-Rust-Dev-0.4.0.exe, SHA-256 C5282A4BA9F3EE0EAD9650785D5014B2F5309F11ECAC1A33CB2502F1CB2EABD9.
+Release: releases/Awl-Rust-Dev-0.4.0.exe, SHA-256 2D3815F0D5B39B0FF643E1DD229C87891ED2FCF570FE7D52D4C9762732308E52.
 
 Command Prompt:
 ```cmd

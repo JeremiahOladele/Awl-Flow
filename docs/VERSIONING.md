@@ -14,7 +14,7 @@ History:
 - 0.1.0 (2026-12-03): the first numbered version. It covers everything up to the Performance panel and its live-values fix (commit 705153e, exe SHA-256 F6EE6192…). That exe was built before numbering began, so its log still says "v0.0.0".
 - 0.2.0 (2026-12-03): Performance panel values animate into place (gauges, bars, battery water fill), and new readings glide. releases/Awl-Rust-Dev-0.2.0.exe, SHA-256 61799880FE050FEB3BD87BE182C9E576C21F9EE87A9866B9776F9135D60C8A74.
 - 0.3.0 (2026-12-03): Config sliders (frost, element contrast, animation speed, springiness) and the slower bell-curve Performance animation. releases/Awl-Rust-Dev-0.3.0.exe, SHA-256 C3C892E580835723F695AE8D0CE5A8EBE13947238AF179731910ECA5E07DD286.
-- 0.4.0 (2026-12-03): Awl Capture step 1: Print Screen opens screenshots (Full screen, Window, Region) with a review page; Config switch. releases/Awl-Rust-Dev-0.4.0.exe, SHA-256 C5282A4BA9F3EE0EAD9650785D5014B2F5309F11ECAC1A33CB2502F1CB2EABD9.
+- 0.4.0 (2026-12-03): Awl Capture: Print Screen opens screenshots and screen recording (Full screen, Window, Region; MP4 with microphone, quality list, recording pill) with a review page; Config switch. releases/Awl-Rust-Dev-0.4.0.exe, SHA-256 2D3815F0D5B39B0FF643E1DD229C87891ED2FCF570FE7D52D4C9762732308E52 (rebuilt with recording by owner decision; the step-1-only build C5282A4B… is replaced).
 
 ## Building a release (no per-change folders)
 

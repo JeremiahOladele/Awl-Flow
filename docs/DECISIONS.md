@@ -1,5 +1,13 @@
 # Awl decisions
 
+2026-12-03 Awl Capture step 2 (recording), released inside 0.4.0:
+- Owner: "put both screenshot and record as 0.4.0, not separately". 0.4.0 was rebuilt with recording and replaces the step-1 build (exception to "raise the version for every release", by owner decision).
+- Awl in the recording: frost snapshots pause and Awl's capture exclusion is lifted for the whole recording, then restored and snapshots resume. Reason: the owner wants Awl's frost in recordings; lifting per frame is not possible with Windows Graphics Capture. Cost: the frost holds still and Awl is visible to other capture apps while recording.
+- The recording pill is a second temporary composition surface inside the same overlay HWND (no new window); its rectangle is added to the overlay's window region while recording so it takes clicks.
+- Esc is not taken while recording (the rest of the desktop keeps working); Stop or Print Screen ends a recording.
+- Encoding uses Media Foundation (H.264/AAC MP4) and WASAPI (microphone) through the existing `windows` crate; added features `Win32_Media_MediaFoundation` and `Win32_Security` only. No new dependency.
+- Variable frame rate, at most 30 frames a second, written only when the screen changes (event-driven; no frames while idle).
+
 2026-11-30 OWNER AMENDMENT: sparse spike plan/settings feasibility APPROVED WITH CHANGES. Current stop is after artifacts/commands/expected-output preparation (step4), not after runtime registration or UI work.
 
 - Spike is ONLY Awl-Identity-Spike.exe, in the sibling C:/Users/jerem/Desktop/Awl-Identity-Spike crate, physically outside the product workspace with its own [workspace]. Product Cargo.toml/Cargo.lock/dependencies stay unchanged. No spike reuse/patch/copy of the product executable.

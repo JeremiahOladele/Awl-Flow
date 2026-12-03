@@ -373,7 +373,29 @@ pub fn dib(image: &Image) -> Vec<u8> {
 }
 /// Put `image` on the clipboard as a bitmap (owner window `hwnd`).
 pub fn copy_image(hwnd: HWND, image: &Image) -> Result<()> {
-    let bytes = dib(image);
+    clipboard(
+        hwnd,
+        windows::Win32::System::Ole::CF_DIB.0 as u32,
+        &dib(image),
+    )
+}
+
+/// A packed CF_HDROP for one file: DROPFILES (wide) then the path, NUL, NUL.
+pub fn hdrop(path: &Path) -> Vec<u8> {
+    let mut out = Vec::new();
+    for v in [20u32, 0, 0, 0, 1] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    for unit in path.as_os_str().encode_wide_lossy().chain([0, 0]) {
+        out.extend_from_slice(&unit.to_le_bytes());
+    }
+    out
+}
+/// Put the file at `path` on the clipboard (to paste into a folder, chat or mail).
+pub fn copy_file(hwnd: HWND, path: &Path) -> Result<()> {
+    clipboard(hwnd, 15, &hdrop(path))
+}
+fn clipboard(hwnd: HWND, format: u32, bytes: &[u8]) -> Result<()> {
     unsafe {
         OpenClipboard(Some(hwnd))?;
         struct Close;
@@ -394,15 +416,34 @@ pub fn copy_image(hwnd: HWND, image: &Image) -> Result<()> {
         }
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), target, bytes.len());
         let _ = GlobalUnlock(memory);
-        if let Err(e) = SetClipboardData(
-            windows::Win32::System::Ole::CF_DIB.0 as u32,
-            Some(HANDLE(memory.0)),
-        ) {
+        if let Err(e) = SetClipboardData(format, Some(HANDLE(memory.0))) {
             let _ = GlobalFree(Some(memory));
             return Err(e);
         }
     }
     Ok(())
+}
+/// Open `path` in its default app (the review page's play sign).
+pub fn open_file(path: &Path) -> bool {
+    let wide: Vec<u16> = path.as_os_str().encode_wide_lossy().chain([0]).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(wide.as_ptr()),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    result.0 as isize > 32
+}
+/// Let the screen show the latest composition before a capture starts.
+pub fn settle() {
+    unsafe {
+        let _ = DwmFlush();
+        let _ = DwmFlush();
+    }
 }
 
 /// The calling thread's id (to wake the main thread from workers).
@@ -445,11 +486,22 @@ unsafe fn save_as_dialog(source: &Path) -> SaveAs {
                 .chain(std::iter::once(0))
                 .collect();
             dialog.SetFileName(PCWSTR(name.as_ptr()))?;
-            dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
-                pszName: w!("PNG image"),
-                pszSpec: w!("*.png"),
-            }])?;
-            dialog.SetDefaultExtension(w!("png"))?;
+            let video = source
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("mp4"));
+            if video {
+                dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("MP4 video"),
+                    pszSpec: w!("*.mp4"),
+                }])?;
+                dialog.SetDefaultExtension(w!("mp4"))?;
+            } else {
+                dialog.SetFileTypes(&[COMDLG_FILTERSPEC {
+                    pszName: w!("PNG image"),
+                    pszSpec: w!("*.png"),
+                }])?;
+                dialog.SetDefaultExtension(w!("png"))?;
+            }
             if dialog.Show(None).is_err() {
                 return Ok(SaveAs::Cancelled);
             }
@@ -472,6 +524,18 @@ unsafe fn save_as_dialog(source: &Path) -> SaveAs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hdrop_layout_is_wide_and_double_terminated() {
+        let bytes = hdrop(Path::new("C:/v/a.mp4"));
+        assert_eq!(&bytes[..4], &20u32.to_le_bytes());
+        assert_eq!(&bytes[16..20], &1u32.to_le_bytes(), "wide");
+        let units: Vec<u16> = bytes[20..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        assert_eq!(String::from_utf16_lossy(&units[..10]), "C:/v/a.mp4");
+        assert_eq!(&units[10..], &[0, 0]);
+    }
     fn temp(name: &str) -> PathBuf {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/capture-fixture")

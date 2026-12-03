@@ -2,7 +2,7 @@
 
 Branch `main` (one fresh commit, pushed to https://github.com/JeremiahOladele/Awl-Flow). Full earlier history: local branch `history-0.8.0` (never pushed; it holds the November traces and a private address).
 Slice: AWL_100.md: clean-up, GitHub, Awl-Flow-Setup.exe, Update Awl, the sign-in update prompt.
-Last completed step: release 1.0.0 published (tag v1.0.0, setup attached). For the gate results, see "Result" in AWL_100.md.
+Last completed step: release 1.0.0 published, https://github.com/JeremiahOladele/Awl-Flow/releases/tag/v1.0.0 (setup attached, digest matches). All gates U1–U9 pass; see "Result" in AWL_100.md.
 Next step: the owner steps below. Not authorized yet: a code-signing certificate, Compressor, Converter, Quick Browse.
 
 Owner steps:

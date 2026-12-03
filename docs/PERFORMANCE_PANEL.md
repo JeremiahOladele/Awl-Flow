@@ -108,3 +108,50 @@ Fix attempt 1: the panel's view for the band is part of the strip repaint key (`
 Gates: workspace 325 passed, 0 failed, 113 ignored; fmt clean; app-search native 2/2; drawer native (116 cases, idle 0/0). Identity CPU 8/8; GPU byte-identical to the accepted spring release in 8/8 cases.
 
 Release: target/performance-live-release/release/Awl-Rust-Dev.exe, SHA-256 F6EE619250B56F1C38BC7C549FC1834AC16E6A90E42703899E03AA8ACC6398C4.
+
+# 0.2.0: values animate into place on open — 2026-12-03
+
+Owner: "when the performance tab opens, the sliders / gauges animate into place. so the battery fills up like a water tank, the gauges increase etc."
+
+## Design
+
+- Every graphic value eases on its own, with the shared spring curve (`Ease::spring`, one overshoot then a settle) over `FILL_SECONDS` = 0.9 s:
+  - the CPU and GPU bars;
+  - the storage and memory gauges;
+  - the battery fill.
+- On open, every value starts at 0 and rises to its current reading (the gauges sweep up, the bars slide out, the battery fills from the bottom).
+- After that, a new sample glides each value from where it is to the new reading. Nothing snaps.
+- The percentages written in the CPU and GPU boxes, the gauge centres and the battery count with their graphic, so the number always matches the fill.
+- The amount lines (GB) and network rates show the reading directly.
+- The network graph grows from the bottom with the same open ease (its heights × the open progress).
+- Battery as a water tank: while the fill is moving, its top edge is a gentle wave whose height follows the fill speed. It is flat once settled.
+- Fills that pass 100% during the overshoot are drawn at 100%.
+- Event-driven: the panel reports active only while its drop or any value is moving; at rest no frames run. Closing does not animate the values (the section closes as before).
+
+## Acceptance gates (frozen before measuring)
+
+A1. Core (pure, sampled every 1/60 s):
+  - on open every displayed fraction starts at 0;
+  - it reaches exactly the reading within `FILL_SECONDS` (+ one frame);
+  - it never goes below 0 or above 1 once clamped;
+  - each value's first-crossing time is ≤ 0.6 s.
+A2. Live update: with the panel settled, a new sample glides the value. The next frame shows a value strictly between the old and the new reading, and it lands exactly on the new reading within `FILL_SECONDS`.
+A3. Text follows: each displayed percentage equals `percent(displayed value)` at every sampled frame.
+A4. Battery wave: while the fill moves, the wave amplitude is > 0 and ≤ 6 DIP; it is 0 once settled. The battery reading changing (charger plugged in) also glides.
+A5. Idle: after settling, `advance` reports inactive and the view stops changing between frames. In the native repaint test, an unchanged frame does not repaint (the existing `performance_values_repaint_while_open`).
+A6. Native preview: three moments of the opening (early, mid-overshoot, settled), reviewed by eye with generated stats.
+A7. Unchanged gates: workspace tests and fmt; app-search native 2/2; drawer native with idle; identity CPU 8/8 and GPU identical to the accepted spring frames; a release 0.2.0 built per VERSIONING.md.
+
+## 0.2.0 result — 2026-12-03
+
+All gates pass.
+- A1 and A3: `fill_tests::values_rise_from_empty_on_open_and_text_follows`. All five values start at 0, reach their readings by 0.6 s, land exactly within 0.9 s, and their numbers always equal the displayed fill.
+- A2, A4 and A5: `fill_tests::new_readings_glide_the_battery_waves_and_rest_is_idle`. New samples glide; the battery waves only while it moves (≤ 6 DIP, flat when settled); plugging in glides; at rest it is inactive and the view is stable.
+- Expected consequences of animating:
+  - the older P3 test now settles the values before reading them;
+  - the native repaint test advances one frame after a sample, as the app does;
+  - `performance_values_repaint_while_open` still passes, including "no repaint when nothing changed".
+- A6: opening moments at 120, 300 and 550 ms and settled, reviewed by eye with generated stats. They show the values rising, the slight overshoot (the battery wave visible) and the exact readings once settled.
+- A7: workspace 327 passed, 0 failed, 113 ignored; fmt clean; app-search native 2/2; drawer native (116 cases, idle 0/0). Identity CPU 8/8; GPU byte-identical to the accepted spring frames (`evidence/baselines/spring-gpu`) in 8/8 cases. Identity ran through the report-only copy because the strict script stops at the GPU seam difference the owner accepted earlier.
+
+Release 0.2.0: releases/Awl-Rust-Dev-0.2.0.exe, SHA-256 61799880FE050FEB3BD87BE182C9E576C21F9EE87A9866B9776F9135D60C8A74, built with plain `cargo build --release -p awl` (docs/VERSIONING.md).

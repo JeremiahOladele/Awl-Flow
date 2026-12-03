@@ -1,0 +1,43 @@
+# Versions and releases — owner decision 2026-12-03
+
+## Version numbers: MAJOR.MINOR.PATCH
+
+The version lives in `Cargo.toml` (`[workspace.package] version`). The exe logs it at startup ("Awl-Rust-Dev vX.Y.Z").
+
+- MAJOR: big milestones, public releases.
+- MINOR: new features or sections (for example the Performance panel).
+- PATCH: bug fixes only.
+
+Each release raises exactly one number; the numbers to its right reset to 0.
+
+History:
+- 0.1.0 (2026-12-03): the first numbered version. It covers everything up to the Performance panel and its live-values fix (commit 705153e, exe SHA-256 F6EE6192…). That exe was built before numbering began, so its log still says "v0.0.0".
+- 0.2.0 (2026-12-03): Performance panel values animate into place (gauges, bars, battery water fill), and new readings glide. releases/Awl-Rust-Dev-0.2.0.exe, SHA-256 61799880FE050FEB3BD87BE182C9E576C21F9EE87A9866B9776F9135D60C8A74.
+
+## Building a release (no per-change folders)
+
+The project had grown to about 91 GB because every change built into its own `target/<name>` folder (0.5–0.9 GB each), next to a 36 GB debug cache.
+
+From now on:
+1. Raise the version in `Cargo.toml`.
+2. `cargo build --release -p awl`. This always uses `target/release`, which is reused and incremental. Never pass `--target-dir` for releases.
+3. Copy `target/release/Awl-Rust-Dev.exe` to `releases/Awl-Rust-Dev-<version>.exe` (about 2.5 MB). `releases/` is git-ignored and keeps every shipped exe.
+4. Point the identity copy at the new exe:
+   `.\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-<version>.exe`
+
+`target/` holds only rebuildable output; deleting it is always safe (`cargo clean`).
+
+## Frozen references (outside `target`)
+
+Kept in `evidence/baselines/` (git-ignored, local), so a clean never removes them:
+- `identity-legacy-eight/`: the frozen CPU identity baseline frames;
+- `pre-blur/Awl-Rust-Dev.exe`: the pre-blur reference binary for the identity script;
+- `spring-gpu/`: the GPU identity frames of the accepted spring release, the reference for "GPU unchanged".
+
+`tools/run-wallpaper-blur-legacy.ps1` now defaults to these paths.
+
+## Clean-up of 2026-12-03
+
+- `target/` held 91 GB in 259 folders: a 36 GB debug cache and one full release build per change. It was deleted after the frozen references were copied to `evidence/baselines/` and checked byte-for-byte.
+- The project went from about 97 GB to about 5.7 GB. Almost all of what is left is `docs/evidence` (about 3 GB of timing traces from November and about 2 GB of image readbacks). It was kept: some of it is tracked in git as records, and deleting it is the owner's call.
+- The first builds after the clean-up are slower while the caches refill.

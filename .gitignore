@@ -1,5 +1,6 @@
 /target/
 /evidence/
+/releases/
 /awl-1a.log
 
 # Regenerable readbacks and historical candidates remain local.

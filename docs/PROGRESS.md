@@ -1,5 +1,7 @@
 # Awl progress
 
+2026-12-03 v0.2.0: Performance panel values animate into place on open (gauges sweep, bars slide, battery fills like a water tank) and glide on new readings. Project cleaned from ~97 GB to ~5.7 GB (target removed; frozen references moved to evidence/baselines). Versioning MAJOR.MINOR.PATCH begins (0.1.0 = previous state). All gates pass (327 tests; CPU 8/8, GPU unchanged). Release releases/Awl-Rust-Dev-0.2.0.exe (SHA-256 61799880FE050FEB3BD87BE182C9E576C21F9EE87A9866B9776F9135D60C8A74); owner check open.
+
 2026-12-03 bug fix: Performance panel values now update live while it is open (the panel view joined the strip repaint key). Reproduced first; fixed in 1 attempt; all gates pass. Release target/performance-live-release (SHA-256 F6EE619250B56F1C38BC7C549FC1834AC16E6A90E42703899E03AA8ACC6398C4); owner check open.
 
 2026-12-03 top-edge Performance panel: a click on the top border drops it down; one Performance tab with CPU, GPU, Battery, Storage, Network and Memory cards from live, visible-only sampling (no CPU temperature, owner choice); outside click or Esc closes. Picker plate now covers the name. All gates pass (325 tests; CPU 8/8, GPU unchanged). Release target/performance-release (SHA-256 1E406BD385ADEA3550D3B612DB6F15E7B2BE62F55108905C6831009B611DB5EA); owner check open.

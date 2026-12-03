@@ -1,7 +1,8 @@
 param(
-    [string]$Binary = 'target/legacy-disabled-investigation-build/release/Awl-Rust-Dev.exe',
-    [string]$PreBlurBinary = 'target/narrow-left-build/release/Awl-Rust-Dev.exe',
-    [string]$Baseline = 'target/hover-final-legacy-eight',
+    [string]$Binary = 'target/release/Awl-Rust-Dev.exe',
+    # Frozen references live outside target so a clean never removes them.
+    [string]$PreBlurBinary = 'evidence/baselines/pre-blur/Awl-Rust-Dev.exe',
+    [string]$Baseline = 'evidence/baselines/identity-legacy-eight',
     [string]$Output = 'target/legacy-investigation/final-eight'
 )
 # Repeat the existing frozen cases; never modify baseline/config/fixture inputs.

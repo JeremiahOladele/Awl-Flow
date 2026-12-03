@@ -9,6 +9,16 @@ pub const WIDTH_MAX: f64 = 880.;
 pub const SIDE_MARGIN: f64 = 80.;
 pub const DEPTH: f64 = 372.;
 pub const OPEN_SECONDS: f64 = 0.26;
+/// Gauges, bars and the battery ease to each reading over this (0.2.0).
+pub const FILL_SECONDS: f64 = 0.9;
+/// Largest battery wave height while the fill moves (DIP).
+pub const WAVE_MAX: f32 = 6.;
+/// Indices into `Panel::fills`.
+const CPU: usize = 0;
+const GPU: usize = 1;
+const BATTERY: usize = 2;
+const STORAGE: usize = 3;
+const MEMORY: usize = 4;
 pub const PAD: f64 = 16.;
 pub const GAP: f64 = 10.;
 pub const TAB_H: f64 = 40.;
@@ -313,6 +323,15 @@ pub struct Panel {
     pub stats: Option<Stats>,
     pub history: VecDeque<f64>,
     pub pill_hover: bool,
+    /// Displayed CPU, GPU, battery, storage and memory fractions (0..1),
+    /// each easing to its reading; all start at 0 when the panel opens.
+    pub fills: [Ease; 5],
+    /// The network graph's open progress.
+    pub reveal: Ease,
+    pub power: Power,
+}
+fn fill() -> Ease {
+    Ease::spring(0., FILL_SECONDS)
 }
 impl Default for Panel {
     fn default() -> Self {
@@ -323,6 +342,17 @@ impl Default for Panel {
             stats: None,
             history: VecDeque::with_capacity(HISTORY),
             pill_hover: false,
+            fills: [fill(); 5],
+            reveal: fill(),
+            power: Power::None,
+        }
+    }
+}
+fn charge(power: Power) -> Option<f32> {
+    match power {
+        Power::None => None,
+        Power::Charging(c) | Power::OnBattery(c) | Power::PluggedIn(c) => {
+            Some(f32::from(c.min(100)) / 100.)
         }
     }
 }
@@ -331,14 +361,67 @@ impl Panel {
         self.open || self.growth.value > 0. || self.growth.active()
     }
     pub fn set_open(&mut self, open: bool) {
+        if open && !self.open {
+            // Every value rises from empty to its reading (0.2.0).
+            self.fills = [fill(); 5];
+            self.reveal = fill();
+            self.reveal.target(1.);
+        }
         self.open = open;
         self.growth.target(if open { 1. } else { 0. });
         if !open {
             self.pill_hover = false;
         }
+        self.retarget();
+    }
+    /// The reading each displayed value eases to (None = unavailable).
+    fn targets(&self) -> [Option<f32>; 5] {
+        let stats = self.stats.as_ref();
+        let drive = stats.and_then(|s| s.drives.get(self.drive));
+        [
+            stats.and_then(|s| s.cpu).map(|v| (v / 100.).clamp(0., 1.)),
+            stats.and_then(|s| s.gpu).map(|v| (v / 100.).clamp(0., 1.)),
+            charge(self.power),
+            drive.map(|d| share(d.used, d.total)),
+            stats.and_then(|s| s.memory).map(|(u, t)| share(u, t)),
+        ]
+    }
+    fn retarget(&mut self) {
+        if !self.open {
+            return;
+        }
+        let targets = self.targets();
+        for (fill, target) in self.fills.iter_mut().zip(targets) {
+            fill.target(target.unwrap_or(0.));
+        }
+    }
+    /// The battery reading from the status watcher (glides when it changes).
+    pub fn set_power(&mut self, power: Power) {
+        if self.power != power {
+            self.power = power;
+            self.retarget();
+        }
+    }
+    /// Displayed fraction `i`, clamped to 0..1.
+    pub fn shown(&self, i: usize) -> f32 {
+        self.fills[i].value.clamp(0., 1.)
+    }
+    /// Battery wave height (DIP): only while the fill moves.
+    pub fn wave(&self) -> f32 {
+        let f = &self.fills[BATTERY];
+        if !f.active() {
+            return 0.;
+        }
+        let distance = (charge(self.power).unwrap_or(0.) - f.value).abs().min(1.);
+        (WAVE_MAX * distance).max(0.5)
     }
     pub fn advance(&mut self, dt: f64) -> bool {
-        self.growth.advance(dt)
+        let mut active = self.growth.advance(dt);
+        for f in &mut self.fills {
+            active |= f.advance(dt);
+        }
+        active |= self.reveal.advance(dt);
+        active
     }
     /// Field depth for this frame (nominal × growth).
     pub fn depth(&self, nominal: f64) -> f64 {
@@ -394,6 +477,7 @@ impl Panel {
         } else {
             (self.drive + 1) % count
         };
+        self.retarget();
     }
     pub fn push(&mut self, stats: Stats) {
         if let Some(down) = stats.down {
@@ -407,6 +491,7 @@ impl Panel {
             self.drive = 0;
         }
         self.stats = Some(stats);
+        self.retarget();
     }
     /// Drawing data (pixels).
     pub fn view(&self, w: f64, h: f64, scale: f32, power: Power) -> Option<View> {
@@ -417,34 +502,56 @@ impl Panel {
         let s = f64::from(scale);
         let px = |r: [f64; 4]| r.map(|v| (v * s) as f32);
         let stats = self.stats.clone().unwrap_or_default();
-        let usage_view =
-            |u: &Usage, title: &str, name: &str, value: Option<f32>, temp: Option<f32>| UsageView {
-                card: px(u.card),
-                icon: px(u.icon),
-                title: (px(u.title), title.to_owned()),
-                name: (
-                    px(u.name),
-                    if name.is_empty() {
-                        "—".into()
-                    } else {
-                        name.to_owned()
-                    },
-                ),
-                label: px(u.label),
-                value: (px(u.value), value.map_or_else(|| "—".into(), percent)),
-                temp: temp.map(|t| (px(u.temp), format!("{}°C", t.round() as i32))),
-                bar: px(u.bar),
-                fraction: value.map_or(0., |v| (v / 100.).clamp(0., 1.)),
-            };
+        // Numbers count with their fills; the reading decides "—".
+        let shown_percent = |i: usize, available: bool| {
+            if available {
+                percent(100. * self.shown(i))
+            } else {
+                "—".into()
+            }
+        };
+        let usage_view = |u: &Usage,
+                          title: &str,
+                          name: &str,
+                          index: usize,
+                          value: Option<f32>,
+                          temp: Option<f32>| UsageView {
+            card: px(u.card),
+            icon: px(u.icon),
+            title: (px(u.title), title.to_owned()),
+            name: (
+                px(u.name),
+                if name.is_empty() {
+                    "—".into()
+                } else {
+                    name.to_owned()
+                },
+            ),
+            label: px(u.label),
+            value: (px(u.value), shown_percent(index, value.is_some())),
+            temp: temp.map(|t| (px(u.temp), format!("{}°C", t.round() as i32))),
+            bar: px(u.bar),
+            fraction: if value.is_some() {
+                self.shown(index)
+            } else {
+                0.
+            },
+        };
         let drive = stats.drives.get(self.drive);
         let peak = self.history.iter().copied().fold(1., f64::max);
-        let (memory_used, memory_total) = stats.memory.unwrap_or((0, 0));
         Some(View {
             scale,
             panel: px(l.panel),
             tab: px(l.tab),
-            cpu: usage_view(&l.cpu, "CPU", &stats.cpu_name, stats.cpu, None),
-            gpu: usage_view(&l.gpu, "GPU", &stats.gpu_name, stats.gpu, stats.gpu_temp),
+            cpu: usage_view(&l.cpu, "CPU", &stats.cpu_name, CPU, stats.cpu, None),
+            gpu: usage_view(
+                &l.gpu,
+                "GPU",
+                &stats.gpu_name,
+                GPU,
+                stats.gpu,
+                stats.gpu_temp,
+            ),
             battery: BatteryView {
                 card: px(l.battery.card),
                 icon: px(l.battery.icon),
@@ -462,27 +569,26 @@ impl Panel {
                 ),
                 value: (
                     px(l.battery.value),
-                    match power {
-                        Power::None => "—".into(),
-                        Power::Charging(c) | Power::OnBattery(c) | Power::PluggedIn(c) => {
-                            format!("{c}%")
-                        }
-                    },
+                    shown_percent(BATTERY, charge(power).is_some()),
                 ),
-                charge: match power {
-                    Power::None => 0.,
-                    Power::Charging(c) | Power::OnBattery(c) | Power::PluggedIn(c) => {
-                        f32::from(c.min(100)) / 100.
-                    }
+                charge: if charge(power).is_some() {
+                    self.shown(BATTERY)
+                } else {
+                    0.
                 },
                 charging: matches!(power, Power::Charging(_)),
+                wave: self.wave() * scale,
+                phase: self.fills[BATTERY].value * 18.,
             },
             storage: StorageView {
                 card: px(l.storage.card),
                 ring: px(l.storage.ring),
-                fraction: drive.map_or(0., |d| share(d.used, d.total)),
-                percent: drive
-                    .map_or_else(|| "—".into(), |d| percent(100. * share(d.used, d.total))),
+                fraction: if drive.is_some() {
+                    self.shown(STORAGE)
+                } else {
+                    0.
+                },
+                percent: shown_percent(STORAGE, drive.is_some()),
                 title: px(l.storage.title),
                 amount: (
                     px(l.storage.amount),
@@ -498,7 +604,13 @@ impl Panel {
                 card: px(l.network.card),
                 title: px(l.network.title),
                 graph: px(l.network.graph),
-                history: self.history.iter().map(|v| (v / peak) as f32).collect(),
+                history: {
+                    let grow = self.reveal.value.clamp(0., 1.);
+                    self.history
+                        .iter()
+                        .map(|v| (v / peak) as f32 * grow)
+                        .collect()
+                },
                 rows: [
                     (
                         px(l.network.rows[0].0),
@@ -527,10 +639,12 @@ impl Panel {
                 card: px(l.memory.card),
                 title: px(l.memory.title),
                 ring: px(l.memory.ring),
-                fraction: share(memory_used, memory_total),
-                percent: stats
-                    .memory
-                    .map_or_else(|| "—".into(), |(u, t)| percent(100. * share(u, t))),
+                fraction: if stats.memory.is_some() {
+                    self.shown(MEMORY)
+                } else {
+                    0.
+                },
+                percent: shown_percent(MEMORY, stats.memory.is_some()),
                 amount: (
                     px(l.memory.amount),
                     stats.memory.map_or_else(String::new, |(u, t)| amount(u, t)),
@@ -574,6 +688,9 @@ pub struct BatteryView {
     pub value: ([f32; 4], String),
     pub charge: f32,
     pub charging: bool,
+    /// Water-tank surface while the fill moves: wave height (pixels) and phase.
+    pub wave: f32,
+    pub phase: f32,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct StorageView {
@@ -777,6 +894,9 @@ mod tests {
         assert_eq!(p.drive, 1);
         p.press(x, y, w, h, 12.);
         assert_eq!(p.drive, 0, "wraps");
+        // Values glide in (0.2.0): let them settle before reading them.
+        p.set_power(Power::Charging(80));
+        while p.advance(1. / 60.) {}
         let v = p.view(w, h, 1., Power::Charging(80)).unwrap();
         assert_eq!(v.storage.pill.1, "C:");
         assert_eq!(v.storage.percent, "25%");
@@ -790,5 +910,134 @@ mod tests {
         assert!(!p.open);
         while p.advance(1. / 60.) {}
         assert!(!p.visible() && p.view(w, h, 1., Power::None).is_none());
+    }
+}
+
+#[cfg(test)]
+mod fill_tests {
+    use super::*;
+    fn sample(cpu: f32) -> Stats {
+        Stats {
+            cpu: Some(cpu),
+            gpu: Some(38.),
+            memory: Some((46, 100)),
+            drives: vec![Drive {
+                name: "C:".into(),
+                used: 24,
+                total: 100,
+            }],
+            ..Default::default()
+        }
+    }
+    const DT: f64 = 1. / 60.;
+    /// PERFORMANCE_PANEL.md 0.2.0 gates A1 and A3.
+    #[test]
+    fn values_rise_from_empty_on_open_and_text_follows() {
+        let (w, h) = (1600., 900.);
+        let mut p = Panel::default();
+        p.push(sample(70.));
+        p.set_power(Power::Charging(80));
+        p.set_open(true);
+        let targets = [0.7, 0.38, 0.8, 0.24, 0.46];
+        let v = p.view(w, h, 1., Power::Charging(80)).unwrap();
+        assert_eq!(
+            [
+                v.cpu.fraction,
+                v.gpu.fraction,
+                v.battery.charge,
+                v.storage.fraction,
+                v.memory.fraction
+            ],
+            [0.; 5],
+            "everything starts empty"
+        );
+        let mut crossed = [None; 5];
+        let mut t = 0.;
+        while t < FILL_SECONDS + DT {
+            p.advance(DT);
+            t += DT;
+            let v = p.view(w, h, 1., Power::Charging(80)).unwrap();
+            let shown = [
+                v.cpu.fraction,
+                v.gpu.fraction,
+                v.battery.charge,
+                v.storage.fraction,
+                v.memory.fraction,
+            ];
+            for i in 0..5 {
+                assert!((0. ..=1.).contains(&shown[i]));
+                if crossed[i].is_none() && shown[i] >= targets[i] - 1e-4 {
+                    crossed[i] = Some(t);
+                }
+            }
+            // A3: the numbers are the displayed fills.
+            assert_eq!(v.cpu.value.1, percent(100. * v.cpu.fraction));
+            assert_eq!(v.gpu.value.1, percent(100. * v.gpu.fraction));
+            assert_eq!(v.battery.value.1, percent(100. * v.battery.charge));
+            assert_eq!(v.storage.percent, percent(100. * v.storage.fraction));
+            assert_eq!(v.memory.percent, percent(100. * v.memory.fraction));
+        }
+        let v = p.view(w, h, 1., Power::Charging(80)).unwrap();
+        let shown = [
+            v.cpu.fraction,
+            v.gpu.fraction,
+            v.battery.charge,
+            v.storage.fraction,
+            v.memory.fraction,
+        ];
+        for i in 0..5 {
+            assert!(
+                (shown[i] - targets[i]).abs() < 1e-6,
+                "{i} lands on its reading"
+            );
+            assert!(crossed[i].is_some_and(|c| c <= 0.6), "{i} reaches it early");
+        }
+        assert_eq!(v.cpu.value.1, "70%");
+    }
+    /// Gates A2, A4 and A5.
+    #[test]
+    fn new_readings_glide_the_battery_waves_and_rest_is_idle() {
+        let (w, h) = (1600., 900.);
+        let mut p = Panel::default();
+        p.push(sample(20.));
+        p.set_power(Power::OnBattery(40));
+        p.set_open(true);
+        let mut waved = false;
+        while p.advance(DT) {
+            let wave = p.wave();
+            assert!(wave <= WAVE_MAX);
+            waved |= wave > 0.;
+            if p.fills[BATTERY].active() {
+                assert!(wave > 0., "waves while it moves");
+            }
+        }
+        assert!(waved);
+        assert_eq!(p.wave(), 0., "flat once settled");
+        // A5: at rest nothing moves and the view is stable.
+        let still = p.view(w, h, 1., Power::OnBattery(40));
+        assert!(!p.advance(DT));
+        assert_eq!(p.view(w, h, 1., Power::OnBattery(40)), still);
+        // A2: a new sample glides from where it is.
+        p.push(sample(80.));
+        p.advance(DT);
+        let cpu = p.view(w, h, 1., Power::OnBattery(40)).unwrap().cpu.fraction;
+        assert!(
+            cpu > 0.2 && cpu < 0.8,
+            "between the old and new reading: {cpu}"
+        );
+        let mut t = DT;
+        while p.advance(DT) {
+            t += DT;
+        }
+        assert!(t <= FILL_SECONDS + 2. * DT);
+        assert!((p.shown(CPU) - 0.8).abs() < 1e-6);
+        // A4: the charger plugged in moves the battery too.
+        p.set_power(Power::Charging(90));
+        p.advance(DT);
+        assert!(p.shown(BATTERY) > 0.4 && p.shown(BATTERY) < 0.9);
+        assert!(p.wave() > 0.);
+        while p.advance(DT) {}
+        assert!((p.shown(BATTERY) - 0.9).abs() < 1e-6);
+        assert_eq!(p.wave(), 0.);
     }
 }

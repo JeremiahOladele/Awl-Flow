@@ -793,10 +793,13 @@ fn performance_panel_review_exports() {
         up: Some(920.),
         totals: Some((23 * gib, 77 * gib / 10)),
     };
-    for (w, h, open) in [
-        (1600u32, 900u32, true),
-        (1280, 720, true),
-        (1600, 900, false),
+    for (w, h, open, moment) in [
+        (1600u32, 900u32, true, 9.),
+        (1280, 720, true, 9.),
+        (1600, 900, false, 0.),
+        (1600, 900, true, 0.12),
+        (1600, 900, true, 0.30),
+        (1600, 900, true, 0.55),
     ] {
         let (wf, hf) = (f64::from(w), f64::from(h));
         let mut panel = perf::Panel::default();
@@ -805,9 +808,15 @@ fn performance_panel_review_exports() {
             s.down = Some(1000. + 900. * ((i as f64) * 0.7).sin().abs());
             panel.push(s);
         }
+        panel.set_power(perf::Power::Charging(80));
         if open {
             panel.set_open(true);
-            panel.growth.advance(1.);
+            // `moment` seconds into the opening (9 = settled).
+            let mut t = 0.;
+            while t < moment {
+                panel.advance(1. / 60.);
+                t += 1. / 60.;
+            }
         }
         let bounds = Rect {
             x: 0,
@@ -827,15 +836,18 @@ fn performance_panel_review_exports() {
         let snapshot = field.shader_snapshot(bounds, 96).unwrap();
         renderer.performance = panel.view(wf, hf, 1., perf::Power::Charging(80));
         assert_eq!(renderer.performance.is_some(), open);
-        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
-            "../../target/performance-{w}x{h}-{}.bgra",
-            if open { "open" } else { "closed" }
-        ));
+        let name = match (open, moment) {
+            (false, _) => "closed".to_string(),
+            (true, m) if m > 1. => "open".to_string(),
+            (true, m) => format!("opening-{}ms", (m * 1000.) as u32),
+        };
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/performance-{w}x{h}-{name}.bgra"));
         renderer
             .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
             .unwrap();
     }
-    println!("performance_exports=3 synthetic_only=true");
+    println!("performance_exports=6 synthetic_only=true");
 }
 /// Owner report 2026-12-03: values only update after closing and reopening.
 /// With the panel open and still, a new sample must repaint its strip; an
@@ -883,6 +895,7 @@ fn performance_values_repaint_while_open() {
         ..Default::default()
     };
     panel.push(sample(7.));
+    while panel.advance(1. / 60.) {}
     renderer.performance = panel.view(w, h, 1., perf::Power::None);
     renderer
         .redraw_field(&scene, &snapshot, c.color().unwrap())
@@ -896,6 +909,8 @@ fn performance_values_repaint_while_open() {
         "nothing changed: no repaint"
     );
     panel.push(sample(55.));
+    // The app advances the panel each frame; the value starts gliding.
+    panel.advance(1. / 60.);
     renderer.performance = panel.view(w, h, 1., perf::Power::None);
     renderer
         .redraw_field(&scene, &snapshot, c.color().unwrap())

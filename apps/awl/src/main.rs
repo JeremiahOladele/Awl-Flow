@@ -2368,6 +2368,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     overlays[i].frame_bounds(),
                 );
                 motion_active |= quick_panels[i].advance(dt);
+                perf_panels[i].set_power(perf_power(&status_values));
                 motion_active |= perf_panels[i].advance(dt);
                 {
                     let levels = quick_panels[i].values;

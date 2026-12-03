@@ -1,27 +1,29 @@
-# Current checkpoint: Performance panel live values fix — 2026-12-03
+# Current checkpoint: v0.2.0 (animated Performance values) and project clean-up — 2026-12-03
 
-Branch `main`. Last completed step: values now repaint live while the panel is open (fix attempt 1 of 3). All gates pass (PERFORMANCE_PANEL.md "Bug: values only update after closing and reopening"). Committed. Next step: owner check. No further slice is authorized.
+Branch `main`. Last completed step: release 0.2.0, the clean-up and the versioning set-up (docs/VERSIONING.md). All gates pass (PERFORMANCE_PANEL.md "0.2.0 result"). Committed. Next step: owner check. No further slice is authorized.
 
-Update the identity copy first (quit Awl, then in PowerShell):
+Releases now come from `releases/` (git-ignored); `target/` is disposable. Update the identity copy (quit Awl, then in PowerShell):
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\target\performance-live-release\release\Awl-Rust-Dev.exe
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-0.2.0.exe
 ```
 
 Open owner-run checks:
-1. Open the Performance panel and leave it open: CPU, GPU, memory, network rates and the graph change about once a second.
-2. Closing it stops the sampling (the log says "performance sampling stopped").
+1. Open the Performance panel: the bars slide out, the gauges sweep up and the battery fills like a water tank (a small wave), then everything settles on the real values.
+2. Leave it open: new readings glide rather than jump.
+3. The log's first line says "Awl-Rust-Dev v0.2.0".
+4. Decide whether the ~5 GB of old evidence in docs/evidence (Nov timing traces and image readbacks) should go.
 
-Release: target/performance-live-release/release/Awl-Rust-Dev.exe, SHA-256 F6EE619250B56F1C38BC7C549FC1834AC16E6A90E42703899E03AA8ACC6398C4.
+Release: releases/Awl-Rust-Dev-0.2.0.exe, SHA-256 61799880FE050FEB3BD87BE182C9E576C21F9EE87A9866B9776F9135D60C8A74.
 
 Command Prompt:
 ```cmd
 cd /d "C:\Users\jerem\Desktop\Awl-Rust"
-start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/performance-live-owner.log
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/awl-0.2.0-owner.log
 ```
 
 PowerShell:
 ```powershell
-cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/performance-live-owner.log'
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/awl-0.2.0-owner.log'
 ```
 
 Earlier checkpoints follow.

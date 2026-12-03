@@ -1842,3 +1842,11 @@ Reason: owner request, with a reference image and answers ("Hide it" for CPU tem
 ## 2026-12-03: every content view that can change at rest belongs in the strip repaint key
 
 Reason: the Performance panel showed stale values until reopened. Its view is now part of the key, like the drawer's. `Renderer::label_redraws` counts content repaints so tests can prove both "repaints on change" and "no repaint at rest".
+
+## 2026-12-03: versions, one release folder, and frozen references outside target
+
+Reason: the project reached about 97 GB because every change built into its own `target/<name>`. The owner set MAJOR.MINOR.PATCH versioning. Releases now build into the reused `target/release` and are copied to `releases/Awl-Rust-Dev-<version>.exe`. Frozen identity references live in `evidence/baselines/`, so `target` is always disposable. The owner's earlier evidence in `docs/evidence` was not touched.
+
+## 2026-12-03: Performance values animate with the shared spring
+
+Reason: owner asked for gauges and the battery to "animate into place" on open. Each value eases with `Ease::spring` (0.9 s), from 0 on open and from its current value on each new sample. Numbers count with their fills. The battery's surface waves only while it moves. No frames run at rest.

@@ -20,6 +20,7 @@ PROCESS RULES
 - Keep PROGRESS.md and DECISIONS.md honest and current. Record decisions with date and reason.
 - At the end of every turn, update docs/HANDOFF.md with the current slice, last completed step, exact next step, open owner-run gates, branch name, and commands the owner should run.
 - After every release, include its exact Command Prompt `start` line in the release report and docs/HANDOFF.md.
+- Versions are MAJOR.MINOR.PATCH (docs/VERSIONING.md): major = big milestones/public releases, minor = new features, patch = bug fixes. Raise the version for every release, build with plain `cargo build --release -p awl` (never a per-change `--target-dir`), and copy the exe to `releases/Awl-Rust-Dev-<version>.exe`. Frozen references live in `evidence/baselines/`.
 - Privacy: use dedicated test windows only. Review every image before committing; no personal data.
 - Automated tests must NEVER change a real radio, hotspot, airplane mode or any device setting. Use fake backends; real device mutations are owner-run only.
 - Subagent/role reports (geometry, visual, input, window-tracking, performance-idle, adversarial) write tests and reports, not product code.

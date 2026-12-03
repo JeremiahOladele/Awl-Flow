@@ -201,21 +201,41 @@ impl Renderer {
                 self.d2d
                     .FillRoundedRectangle(&rounded(b.card, 16. * s), &card);
                 if b.charge > 0. {
+                    // Water tank: the fill's top is a wave while it moves
+                    // (flat once settled), clipped to the card's shape.
                     let f = b.fill;
                     let top = f[3] - (f[3] - f[1]) * b.charge;
-                    self.d2d.PushAxisAlignedClip(
-                        &D2D_RECT_F {
-                            left: f[0],
-                            top,
-                            right: f[2],
-                            bottom: f[3],
-                        },
-                        D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                    );
                     let light = brush(0.92, 0.85)?;
-                    self.d2d
-                        .FillRoundedRectangle(&rounded(b.card, 16. * s), &light);
-                    self.d2d.PopAxisAlignedClip();
+                    let card_shape = self
+                        .factory
+                        .CreateRoundedRectangleGeometry(&rounded(b.card, 16. * s))?;
+                    let water = self.factory.CreatePathGeometry()?;
+                    let sink = water.Open()?;
+                    sink.BeginFigure(Vector2 { X: f[0], Y: f[3] }, D2D1_FIGURE_BEGIN_FILLED);
+                    let steps = 24;
+                    for i in 0..=steps {
+                        let t = i as f32 / steps as f32;
+                        let x = f[0] + (f[2] - f[0]) * t;
+                        let y = top + b.wave * (t * std::f32::consts::TAU * 1.5 + b.phase).sin();
+                        sink.AddLine(Vector2 {
+                            X: x,
+                            Y: y.min(f[3]),
+                        });
+                    }
+                    sink.AddLine(Vector2 { X: f[2], Y: f[3] });
+                    sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+                    sink.Close()?;
+                    let clipped = self.factory.CreatePathGeometry()?;
+                    let out = clipped.Open()?;
+                    water.CombineWithGeometry(
+                        &card_shape,
+                        D2D1_COMBINE_MODE_INTERSECT,
+                        None,
+                        0.25,
+                        &out,
+                    )?;
+                    out.Close()?;
+                    self.d2d.FillGeometry(&clipped, &light, None);
                 }
                 self.drawer_text(
                     &glyph(BATTERY),

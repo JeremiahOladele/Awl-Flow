@@ -1850,3 +1850,7 @@ Reason: the project reached about 97 GB because every change built into its own 
 ## 2026-12-03: Performance values animate with the shared spring
 
 Reason: owner asked for gauges and the battery to "animate into place" on open. Each value eases with `Ease::spring` (0.9 s), from 0 on open and from its current value on each new sample. Numbers count with their fills. The battery's surface waves only while it moves. No frames run at rest.
+
+## 2026-12-03: identity scripts accept versioned release names
+
+Reason: owner hit "Binary must be Awl-Rust-Dev.exe" running Update-IdentityBinary.ps1 with releases\Awl-Rust-Dev-0.2.0.exe. The scripts had not been updated with the new release naming. Register-Identity.ps1 and Update-IdentityBinary.ps1 now accept Awl-Rust-Dev.exe or Awl-Rust-Dev-<major>.<minor>.<patch>.exe (case-sensitive, so other files are still refused). Either is copied into the identity folder as Awl-Rust-Dev.exe. Scripts parse-checked; they are owner-run, so the agent did not run them.

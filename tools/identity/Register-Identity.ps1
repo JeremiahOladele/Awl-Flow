@@ -11,7 +11,9 @@ $base = Join-Path $env:LOCALAPPDATA 'Awl-Rust-Dev\identity'
 $package = Join-Path $base 'package'
 $app = Join-Path $base 'app'
 $Binary = (Resolve-Path -LiteralPath $Binary).Path
-if ((Split-Path -Leaf $Binary) -cne 'Awl-Rust-Dev.exe') { throw 'Binary must be Awl-Rust-Dev.exe' }
+# A plain build or a versioned release (releases/Awl-Rust-Dev-<version>.exe, docs/VERSIONING.md);
+# either is copied in as Awl-Rust-Dev.exe, the name the package identity expects.
+if ((Split-Path -Leaf $Binary) -cnotmatch '^Awl-Rust-Dev(-\d+\.\d+\.\d+)?\.exe$') { throw 'Binary must be Awl-Rust-Dev.exe or Awl-Rust-Dev-<version>.exe' }
 if (@(Get-AppxPackage -Name 'Awl.Rust.Dev').Count -ne 0) {
     throw 'Awl.Rust.Dev is already registered. Use Update-IdentityBinary.ps1, or Unregister-Identity.ps1 first.'
 }

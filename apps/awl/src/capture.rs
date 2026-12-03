@@ -688,12 +688,24 @@ mod tests {
             while pill.advance(1. / 60.) {}
             shots.push(shot("pill-collapsed", Some(pill.clone()), None));
             let (px, py) = centre(pill.pill_layout().bounds);
+            // 0.6.0: a click is a press and a release (AWL_RUNNER.md G2).
+            let mut dragged = pill.clone();
             pill.pointer(Pointer::Down, px, py);
+            pill.pointer(Pointer::Up, px, py);
             pill.set_clock(65., 64., 23_400_000);
             while pill.advance(1. / 60.) {}
             let stop = pill.pill_layout().buttons[1].1;
             pill.pointer(Pointer::Move, stop[0] + 4., stop[1] + 4.);
             shots.push(shot("pill-expanded", Some(pill), None));
+            // Dragged away from the corner, still held.
+            dragged.pointer(Pointer::Down, px, py);
+            dragged.pointer(
+                Pointer::Move,
+                px - (wd * 0.3) as f32,
+                py + (hd * 0.25) as f32,
+            );
+            while dragged.advance(1. / 60.) {}
+            shots.push(shot("pill-dragged", Some(dragged), None));
 
             let bounds = Rect {
                 x: 0,

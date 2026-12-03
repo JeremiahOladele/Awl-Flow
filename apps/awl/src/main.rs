@@ -1395,8 +1395,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         || session.model.pill.hovered
                         || session.model.pointer.is_some()
                     {
+                        let pressed = session.model.pill_pressed();
                         let step =
                             session.pointer(kind, x, y, &overlays[i], &mut renderer, &mut *log);
+                        // Dragging the report keeps the pointer.
+                        match (pressed, session.model.pill_pressed()) {
+                            (false, true) => {
+                                awl_platform::pointer::capture(event.hwnd, false);
+                            }
+                            (true, false) => awl_platform::pointer::release(event.hwnd),
+                            _ => {}
+                        }
+                        awl_platform::set_move_cursor(
+                            session.model.cursor() == awl_core::capture::Cursor::Move,
+                        );
                         capture_activity |= step.changed;
                         capture_close |= step.close;
                         capture_stop |= step.stop;
@@ -2533,6 +2545,28 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 Some(shared.value(s, snapshot, levels).lit())
                             });
                 }
+                // Awl Runner (AWL_RUNNER.md): it leaves with its tab or the
+                // drawer; while open it has the keys; frames only while running.
+                {
+                    let b = overlays[i].frame_bounds();
+                    let s = overlays[i].dpi as f64 / 96.;
+                    let (dw, dh) = (b.width as f64 / s, b.height as f64 / s);
+                    let m = &mut drawer_monitors[i];
+                    motion_active |= m.runner_keep();
+                    if m.runner.open() {
+                        let (jumps, duck) = awl_platform::app_search::take_game_keys();
+                        if jumps > 0 {
+                            m.runner.jump();
+                        }
+                        m.runner.set_duck(duck);
+                        let vp = m.runner_viewport(&drawer_shared, dw, dh);
+                        m.runner.advance(dt, vp[2] - vp[0]);
+                        motion_active |= m.runner.running();
+                    }
+                    awl_platform::app_search::set_game_keys(
+                        drawer_monitors.iter().any(|m| m.runner.open()),
+                    );
+                }
                 let b = overlays[i].frame_bounds();
                 let panel_scale = overlays[i].dpi as f32 / 96.;
                 // The slim strip rides on the drawer's left edge (slice 3).
@@ -2566,6 +2600,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             .map_or(0, |d| d.as_secs());
                         v.feed_list =
                             drawer_monitors[i].list_view(&drawer_shared, dw, dh, panel_scale, now);
+                        v.runner =
+                            drawer_monitors[i].runner_view(&drawer_shared, dw, dh, panel_scale);
                     }
                     view
                 };
@@ -3845,6 +3881,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let i = session.monitor;
                     let recording = session.recording();
                     session.close(&mut renderer, &overlays[i]);
+                    awl_platform::set_move_cursor(false);
                     // The section closes: the field rebuilds without it.
                     capture_views[i] = None;
                     capture_rects[i] = None;
@@ -3862,6 +3899,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     if let Some(session) = capture.take() {
                         let recording = session.recording();
                         session.close(&mut renderer, &overlays[i]);
+                        awl_platform::set_move_cursor(false);
                         capture_views[i] = None;
                         capture_rects[i] = None;
                         motion_active = true;

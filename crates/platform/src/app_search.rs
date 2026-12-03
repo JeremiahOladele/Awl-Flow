@@ -45,6 +45,26 @@ static PRINT_SCREEN: AtomicBool = AtomicBool::new(false);
 pub fn set_print_screen(on: bool) {
     PRINT_SCREEN.store(on, Ordering::Release);
 }
+/// Awl Runner has Space, Up and Down while set (AWL_RUNNER.md G6).
+static GAME: AtomicBool = AtomicBool::new(false);
+static GAME_JUMPS: AtomicU32 = AtomicU32::new(0);
+static GAME_JUMP_HELD: AtomicBool = AtomicBool::new(false);
+static GAME_DUCK: AtomicBool = AtomicBool::new(false);
+/// Give the game its keys, or hand them back (then nothing is held).
+pub fn set_game_keys(on: bool) {
+    if GAME.swap(on, Ordering::AcqRel) && !on {
+        GAME_JUMPS.store(0, Ordering::Release);
+        GAME_JUMP_HELD.store(false, Ordering::Release);
+        GAME_DUCK.store(false, Ordering::Release);
+    }
+}
+/// Jump presses since the last call, and whether Down is held.
+pub fn take_game_keys() -> (u32, bool) {
+    (
+        GAME_JUMPS.swap(0, Ordering::AcqRel),
+        GAME_DUCK.load(Ordering::Acquire),
+    )
+}
 const FOCUS_REQUEST: u32 = WM_APP + 63;
 const EDGE_DEADLINE: usize = 0x4159;
 /// Dedicated one-shot search deadline, separate from hover/status dwell.
@@ -333,6 +353,35 @@ fn control_wake() {
     crate::wallpaper::wake(OWNER.load(Ordering::Relaxed));
 }
 unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 && GAME.load(Ordering::Acquire) {
+        let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
+        let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+        let modified = unsafe {
+            [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN]
+                .iter()
+                .any(|k| GetAsyncKeyState(k.0 as i32) < 0)
+        };
+        if let Some(key) = awl_core::runner::key_route(
+            event.vkCode as u16,
+            true,
+            event.flags.contains(LLKHF_INJECTED),
+            modified,
+        ) {
+            match key {
+                awl_core::runner::Key::Jump => {
+                    // One jump per press (key repeat does not jump again).
+                    if down && !GAME_JUMP_HELD.swap(true, Ordering::AcqRel) {
+                        GAME_JUMPS.fetch_add(1, Ordering::AcqRel);
+                    } else if !down {
+                        GAME_JUMP_HELD.store(false, Ordering::Release);
+                    }
+                }
+                awl_core::runner::Key::Duck => GAME_DUCK.store(down, Ordering::Release),
+            }
+            control_wake();
+            return LRESULT(1);
+        }
+    }
     if code == HC_ACTION as i32 {
         let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
         let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);

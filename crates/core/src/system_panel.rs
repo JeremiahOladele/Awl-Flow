@@ -1036,6 +1036,9 @@ pub struct DrawerView {
     pub feed_list: Option<crate::notification_list::ListView>,
     /// Scroll thumb [top, bottom] as fractions of the viewport, when scrollable.
     pub scroll_thumb: Option<[f32; 2]>,
+    /// Awl Runner (AWL_RUNNER.md), set by the app on the Notifications tab
+    /// when there are no notifications or while its screen is open.
+    pub runner: Option<crate::runner::View>,
 }
 
 pub const DRAWER_SECONDS: f64 = 0.22;
@@ -1522,6 +1525,7 @@ impl Drawer {
             feed_button: px(layout.feed_button, 0.),
             feed_button_hover: self.hovered == Some(Item::FeedButton),
             feed_list: None,
+            runner: None,
             scroll_thumb,
         })
     }

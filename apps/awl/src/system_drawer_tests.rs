@@ -961,3 +961,59 @@ fn delete_swipes_then_removes_and_clear_all_falls_then_clears() {
     assert!(!r.shared.advance_list(0.1, &mut r.fake), "inactive again");
     assert_eq!(r.fake.removed, [2]);
 }
+
+/// AWL_RUNNER.md G5: Awl Runner in the Notifications tab (fake devices).
+#[test]
+fn g5_runner_only_without_notifications_dot_and_leaving() {
+    use awl_core::runner::Screen;
+    for scale in [1., 1.5] {
+        let mut r = Rig::new(scale, None);
+        r.fake.access = Some(NotificationAccess::Allowed);
+        r.open();
+        let tab = r.layout().tabs[0];
+        let tab = [(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.];
+        r.click(tab);
+        // Notifications listed: no game.
+        r.shared.notifications_loaded(
+            Ok((vec![synthetic(1, "Alpha", 100)], Default::default())),
+            &mut r.fake,
+        );
+        assert_eq!(r.shared.feed.state(), FeedState::Ready);
+        assert!(!r.m.runner_shown(&r.shared));
+        assert!(r.m.runner_view(&r.shared, W, H, scale as f32).is_none());
+        // None: the idle scene; a click opens the game screen.
+        r.shared
+            .notifications_loaded(Ok((Vec::new(), Default::default())), &mut r.fake);
+        assert_eq!(r.shared.feed.state(), FeedState::Empty);
+        let v = r.m.runner_view(&r.shared, W, H, scale as f32).unwrap();
+        assert_eq!(v.screen, Screen::Idle);
+        let vp = r.m.runner_viewport(&r.shared, W, H);
+        let mid = [(vp[0] + vp[2]) / 2., (vp[1] + vp[3]) / 2.];
+        r.click(mid);
+        assert_eq!(r.m.runner.screen, Screen::Ready);
+        r.click(mid);
+        assert_eq!(r.m.runner.screen, Screen::Running, "a click starts");
+        // A notification arrives: the game stays, the dot shows, no list.
+        r.shared.notifications_loaded(
+            Ok((vec![synthetic(2, "Beta", 200)], Default::default())),
+            &mut r.fake,
+        );
+        let v = r.m.runner_view(&r.shared, W, H, scale as f32).unwrap();
+        assert!(v.dot && v.screen == Screen::Running);
+        assert!(r.m.list_layout(&r.shared, W, H).is_none());
+        // X: back to the list.
+        let c = awl_core::runner::close_rect(vp);
+        r.click([c[0] + 4., c[1] + 4.]);
+        assert_eq!(r.m.runner.screen, Screen::Idle);
+        assert!(r.m.runner_view(&r.shared, W, H, scale as f32).is_none());
+        assert!(r.m.list_layout(&r.shared, W, H).is_some());
+        // Closing the drawer (or another tab) leaves an open game.
+        r.shared
+            .notifications_loaded(Ok((Vec::new(), Default::default())), &mut r.fake);
+        r.click(mid);
+        assert!(r.m.runner.open());
+        assert!(!r.m.runner_keep(), "open drawer, Notifications tab: stays");
+        r.m.drawer.settle(false);
+        assert!(r.m.runner_keep() && !r.m.runner.open());
+    }
+}

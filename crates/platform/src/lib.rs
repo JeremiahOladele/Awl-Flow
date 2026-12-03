@@ -199,6 +199,18 @@ unsafe extern "system" fn window_proc(
             }
             LRESULT(0)
         }
+        // Awl Capture's move cursor over a drawn region (else the class arrow).
+        WM_SETCURSOR
+            if (lparam.0 & 0xFFFF) as u32 == HTCLIENT
+                && MOVE_CURSOR.load(std::sync::atomic::Ordering::Acquire) =>
+        {
+            unsafe {
+                if let Ok(c) = LoadCursorW(None, IDC_SIZEALL) {
+                    SetCursor(Some(c));
+                }
+            }
+            LRESULT(1)
+        }
         WM_HOTKEY if wparam.0 == ESCAPE_ID as usize => {
             ESCAPE.store(true, std::sync::atomic::Ordering::Release);
             LRESULT(0)
@@ -1173,6 +1185,18 @@ pub fn escape_hotkey(hwnd: HWND, on: bool) -> bool {
             RegisterHotKey(Some(hwnd), ESCAPE_ID, MOD_NOREPEAT, u32::from(VK_ESCAPE.0)).is_ok()
         } else {
             UnregisterHotKey(Some(hwnd), ESCAPE_ID).is_ok()
+        }
+    }
+}
+static MOVE_CURSOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Show the move cursor over Awl's overlays (`false`: the arrow). Applied at
+/// once when it changes, without waiting for the pointer to move.
+pub fn set_move_cursor(on: bool) {
+    if MOVE_CURSOR.swap(on, std::sync::atomic::Ordering::AcqRel) != on {
+        unsafe {
+            if let Ok(c) = LoadCursorW(None, if on { IDC_SIZEALL } else { IDC_ARROW }) {
+                SetCursor(Some(c));
+            }
         }
     }
 }

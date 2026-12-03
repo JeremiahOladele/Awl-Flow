@@ -585,17 +585,21 @@ pub struct PillLayout {
 }
 /// The largest the pill gets, in DIP (one row).
 pub const PILL_SIZE: [f32; 2] = [300., 56.];
-/// DIP between the pill's right end and the right border (clear of the
-/// border's inner corner).
-pub const PILL_INSET: f32 = 40.;
-/// The pill for a monitor `w` pixels wide, hanging from the line `top` DIP
-/// down, ending `PILL_INSET` left of a right border of `right` DIP and
-/// staying in the right half (narrow screens: Pause and Stop on a second
-/// row).
+/// DIP a pill press must move before it drags the pill.
+pub const PILL_DEAD_ZONE: f32 = 6.;
+/// A pill released this close (DIP) to its corner glides home.
+pub const PILL_SNAP: f32 = 48.;
+/// DIP the corner section reaches past the right screen edge (joins the
+/// right border as the part above the screen joins the top border).
+pub const CORNER_OVER: f64 = 40.;
+/// The pill for a monitor `w` pixels wide, in the top-right corner (0.6.0,
+/// owner): hanging from the line `top` DIP down, its right end on the
+/// inner edge of a right border of `right` DIP, staying in the right half
+/// (narrow screens: Pause and Stop on a second row).
 pub fn pill(w: f32, scale: f32, right: f32, top: f32, expanded: bool) -> PillLayout {
     let s = scale;
     let wd = w / s;
-    let x1 = wd - right - PILL_INSET;
+    let x1 = wd - right;
     let px = |a: Area| a.map(|v| v * s);
     if !expanded {
         let x0 = x1 - 48.;
@@ -607,7 +611,7 @@ pub fn pill(w: f32, scale: f32, right: f32, top: f32, expanded: bool) -> PillLay
             buttons: Vec::new(),
         };
     }
-    let width = (wd / 2. - right - PILL_INSET).clamp(120., PILL_SIZE[0]);
+    let width = (wd / 2. - right).clamp(120., PILL_SIZE[0]);
     let x0 = x1 - width;
     let two_rows = width < 236.;
     let text_r = if two_rows { x1 - 12. } else { x1 - 100. };
@@ -680,6 +684,13 @@ pub enum Pointer {
     Up,
     Cancel,
     Leave,
+}
+/// The pointer's look over the overlay.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Cursor {
+    #[default]
+    Arrow,
+    Move,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -807,6 +818,19 @@ pub struct Capture {
     /// The review player, for a recording.
     pub play: Option<Playback>,
     seeking: bool,
+    /// The report's drag away from its corner (DIP; zero at home).
+    pub pill_offset: [f32; 2],
+    pill_press: Option<PillPress>,
+    /// Released near home: gliding back.
+    pill_return: bool,
+}
+/// A press on the report: a click, or past the dead zone a drag.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PillPress {
+    /// Pointer at the press (pixels) and the offset then (DIP).
+    start: [f32; 2],
+    origin: [f32; 2],
+    moved: bool,
 }
 impl Capture {
     pub fn new(size: [f32; 2], scale: f32, top: f32, windows: Vec<Area>) -> Self {
@@ -838,6 +862,9 @@ impl Capture {
             pill: Pill::new(),
             play: None,
             seeking: false,
+            pill_offset: [0., 0.],
+            pill_press: None,
+            pill_return: false,
         }
     }
     /// Restore the saved quality (when the monitor offers it) and microphone.
@@ -848,10 +875,66 @@ impl Capture {
         self.mic = mic;
     }
     pub fn advance(&mut self, dt: f64) -> bool {
-        self.slide.advance(dt)
+        let mut changed = self.slide.advance(dt);
+        if self.pill_return {
+            // The same glide as other sections: 90 % in about 150 ms.
+            let decay = 0.78_f32.powf(60. * dt.max(0.) as f32);
+            self.pill_offset = self.pill_offset.map(|v| v * decay);
+            if self.pill_offset[0].abs() + self.pill_offset[1].abs() < 0.4 {
+                self.pill_offset = [0., 0.];
+                self.pill_return = false;
+            }
+            changed = true;
+        }
+        changed
     }
     pub fn active(&self) -> bool {
-        self.slide.active()
+        self.slide.active() || self.pill_return
+    }
+    /// The anchor (the opposite corner) when `(x, y)` is on one of the
+    /// region's corner grips.
+    fn corner_anchor(&self, x: f32, y: f32) -> Option<[f32; 2]> {
+        let grip = 12. * self.scale;
+        self.region.and_then(|r| {
+            [
+                ([r[0], r[1]], [r[2], r[3]]),
+                ([r[2], r[1]], [r[0], r[3]]),
+                ([r[0], r[3]], [r[2], r[1]]),
+                ([r[2], r[3]], [r[0], r[1]]),
+            ]
+            .into_iter()
+            .find(|(c, _)| (c[0] - x).abs() <= grip && (c[1] - y).abs() <= grip)
+            .map(|(_, anchor)| anchor)
+        })
+    }
+    /// The pointer's look (0.6.0, owner): the move cursor over the drawn
+    /// region's inside, away from its corner grips, and while moving it.
+    pub fn cursor(&self) -> Cursor {
+        if self.phase != Phase::Picking || self.target != Target::Region || self.menu_open {
+            return Cursor::Arrow;
+        }
+        if matches!(self.drag, Some(Drag::Move(..))) {
+            return Cursor::Move;
+        }
+        let (Some(p), Some(r)) = (self.pointer, self.region) else {
+            return Cursor::Arrow;
+        };
+        if self.drag.is_some()
+            || contains(self.bar().shape, p[0], p[1])
+            || self.corner_anchor(p[0], p[1]).is_some()
+            || !contains(r, p[0], p[1])
+        {
+            return Cursor::Arrow;
+        }
+        Cursor::Move
+    }
+    /// The report is being pressed or dragged (it keeps the pointer).
+    pub fn pill_pressed(&self) -> bool {
+        self.pill_press.is_some()
+    }
+    /// The report sits in its corner (joined to the borders).
+    pub fn pill_home(&self) -> bool {
+        self.pill_offset == [0., 0.]
     }
     /// The larger side border (DIP): panels stay inside both.
     fn side(&self) -> f32 {
@@ -919,7 +1002,8 @@ impl Capture {
             self.video(),
         )
     }
-    pub fn pill_layout(&self) -> PillLayout {
+    /// The report at home in the corner (no drag).
+    fn pill_at_home(&self) -> PillLayout {
         pill(
             self.size[0],
             self.scale,
@@ -927,6 +1011,41 @@ impl Capture {
             self.attach(),
             self.pill.expanded,
         )
+    }
+    pub fn pill_layout(&self) -> PillLayout {
+        let mut p = self.pill_at_home();
+        if self.pill_home() {
+            return p;
+        }
+        let d = self.pill_offset.map(|v| v * self.scale);
+        let shift = |a: &mut Area| {
+            a[0] += d[0];
+            a[1] += d[1];
+            a[2] += d[0];
+            a[3] += d[1];
+        };
+        for a in [&mut p.bounds, &mut p.dot, &mut p.title, &mut p.detail] {
+            shift(a);
+        }
+        for (_, a) in &mut p.buttons {
+            shift(a);
+        }
+        p
+    }
+    /// The offset `o` (DIP) kept so the report stays inside the borders.
+    fn clamp_pill(&self, o: [f32; 2]) -> [f32; 2] {
+        let b = self.pill_at_home().bounds.map(|v| v / self.scale);
+        let (wd, hd) = (self.size[0] / self.scale, self.size[1] / self.scale);
+        [
+            o[0].clamp(
+                self.left - b[0],
+                (wd - self.right - b[2]).max(self.left - b[0]),
+            ),
+            o[1].clamp(
+                self.top - b[1],
+                (hd - self.bottom - b[3]).max(self.top - b[1]),
+            ),
+        ]
     }
     /// The shape this phase gives the border's capture section (pixels).
     fn shape(&self) -> Area {
@@ -942,15 +1061,28 @@ impl Capture {
     pub fn section(&self) -> [f64; 4] {
         let s = f64::from(self.scale);
         let r = self.shape().map(|v| f64::from(v) / s);
+        if self.phase == Phase::Recording && !self.pill_home() {
+            // Dragged away: the report floats on its own.
+            return r;
+        }
         let bottom = r[3].max(-SECTION_ABOVE + 2.);
         // A placed section is at most the screen's height: a tall panel
         // starts less far above the screen (still above it).
         let above = SECTION_ABOVE.min(f64::from(self.size[1]) / s - bottom);
+        if self.phase == Phase::Recording {
+            // The corner: past the right screen edge too, so the field
+            // joins it to the top and the right border.
+            let wd = f64::from(self.size[0]) / s;
+            return [r[0], -above, wd + CORNER_OVER, bottom];
+        }
         [r[0], -above, r[2], bottom]
     }
     /// Whether the section's span meets the topdash's `span` (DIP), widened
     /// by the blend radius `merge`: then it rides under the open topdash.
     pub fn rides(&self, span: (f64, f64), merge: f64) -> bool {
+        if self.phase == Phase::Recording && !self.pill_home() {
+            return false;
+        }
         let r = self.section();
         r[0] < span.1 + merge && r[2] > span.0 - merge
     }
@@ -960,7 +1092,7 @@ impl Capture {
         match self.phase {
             Phase::Picking => true,
             Phase::Review => contains(self.review().bounds, x, y),
-            Phase::Recording => contains(self.pill_layout().bounds, x, y),
+            Phase::Recording => self.pill_pressed() || contains(self.pill_layout().bounds, x, y),
         }
     }
     /// What the border's section draws.
@@ -1199,6 +1331,43 @@ impl Capture {
         }
     }
     fn recording(&mut self, kind: Pointer, x: f32, y: f32, out: &mut Outcome) {
+        if let Some(mut press) = self.pill_press {
+            // A press on the report: a drag past the dead zone, else a click.
+            match kind {
+                Pointer::Move => {
+                    let d = [
+                        (x - press.start[0]) / self.scale,
+                        (y - press.start[1]) / self.scale,
+                    ];
+                    if press.moved || d[0].hypot(d[1]) > PILL_DEAD_ZONE {
+                        press.moved = true;
+                        let o = self.clamp_pill([press.origin[0] + d[0], press.origin[1] + d[1]]);
+                        if o != self.pill_offset {
+                            self.pill_offset = o;
+                            out.changed = true;
+                        }
+                    }
+                    self.pill_press = Some(press);
+                    return;
+                }
+                Pointer::Up | Pointer::Cancel | Pointer::Leave => {
+                    self.pill_press = None;
+                    if press.moved {
+                        let o = self.pill_offset;
+                        self.pill_return = o[0].hypot(o[1]) <= PILL_SNAP && !self.pill_home();
+                        out.changed = true;
+                        return;
+                    }
+                    if kind == Pointer::Up {
+                        self.pill.expanded = !self.pill.expanded;
+                        self.pill.collapse_at = None;
+                        out.changed = true;
+                    }
+                    return;
+                }
+                Pointer::Down => {}
+            }
+        }
         let inside = kind != Pointer::Leave && contains(self.pill_layout().bounds, x, y);
         if inside != self.pill.hovered {
             self.pill.hovered = inside;
@@ -1210,22 +1379,21 @@ impl Capture {
         if kind != Pointer::Down || !inside {
             return;
         }
-        if !self.pill.expanded {
-            self.pill.expanded = true;
-            self.pill.collapse_at = None;
-            out.changed = true;
-            return;
-        }
-        match self.button_at(x, y) {
+        match self.button_at(x, y).filter(|_| self.pill.expanded) {
             Some(Button::Pause) => {
                 self.pill.paused = !self.pill.paused;
                 out.pause = Some(self.pill.paused);
             }
             Some(Button::Stop) => out.stop = true,
+            // Elsewhere on the report: a click (expand or collapse on
+            // release) or a drag (0.6.0, owner).
             _ => {
-                self.pill.expanded = false;
-                self.pill.collapse_at = None;
-                out.changed = true;
+                self.pill_return = false;
+                self.pill_press = Some(PillPress {
+                    start: [x, y],
+                    origin: self.pill_offset,
+                    moved: false,
+                });
             }
         }
     }
@@ -1283,18 +1451,7 @@ impl Capture {
                 }
                 match self.target {
                     Target::Region => {
-                        let grip = 12. * self.scale;
-                        let corner = self.region.and_then(|r| {
-                            [
-                                ([r[0], r[1]], [r[2], r[3]]),
-                                ([r[2], r[1]], [r[0], r[3]]),
-                                ([r[0], r[3]], [r[2], r[1]]),
-                                ([r[2], r[3]], [r[0], r[1]]),
-                            ]
-                            .into_iter()
-                            .find(|(c, _)| (c[0] - x).abs() <= grip && (c[1] - y).abs() <= grip)
-                            .map(|(_, anchor)| anchor)
-                        });
+                        let corner = self.corner_anchor(x, y);
                         self.drag = Some(match (corner, self.region) {
                             (Some(anchor), _) => Drag::Corner(anchor),
                             (None, Some(r)) if contains(r, x, y) => Drag::Move(p, r),
@@ -1980,9 +2137,11 @@ mod tests {
         assert!(c.set_clock(3., 3., 2_202_010), "collapses after 3 s");
         assert!(!c.pill.expanded && !c.pill.wants_ticks());
         assert!(!c.set_clock(3.5, 3.5, 2_202_010), "nothing to redraw");
-        // A click on the icon expands it.
+        // A click on the icon expands it (0.6.0, owner: on release, since a
+        // press may become a drag).
         let (x, y) = centre(c.pill_layout().bounds);
-        assert!(c.pointer(Pointer::Down, x, y).changed);
+        c.pointer(Pointer::Down, x, y);
+        assert!(c.pointer(Pointer::Up, x, y).changed);
         assert!(c.pill.expanded);
         assert_eq!(c.pill.title(), "Recording");
         assert_eq!(c.pill.detail(), "0:03 · 2.1 MB");
@@ -1996,6 +2155,7 @@ mod tests {
         assert!(!c.pill.expanded);
         // Pause and resume, then Stop.
         c.pointer(Pointer::Down, x, y);
+        c.pointer(Pointer::Up, x, y);
         let pause = c.pill_layout().buttons[0].1;
         let out = c.pointer(Pointer::Down, centre(pause).0, centre(pause).1);
         assert_eq!(out.pause, Some(true));
@@ -2010,6 +2170,7 @@ mod tests {
         // A click on the body collapses it.
         let body = c.pill_layout().title;
         c.pointer(Pointer::Down, body[0] + 2., body[1] + 2.);
+        c.pointer(Pointer::Up, body[0] + 2., body[1] + 2.);
         assert!(!c.pill.expanded);
         assert!(c.stop().stop, "Print Screen stops too");
         assert_eq!(clock_text(7.9), "0:07");
@@ -2188,12 +2349,26 @@ mod tests {
                     assert!(sec[1] < 0., "{ctx}: starts above the screen");
                     assert!(sec[3] > BORDERS[0], "{ctx}: ends below the top border");
                     let inner = [BORDERS[3], 0., wd - BORDERS[1], hd - BORDERS[2]];
+                    // 0.6.0 (owner, AWL_RUNNER.md G1): the report's section
+                    // reaches past the right screen edge (the corner); its
+                    // parts stay left of the right border.
+                    let reach = if v.pill.is_some() {
+                        wd + 100.
+                    } else {
+                        inner[2]
+                    };
                     assert!(
                         sec[0] >= inner[0] - 0.01
-                            && sec[2] <= inner[2] + 0.01
+                            && sec[2] <= reach + 0.01
                             && sec[3] <= inner[3] + 0.01,
                         "{ctx}: inside the borders {sec:?}"
                     );
+                    let sec = if v.pill.is_some() {
+                        assert!(sec[2] > wd, "{ctx}: past the right edge");
+                        [sec[0], sec[1], inner[2], sec[3]]
+                    } else {
+                        sec
+                    };
                     let all = parts(&v);
                     for (i, p) in all.iter().enumerate() {
                         let d = dip(*p, s);
@@ -2213,10 +2388,6 @@ mod tests {
                     }
                     if v.pill.is_some() {
                         assert!(sec[0] >= wd / 2. - 0.01, "{ctx}: right half");
-                        assert!(
-                            sec[2] <= wd - BORDERS[1] - 24. + 0.01,
-                            "{ctx}: clear of the corner"
-                        );
                     }
                 }
                 // With the topdash fully open the review still ends above
@@ -2521,5 +2692,209 @@ mod tests {
         let mut c = attached(1920., 1080., 1.);
         c.show_review(Shot::default());
         assert!(c.review().transport.is_none() && c.play.is_none());
+    }
+
+    fn recording(w: f32, h: f32, s: f32, expanded: bool) -> Capture {
+        let mut c = attached(w, h, s);
+        c.mode = Mode::Record;
+        c.start_recording();
+        c.pill.expanded = expanded;
+        c
+    }
+
+    /// AWL_RUNNER.md G1: the report's home is the top-right corner, joined
+    /// to the top and the right border in the real field.
+    #[test]
+    fn g1_report_sits_in_the_corner_joined_to_both_borders() {
+        use crate::{BorderField, Edge, Section};
+        for [w, h] in MONITORS {
+            for s in SCALES {
+                let (wd, hd) = (w / s, h / s);
+                for expanded in [false, true] {
+                    let c = recording(w, h, s, expanded);
+                    let ctx = format!("{w}x{h} @{s} expanded={expanded}");
+                    let sec = c.section();
+                    assert!(sec[1] < 0. && sec[2] > f64::from(wd), "{ctx}: {sec:?}");
+                    let v = c.view();
+                    let pl = v.pill.as_ref().unwrap();
+                    let mut all = vec![pl.layout.bounds, pl.layout.dot];
+                    all.extend(pl.layout.buttons.iter().map(|b| b.1));
+                    for p in all {
+                        let d = dip(p, s);
+                        assert!(
+                            d[0] >= 0. && d[2] <= wd - BORDERS[1] + 0.01,
+                            "{ctx}: left of the right border {d:?}"
+                        );
+                        assert!(
+                            d[1] >= BORDERS[0] - 0.01 && d[3] <= hd,
+                            "{ctx}: below the top border {d:?}"
+                        );
+                    }
+                    let field = BorderField::new(f64::from(wd), f64::from(hd), spec())
+                        .unwrap()
+                        .with_sections(
+                            vec![Section {
+                                id: SECTION_ID.into(),
+                                edge: Edge::Top,
+                                from: 0.,
+                                to: 2.,
+                                depth: 0.,
+                                corner_radius: SECTION_RADIUS,
+                                label: String::new(),
+                            }],
+                            40.,
+                        )
+                        .unwrap()
+                        .with_section_depths(&[0.])
+                        .unwrap()
+                        .with_free_section(
+                            0,
+                            [(sec[0] + sec[2]) / 2., (sec[1] + sec[3]) / 2.],
+                            [sec[2] - sec[0], sec[3] - sec[1]],
+                        )
+                        .unwrap();
+                    let b = dip(pl.layout.bounds, s).map(f64::from);
+                    let (cx, cy) = ((b[0] + b[2]) / 2., (b[1] + b[3]) / 2.);
+                    let mut x = cx;
+                    while x <= f64::from(wd) - 0.5 {
+                        assert!(field.sample(x, cy) < 0., "{ctx}: gap to the right at {x}");
+                        x += 1.;
+                    }
+                    let mut y = cy;
+                    while y >= 0.5 {
+                        assert!(field.sample(cx, y) < 0., "{ctx}: gap to the top at {y}");
+                        y -= 1.;
+                    }
+                }
+            }
+        }
+    }
+
+    /// AWL_RUNNER.md G2: the report drags like other sections, clamps
+    /// inside the borders and glides home when dropped near it.
+    #[test]
+    fn g2_report_drags_clamps_and_snaps_home() {
+        for [w, h] in MONITORS {
+            for s in SCALES {
+                let (wd, hd) = (w / s, h / s);
+                let mut c = recording(w, h, s, true);
+                let home = c.pill_layout();
+                // Press on the text (not Pause/Stop), move inside the area.
+                let (x, y) = (home.title[0] + 2., home.title[1] + 2.);
+                c.pointer(Pointer::Down, x, y);
+                assert!(
+                    c.pill.expanded && c.pill_pressed(),
+                    "a press does not toggle"
+                );
+                assert!(
+                    !c.pointer(Pointer::Move, x - 3. * s, y + 3. * s).changed,
+                    "dead zone"
+                );
+                assert!(c.pill_home());
+                let d = [-0.2 * w, 0.2 * h];
+                assert!(c.pointer(Pointer::Move, x + d[0], y + d[1]).changed);
+                let moved = c.pill_layout();
+                let parts = |p: &PillLayout| {
+                    let mut v = vec![p.bounds, p.dot, p.title, p.detail];
+                    v.extend(p.buttons.iter().map(|b| b.1));
+                    v
+                };
+                for (a, b) in parts(&home).iter().zip(parts(&moved).iter()) {
+                    for k in 0..4 {
+                        let want = a[k] + d[k % 2];
+                        assert!((b[k] - want).abs() <= 0.01, "{w}x{h}@{s}: {a:?} -> {b:?}");
+                    }
+                }
+                // Floating: the section is the report itself.
+                let sec = c.section().map(|v| v as f32);
+                let bd = dip(moved.bounds, s);
+                for k in 0..4 {
+                    assert!((sec[k] - bd[k]).abs() <= 0.01);
+                }
+                assert!(!c.rides((0., f64::from(wd)), 40.));
+                // Every move belongs to the report while pressed, even off it.
+                assert!(c.owns(1., h - 1.));
+                // Clamped inside the borders.
+                c.pointer(Pointer::Move, -10. * w, 10. * h);
+                let b = dip(c.pill_layout().bounds, s);
+                assert!((b[0] - BORDERS[3]).abs() <= 0.01, "{b:?}");
+                assert!((b[3] - (hd - BORDERS[2])).abs() <= 0.01, "{b:?}");
+                c.pointer(Pointer::Move, 10. * w, -10. * h);
+                let b = dip(c.pill_layout().bounds, s);
+                assert!(
+                    (b[2] - (wd - BORDERS[1])).abs() <= 0.01 && (b[1] - BORDERS[0]).abs() <= 0.01
+                );
+                assert!(c.pill_home(), "the home is the top-right limit");
+                // Dropped far away: it stays; dropped near home: it glides home.
+                c.pointer(Pointer::Move, x + d[0], y + d[1]);
+                assert!(c.pointer(Pointer::Up, x + d[0], y + d[1]).changed);
+                assert!(c.pill.expanded, "a drag is not a click");
+                for _ in 0..60 {
+                    c.advance(1. / 60.);
+                }
+                assert!(!c.pill_home());
+                let (mx, my) = centre(c.pill_layout().title);
+                c.pointer(Pointer::Down, mx, my);
+                c.pointer(Pointer::Move, mx - d[0] - 30. * s, my - d[1] + 20. * s);
+                c.pointer(Pointer::Up, mx - d[0] - 30. * s, my - d[1] + 20. * s);
+                assert!(c.active());
+                for _ in 0..60 {
+                    c.advance(1. / 60.);
+                }
+                assert!(c.pill_home() && !c.active(), "{w}x{h}@{s}: home within 1 s");
+                // Pause still acts on press.
+                let pause = c.pill_layout().buttons[0].1;
+                assert_eq!(
+                    c.pointer(Pointer::Down, centre(pause).0, centre(pause).1)
+                        .pause,
+                    Some(true)
+                );
+            }
+        }
+    }
+
+    /// AWL_RUNNER.md G3: the move cursor exactly over the region's inside.
+    #[test]
+    fn g3_move_cursor_over_the_region_inside() {
+        let mut c = capture();
+        c.slide = Ease::new(1., 0.);
+        c.pointer(Pointer::Down, 600., 500.);
+        c.pointer(Pointer::Move, 1000., 800.);
+        assert_eq!(c.cursor(), Cursor::Arrow, "drawing a new region");
+        c.pointer(Pointer::Up, 1000., 800.);
+        c.pointer(Pointer::Move, 800., 650.);
+        assert_eq!(c.cursor(), Cursor::Move, "inside");
+        for (x, y) in [
+            (605., 505.),
+            (995., 795.),
+            (1005., 505.),
+            (300., 650.),
+            (800., 900.),
+        ] {
+            c.pointer(Pointer::Move, x, y);
+            assert_eq!(c.cursor(), Cursor::Arrow, "corner or outside at {x},{y}");
+        }
+        let bar = c.bar().shape;
+        let (bx, by) = centre(bar);
+        c.pointer(Pointer::Move, bx, by);
+        assert_eq!(c.cursor(), Cursor::Arrow, "on the bar");
+        // Moving it: the move cursor even where the pointer runs ahead.
+        c.pointer(Pointer::Down, 800., 650.);
+        assert_eq!(c.cursor(), Cursor::Move);
+        c.pointer(Pointer::Move, 1700., 1000.);
+        assert_eq!(c.cursor(), Cursor::Move);
+        c.pointer(Pointer::Up, 1700., 1000.);
+        let r = c.region.unwrap();
+        c.pointer(Pointer::Move, (r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+        assert_eq!(c.cursor(), Cursor::Move);
+        c.menu_open = true;
+        assert_eq!(c.cursor(), Cursor::Arrow, "quality list open");
+        c.menu_open = false;
+        for t in [Target::Window, Target::Full] {
+            c.target = t;
+            assert_eq!(c.cursor(), Cursor::Arrow, "{t:?}");
+        }
+        c.target = Target::Region;
+        assert_eq!(c.cursor(), Cursor::Move);
     }
 }

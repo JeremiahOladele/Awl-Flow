@@ -420,11 +420,61 @@ pub struct Monitor {
     pub list_scroll: f64,
     list_pressed: Option<ListHit>,
     pub list_hover: Option<ListHit>,
+    /// Awl Runner in this drawer's Notifications tab.
+    pub runner: awl_core::runner::Game,
+    pub runner_hover: bool,
 }
 impl Monitor {
+    /// Awl Runner is shown: the Notifications tab of the open drawer, with
+    /// no notifications or with its game screen open.
+    pub fn runner_shown(&self, shared: &Shared) -> bool {
+        self.drawer.open
+            && self.drawer.tab == Tab::Notifications
+            && (self.runner.open() || shared.feed.state() == FeedState::Empty)
+    }
+    /// The drawer's viewport (DIP), where the game plays.
+    pub fn runner_viewport(&self, shared: &Shared, w: f64, h: f64) -> [f64; 4] {
+        self.drawer
+            .layout(w, h, &quick_tiles(&shared.slots))
+            .viewport
+    }
+    /// Leave the game when its tab or the drawer closes (AWL_RUNNER.md G5).
+    /// True when it closed.
+    pub fn runner_keep(&mut self) -> bool {
+        if self.runner.open() && !(self.drawer.open && self.drawer.tab == Tab::Notifications) {
+            self.runner.close();
+            self.runner_hover = false;
+            return true;
+        }
+        false
+    }
+    /// The game's drawing data, when shown; `dot` when notifications came in.
+    pub fn runner_view(
+        &self,
+        shared: &Shared,
+        w: f64,
+        h: f64,
+        scale: f32,
+    ) -> Option<awl_core::runner::View> {
+        if !self.runner_shown(shared) {
+            return None;
+        }
+        let vp = self.runner_viewport(shared, w, h);
+        let dot = self.runner.open() && shared.feed.state() == FeedState::Ready;
+        Some(awl_core::runner::view(
+            &self.runner,
+            vp,
+            scale,
+            dot,
+            self.runner_hover,
+        ))
+    }
     /// The notification list layout while it is shown (Notifications tab, listed).
     pub fn list_layout(&self, shared: &Shared, w: f64, h: f64) -> Option<ListLayout> {
-        if self.drawer.tab != Tab::Notifications || shared.feed.state() != FeedState::Ready {
+        if self.drawer.tab != Tab::Notifications
+            || shared.feed.state() != FeedState::Ready
+            || self.runner.open()
+        {
             return None;
         }
         let viewport = self
@@ -514,6 +564,26 @@ impl Monitor {
         let tiles = quick_tiles(&shared.slots);
         match kind {
             Kind::Down => {
+                // Awl Runner takes clicks on its scene or game screen.
+                if self.runner_shown(shared) && self.drawer.contains(w, h, p[0], p[1]) {
+                    let vp = self.runner_viewport(shared, w, h);
+                    if let Some(hit) = awl_core::runner::hit(&self.runner, vp, p[0], p[1]) {
+                        use awl_core::runner::Hit;
+                        match hit {
+                            Hit::Open => self.runner.show(),
+                            Hit::Close => {
+                                self.runner.close();
+                                self.runner_hover = false;
+                            }
+                            Hit::Jump => self.runner.jump(),
+                        }
+                        return Response {
+                            handled: true,
+                            changed: true,
+                            ..r
+                        };
+                    }
+                }
                 if self.drawer.contains(w, h, p[0], p[1]) {
                     let layout = self.drawer.layout(w, h, &tiles);
                     self.pressed = self.drawer.hit(&layout, p[0], p[1]);
@@ -561,6 +631,15 @@ impl Monitor {
                 r
             }
             Kind::Move => {
+                if self.runner.open() {
+                    let vp = self.runner_viewport(shared, w, h);
+                    let hover = awl_core::runner::hit(&self.runner, vp, p[0], p[1])
+                        == Some(awl_core::runner::Hit::Close);
+                    if hover != self.runner_hover {
+                        self.runner_hover = hover;
+                        r.changed = true;
+                    }
+                }
                 if let Some(start) = self.tile_press {
                     let layout = self.drawer.layout(w, h, &tiles);
                     if self.drawer.drag.is_none()

@@ -1,5 +1,13 @@
 # Awl decisions
 
+2026-12-03 0.6.0 Awl Runner, report in the corner, move cursor (AWL_RUNNER.md):
+- Owner (asked before building): the report sits in the top-right corner joined to the top and right borders and drags like other sections; the game is original (an Awl mascot, rocks and drifting shapes, "Awl Runner"), not a copy of Chrome's dinosaur game; Space, Up and Down belong to the game only while its screen is open in the open drawer's Notifications tab.
+- The report's home section reaches 40 DIP past the right edge and above the top so the field joins it to both borders; dragged away it is a free section of its own bounds. Same dead zone (6 DIP) and snap (48 DIP) as other drags. Reason: one corner shape, consistent dragging.
+- A click on the report is now press+release (it expands on release), so a press can start a drag. Pause and Stop still act on press.
+- Keys go through the existing low-level hook with one more gate (no new hook, no new dependency). Reason: no focus change for the overlay.
+- The game is a pure core model with fixed 1/120 s steps and exact integration, drawn into the drawer's existing surface from the same layout the pointer hits; frames run only while a run is going.
+- The move cursor answers WM_SETCURSOR in the existing overlay from the capture model's rule.
+
 2026-12-03 0.5.1 bug fix (owner report: no bar, Esc crashed):
 - The picking layer is added at the bottom and the player's video at the top of the overlay's visuals (`AddVisual` with no reference: TRUE = bottom, FALSE = top). Reason: 0.5.0 had them reversed and the layer hid the bar.
 - The Esc hotkey has its own id (0x415B). Reason: it shared the quit hotkey's id, so Esc quit Awl (since the Performance panel).

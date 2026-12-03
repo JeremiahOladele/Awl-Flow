@@ -12,6 +12,7 @@ mod home;
 mod notification_list;
 mod performance;
 mod quick_controls;
+mod runner;
 mod system_drawer;
 mod wallpaper_picker;
 pub use system_drawer::glyph as setting_glyph;

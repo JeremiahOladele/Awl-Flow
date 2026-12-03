@@ -364,6 +364,13 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                             FeedState::NotEnabled,
                         ),
                         ("list-hover", Tab::Notifications, None, FeedState::Ready),
+                        // AWL_RUNNER.md G7: the game screens and the dot.
+                        ("runner-idle", Tab::Notifications, None, FeedState::Empty),
+                        ("runner-ready", Tab::Notifications, None, FeedState::Empty),
+                        ("runner-running", Tab::Notifications, None, FeedState::Empty),
+                        ("runner-duck", Tab::Notifications, None, FeedState::Empty),
+                        ("runner-over", Tab::Notifications, None, FeedState::Empty),
+                        ("runner-dot", Tab::Notifications, None, FeedState::Ready),
                     ]
                 } else {
                     &[("plain", Tab::Configuration, None, FeedState::NotEnabled)]
@@ -432,6 +439,19 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                     let viewport = drawer.layout(fw, fh, &tiles).viewport;
                     v.feed_list = synthetic_list(name, viewport, scale as f32);
                 }
+                if let (Some(v), true) =
+                    (renderer.system_drawer.as_mut(), name.starts_with("runner-"))
+                {
+                    let viewport = drawer.layout(fw, fh, &tiles).viewport;
+                    let game = synthetic_game(name);
+                    v.runner = Some(awl_core::runner::view(
+                        &game,
+                        viewport,
+                        scale as f32,
+                        name == "runner-dot",
+                        false,
+                    ));
+                }
                 let motion = field.motion_frame(b, dpi, &allocation.strips).unwrap();
                 let snapshot = field.shader_snapshot(b, dpi).unwrap();
                 renderer
@@ -465,6 +485,56 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
     println!(
         "DRAWER_NATIVE cases={cases} surfaces=4 rebuilds=0 empty_commits=0 closed_idle_delta=0/0"
     );
+}
+
+/// Scripted game states for the G7 previews (AWL_RUNNER.md).
+fn synthetic_game(name: &str) -> awl_core::runner::Game {
+    use awl_core::runner::{DRIFT, Game, Kind, Obstacle, Screen};
+    let mut g = Game::default();
+    let rock = |x: f64, w: f64, h: f64| Obstacle {
+        kind: Kind::Rock,
+        x,
+        y: 0.,
+        w,
+        h,
+    };
+    match name {
+        "runner-idle" => {}
+        "runner-ready" => g.show(),
+        "runner-running" | "runner-dot" => {
+            g.show();
+            g.screen = Screen::Running;
+            g.distance = 4210.;
+            g.best = 512;
+            g.height = 46.;
+            g.steps = 900;
+            g.obstacles = vec![rock(52., 22., 28.), rock(240., 34., 38.)];
+        }
+        "runner-duck" => {
+            g.show();
+            g.screen = Screen::Running;
+            g.distance = 6480.;
+            g.duck = true;
+            g.steps = 1500;
+            let (y, h) = DRIFT[1];
+            g.obstacles = vec![Obstacle {
+                kind: Kind::Drifter(1),
+                x: 30.,
+                y,
+                w: 26.,
+                h,
+            }];
+        }
+        "runner-over" => {
+            g.show();
+            g.screen = Screen::Over;
+            g.distance = 1870.;
+            g.best = 512;
+            g.obstacles = vec![rock(46., 26., 32.)];
+        }
+        _ => unreachable!(),
+    }
+    g
 }
 
 /// Synthetic notification lists for the C5 review exports: made-up apps and

@@ -231,6 +231,38 @@ impl Renderer {
                 )?;
             }
             let vp = view.viewport;
+            // Awl Runner (AWL_RUNNER.md): the idle scene or the game, and a
+            // dot by the tab when notifications came in while playing.
+            if view.tab == Tab::Notifications
+                && let Some(game) = &view.runner
+            {
+                if game.dot {
+                    let t = view.tabs[0];
+                    let dot = self.solid(0.95, 0.47, 0.38, 1.)?;
+                    self.d2d.FillEllipse(
+                        &D2D1_ELLIPSE {
+                            point: Vector2 {
+                                X: t[2] - 10. * s,
+                                Y: t[1] + 9. * s,
+                            },
+                            radiusX: 3.5 * s,
+                            radiusY: 3.5 * s,
+                        },
+                        &dot,
+                    );
+                }
+                self.draw_runner(
+                    game,
+                    &super::runner::RunnerInk {
+                        ink: &ink,
+                        muted: &muted,
+                        raised: &raised,
+                        hover: &hover,
+                        accent: &accent,
+                    },
+                )?;
+                return Ok(());
+            }
             if view.tab == Tab::Notifications
                 && view.feed == FeedState::Ready
                 && let Some(list) = &view.feed_list

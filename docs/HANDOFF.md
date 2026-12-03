@@ -1,3 +1,36 @@
+# Current checkpoint: v0.6.0 — Awl Runner, report in the corner, move cursor — 2026-12-03
+
+Branch `main`. Slice: AWL_RUNNER.md (owner request of 2026-12-03). Last completed step: release 0.6.0; all gates G1–G9 pass (see "Result" in AWL_RUNNER.md). Committed. Next step: owner check. Not authorized: more minigames, Compressor and Converter (still stubs), any further Awl Capture work.
+
+Update the identity copy (quit Awl, then in PowerShell):
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-0.6.0.exe
+```
+
+Open owner-run checks:
+1. Recording: the report sits in the top-right corner, joined to the top and right border; drag it away and back (it snaps home near the corner); a click still expands; Pause and Stop work.
+2. Print Screen, Region: over the drawn box the pointer is the move cursor; on its corners and outside it, the arrow.
+3. With no notifications, the Notifications tab shows the idle scene; click it and play (Space/Up/click jump, Down ducks); X closes; other apps get Space again after closing.
+4. A notification arriving while playing shows a dot on the tab; closing the game shows it in the list.
+(0.5.0's checks 1–7 remain open if not yet done.)
+
+Known, outside this slice: the drawer native test overflows in a debug build (run it with --release, same as before); `wallpaper_capture::tests::native_gpu_window_capture_fills_full_frame` fails, the same on 0.3.0.
+
+Release: releases/Awl-Rust-Dev-0.6.0.exe, SHA-256 CAF4C68D5FD500671B57FCC2247296A39EDEDE20854D4D3BB6F45167D713074C.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/awl-0.6.0-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/awl-0.6.0-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: v0.5.1 — bug fix of 0.5.0 Awl Capture (bar hidden, Esc quit Awl) — 2026-12-03
 
 Branch `main`. Slice: AWL_CAPTURE_ATTACHED.md (owner request of 2026-12-03). Last completed step: release 0.5.1, the bug fix of the owner's 0.5.0 report (bar hidden under the picking layer; Esc quit Awl). See "0.5.1 bug fix" in AWL_CAPTURE_ATTACHED.md; all gates pass. Committed. Next step: owner check. Not authorized: Compressor and Converter (still stubs), system sound, any further Awl Capture work.

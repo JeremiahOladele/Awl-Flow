@@ -234,8 +234,8 @@ impl Session {
                 None if video => "Couldn't save: the recording isn't on disk",
                 None => "Couldn't save: the screenshot isn't on disk",
             },
-            Button::Compressor => "Compressor comes later",
-            Button::Converter => "Converter comes later",
+            Button::Compressor => "Compressor is coming soon",
+            Button::Converter => "Converter is coming soon",
             _ => return,
         };
         let _ = writeln!(log, "capture action={action:?}");

@@ -493,6 +493,50 @@ fn app_search_native_growth_idle_preview() {
     renderer.border_opacity = opacity;
     renderer.section_tint = tint;
     renderer.contrast = 1.;
+    // AWL_070.md H8: the Calculator, empty, with a sum, after "=", an error.
+    for (name, typed, hover) in [
+        ("calc-empty", "", None),
+        (
+            "calc-sum",
+            "(2+3)×4²−√9",
+            Some(awl_core::calculator::Key::Square),
+        ),
+        ("calc-equals", "(2+3)×4²−√9=", None),
+        ("calc-error", "7÷(2−2)=", None),
+    ] {
+        let mut calc = State::default();
+        calc.show();
+        calc.growth.advance(1.);
+        calc.set_calculator(true);
+        calc.calc.type_text(typed);
+        let mut v = calc.view(800., 600., 1., &[], false).unwrap();
+        v.query = calc.calc.expr.clone();
+        let c = v.calculator.as_mut().unwrap();
+        c.previous = calc.calc.previous.clone().unwrap_or_default();
+        match (calc.calc.failed, calc.calc.answer()) {
+            (Some(e), _) => {
+                c.answer = e.message().into();
+                c.error = true;
+            }
+            (None, Some(Ok(a))) => c.answer = awl_core::calculator::format(a),
+            _ => c.answer = "0".into(),
+        }
+        c.hovered = hover;
+        renderer.app_search = Some(v);
+        renderer.invalidate_dock();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        assert_eq!(scene.surface_ids(), ids);
+        renderer
+            .export_shader_frame(
+                &frame,
+                &snapshot,
+                renderer.theme.border,
+                &out.join(format!("{name}.bgra")),
+            )
+            .unwrap();
+    }
     // Wallpaper picker (WALLPAPER_PICKER.md): widened section, synthetic
     // gradient thumbnails only.
     use awl_core::wallpaper_picker::{AddSheet, Picker, THUMB_H, THUMB_W};

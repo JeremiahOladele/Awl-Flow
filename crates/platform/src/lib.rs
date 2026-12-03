@@ -1,4 +1,5 @@
 //! Native lifetime/input-region boundary. Called only on the UI thread.
+pub mod autostart;
 pub mod capture;
 pub mod clock;
 pub mod dock;
@@ -12,6 +13,7 @@ pub mod pointer;
 pub mod power;
 pub mod radio_control;
 pub mod recorder;
+pub mod sound;
 pub mod system_status;
 pub mod taskbar_guard;
 pub mod taskbar_pins;

@@ -82,6 +82,18 @@ fn home_layout(
             layout
         })
 }
+/// The runner's sounds, synthesized once and kept for the process
+/// (PlaySound reads them asynchronously).
+fn runner_sound(sound: awl_core::runner::Sound) -> &'static [u8] {
+    use awl_core::runner::{Sound, wav};
+    static JUMP: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    static LEVEL: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    match sound {
+        Sound::Jump => JUMP.get_or_init(|| wav(Sound::Jump)),
+        Sound::Level => LEVEL.get_or_init(|| wav(Sound::Level)),
+    }
+}
+
 struct Options {
     config: Option<PathBuf>,
     log: PathBuf,
@@ -532,6 +544,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         .join("app-descriptions.json");
     let mut app_search =
         app_search::Search::with_descriptions(overlays.len(), config.home_dock, description_path)?;
+    // Auto start (AWL_070.md): the user's Run key, with this run's exe,
+    // config and log (made absolute; sign-in starts in another folder).
+    if config.home_dock {
+        if let (Ok(exe), Ok(cwd)) = (std::env::current_exe(), std::env::current_dir()) {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            app_search.set_autostart(
+                Box::new(awl_platform::autostart::Registry),
+                awl_platform::autostart::value_name(&exe),
+                awl_platform::autostart::command(&exe, &args, &cwd),
+            );
+        }
+    }
     // Hide Awl from recordings: the saved choice, else on for snapshot frost.
     let mut hide_recordings = app_search.recording_default(frost_capable);
     let mut frost_snapshot = frost_capable && hide_recordings;
@@ -2199,7 +2223,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     }
                     details[i].usage = Default::default();
                     details[i].text = match hit {
-                        awl_core::home_dock::Hit::Logo => "Awl".into(),
+                        awl_core::home_dock::Hit::Logo => hover_detail::logo_title(),
                         awl_core::home_dock::Hit::BackgroundApp(index) => backgrounds[i]
                             .apps
                             .get(index)
@@ -2562,6 +2586,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         let vp = m.runner_viewport(&drawer_shared, dw, dh);
                         m.runner.advance(dt, vp[2] - vp[0]);
                         motion_active |= m.runner.running();
+                        // AWL_070.md: the jump blip and the level-up chime.
+                        if let Some(sound) = m.runner.take_sound() {
+                            awl_platform::sound::play(runner_sound(sound));
+                        }
                     }
                     awl_platform::app_search::set_game_keys(
                         drawer_monitors.iter().any(|m| m.runner.open()),

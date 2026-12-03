@@ -818,12 +818,12 @@ fn usage_details_coverage_lifecycle_and_idle() {
             for normal in [false, true] {
                 let mut d = hover_detail::Detail::default();
                 d.y = if hit == Hit::Logo { 20. } else { 580. };
+                // 0.7.0 (AWL_070.md H8): the logo's title as the app sets it.
                 d.text = if hit == Hit::Logo {
-                    "Awl · process usage"
+                    hover_detail::logo_title()
                 } else {
-                    "Generated application"
-                }
-                .into();
+                    "Generated application".into()
+                };
                 d.observe(Some(hit), 0, 0., false);
                 assert_eq!(d.ready(0.2), Some(hit));
                 d.growth.advance(1.);

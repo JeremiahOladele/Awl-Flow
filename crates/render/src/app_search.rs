@@ -305,7 +305,10 @@ impl Renderer {
                             .filter(|d| !d.is_empty()),
                     };
                     let name = awl_core::app_search::display_name(name);
-                    let available = ((row[2] - row[0]) / s - 128.).max(1.);
+                    // AWL_070.md H6: room for the "Coming soon" tag.
+                    let soon = command.is_some_and(|c| c.coming_soon());
+                    let tag_room = if soon { 30. } else { 0. };
+                    let available = ((row[2] - row[0]) / s - 128. - tag_room).max(1.);
                     let name = self.fit_search_label(&name, available, 15.)?;
                     text(
                         &name,
@@ -323,7 +326,7 @@ impl Renderer {
                         &row_text,
                     )?;
                     if let Some(description) = description {
-                        let available = ((row[2] - row[0]) / s - 128.).max(1.);
+                        let available = ((row[2] - row[0]) / s - 128. - tag_room).max(1.);
                         let description = self.fit_search_label(description, available, 12.)?;
                         text(
                             &description,
@@ -337,6 +340,28 @@ impl Renderer {
                             &row_muted,
                         )?;
                     }
+                }
+                if command.is_some_and(|c| c.coming_soon()) {
+                    let mid = (row[1] + row[3]) / 2.;
+                    let tag = [
+                        row[2] - 104. * s,
+                        mid - 11. * s,
+                        row[2] - 12. * s,
+                        mid + 11. * s,
+                    ];
+                    let fill = self
+                        .d2d
+                        .CreateSolidColorBrush(&self.ui_color(0.94, 0.1 * paint.opacity), None)?;
+                    self.d2d.FillRoundedRectangle(&rounded(tag, 11.), &fill);
+                    self.drawer_text(
+                        "Coming soon",
+                        tag,
+                        11.5 * s,
+                        true,
+                        super::system_drawer::Align::Center,
+                        &row_muted,
+                        false,
+                    )?;
                 }
                 if command.is_some() {
                     continue;
@@ -388,6 +413,18 @@ impl Renderer {
                             "Instead of the Windows Snipping Tool"
                         } else {
                             "Print Screen opens the Windows Snipping Tool"
+                        },
+                    ),
+                    // AWL_070.md H7.
+                    (
+                        settings.autostart_row,
+                        settings.autostart_switch,
+                        settings.autostart_on,
+                        "Start Awl when you sign in",
+                        if settings.autostart_on {
+                            "Awl opens with your wallpaper and settings"
+                        } else {
+                            "Start Awl yourself"
                         },
                     ),
                 ];
@@ -523,7 +560,10 @@ impl Renderer {
                     );
                 }
             }
-            if view.rows.is_empty() && view.settings.is_none() {
+            if let Some(calc) = &view.calculator {
+                self.draw_calculator(calc, s, &white, &muted, &hover)?;
+            }
+            if view.rows.is_empty() && view.settings.is_none() && view.calculator.is_none() {
                 text(
                     if view.commands {
                         "No matching commands"
@@ -581,7 +621,7 @@ impl Renderer {
             )?;
             self.d2d
                 .FillRoundedRectangle(&rounded(view.input, 12.), &input);
-            if !view.commands && view.settings.is_none() {
+            if !view.commands && view.settings.is_none() && view.calculator.is_none() {
                 self.draw_search_action(
                     view.hidden_button(),
                     false,
@@ -624,6 +664,8 @@ impl Renderer {
             let hint = view.query.is_empty() || view.settings.is_some();
             let query = if view.settings.is_some() {
                 "Backspace to go back"
+            } else if view.calculator.is_some() && view.query.is_empty() {
+                "Type a sum, like (2+3)×4² — Backspace to go back"
             } else if view.query.is_empty() {
                 awl_core::app_search::PLACEHOLDER
             } else {
@@ -694,6 +736,105 @@ impl Renderer {
                 );
             }
             self.d2d.PopAxisAlignedClip();
+        }
+        Ok(())
+    }
+    /// The Calculator (AWL_070.md): the display and the keypad.
+    unsafe fn draw_calculator(
+        &self,
+        calc: &awl_core::app_search::CalculatorView,
+        s: f32,
+        white: &ID2D1SolidColorBrush,
+        muted: &ID2D1SolidColorBrush,
+        accent: &ID2D1SolidColorBrush,
+    ) -> Result<()> {
+        use super::system_drawer::Align;
+        use awl_core::calculator::Key;
+        let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {
+            rect: D2D_RECT_F {
+                left: r[0],
+                top: r[1],
+                right: r[2],
+                bottom: r[3],
+            },
+            radiusX: radius * s,
+            radiusY: radius * s,
+        };
+        unsafe {
+            let d = calc.display;
+            let pad = 10. * s;
+            self.drawer_text(
+                &calc.previous,
+                [d[0] + pad, d[1], d[2] - pad, d[1] + 22. * s],
+                12.5 * s,
+                false,
+                Align::Trailing,
+                muted,
+                false,
+            )?;
+            let red = self.d2d.CreateSolidColorBrush(
+                &D2D1_COLOR_F {
+                    r: 0.96,
+                    g: 0.55,
+                    b: 0.5,
+                    a: 1.,
+                },
+                None,
+            )?;
+            let size = if calc.answer.chars().count() > 16 {
+                20.
+            } else {
+                28.
+            };
+            self.drawer_text(
+                &calc.answer,
+                [d[0] + pad, d[1] + 18. * s, d[2] - pad, d[3]],
+                (if calc.error { 18. } else { size }) * s,
+                true,
+                Align::Trailing,
+                if calc.error { &red } else { white },
+                false,
+            )?;
+            let plain = self
+                .d2d
+                .CreateSolidColorBrush(&self.ui_color(0.94, 0.07), None)?;
+            let op = self
+                .d2d
+                .CreateSolidColorBrush(&self.ui_color(0.94, 0.13), None)?;
+            let lit = self
+                .d2d
+                .CreateSolidColorBrush(&self.ui_color(0.94, 0.22), None)?;
+            for &(key, r) in &calc.keys {
+                let equals = key == Key::Equals;
+                let fill = if equals {
+                    white
+                } else if calc.hovered == Some(key) {
+                    &lit
+                } else if key.is_digit() {
+                    &plain
+                } else {
+                    &op
+                };
+                self.d2d.FillRoundedRectangle(&rounded(r, 9.), fill);
+                if calc.pressed == Some(key) {
+                    self.glass(r, 9. * s, 1., s)?;
+                }
+                let ink = if equals { accent } else { white };
+                if key == Key::Back {
+                    let glyph = String::from_utf16_lossy(&[0xE750]);
+                    self.drawer_text(&glyph, r, 15. * s, false, Align::Center, ink, true)?;
+                } else {
+                    self.drawer_text(
+                        key.label(),
+                        r,
+                        (if key.is_digit() { 17. } else { 16. }) * s,
+                        !key.is_digit(),
+                        Align::Center,
+                        ink,
+                        false,
+                    )?;
+                }
+            }
         }
         Ok(())
     }

@@ -10,6 +10,18 @@ pub const DEPTH: f64 = 260.;
 pub const HEIGHT: f64 = 44.;
 pub const DWELL_SECONDS: f64 = 0.2;
 pub const CLOSE_GRACE_SECONDS: f64 = 0.15;
+/// The Awl logo's detail title: the name and the version Awl was built with
+/// (AWL_070.md H3).
+pub fn logo_title() -> String {
+    format!("Awl v{}", env!("CARGO_PKG_VERSION"))
+}
+#[cfg(test)]
+#[test]
+fn h3_logo_title_shows_the_version() {
+    let t = logo_title();
+    assert_eq!(t, format!("Awl v{}", env!("CARGO_PKG_VERSION")));
+    assert!(t.starts_with("Awl v0.") || t.starts_with("Awl v1."), "{t}");
+}
 pub struct Detail {
     candidate: Option<(Hit, u64)>,
     close_pending: bool,

@@ -1,5 +1,13 @@
 # Awl decisions
 
+2026-12-03 0.7.0 (AWL_070.md), owner request before the first release:
+- Awl Runner runs slower with Chrome-like speed levels: score = distance/20, speed 200 DIP/s +20 every 100 points up to 440 (was 330 rising continuously to 780). Reason: owner, "the game moves way slower".
+- The jump and level-up sounds are synthesized in memory and played with PlaySound (winmm, already in the `windows` crate's Win32_Media_Audio; no new dependency or feature). Tests never play sound.
+- The Calculator is a fourth view of the search section (like Config and the wallpaper picker); the search box holds the sum. Square root binds below x² and powers (√9² = √81); a missing ")" is added at the end; a number or bracket after another multiplies.
+- "Coming soon" tags Compressor, Converter, Quick Browse and Update Awl; Update's description no longer says it (the tag does). The capture review's Compressor/Converter buttons are too narrow for a tag; they say "… is coming soon" when clicked.
+- Auto start writes one value under HKCU\Software\Microsoft\Windows\CurrentVersion\Run named after the running exe, with its --config and --log made absolute. The switch reads the registry each time Config opens. Owner-run only; tests use a memory store.
+- Naming: not decided; nothing renamed. Advice given in the 0.7.0 report.
+
 2026-12-03 0.6.0 Awl Runner, report in the corner, move cursor (AWL_RUNNER.md):
 - Owner (asked before building): the report sits in the top-right corner joined to the top and right borders and drags like other sections; the game is original (an Awl mascot, rocks and drifting shapes, "Awl Runner"), not a copy of Chrome's dinosaur game; Space, Up and Down belong to the game only while its screen is open in the open drawer's Notifications tab.
 - The report's home section reaches 40 DIP past the right edge and above the top so the field joins it to both borders; dragged away it is a free section of its own bounds. Same dead zone (6 DIP) and snap (48 DIP) as other drags. Reason: one corner shape, consistent dragging.

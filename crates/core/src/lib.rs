@@ -2,6 +2,7 @@
 pub mod app_categories;
 pub mod appearance;
 pub mod auto_hide;
+pub mod calculator;
 pub mod capture;
 pub mod drag;
 pub mod hold;

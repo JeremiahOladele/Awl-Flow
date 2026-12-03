@@ -483,9 +483,19 @@ impl Command {
             Self::Wallpaper => "Change your desktop background",
             Self::QuickBrowse => "A mini browser for quick look-ups",
             Self::Config => "Awl settings",
-            Self::Update => "Get the latest Awl release (coming soon)",
+            Self::Update => "Get the latest Awl release",
             Self::Quit => "Close Awl and give Windows back its taskbar",
         }
+    }
+}
+impl Command {
+    /// Not built yet: the row shows "Coming soon" and running it says so
+    /// (AWL_070.md H6).
+    pub fn coming_soon(self) -> bool {
+        matches!(
+            self,
+            Self::Compressor | Self::Converter | Self::QuickBrowse | Self::Update
+        )
     }
 }
 /// The command filter when `query` is in command mode, else None.
@@ -788,7 +798,37 @@ pub struct View {
     pub picker: Option<crate::wallpaper_picker::PickerView>,
     /// The Config view (SEARCH_CONFIG.md) replaces rows while set.
     pub settings: Option<SettingsView>,
+    /// The Calculator (AWL_070.md) replaces rows while set; the input holds
+    /// the sum.
+    pub calculator: Option<CalculatorView>,
 }
+/// The Calculator: the display above the keypad (pixels). The texts are
+/// filled in by the app.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CalculatorView {
+    pub display: [f32; 4],
+    pub keys: Vec<(crate::calculator::Key, [f32; 4])>,
+    /// "12 × 3 =" after an "=".
+    pub previous: String,
+    /// The live answer, or an error message.
+    pub answer: String,
+    pub error: bool,
+    pub hovered: Option<crate::calculator::Key>,
+    pub pressed: Option<crate::calculator::Key>,
+}
+impl CalculatorView {
+    pub fn key_at(&self, x: f32, y: f32) -> Option<crate::calculator::Key> {
+        self.keys
+            .iter()
+            .find(|(_, r)| contains(*r, x, y))
+            .map(|(k, _)| *k)
+    }
+}
+/// Calculator layout (DIP): the display band and the keypad's row pitch and
+/// key gap.
+pub const CALC_DISPLAY: f32 = 64.;
+pub const CALC_PITCH: f32 = 46.;
+pub const CALC_GAP: f32 = 6.;
 /// The Config view: a title, the recording switch row, the Print Screen
 /// switch row (AWL_CAPTURE_SCREENSHOTS.md) and the appearance slider rows
 /// (pixels; CONFIG_SLIDERS.md).
@@ -803,9 +843,13 @@ pub struct SettingsView {
     pub capture_row: [f32; 4],
     pub capture_switch: [f32; 4],
     pub capture_on: bool,
+    /// "Start Awl when you sign in" (AWL_070.md H7): its row and switch.
+    pub autostart_row: [f32; 4],
+    pub autostart_switch: [f32; 4],
+    pub autostart_on: bool,
     pub sliders: Vec<SliderRow>,
     /// Highlighted row: 0 = the recording switch, 1 = the Print Screen
-    /// switch, 2.. = `sliders[n - 2]`.
+    /// switch, 2 = auto start, 3.. = `sliders[n - 3]`.
     pub focus: usize,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -818,10 +862,11 @@ pub struct SliderRow {
     pub fraction: f32,
     pub text: String,
 }
-/// Rows in the Config view: two switches and the four sliders.
-pub const SETTINGS_ROWS: usize = 2 + crate::appearance::SLIDERS.len();
-/// The focus index of the first slider row.
-pub const FIRST_SLIDER_ROW: usize = 2;
+/// Rows in the Config view: three switches and the four sliders.
+pub const SETTINGS_ROWS: usize = 3 + crate::appearance::SLIDERS.len();
+/// The focus index of the auto-start switch and of the first slider row.
+pub const AUTOSTART_ROW: usize = 2;
+pub const FIRST_SLIDER_ROW: usize = 3;
 /// Config row pitch and height, and the title band (AWL_CAPTURE_SCREENSHOTS.md:
 /// seven rows fit the panel's 440 DIP limit).
 pub const SETTINGS_PITCH: f32 = 44.;
@@ -838,7 +883,7 @@ impl View {
         ]
     }
     pub fn action(&self, x: f32, y: f32) -> Option<Action> {
-        if self.settings.is_some() {
+        if self.settings.is_some() || self.calculator.is_some() {
             return None;
         }
         if !self.commands && contains(self.hidden_button(), x, y) {
@@ -885,6 +930,9 @@ pub struct State {
     pub wide: Ease,
     /// Config mode (SEARCH_CONFIG.md): one settings row replaces the list.
     pub settings: bool,
+    /// Calculator mode (AWL_070.md) and its sum.
+    pub calculator: bool,
+    pub calc: crate::calculator::Calc,
 }
 impl Default for State {
     fn default() -> Self {
@@ -900,6 +948,8 @@ impl Default for State {
             picker: false,
             wide: Ease::spring(0., WIDE_SECONDS),
             settings: false,
+            calculator: false,
+            calc: Default::default(),
         }
     }
 }
@@ -931,12 +981,21 @@ impl State {
         self.error = None;
         self.picker = false;
         self.settings = false;
+        self.calculator = false;
         self.wide = Ease::spring(0., WIDE_SECONDS);
         self.growth.target(1.);
     }
     /// Enter or leave the Config view.
     pub fn set_settings(&mut self, on: bool) {
         self.settings = on;
+        self.error = None;
+        self.hovered = None;
+        self.reset_scroll();
+    }
+    /// Enter or leave the Calculator; it opens with an empty sum.
+    pub fn set_calculator(&mut self, on: bool) {
+        self.calculator = on;
+        self.calc = Default::default();
         self.error = None;
         self.hovered = None;
         self.reset_scroll();
@@ -991,6 +1050,8 @@ impl State {
             picker_height(w, h)
         } else if self.settings {
             (100. + SETTINGS_TITLE + SETTINGS_ROWS as f32 * SETTINGS_PITCH).min(max_height)
+        } else if self.calculator {
+            (100. + CALC_DISPLAY + 5. * CALC_PITCH).min(max_height)
         } else if self.query.trim().is_empty() || loading {
             max_height
         } else {
@@ -1059,7 +1120,7 @@ impl State {
             loading,
             error: self.error.clone(),
             catalog_revision: 0,
-            commands: command_filter(&self.query).is_some() && !self.settings,
+            commands: command_filter(&self.query).is_some() && !self.settings && !self.calculator,
             wide: self.wide.value,
             picker: None,
             settings: self.settings.then(|| {
@@ -1086,6 +1147,7 @@ impl State {
                 };
                 let first = row_at(0);
                 let second = row_at(1);
+                let third = row_at(AUTOSTART_ROW);
                 let sliders = crate::appearance::SLIDERS
                     .iter()
                     .enumerate()
@@ -1117,8 +1179,46 @@ impl State {
                     capture_row: rect(second),
                     capture_switch: rect(switch_in(second)),
                     capture_on: false,
+                    autostart_row: rect(third),
+                    autostart_switch: rect(switch_in(third)),
+                    autostart_on: false,
                     sliders,
                     focus: 0,
+                }
+            }),
+            calculator: self.calculator.then(|| {
+                // The keypad fills the space above the input; the display
+                // sits on top. Rows shrink on a short section.
+                let pad_bottom = input[1] - 12.;
+                let room = (pad_bottom - (top + 14. + CALC_DISPLAY)).max(5. * 20.);
+                let pitch = (room / 5.).min(CALC_PITCH);
+                let pad_top = pad_bottom - 5. * pitch;
+                let (x0, x1) = (left + 14., left + width - 14.);
+                let col = (x1 - x0 + CALC_GAP) / 5.;
+                let keys = crate::calculator::KEYS
+                    .iter()
+                    .map(|&(key, c, r, span)| {
+                        let kx = x0 + f32::from(c) * col;
+                        let ky = pad_top + f32::from(r) * pitch;
+                        (
+                            key,
+                            rect([
+                                kx,
+                                ky,
+                                kx + f32::from(span) * col - CALC_GAP,
+                                ky + pitch - CALC_GAP,
+                            ]),
+                        )
+                    })
+                    .collect();
+                CalculatorView {
+                    display: rect([x0, (pad_top - CALC_DISPLAY).max(top + 8.), x1, pad_top - 6.]),
+                    keys,
+                    previous: String::new(),
+                    answer: String::new(),
+                    error: false,
+                    hovered: None,
+                    pressed: None,
                 }
             }),
         })
@@ -1891,9 +1991,12 @@ mod config_rows_tests {
             assert_eq!(s.sliders.len(), SETTINGS_ROWS - FIRST_SLIDER_ROW);
             let [_, max_height] = dimensions(800., 600.);
             assert!(view.bounds[3] - view.bounds[1] <= max_height * scale + 0.5);
-            let mut rows = vec![s.title, s.row, s.capture_row];
+            // 0.7.0 (AWL_070.md H7): the auto-start row makes eight.
+            let mut rows = vec![s.title, s.row, s.capture_row, s.autostart_row];
             rows.extend(s.sliders.iter().map(|r| r.row));
             assert_eq!(rows.len(), 1 + SETTINGS_ROWS, "the title and seven rows");
+            assert_eq!(SETTINGS_ROWS, 7);
+            assert!(inside(s.autostart_switch, s.autostart_row));
             for (i, r) in rows.iter().enumerate() {
                 assert!(inside(*r, view.bounds), "scale {scale} row {i}");
                 assert!(r[3] <= view.input[1], "above the input");
@@ -1906,6 +2009,43 @@ mod config_rows_tests {
             for r in &s.sliders {
                 assert!(inside(r.track, r.row) && inside(r.value, r.row));
                 assert!(r.track[2] <= r.value[0], "value text right of the track");
+            }
+        }
+    }
+
+    /// AWL_070.md H5: the keypad lies inside the section, above the input,
+    /// below the display, without overlaps; it fits the 440 DIP limit.
+    #[test]
+    fn h5_calculator_layout_fits() {
+        for (w, h) in [(800f32, 600f32), (1920., 1080.)] {
+            for scale in [1f32, 1.25, 1.5, 2.] {
+                let mut state = State::default();
+                state.show();
+                state.growth.advance(1.);
+                state.set_calculator(true);
+                let view = state.view(w, h, scale, &[], false).unwrap();
+                assert!(
+                    view.action(view.bounds[0] + 20., view.bounds[1] + 20.)
+                        .is_none()
+                );
+                assert!(!view.commands);
+                let c = view.calculator.clone().unwrap();
+                let [_, max_height] = dimensions(w, h);
+                assert!(view.bounds[3] - view.bounds[1] <= max_height * scale + 0.5);
+                assert!(max_height <= 440.);
+                assert_eq!(c.keys.len(), crate::calculator::KEYS.len());
+                assert!(inside(c.display, view.bounds));
+                for (i, (k, r)) in c.keys.iter().enumerate() {
+                    assert!(inside(*r, view.bounds), "{w}x{h}@{scale} {k:?}");
+                    assert!(r[3] <= view.input[1], "above the input");
+                    assert!(r[1] >= c.display[3], "below the display");
+                    assert!(r[3] - r[1] >= 20. * scale - 0.01, "tall enough");
+                    for (_, other) in &c.keys[i + 1..] {
+                        assert!(!overlap(*r, *other), "{w}x{h}@{scale} keys overlap");
+                    }
+                    let centre = [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.];
+                    assert_eq!(c.key_at(centre[0], centre[1]), Some(*k));
+                }
             }
         }
     }

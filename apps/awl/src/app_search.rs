@@ -78,6 +78,15 @@ pub struct Search {
     settings_focus: Vec<usize>,
     slider_drag: Vec<Option<usize>>,
     settings_pressed: Vec<Option<usize>>,
+    /// Auto start (AWL_070.md H7): the store (the user's Run key in the app,
+    /// memory in tests), the value's name and command, and the shown state.
+    pub(crate) autostart: Box<dyn awl_platform::autostart::Store>,
+    autostart_name: String,
+    autostart_command: String,
+    autostart_on: bool,
+    /// Calculator (AWL_070.md): the key under the pointer and the pressed key.
+    calc_hover: Vec<Option<awl_core::calculator::Key>>,
+    calc_pressed: Vec<Option<awl_core::calculator::Key>>,
 }
 /// Backend for builds without the shell (tests): never touches the desktop.
 struct Unavailable;
@@ -302,7 +311,12 @@ mod tests {
         // GLASS_HOVER_AND_UPDATE.md G2: Update Awl is a stub, never a quit.
         search.action(0, Action::Command(6), &[]);
         assert_eq!(search.ran, Some(Command::Update));
-        assert!(search.states[0].open && search.states[0].error.is_none());
+        // 0.7.0 (AWL_070.md H6): it says it is coming soon.
+        assert!(search.states[0].open);
+        assert_eq!(
+            search.states[0].error.as_deref(),
+            Some("Update Awl is coming soon")
+        );
         assert!(!search.take_quit());
         search.action(0, Action::Command(7), &[]);
         assert_eq!(search.ran, Some(Command::Quit));
@@ -312,7 +326,10 @@ mod tests {
         search.action(0, Action::Command(4), &[]);
         assert_eq!(search.ran, Some(Command::QuickBrowse));
         assert!(search.states[0].open && !search.states[0].settings);
-        assert!(search.states[0].error.is_none());
+        assert_eq!(
+            search.states[0].error.as_deref(),
+            Some("Quick Browse is coming soon")
+        );
         // Backspace past the prefix returns to the app list.
         for _ in 0..5 {
             search.states[0].backspace();
@@ -673,6 +690,12 @@ impl Search {
             settings_focus: vec![0; count],
             slider_drag: vec![None; count],
             settings_pressed: vec![None; count],
+            autostart: Box::new(awl_platform::autostart::Memory::default()),
+            autostart_name: "Awl-Rust-Dev".into(),
+            autostart_command: String::new(),
+            autostart_on: false,
+            calc_hover: vec![None; count],
+            calc_pressed: vec![None; count],
             edge_dwell: Default::default(),
             edge_clock: std::time::Instant::now(),
             edge_timer: None,
@@ -1054,13 +1077,21 @@ impl Search {
             .position(|r| app_search::contains(r.row, x, y));
         let on_switch = app_search::contains(view.row, x, y);
         let on_capture = app_search::contains(view.capture_row, x, y);
+        let on_autostart = app_search::contains(view.autostart_row, x, y);
         let first = app_search::FIRST_SLIDER_ROW;
+        let switch_at = if on_switch {
+            Some(0)
+        } else if on_capture {
+            Some(1)
+        } else if on_autostart {
+            Some(app_search::AUTOSTART_ROW)
+        } else {
+            None
+        };
         match kind {
             Kind::Down => {
-                if on_switch {
-                    self.settings_focus[i] = 0;
-                } else if on_capture {
-                    self.settings_focus[i] = 1;
+                if let Some(row) = switch_at {
+                    self.settings_focus[i] = row;
                 } else if let Some(n) = slider_at {
                     self.settings_focus[i] = n + first;
                     let t = view.sliders[n].track;
@@ -1070,7 +1101,7 @@ impl Search {
                         self.set_slider(i, n, slider.from_fraction(fraction(t)), false);
                     }
                 }
-                self.settings_switch(i, kind, on_switch, on_capture);
+                self.switch_event(i, kind, switch_at);
             }
             Kind::Up | Kind::Cancel => {
                 if let Some(n) = self.slider_drag[i].take() {
@@ -1084,7 +1115,7 @@ impl Search {
                     self.set_slider(i, n, value, true);
                     self.settings_pressed[i] = None;
                 } else {
-                    self.settings_switch(i, kind, on_switch, on_capture);
+                    self.switch_event(i, kind, switch_at);
                 }
             }
             _ => {
@@ -1092,10 +1123,8 @@ impl Search {
                     let t = view.sliders[n].track;
                     let slider = view.sliders[n].slider;
                     self.set_slider(i, n, slider.from_fraction(fraction(t)), false);
-                } else if on_switch {
-                    self.settings_focus[i] = 0;
-                } else if on_capture {
-                    self.settings_focus[i] = 1;
+                } else if let Some(row) = switch_at {
+                    self.settings_focus[i] = row;
                 } else if let Some(n) = slider_at {
                     self.settings_focus[i] = n + first;
                 }
@@ -1158,6 +1187,7 @@ impl Search {
     }
     /// A press or release in the Config view on a switch row: `on_row` the
     /// recording switch, `on_capture` the Print Screen switch.
+    #[cfg(test)]
     fn settings_switch(&mut self, i: usize, kind: Kind, on_row: bool, on_capture: bool) {
         let at = if on_row {
             Some(0)
@@ -1166,16 +1196,21 @@ impl Search {
         } else {
             None
         };
+        self.switch_event(i, kind, at);
+    }
+    /// A press or release on switch row `at` (0 recording, 1 Print Screen,
+    /// 2 auto start); a flip needs both on the same row.
+    fn switch_event(&mut self, i: usize, kind: Kind, at: Option<usize>) {
         match kind {
             Kind::Down => self.settings_pressed[i] = at,
             Kind::Up => {
                 if let Some(row) =
                     std::mem::take(&mut self.settings_pressed[i]).filter(|r| Some(*r) == at)
                 {
-                    if row == 0 {
-                        self.toggle_recordings(i);
-                    } else {
-                        self.toggle_print_screen(i);
+                    match row {
+                        0 => self.toggle_recordings(i),
+                        1 => self.toggle_print_screen(i),
+                        _ => self.toggle_autostart(i),
                     }
                 }
             }
@@ -1183,9 +1218,82 @@ impl Search {
             _ => {}
         }
     }
+    /// Use the user's Run key for auto start (the app; tests keep memory).
+    pub fn set_autostart(
+        &mut self,
+        store: Box<dyn awl_platform::autostart::Store>,
+        name: String,
+        command: String,
+    ) {
+        self.autostart = store;
+        self.autostart_name = name;
+        self.autostart_command = command;
+        self.refresh_autostart();
+    }
+    /// Read the real state (Config shows what Windows will do).
+    fn refresh_autostart(&mut self) {
+        self.autostart_on = matches!(self.autostart.get(&self.autostart_name), Ok(Some(_)));
+    }
+    fn toggle_autostart(&mut self, i: usize) {
+        let on = !self.autostart_on;
+        let result = if on {
+            self.autostart
+                .set(&self.autostart_name, &self.autostart_command)
+        } else {
+            self.autostart.remove(&self.autostart_name)
+        };
+        match result {
+            Ok(()) => {
+                self.autostart_on = on;
+                self.states[i].error = None;
+            }
+            Err(_) => self.states[i].error = Some("Couldn't change auto start".into()),
+        }
+    }
+    /// A key in the Calculator (AWL_070.md): Enter answers, Backspace
+    /// deletes (and leaves on an empty sum), Delete clears, Esc closes.
+    fn calculator_key(&mut self, i: usize, key: u16) {
+        use awl_core::calculator::{Key, Outcome};
+        match key {
+            0x1b => self.close(),
+            0x0d => self.states[i].calc.equals(),
+            0x2e => {
+                self.states[i].calc.press(Key::Clear);
+            }
+            0x08 => {
+                if self.states[i].calc.backspace() == Outcome::Leave {
+                    self.states[i].set_calculator(false);
+                }
+            }
+            _ => {}
+        }
+    }
+    /// A pointer event on the Calculator: a key acts on release over the
+    /// key it was pressed on.
+    fn calculator_pointer(&mut self, i: usize, kind: Kind, x: f32, y: f32) {
+        let Some(view) = self.views[i].as_ref().and_then(|v| v.calculator.clone()) else {
+            return;
+        };
+        let at = view.key_at(x, y);
+        match kind {
+            Kind::Down => self.calc_pressed[i] = at,
+            Kind::Up => {
+                if let Some(key) = self.calc_pressed[i].take().filter(|k| Some(*k) == at) {
+                    if self.states[i].calc.press(key) == awl_core::calculator::Outcome::Leave {
+                        self.states[i].set_calculator(false);
+                    }
+                }
+            }
+            Kind::Cancel => self.calc_pressed[i] = None,
+            _ => {}
+        }
+        self.calc_hover[i] = at;
+    }
     fn type_text(&mut self, i: usize, text: &str) {
         if self.states[i].settings {
             // The Config view takes no typing.
+        } else if self.states[i].calculator {
+            self.states[i].calc.type_text(text);
         } else if self.states[i].picker {
             self.picker_text(i, text);
         } else {
@@ -1199,6 +1307,7 @@ impl Search {
             0x08 => self.states[i].set_settings(false),
             0x0d | 0x20 if focus == 0 => self.toggle_recordings(i),
             0x0d | 0x20 if focus == 1 => self.toggle_print_screen(i),
+            0x0d | 0x20 if focus == app_search::AUTOSTART_ROW => self.toggle_autostart(i),
             0x26 => self.settings_focus[i] = focus.saturating_sub(1),
             0x28 => self.settings_focus[i] = (focus + 1).min(app_search::SETTINGS_ROWS - 1),
             0x25 | 0x27 if focus >= app_search::FIRST_SLIDER_ROW => {
@@ -1222,7 +1331,19 @@ impl Search {
             self.quit = true;
             return;
         }
+        if command.coming_soon() {
+            self.states[i].error = Some(format!("{} is coming soon", command.name()));
+            return;
+        }
+        if command == Command::Calculator {
+            self.states[i].set_calculator(true);
+            self.calc_pressed[i] = None;
+            self.calc_hover[i] = None;
+            self.pressed[i] = None;
+            return;
+        }
         if command == Command::Config {
+            self.refresh_autostart();
             self.states[i].set_settings(true);
             self.settings_focus[i] = 0;
             self.slider_drag[i] = None;
@@ -1722,6 +1843,11 @@ impl Search {
                             changed = true;
                             continue;
                         }
+                        if self.states[i].calculator {
+                            self.calculator_key(i, key);
+                            changed = true;
+                            continue;
+                        }
                         if self.states[i].picker {
                             self.picker_key(i, key, ctrl, overlays);
                             changed = true;
@@ -1845,6 +1971,19 @@ impl Search {
             return true;
         }
         if self.states[i].open
+            && self.states[i].calculator
+            && (inside || self.calc_pressed[i].is_some())
+        {
+            if matches!(event.kind, Kind::Down)
+                && input::begin(overlays[i].hwnd)
+                && self.states[i].error.as_deref() == Some("Click search to type")
+            {
+                self.states[i].error = None;
+            }
+            self.calculator_pointer(i, event.kind, x, y);
+            return true;
+        }
+        if self.states[i].open
             && self.states[i].picker
             && (inside || self.pickers[i].dragging() || self.add_pressed[i].is_some())
         {
@@ -1916,7 +2055,11 @@ impl Search {
             self.highlights[i] = Highlight::default();
             self.pressed[i] = None;
         }
-        let rows = if self.states[i].growth.value > 0. && !picking && !self.states[i].settings {
+        let rows = if self.states[i].growth.value > 0.
+            && !picking
+            && !self.states[i].settings
+            && !self.states[i].calculator
+        {
             self.matches(i)
         } else {
             Vec::new()
@@ -1956,9 +2099,27 @@ impl Search {
                 self.row_motion[i].snap_top(v);
             }
             active |= self.row_motion[i].update(v, dt);
+            if let Some(calc) = &mut v.calculator {
+                let state = &self.states[i].calc;
+                v.query = state.expr.clone();
+                calc.previous = state.previous.clone().unwrap_or_default();
+                let (answer, error) = match (state.failed, state.answer()) {
+                    (Some(e), _) | (None, Some(Err(e))) => (e.message().to_owned(), true),
+                    (None, Some(Ok(a))) => (awl_core::calculator::format(a), false),
+                    (None, None) => ("0".to_owned(), false),
+                };
+                // While typing, a half-written sum ("2×") shows no error yet.
+                let typing = state.failed.is_none()
+                    && state.answer() == Some(Err(awl_core::calculator::Error::Invalid));
+                calc.answer = if typing { String::new() } else { answer };
+                calc.error = error && !typing;
+                calc.hovered = self.calc_hover[i];
+                calc.pressed = self.calc_pressed[i];
+            }
             if let Some(settings) = &mut v.settings {
                 settings.on = self.hide_recordings;
                 settings.capture_on = self.print_screen;
+                settings.autostart_on = self.autostart_on;
                 settings.focus = self.settings_focus[i];
                 for r in &mut settings.sliders {
                     let v = self.appearance.get(r.slider);
@@ -2038,9 +2199,9 @@ mod appearance_controller_tests {
         for _ in 0..10 {
             search.settings_key(0, 0x28);
         }
-        // 0.4.0: the Print Screen switch row is focus 1, so the last
-        // slider is SLIDERS.len() + 1 (same check, one row added).
-        assert_eq!(search.settings_focus[0], SLIDERS.len() + 1);
+        // 0.4.0: the Print Screen switch row is focus 1; 0.7.0: auto start
+        // is focus 2, so the last slider is SLIDERS.len() + 2.
+        assert_eq!(search.settings_focus[0], SLIDERS.len() + 2);
         // Enter/Space only flip the switch on the switch row.
         search.settings_key(0, 0x0d);
         assert_eq!(search.take_recording_change(), None);
@@ -2074,7 +2235,8 @@ mod appearance_controller_tests {
         let t = frost.track;
         let y = (frost.row[1] + frost.row[3]) / 2.;
         search.settings_event(0, Kind::Down, t[0], y, &settings);
-        assert_eq!(search.settings_focus[0], 2);
+        // 0.7.0: the first slider moved from focus 2 to 3 (auto-start row).
+        assert_eq!(search.settings_focus[0], app_search::FIRST_SLIDER_ROW);
         assert_eq!(search.appearance.frost, 0.2, "set from the pointer");
         search.settings_event(0, Kind::Move, (t[0] + t[2]) / 2., y, &settings);
         assert!((search.appearance.frost - 0.6).abs() < 1e-5);
@@ -2109,7 +2271,7 @@ mod appearance_controller_tests {
             (speed.row[1] + speed.row[3]) / 2.,
             &settings,
         );
-        assert_eq!(search.settings_focus[0], 4);
+        assert_eq!(search.settings_focus[0], app_search::FIRST_SLIDER_ROW + 2);
         // Backspace and Esc as before.
         search.settings_key(0, 0x08);
         assert!(!search.states[0].settings && search.states[0].open);
@@ -2142,5 +2304,155 @@ mod appearance_controller_tests {
         search.settings_key(0, 0x27);
         assert_eq!(search.take_appearance_change(), None);
         assert_eq!(search.take_print_screen_change(), None);
+    }
+}
+
+#[cfg(test)]
+mod release_070_tests {
+    use super::*;
+    use awl_core::app_search::COMMANDS;
+    use awl_core::calculator::Key;
+    fn search() -> Search {
+        let mut search = Search::new(1, false).unwrap();
+        search.states[0].show();
+        search.states[0].growth.advance(1.);
+        search
+    }
+    fn run(search: &mut Search, name: &str) {
+        let i = COMMANDS.iter().position(|c| c.name() == name).unwrap();
+        search.states[0].query = ">".into();
+        search.action(0, Action::Command(i), &[]);
+    }
+    /// The view as the app builds it (no overlay: a synthetic monitor).
+    fn view(search: &mut Search) -> awl_core::app_search::View {
+        let mut v = search.states[0].view(1600., 900., 1., &[], false).unwrap();
+        v.calculator.as_mut().map(|c| c.previous.clear());
+        search.views[0] = Some(v.clone());
+        v
+    }
+    /// AWL_070.md H5: clicks and typing make the same sums; Enter answers;
+    /// Backspace on empty goes back; Esc closes.
+    #[test]
+    fn h5_calculator_clicks_typing_and_leaving() {
+        let mut s = search();
+        s.states[0].growth.advance(1.);
+        run(&mut s, "Calculator");
+        assert!(s.states[0].calculator && s.states[0].open);
+        let v = view(&mut s);
+        let calc = v.calculator.unwrap();
+        let click = |s: &mut Search, key: Key| {
+            let r = calc.keys.iter().find(|(k, _)| *k == key).unwrap().1;
+            let (x, y) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+            s.calculator_pointer(0, Kind::Down, x, y);
+            s.calculator_pointer(0, Kind::Up, x, y);
+        };
+        for k in [
+            Key::Open,
+            Key::Digit(2),
+            Key::Add,
+            Key::Digit(3),
+            Key::Close,
+            Key::Square,
+        ] {
+            click(&mut s, k);
+        }
+        let clicked = s.states[0].calc.expr.clone();
+        s.calculator_key(0, 0x2e);
+        assert_eq!(s.states[0].calc.expr, "");
+        s.type_text(0, "(2+3)²");
+        assert_eq!(s.states[0].calc.expr, clicked);
+        // A press that leaves its key does nothing.
+        let r = calc.keys[0].1;
+        s.calculator_pointer(0, Kind::Down, r[0] + 2., r[1] + 2.);
+        s.calculator_pointer(0, Kind::Up, r[0] - 50., r[1] - 50.);
+        assert_eq!(s.states[0].calc.expr, clicked);
+        s.calculator_key(0, 0x0d);
+        assert_eq!(s.states[0].calc.expr, "25");
+        assert_eq!(s.states[0].calc.previous.as_deref(), Some("(2+3)² ="));
+        for _ in 0..2 {
+            s.calculator_key(0, 0x08);
+        }
+        assert!(s.states[0].calculator, "still in the calculator");
+        s.calculator_key(0, 0x08);
+        assert!(
+            !s.states[0].calculator && s.states[0].open,
+            "back to commands"
+        );
+        run(&mut s, "Calculator");
+        s.calculator_key(0, 0x1b);
+        assert!(!s.states[0].open, "Esc closes");
+    }
+    /// AWL_070.md H6.
+    #[test]
+    fn h6_coming_soon() {
+        let soon: Vec<&str> = COMMANDS
+            .iter()
+            .filter(|c| c.coming_soon())
+            .map(|c| c.name())
+            .collect();
+        assert_eq!(
+            soon,
+            ["Compressor", "Converter", "Quick Browse", "Update Awl"]
+        );
+        for name in soon {
+            let mut s = search();
+            run(&mut s, name);
+            assert!(s.states[0].open);
+            assert!(!s.states[0].settings && !s.states[0].calculator && !s.states[0].picker);
+            assert_eq!(s.states[0].error, Some(format!("{name} is coming soon")));
+        }
+    }
+    /// AWL_070.md H7 (fake store: no registry).
+    #[test]
+    fn h7_autostart_switch() {
+        use awl_platform::autostart::Memory;
+        let mut s = search();
+        let mut store = Memory::default();
+        store.values.insert("Other".into(), "x".into());
+        s.autostart = Box::new(store);
+        s.autostart_name = "Awl-Rust-Dev".into();
+        s.autostart_command = "\"C:\\a.exe\" --config \"C:\\c.toml\"".into();
+        run(&mut s, "Config");
+        assert!(s.states[0].settings && !s.autostart_on);
+        // Keyboard: focus row 2, Enter turns it on, Space off.
+        s.settings_key(0, 0x28);
+        s.settings_key(0, 0x28);
+        assert_eq!(s.settings_focus[0], app_search::AUTOSTART_ROW);
+        s.settings_key(0, 0x0d);
+        assert!(s.autostart_on);
+        assert_eq!(
+            s.autostart.get("Awl-Rust-Dev").unwrap().as_deref(),
+            Some(s.autostart_command.as_str())
+        );
+        assert_eq!(s.autostart.get("Other").unwrap().as_deref(), Some("x"));
+        s.settings_key(0, 0x20);
+        assert!(!s.autostart_on);
+        assert_eq!(s.autostart.get("Awl-Rust-Dev").unwrap(), None);
+        // A click on the row: press and release.
+        let v = s.states[0].view(1600., 900., 1., &[], false).unwrap();
+        let settings = v.settings.unwrap();
+        let r = settings.autostart_row;
+        let (x, y) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+        s.settings_event(0, Kind::Down, x, y, &settings);
+        s.settings_event(0, Kind::Up, x, y, &settings);
+        assert!(s.autostart_on);
+        assert!(s.take_recording_change().is_none() && s.take_print_screen_change().is_none());
+        // The switch shows the store when Config opens.
+        s.autostart = Box::new(Memory::default());
+        s.settings_key(0, 0x08);
+        run(&mut s, "Config");
+        assert!(!s.autostart_on);
+        // A failing store keeps the switch and says so.
+        s.autostart = Box::new(Memory {
+            fail: true,
+            ..Default::default()
+        });
+        s.settings_focus[0] = app_search::AUTOSTART_ROW;
+        s.settings_key(0, 0x0d);
+        assert!(!s.autostart_on);
+        assert_eq!(
+            s.states[0].error.as_deref(),
+            Some("Couldn't change auto start")
+        );
     }
 }

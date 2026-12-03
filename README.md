@@ -36,6 +36,4 @@ cargo build --release -p awl-setup    # target/release/Awl-Flow-Setup.exe (carri
 cargo test --workspace
 ```
 
-The project's working rules are in `AGENTS.md`. Design notes and acceptance records are in `docs/`. The release process is in `docs/VERSIONING.md`.
-
 Awl Flow is the Rust edition of Awl. The original WPF app is "Awl Classic".

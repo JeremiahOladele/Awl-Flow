@@ -1,3 +1,0 @@
-fixture_pid=8120 hwnd=c07b0 desktop=1600x900 dedicated_content=true
-state exclusive=false borderless=true rect=RECT { left: 0, top: 0, right: 1600, bottom: 900 } foreground=c07b0 notification_state=Ok(QUERY_USER_NOTIFICATION_STATE(2))
-cleanup_fullscreen_false=true

@@ -1535,7 +1535,7 @@ impl Drawer {
 mod tests {
     use super::*;
 
-    const FEASIBILITY: &str = include_str!("../../../docs/SYSTEM_CONFIGURATION_FEASIBILITY.md");
+    const FEASIBILITY: &str = include_str!("system_settings_table.md");
 
     /// NOTIFICATION_ACCESS.md gate N1.
     #[test]

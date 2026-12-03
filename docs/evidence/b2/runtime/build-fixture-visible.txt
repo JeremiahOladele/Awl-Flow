@@ -1,2 +1,0 @@
-   Compiling awl-render v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\render)
-    Finished `release` profile [optimized + debuginfo] target(s) in 4.32s

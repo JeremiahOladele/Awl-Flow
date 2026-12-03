@@ -14,3 +14,9 @@
 /docs/evidence/b2/visual/**/*.contours.json
 /logs/
 /apps/*/target/
+
+# Development-only records and tools (owner, 2026-12-03): kept locally, not published.
+/docs/
+/design/
+/tools/
+/AGENTS.md

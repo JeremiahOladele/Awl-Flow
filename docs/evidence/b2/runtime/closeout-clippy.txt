@@ -1,6 +1,0 @@
-    Checking awl-core v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\core)
-    Checking awl-render v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\render)
-    Checking awl-platform v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\platform)
-    Checking awl-config v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\config)
-    Checking awl v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\apps\awl)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.49s

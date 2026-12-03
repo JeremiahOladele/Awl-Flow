@@ -1,8 +1,0 @@
-{
-  "binary": "C:\\Users\\USER\\Desktop\\Awl-Rust\\target\\b2-visual-tiled\\Awl-Rust-Dev.exe",
-  "binary_sha256": "74f7401a6e3d7d39b212ff8850ef8d421dca9cfd1df3d48e73573bcb29ff04de",
-  "source_sha256": "907bf05a720165bb1fbaab2b9415a43778599aa91662b857337f6b0b38781a24",
-  "utc": "2026-10-13T18:53:24.626Z",
-  "workers": 1,
-  "scope": "Native diagnostic offscreen exports of generated rectangles only; no HWND tracking/input/desktop captures"
-}

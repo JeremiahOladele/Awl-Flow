@@ -49,7 +49,7 @@ fn nominal(edge: Edge) -> Section {
 #[test]
 fn original_script_attached_and_pushed_fields_match_all_edges_in_toml_order() {
     let data: Value = serde_json::from_str(include_str!(
-        "../../../docs/evidence/b3/geometry/goldens.json"
+        "goldens/b3.json"
     ))
     .unwrap();
     assert_eq!(

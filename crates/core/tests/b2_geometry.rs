@@ -71,7 +71,7 @@ fn make(c: &Value) -> BorderField {
 #[test]
 fn separately_labeled_reference_plus_guard_goldens_match() {
     let o: Value = serde_json::from_str(include_str!(
-        "../../../docs/evidence/b2/geometry/guard-goldens.json"
+        "goldens/b2-guard.json"
     ))
     .unwrap();
     assert_eq!(
@@ -104,7 +104,7 @@ fn separately_labeled_reference_plus_guard_goldens_match() {
 }
 fn oracle() -> Value {
     serde_json::from_str(include_str!(
-        "../../../docs/evidence/b2/geometry/goldens.json"
+        "goldens/b2.json"
     ))
     .unwrap()
 }

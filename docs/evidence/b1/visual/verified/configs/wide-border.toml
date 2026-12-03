@@ -1,9 +1,0 @@
-schema_version = 2
-[frame]
-border_thickness = 60
-inner_corner_radius = 60
-end_fillet = 25
-border_box_corner_radius = 14
-yield_to_taskbar = true
-[theme]
-frame_color = "#18252D"

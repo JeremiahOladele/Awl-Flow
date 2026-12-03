@@ -36,7 +36,7 @@ fn base() -> BorderSpec {
 #[test]
 fn pinned_script_numeric_goldens_match_production_field() {
     let oracle: Value = serde_json::from_str(include_str!(
-        "../../../docs/evidence/b1/geometry/goldens.json"
+        "goldens/b1.json"
     ))
     .unwrap();
     assert_eq!(

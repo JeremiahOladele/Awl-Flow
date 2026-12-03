@@ -1,8 +1,0 @@
-{
-  "ElapsedSeconds": 5.1410903,
-  "CpuPercentNormalized": 0.22794289374765503,
-  "PeakPrivateMiB": 9.56640625,
-  "PeakWorkingSetMiB": 25.68359375,
-  "Samples": 6,
-  "Scope": "specified Awl PID only; separately account for any future child hosts"
-}

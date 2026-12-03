@@ -1,1 +1,0 @@
-Initial frozen visual batch paused by stopping only its runner/comparison processes; all exports and partial results retained for later completion.

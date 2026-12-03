@@ -1,0 +1,90 @@
+[
+  {
+    "Fixture": "top-bite",
+    "DPI": 96,
+    "PASS": false,
+    "Exit": 1,
+    "ContourMax": 0.025277066563979506,
+    "ContourP99": 0.009095602643210833,
+    "IoU": 0.9998025426431946,
+    "AlphaMAE": 0.005887345679012346,
+    "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\initial\\top-bite-96"
+  },
+  {
+    "Fixture": "top-bite",
+    "DPI": 120,
+    "PASS": true,
+    "Exit": 0,
+    "ContourMax": 0.014261539484462763,
+    "ContourP99": 0.005694290122697228,
+    "IoU": 0.9999520222616706,
+    "AlphaMAE": 0.0045246913580246914,
+    "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\initial\\top-bite-120"
+  },
+  {
+    "Fixture": "top-bite",
+    "DPI": 144,
+    "PASS": true,
+    "Exit": 0,
+    "ContourMax": 0.018621150202150456,
+    "ContourP99": 0.006001218823519211,
+    "IoU": 0.9998784580376375,
+    "AlphaMAE": 0.003669410150891632,
+    "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\initial\\top-bite-144"
+  },
+  {
+    "Fixture": "right-bite",
+    "DPI": 96,
+    "PASS": true,
+    "Exit": 0,
+    "ContourMax": 0.02527706656398925,
+    "ContourP99": 0.008992240914661045,
+    "IoU": 0.9998549715744286,
+    "AlphaMAE": 0.005694444444444445,
+    "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\initial\\right-bite-96"
+  },
+  {
+    "Fixture": "top-bite",
+    "DPI": 192,
+    "PASS": true,
+    "Exit": 0,
+    "ContourMax": 0.013602861967497418,
+    "ContourP99": 0.004460706929907127,
+    "IoU": 0.9999202406453671,
+    "AlphaMAE": 0.002854938271604938,
+    "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\initial\\top-bite-192"
+  },
+  {
+    "Fixture": "right-bite",
+    "DPI": 120,
+    "PASS": true,
+    "Exit": 0,
+    "ContourMax": 0.01426153948443852,
+    "ContourP99": 0.005631154426961837,
+    "IoU": 0.9999267144244334,
+    "AlphaMAE": 0.0048,
+    "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\initial\\right-bite-120"
+  },
+  {
+    "Fixture": "right-bite",
+    "DPI": 144,
+    "PASS": true,
+    "Exit": 0,
+    "ContourMax": 0.018621150202170558,
+    "ContourP99": 0.005885869517508899,
+    "IoU": 0.9998968487286606,
+    "AlphaMAE": 0.0037011316872427986,
+    "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\initial\\right-bite-144"
+  },
+  {
+    "Fixture": "bottom-bite",
+    "DPI": 96,
+    "PASS": true,
+    "Exit": 0,
+    "ContourMax": 0.025277066563989255,
+    "ContourP99": 0.009095602643210833,
+    "IoU": 0.9998632842169224,
+    "AlphaMAE": 0.00566358024691358,
+    "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\initial\\bottom-bite-96"
+  }
+]

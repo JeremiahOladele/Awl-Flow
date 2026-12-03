@@ -1,0 +1,298 @@
+Awl-Rust-Dev v0.0.0 checkpoint=B3 pid=12208 config=Some("C:/Users/USER/Desktop/Awl-Rust/config/b3-sections.toml") settings=Config { frame: Frame { border_thickness: 26.0, inner_corner_radius: 28.0, end_fillet: 20.0, merge_blend_radius: 40.0, snap_back_distance: 90.0, border_box_corner_radius: 14.0, window_margin: 14.0, window_smoothing: 12.0, window_corner_radius: 18.0, section_push_margin: 14.0, push_factor_60hz: 0.25, yield_to_taskbar: true, reservation: "none" }, theme: Theme { frame_color: "#18252d" }, gaps: [], migration: None, sections: [SectionInput { id: "dashboard", coordinate_space: "perimeter", edge: None, from_pct: 8.0, to_pct: 20.0, depth: 150.0, corner_radius: 20.0, label: "Dashboard" }, SectionInput { id: "launcher", coordinate_space: "perimeter", edge: None, from_pct: 66.0, to_pct: 77.0, depth: 90.0, corner_radius: 20.0, label: "Launcher" }, SectionInput { id: "media", coordinate_space: "perimeter", edge: None, from_pct: 36.0, to_pct: 44.0, depth: 130.0, corner_radius: 20.0, label: "Media" }], legacy_bar: None }
+monitors=1 no_taskbar_mutation=true reservation=false topology_hot_reload=false
+straight_edge_guard=true tracking_subscribed_before_enumeration=true startup_enumerations=1 first_observed_startup_order=true titles_logged=false
+monitor=Monitor { name: "\\\\.\\DISPLAY1", bounds: Rect { x: 0, y: 0, width: 1600, height: 900 }, work: Rect { x: 0, y: 0, width: 1600, height: 900 } } dpi=96 windows=2 opaque=0 fullscreen=false contour_us=818107 region_build_us=62350 region_install_us=478 buffers=4928976 vertices=28936
+probe=grid local=(4,4) field_px=-11.3125 region=true expected=true target=HWND(0x2104ec) target_pid=12208 own_overlay=true
+probe=grid local=(1005,17) field_px=-13.2250 region=true expected=true target=HWND(0x2104ec) target_pid=12208 own_overlay=true
+probe=grid local=(498,43) field_px=-83.0000 region=true expected=true target=HWND(0x2104ec) target_pid=12208 own_overlay=true
+probe=grid local=(1512,56) field_px=30.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(914,82) field_px=-44.0000 region=true expected=true target=HWND(0x2104ec) target_pid=12208 own_overlay=true
+probe=grid local=(316,108) field_px=72.9841 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(1343,121) field_px=95.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(745,147) field_px=21.0000 region=false expected=false target=HWND(0x9069c) target_pid=8940 own_overlay=false
+probe=grid local=(147,173) field_px=120.9643 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(1148,186) field_px=152.8069 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(641,212) field_px=86.0000 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(56,238) field_px=30.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(1057,251) field_px=144.1767 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(459,277) field_px=151.0000 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(1460,290) field_px=10.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(862,316) field_px=190.0000 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(264,342) field_px=236.5748 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(1265,355) field_px=205.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(667,381) field_px=255.0000 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(69,407) field_px=43.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(1070,420) field_px=306.6435 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(472,446) field_px=320.0000 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(1473,459) field_px=-3.0000 region=true expected=true target=HWND(0x2104ec) target_pid=12208 own_overlay=true
+probe=grid local=(875,485) field_px=358.3750 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(277,511) field_px=251.0000 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(1278,524) field_px=192.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(680,550) field_px=322.7750 region=false expected=false target=HWND(0x80696) target_pid=8940 own_overlay=false
+probe=grid local=(82,576) field_px=56.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(1083,589) field_px=285.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(576,615) field_px=257.7750 region=false expected=false target=HWND(0x9069c) target_pid=8940 own_overlay=false
+probe=grid local=(1590,628) field_px=-16.0000 region=true expected=true target=HWND(0x2104ec) target_pid=12208 own_overlay=true
+probe=grid local=(992,654) field_px=220.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(394,680) field_px=192.7750 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(1395,693) field_px=127.6279 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(797,719) field_px=153.8974 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(199,745) field_px=128.9999 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(1200,758) field_px=116.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(602,784) field_px=88.7750 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(4,810) field_px=-22.0000 region=true expected=true target=HWND(0x2104ec) target_pid=12208 own_overlay=true
+probe=grid local=(1005,823) field_px=51.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(407,849) field_px=23.7750 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+probe=grid local=(1421,862) field_px=12.0000 region=false expected=false target=HWND(0x30136) target_pid=11276 own_overlay=false
+native_region_grid tested=8293 mismatches=0 aa_fringe_physical_px=2
+current_desktop_api_available=true dwm_cloak_filter=true
+window_query_unavailable hwnd=100d8 error=80070005
+window_query_unavailable hwnd=1004a error=80070005
+window_query_unavailable hwnd=100dc error=80070005
+startup presents=4 commits=1 shared_strip_scratch_bytes=4684800 raster_scale=2 tracking=true taskbar_mutation=false reservation=false
+window_query_unavailable hwnd=206b6 error=80070006
+window_query_unavailable hwnd=206b6 error=80070006
+window_query_unavailable hwnd=306b6 error=80070006
+window_query_unavailable hwnd=306b6 error=80070006
+window_query_unavailable hwnd=406b6 error=80070006
+window_query_unavailable hwnd=106d2 error=80070006
+window_query_unavailable hwnd=406b6 error=80070006
+window_query_unavailable hwnd=206d2 error=80070006
+window_query_unavailable hwnd=206d2 error=80070006
+window_query_unavailable hwnd=306d2 error=80070006
+window_query_unavailable hwnd=306d2 error=80070006
+window_query_unavailable hwnd=405ac error=80070006
+window_query_unavailable hwnd=b606aa error=80070006
+window_query_unavailable hwnd=406d2 error=80070006
+generation=1 monitor=0 events=1 windows=2 opaque=1 contour_us=19708 region_build_us=37 region_install_us=576 total_us=37048 rebuilt_tiles=0 presents=8 commits=2 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[126.0, 0.0, 130.0] active=true
+generation=2 monitor=0 events=0 windows=2 opaque=1 contour_us=11095 region_build_us=5 region_install_us=483 total_us=14351 rebuilt_tiles=0 presents=12 commits=3 enumerations=1
+section_motion monitor=0 dt_ms=56.127700000000004 depths=[47.821050207793164, 0.0, 49.33917878581833] active=true
+generation=3 monitor=0 events=4 windows=2 opaque=1 contour_us=5308 region_build_us=4 region_install_us=614 total_us=14161 rebuilt_tiles=0 presents=16 commits=4 enumerations=1
+section_motion monitor=0 dt_ms=33.7413 depths=[26.71058414552596, 0.0, 27.558539197764873] active=true
+window_query_unavailable hwnd=a062a error=80070006
+generation=4 monitor=0 events=4 windows=2 opaque=1 contour_us=3328 region_build_us=5 region_install_us=757 total_us=12073 rebuilt_tiles=0 presents=20 commits=5 enumerations=1
+section_motion monitor=0 dt_ms=33.3232 depths=[15.027331793124345, 0.0, 15.50438994528702] active=true
+generation=5 monitor=0 events=0 windows=2 opaque=1 contour_us=2016 region_build_us=8 region_install_us=846 total_us=14492 rebuilt_tiles=0 presents=24 commits=6 enumerations=1
+section_motion monitor=0 dt_ms=33.025600000000004 depths=[8.497893246987758, 0.0, 8.76766763578102] active=true
+generation=6 monitor=0 events=0 windows=2 opaque=1 contour_us=1108 region_build_us=18 region_install_us=1179 total_us=11643 rebuilt_tiles=0 presents=28 commits=7 enumerations=1
+section_motion monitor=0 dt_ms=35.9061 depths=[4.572434625137038, 0.0, 4.717591279903293] active=true
+generation=7 monitor=0 events=0 windows=2 opaque=1 contour_us=1136 region_build_us=8 region_install_us=1104 total_us=14256 rebuilt_tiles=0 presents=32 commits=8 enumerations=1
+section_motion monitor=0 dt_ms=30.9181 depths=[2.681485196238839, 0.0, 2.7666117104051517] active=true
+generation=8 monitor=0 events=0 windows=2 opaque=1 contour_us=669 region_build_us=5 region_install_us=848 total_us=14449 rebuilt_tiles=0 presents=36 commits=9 enumerations=1
+section_motion monitor=0 dt_ms=32.9249 depths=[1.519006663980595, 0.0, 1.5672290977577572] active=true
+generation=9 monitor=0 events=0 windows=2 opaque=1 contour_us=489 region_build_us=10 region_install_us=573 total_us=15002 rebuilt_tiles=0 presents=40 commits=10 enumerations=1
+section_motion monitor=0 dt_ms=33.1773 depths=[0.8567455993784655, 0.0, 0.8839438723746075] active=true
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=40 commits=10
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=40 commits=10
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=40 commits=10
+generation=10 monitor=0 events=0 windows=2 opaque=1 contour_us=37 region_build_us=20 region_install_us=892 total_us=14954 rebuilt_tiles=0 presents=44 commits=11 enumerations=1
+section_motion monitor=0 dt_ms=16.8749 depths=[0.0, 0.0, 0.0] active=false
+window_query_unavailable hwnd=50674 error=80070006
+window_query_unavailable hwnd=50674 error=80070006
+window_query_unavailable hwnd=60674 error=80070006
+window_query_unavailable hwnd=60674 error=80070006
+window_query_unavailable hwnd=70674 error=80070006
+generation=11 monitor=0 events=1 windows=2 opaque=0 contour_us=715336 region_build_us=51691 region_install_us=456 total_us=790541 rebuilt_tiles=54 presents=48 commits=12 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[0.0, 0.0, 0.0] active=true
+window_query_unavailable hwnd=b062a error=80070006
+generation=12 monitor=0 events=10 windows=2 opaque=0 contour_us=794750 region_build_us=58030 region_install_us=435 total_us=861690 rebuilt_tiles=54 presents=52 commits=13 enumerations=1
+section_motion monitor=0 dt_ms=811.7261 depths=[125.9998963883617, 0.0, 129.99989309910336] active=true
+generation=13 monitor=0 events=2 windows=2 opaque=0 contour_us=677517 region_build_us=58416 region_install_us=387 total_us=745240 rebuilt_tiles=54 presents=56 commits=14 enumerations=1
+section_motion monitor=0 dt_ms=883.4991 depths=[126.0, 0.0, 130.0] active=false
+window_query_unavailable hwnd=2104ee error=80070006
+window_query_unavailable hwnd=2104ee error=80070006
+window_query_unavailable hwnd=2204ee error=80070006
+window_query_unavailable hwnd=2204ee error=80070006
+window_query_unavailable hwnd=80674 error=80070006
+window_query_unavailable hwnd=306d0 error=80070006
+window_query_unavailable hwnd=306d0 error=80070006
+window_query_unavailable hwnd=80674 error=80070006
+window_query_unavailable hwnd=90674 error=80070006
+window_query_unavailable hwnd=90674 error=80070006
+window_query_unavailable hwnd=a0674 error=80070006
+window_query_unavailable hwnd=b0674 error=80070006
+window_query_unavailable hwnd=406d0 error=80070006
+window_query_unavailable hwnd=306ce error=80070006
+window_query_unavailable hwnd=306ce error=80070006
+window_query_unavailable hwnd=406ce error=80070006
+window_query_unavailable hwnd=406ce error=80070006
+window_query_unavailable hwnd=506ce error=80070006
+window_query_unavailable hwnd=506ce error=80070006
+window_query_unavailable hwnd=606ce error=80070006
+window_query_unavailable hwnd=606ce error=80070006
+window_query_unavailable hwnd=706ce error=80070006
+window_query_unavailable hwnd=706ce error=80070006
+window_query_unavailable hwnd=806ce error=80070006
+window_query_unavailable hwnd=806ce error=80070006
+window_query_unavailable hwnd=b0674 error=80070006
+window_query_unavailable hwnd=406d0 error=80070006
+window_query_unavailable hwnd=506d0 error=80070006
+window_query_unavailable hwnd=506d0 error=80070006
+window_query_unavailable hwnd=606d0 error=80070006
+window_query_unavailable hwnd=c0674 error=80070006
+window_query_unavailable hwnd=c0674 error=80070006
+window_query_unavailable hwnd=d0674 error=80070006
+window_query_unavailable hwnd=d0674 error=80070006
+window_query_unavailable hwnd=e0674 error=80070006
+window_query_unavailable hwnd=906ce error=80070006
+window_query_unavailable hwnd=906ce error=80070006
+window_query_unavailable hwnd=a06ce error=80070006
+window_query_unavailable hwnd=a06ce error=80070006
+window_query_unavailable hwnd=606b6 error=80070006
+window_query_unavailable hwnd=606b6 error=80070006
+window_query_unavailable hwnd=b606aa error=80070006
+window_query_unavailable hwnd=3064a error=80070006
+window_query_unavailable hwnd=3064a error=80070006
+window_query_unavailable hwnd=4064a error=80070006
+window_query_unavailable hwnd=4064a error=80070006
+window_query_unavailable hwnd=5064a error=80070006
+window_query_unavailable hwnd=5064a error=80070006
+window_query_unavailable hwnd=e0674 error=80070006
+window_query_unavailable hwnd=c06ce error=80070006
+window_query_unavailable hwnd=c06ce error=80070006
+geometry_unchanged monitor=0 rebuilt_tiles=18 presents=56 commits=14
+generation=14 monitor=0 events=13 windows=2 opaque=0 contour_us=1057730 region_build_us=91850 region_install_us=1081 total_us=1164143 rebuilt_tiles=54 presents=60 commits=15 enumerations=1
+section_motion monitor=0 dt_ms=477.5088 depths=[98.0073722025667, 0.0, 130.0] active=true
+generation=15 monitor=0 events=1 windows=2 opaque=0 contour_us=776615 region_build_us=47058 region_install_us=451 total_us=840054 rebuilt_tiles=54 presents=64 commits=16 enumerations=1
+section_motion monitor=0 dt_ms=1190.7672 depths=[1.1611325589910848e-7, 0.0, 130.0] active=true
+generation=16 monitor=0 events=1 windows=2 opaque=0 contour_us=885043 region_build_us=72409 region_install_us=399 total_us=964219 rebuilt_tiles=54 presents=68 commits=17 enumerations=1
+section_motion monitor=0 dt_ms=859.1891 depths=[0.0, 0.0, 130.0] active=false
+generation=17 monitor=0 events=1 windows=2 opaque=0 contour_us=318244 region_build_us=50663 region_install_us=490 total_us=376807 rebuilt_tiles=18 presents=72 commits=18 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[0.0, 0.0, 130.0] active=true
+generation=18 monitor=0 events=1 windows=2 opaque=0 contour_us=854080 region_build_us=63712 region_install_us=603 total_us=930565 rebuilt_tiles=54 presents=76 commits=19 enumerations=1
+section_motion monitor=0 dt_ms=395.8039 depths=[84.90830522839968, 0.0, 130.0] active=true
+generation=19 monitor=0 events=8 windows=2 opaque=0 contour_us=887974 region_build_us=82924 region_install_us=433 total_us=979889 rebuilt_tiles=54 presents=80 commits=20 enumerations=1
+section_motion monitor=0 dt_ms=949.1555000000001 depths=[85.0, 0.0, 130.0] active=false
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=80 commits=20
+generation=20 monitor=0 events=11 windows=2 opaque=0 contour_us=939998 region_build_us=72153 region_install_us=935 total_us=1026079 rebuilt_tiles=54 presents=84 commits=21 enumerations=1
+section_motion monitor=0 dt_ms=348.29749999999996 depths=[137.8701849954888, 0.0, 130.0] active=true
+generation=21 monitor=0 events=2 windows=2 opaque=0 contour_us=1009017 region_build_us=74741 region_install_us=422 total_us=1096559 rebuilt_tiles=54 presents=88 commits=22 enumerations=1
+section_motion monitor=0 dt_ms=1050.2088999999999 depths=[149.9999998373898, 0.0, 130.0] active=true
+geometry_unchanged monitor=0 rebuilt_tiles=54 presents=88 commits=22
+window_query_unavailable hwnd=f06ce error=80070006
+window_query_unavailable hwnd=f06ce error=80070006
+window_query_unavailable hwnd=1006ce error=80070006
+window_query_unavailable hwnd=1006ce error=80070006
+generation=22 monitor=0 events=1 windows=2 opaque=0 contour_us=321515 region_build_us=61076 region_install_us=485 total_us=401478 rebuilt_tiles=13 presents=92 commits=23 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[150.0, 0.0, 130.0] active=false
+window_query_unavailable hwnd=1106ce error=80070006
+known-window-eligibility-refresh=true enumeration=false
+generation=23 monitor=0 events=2 windows=3 opaque=0 contour_us=971045 region_build_us=46422 region_install_us=430 total_us=1031334 rebuilt_tiles=38 presents=96 commits=24 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[150.0, 0.0, 130.0] active=true
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=606cc error=80070006
+generation=24 monitor=0 events=9 windows=3 opaque=0 contour_us=1031488 region_build_us=38395 region_install_us=574 total_us=1085604 rebuilt_tiles=54 presents=100 commits=25 enumerations=1
+section_motion monitor=0 dt_ms=1093.3953999999999 depths=[22.000000814260886, 0.0, 130.0] active=true
+generation=25 monitor=0 events=0 windows=3 opaque=0 contour_us=825702 region_build_us=43723 region_install_us=285 total_us=880638 rebuilt_tiles=54 presents=104 commits=26 enumerations=1
+section_motion monitor=0 dt_ms=1115.7634 depths=[22.0, 0.0, 130.0] active=false
+window_query_unavailable hwnd=606cc error=80070006
+generation=26 monitor=0 events=1 windows=2 opaque=0 contour_us=656434 region_build_us=53363 region_install_us=296 total_us=730325 rebuilt_tiles=38 presents=108 commits=27 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[22.0, 0.0, 130.0] active=true
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=706cc error=80070006
+generation=27 monitor=0 events=5 windows=2 opaque=0 contour_us=959528 region_build_us=98963 region_install_us=816 total_us=1085032 rebuilt_tiles=54 presents=112 commits=28 enumerations=1
+section_motion monitor=0 dt_ms=751.7591 depths=[149.9997036669859, 0.0, 130.0] active=true
+generation=28 monitor=0 events=13 windows=2 opaque=0 contour_us=1107709 region_build_us=76941 region_install_us=570 total_us=1211299 rebuilt_tiles=54 presents=116 commits=29 enumerations=1
+section_motion monitor=0 dt_ms=1117.3101000000001 depths=[150.0, 0.0, 130.0] active=false
+generation=29 monitor=0 events=1 windows=2 opaque=0 contour_us=737768 region_build_us=75393 region_install_us=565 total_us=829625 rebuilt_tiles=34 presents=120 commits=30 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[150.0, 0.0, 130.0] active=true
+generation=30 monitor=0 events=8 windows=2 opaque=0 contour_us=804372 region_build_us=101326 region_install_us=443 total_us=929824 rebuilt_tiles=54 presents=124 commits=31 enumerations=1
+section_motion monitor=0 dt_ms=848.3015 depths=[150.0, 0.0, 21.000047674202577] active=true
+generation=31 monitor=0 events=0 windows=2 opaque=0 contour_us=922439 region_build_us=83999 region_install_us=415 total_us=1031264 rebuilt_tiles=54 presents=128 commits=32 enumerations=1
+section_motion monitor=0 dt_ms=948.9183 depths=[150.0, 0.0, 21.0] active=false
+generation=32 monitor=0 events=1 windows=2 opaque=1 contour_us=12683 region_build_us=5 region_install_us=307 total_us=15102 rebuilt_tiles=0 presents=132 commits=33 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[150.0, 0.0, 21.0] active=true
+generation=33 monitor=0 events=0 windows=2 opaque=1 contour_us=7334 region_build_us=4 region_install_us=238 total_us=15574 rebuilt_tiles=0 presents=136 commits=34 enumerations=1
+section_motion monitor=0 dt_ms=33.1731 depths=[84.60868531472173, 0.0, 11.845215944061042] active=true
+generation=34 monitor=0 events=0 windows=2 opaque=1 contour_us=4389 region_build_us=4 region_install_us=320 total_us=16069 rebuilt_tiles=0 presents=140 commits=35 enumerations=1
+section_motion monitor=0 dt_ms=32.8435 depths=[47.99648388567538, 0.0, 6.719507743994554] active=true
+generation=35 monitor=0 events=0 windows=2 opaque=1 contour_us=2793 region_build_us=3 region_install_us=299 total_us=16084 rebuilt_tiles=0 presents=144 commits=36 enumerations=1
+section_motion monitor=0 dt_ms=33.2977 depths=[27.014632812301656, 0.0, 3.7820485937222323] active=true
+generation=36 monitor=0 events=0 windows=2 opaque=1 contour_us=1662 region_build_us=4 region_install_us=237 total_us=15687 rebuilt_tiles=0 presents=148 commits=37 enumerations=1
+section_motion monitor=0 dt_ms=33.7014 depths=[15.09949590394305, 0.0, 2.113929426552027] active=true
+generation=37 monitor=0 events=0 windows=2 opaque=1 contour_us=1936 region_build_us=5 region_install_us=471 total_us=16223 rebuilt_tiles=0 presents=152 commits=38 enumerations=1
+section_motion monitor=0 dt_ms=32.776199999999996 depths=[8.575539022414034, 0.0, 1.200575463137965] active=true
+generation=38 monitor=0 events=0 windows=2 opaque=1 contour_us=1468 region_build_us=5 region_install_us=295 total_us=16063 rebuilt_tiles=0 presents=156 commits=39 enumerations=1
+section_motion monitor=0 dt_ms=33.4113 depths=[4.817253388314104, 0.0, 0.6744154743639748] active=true
+generation=39 monitor=0 events=0 windows=2 opaque=1 contour_us=597 region_build_us=3 region_install_us=229 total_us=16089 rebuilt_tiles=0 presents=160 commits=40 enumerations=1
+section_motion monitor=0 dt_ms=33.3424 depths=[2.709280997851823, 0.0, 0.3792993396992553] active=true
+generation=40 monitor=0 events=0 windows=2 opaque=1 contour_us=1026 region_build_us=5 region_install_us=296 total_us=15954 rebuilt_tiles=0 presents=164 commits=41 enumerations=1
+section_motion monitor=0 dt_ms=33.3959 depths=[1.522325624721749, 0.0, 0.21312558746104487] active=true
+generation=41 monitor=0 events=0 windows=2 opaque=1 contour_us=253 region_build_us=4 region_install_us=234 total_us=16170 rebuilt_tiles=0 presents=168 commits=42 enumerations=1
+section_motion monitor=0 dt_ms=33.1932 depths=[0.8583819355632946, 0.0, 0.0] active=true
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=168 commits=42
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=168 commits=42
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=168 commits=42
+generation=42 monitor=0 events=0 windows=2 opaque=1 contour_us=14 region_build_us=5 region_install_us=249 total_us=16276 rebuilt_tiles=0 presents=172 commits=43 enumerations=1
+section_motion monitor=0 dt_ms=16.5644 depths=[0.0, 0.0, 0.0] active=false
+window_query_unavailable hwnd=1106ce error=80070006
+generation=43 monitor=0 events=1 windows=2 opaque=0 contour_us=819942 region_build_us=69068 region_install_us=805 total_us=907775 rebuilt_tiles=54 presents=176 commits=44 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[0.0, 0.0, 0.0] active=true
+generation=44 monitor=0 events=0 windows=2 opaque=0 contour_us=1088717 region_build_us=88891 region_install_us=811 total_us=1198020 rebuilt_tiles=54 presents=180 commits=45 enumerations=1
+section_motion monitor=0 dt_ms=926.3787 depths=[149.9999829526768, 0.0, 20.999997613374752] active=true
+generation=45 monitor=0 events=13 windows=2 opaque=0 contour_us=764413 region_build_us=72141 region_install_us=401 total_us=860217 rebuilt_tiles=54 presents=184 commits=46 enumerations=1
+section_motion monitor=0 dt_ms=1202.8226 depths=[107.00000004137328, 0.0, 2.0205568773690175e-8] active=true
+generation=46 monitor=0 events=1 windows=2 opaque=0 contour_us=905712 region_build_us=47853 region_install_us=751 total_us=963357 rebuilt_tiles=54 presents=188 commits=47 enumerations=1
+section_motion monitor=0 dt_ms=879.9941 depths=[110.9999989876308, 0.0, 0.0] active=true
+generation=47 monitor=0 events=3 windows=2 opaque=0 contour_us=969767 region_build_us=61781 region_install_us=443 total_us=1048605 rebuilt_tiles=54 presents=192 commits=48 enumerations=1
+section_motion monitor=0 dt_ms=980.9278999999999 depths=[118.99999964540183, 0.0, 124.99999445940429] active=true
+generation=48 monitor=0 events=1 windows=2 opaque=0 contour_us=956092 region_build_us=64336 region_install_us=482 total_us=1030779 rebuilt_tiles=54 presents=196 commits=49 enumerations=1
+section_motion monitor=0 dt_ms=1067.2082 depths=[50.00000068977974, 0.0, 129.9999999500159] active=true
+generation=49 monitor=0 events=1 windows=2 opaque=0 contour_us=1077548 region_build_us=114475 region_install_us=432 total_us=1213367 rebuilt_tiles=54 presents=200 commits=50 enumerations=1
+section_motion monitor=0 dt_ms=1049.9297000000001 depths=[133.99999886847053, 0.0, 130.0] active=true
+generation=50 monitor=0 events=8 windows=2 opaque=0 contour_us=1114526 region_build_us=110725 region_install_us=586 total_us=1246758 rebuilt_tiles=54 presents=204 commits=51 enumerations=1
+section_motion monitor=0 dt_ms=1232.0445 depths=[147.99999999186565, 0.0, 130.0] active=true
+geometry_unchanged monitor=0 rebuilt_tiles=54 presents=204 commits=51
+geometry_unchanged monitor=0 rebuilt_tiles=21 presents=204 commits=51
+geometry_unchanged monitor=0 rebuilt_tiles=23 presents=204 commits=51
+generation=51 monitor=0 events=7 windows=2 opaque=0 contour_us=1035497 region_build_us=72320 region_install_us=451 total_us=1131223 rebuilt_tiles=54 presents=208 commits=52 enumerations=1
+section_motion monitor=0 dt_ms=688.8863 depths=[149.99998629386653, 0.0, 130.0] active=true
+geometry_unchanged monitor=0 rebuilt_tiles=54 presents=208 commits=52
+geometry_unchanged monitor=0 rebuilt_tiles=8 presents=208 commits=52
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=208 commits=52
+generation=52 monitor=0 events=1 windows=2 opaque=0 contour_us=840209 region_build_us=70424 region_install_us=532 total_us=932046 rebuilt_tiles=54 presents=212 commits=53 enumerations=1
+section_motion monitor=0 dt_ms=399.6721 depths=[107.04339071651003, 0.0, 130.0] active=true
+generation=53 monitor=0 events=8 windows=2 opaque=0 contour_us=782051 region_build_us=59305 region_install_us=307 total_us=863429 rebuilt_tiles=54 presents=216 commits=54 enumerations=1
+section_motion monitor=0 dt_ms=951.0391999999999 depths=[107.0, 0.0, 130.0] active=false
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=216 commits=54
+generation=54 monitor=0 events=10 windows=2 opaque=0 contour_us=845096 region_build_us=49669 region_install_us=437 total_us=914862 rebuilt_tiles=54 presents=220 commits=55 enumerations=1
+section_motion monitor=0 dt_ms=378.3191 depths=[35.10503399228696, 0.0, 130.0] active=true
+generation=55 monitor=0 events=7 windows=2 opaque=0 contour_us=1041542 region_build_us=56186 region_install_us=429 total_us=1114327 rebuilt_tiles=54 presents=224 commits=56 enumerations=1
+section_motion monitor=0 dt_ms=933.2772 depths=[35.0, 0.0, 130.0] active=false
+generation=56 monitor=0 events=12 windows=2 opaque=0 contour_us=340816 region_build_us=76042 region_install_us=608 total_us=429442 rebuilt_tiles=18 presents=228 commits=57 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[35.0, 0.0, 130.0] active=true
+generation=57 monitor=0 events=1 windows=2 opaque=0 contour_us=876956 region_build_us=69280 region_install_us=317 total_us=961455 rebuilt_tiles=54 presents=232 commits=58 enumerations=1
+section_motion monitor=0 dt_ms=451.54470000000003 depths=[149.95260065067396, 0.0, 130.0] active=true
+generation=58 monitor=0 events=8 windows=2 opaque=0 contour_us=963616 region_build_us=96430 region_install_us=407 total_us=1080724 rebuilt_tiles=54 presents=236 commits=59 enumerations=1
+section_motion monitor=0 dt_ms=979.471 depths=[150.0, 0.0, 130.0] active=false
+geometry_unchanged monitor=0 rebuilt_tiles=21 presents=236 commits=59
+geometry_unchanged monitor=0 rebuilt_tiles=23 presents=236 commits=59
+generation=59 monitor=0 events=2 windows=2 opaque=0 contour_us=950178 region_build_us=87955 region_install_us=467 total_us=1062967 rebuilt_tiles=54 presents=240 commits=60 enumerations=1
+section_motion monitor=0 dt_ms=554.2685 depths=[98.00363937641015, 0.0, 130.0] active=true
+generation=60 monitor=0 events=6 windows=2 opaque=0 contour_us=937135 region_build_us=58836 region_install_us=320 total_us=1014126 rebuilt_tiles=54 presents=244 commits=61 enumerations=1
+section_motion monitor=0 dt_ms=1081.2341999999999 depths=[98.0, 0.0, 130.0] active=false
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=244 commits=61
+generation=61 monitor=0 events=13 windows=2 opaque=0 contour_us=851129 region_build_us=80950 region_install_us=346 total_us=946480 rebuilt_tiles=54 presents=248 commits=62 enumerations=1
+section_motion monitor=0 dt_ms=408.32649999999995 depths=[149.95480862852048, 0.0, 130.0] active=true
+generation=62 monitor=0 events=8 windows=2 opaque=0 contour_us=1008393 region_build_us=81368 region_install_us=333 total_us=1110370 rebuilt_tiles=54 presents=252 commits=63 enumerations=1
+section_motion monitor=0 dt_ms=952.6073 depths=[150.0, 0.0, 130.0] active=false
+window_query_unavailable hwnd=1906ce error=80070006
+known-window-eligibility-refresh=true enumeration=false
+generation=63 monitor=0 events=2 windows=3 opaque=0 contour_us=844199 region_build_us=44975 region_install_us=299 total_us=913665 rebuilt_tiles=38 presents=256 commits=64 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[150.0, 0.0, 130.0] active=true
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=190674 error=80070006
+generation=64 monitor=0 events=9 windows=3 opaque=0 contour_us=881913 region_build_us=33598 region_install_us=332 total_us=931158 rebuilt_tiles=54 presents=260 commits=65 enumerations=1
+section_motion monitor=0 dt_ms=970.6850000000001 depths=[22.000006770808284, 0.0, 130.0] active=true
+generation=65 monitor=0 events=0 windows=3 opaque=0 contour_us=746624 region_build_us=32270 region_install_us=434 total_us=798074 rebuilt_tiles=54 presents=264 commits=66 enumerations=1
+section_motion monitor=0 dt_ms=964.4834 depths=[22.0, 0.0, 130.0] active=false
+window_query_unavailable hwnd=190674 error=80070006
+generation=66 monitor=0 events=1 windows=2 opaque=0 contour_us=702842 region_build_us=53216 region_install_us=463 total_us=772788 rebuilt_tiles=38 presents=268 commits=67 enumerations=1
+section_motion monitor=0 dt_ms=0 depths=[22.0, 0.0, 130.0] active=true
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=1a0674 error=80070006
+generation=67 monitor=0 events=5 windows=2 opaque=0 contour_us=803433 region_build_us=68842 region_install_us=394 total_us=889312 rebuilt_tiles=54 presents=272 commits=68 enumerations=1
+section_motion monitor=0 dt_ms=793.1214 depths=[149.99985488415734, 0.0, 130.0] active=true
+captured_native_border_clicks=[(1500, 283), (1525, 286), (1495, 249), (1516, 387), (1522, 407), (891, 110), (899, 98), (895, 85)]
+exit presents=272 commits=68 enumerations=1 generations=67

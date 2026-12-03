@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\USER\\Desktop\\Awl-Rust\\target\\b2-raster2x\\Awl-Rust-Dev.exe",
+  "argv": [
+    "--export",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\raster2x-final\\taskbar-bottom-96\\native.bgra",
+    "--config",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\taskbar-bottom.toml",
+    "--window-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\taskbar-bottom.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\taskbar-bottom.opaque.json",
+    "--width",
+    "960",
+    "--height",
+    "540",
+    "--dpi",
+    "96",
+    "--log",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\raster2x-final\\taskbar-bottom-96\\export.log"
+  ]
+}

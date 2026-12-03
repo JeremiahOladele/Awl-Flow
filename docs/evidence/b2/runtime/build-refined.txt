@@ -1,0 +1,6 @@
+   Compiling awl-core v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\core)
+   Compiling awl-config v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\config)
+   Compiling awl-render v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\render)
+   Compiling awl-platform v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\platform)
+   Compiling awl v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\apps\awl)
+    Finished `release` profile [optimized + debuginfo] target(s) in 11.74s

@@ -1,0 +1,31 @@
+    Blocking waiting for file lock on build directory
+   Compiling awl-core v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\core)
+   Compiling windows v0.62.2
+   Compiling awl-render v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\render)
+   Compiling awl-platform v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\platform)
+    Finished `release` profile [optimized + debuginfo] target(s) in 2m 00s
+     Running tests\b3_labels_input.rs (target\release\deps\b3_labels_input-77bf81e982922658.exe)
+
+running 2 tests
+final_field_hole dpi=96 checked=3036 painted_or_input_escape_beyond_2px=0
+case=Top-96-90 changed_label_pixels=2635 painted=86005 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+final_field_hole dpi=120 checked=4959 painted_or_input_escape_beyond_2px=0
+test oversized_label_does_not_paint_through_final_frame_hole ... ok
+case=Top-96-30 changed_label_pixels=765 painted=78095 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Right-96-90 changed_label_pixels=2295 painted=85992 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Right-96-30 changed_label_pixels=913 painted=78087 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Bottom-96-90 changed_label_pixels=2635 painted=85991 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Bottom-96-30 changed_label_pixels=765 painted=78086 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Left-96-90 changed_label_pixels=2295 painted=86003 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Left-96-30 changed_label_pixels=913 painted=78094 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Top-120-90 changed_label_pixels=3634 painted=135826 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Top-120-30 changed_label_pixels=1142 painted=123301 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Right-120-90 changed_label_pixels=3079 painted=135817 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Right-120-30 changed_label_pixels=1133 painted=123300 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Bottom-120-90 changed_label_pixels=3636 painted=135817 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Bottom-120-30 changed_label_pixels=1139 painted=123300 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Left-120-90 changed_label_pixels=3083 painted=135826 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+case=Left-120-30 changed_label_pixels=1137 painted=123301 region_misses=0 label_escape_beyond_2px=0 final_escape_beyond_2px=0
+test oversized_labels_are_clipped_and_native_region_covers_section_paint ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.90s

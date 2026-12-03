@@ -1,0 +1,481 @@
+{
+  "method": "Alpha > 0, 8-connected components. Corner hairlines are disconnected components wholly within a 32x32 physical-pixel monitor-corner square. All components are retained, including intended border and non-corner remnants. No alpha threshold, morphology, or comparator changes.",
+  "cases": [
+    {
+      "case": "two-half-monitor-windows-96",
+      "classification": "(b) comparator artifact \u2014 owner review",
+      "images": {
+        "reference-8x8.png": {
+          "sha256": "38e6d9eb3096851c3254f2863eaed1d47d198fb7e3d4955d0177c6d9e177c318",
+          "corner_hairline_pixels": 188,
+          "corner_hairline_max_alpha": 219,
+          "all_components": [
+            {
+              "pixels": 47,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                0,
+                0,
+                23,
+                23
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 47,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                0,
+                516,
+                23,
+                539
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 48,
+              "max_alpha": 128,
+              "inclusive_bbox": [
+                456,
+                0,
+                503,
+                0
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 48,
+              "max_alpha": 128,
+              "inclusive_bbox": [
+                456,
+                539,
+                503,
+                539
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 47,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                936,
+                0,
+                959,
+                23
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 47,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                936,
+                516,
+                959,
+                539
+              ],
+              "corner_hairline": true
+            }
+          ]
+        },
+        "native.png": {
+          "sha256": "00302372e439e7e48ba6ff7d86936516360218c11997f3f6e1119ceb661ac95e",
+          "corner_hairline_pixels": 197,
+          "corner_hairline_max_alpha": 243,
+          "all_components": [
+            {
+              "pixels": 51,
+              "max_alpha": 243,
+              "inclusive_bbox": [
+                0,
+                0,
+                25,
+                25
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 49,
+              "max_alpha": 239,
+              "inclusive_bbox": [
+                0,
+                514,
+                23,
+                539
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 51,
+              "max_alpha": 119,
+              "inclusive_bbox": [
+                455,
+                0,
+                505,
+                0
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 49,
+              "max_alpha": 111,
+              "inclusive_bbox": [
+                455,
+                539,
+                503,
+                539
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 49,
+              "max_alpha": 239,
+              "inclusive_bbox": [
+                935,
+                0,
+                959,
+                24
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 48,
+              "max_alpha": 235,
+              "inclusive_bbox": [
+                935,
+                516,
+                959,
+                539
+              ],
+              "corner_hairline": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case": "workarea-plus-taskbar-96",
+      "classification": "(b) comparator artifact \u2014 owner review",
+      "images": {
+        "reference-8x8.png": {
+          "sha256": "16362ab06f66d93cf90d76bfdd88ee5ee513ff1a898cc5c62033cacd904a4eeb",
+          "corner_hairline_pixels": 178,
+          "corner_hairline_max_alpha": 219,
+          "all_components": [
+            {
+              "pixels": 47,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                0,
+                0,
+                23,
+                23
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 43,
+              "max_alpha": 128,
+              "inclusive_bbox": [
+                0,
+                476,
+                0,
+                518
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 42,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                0,
+                521,
+                23,
+                539
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 47,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                936,
+                0,
+                959,
+                23
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 42,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                936,
+                521,
+                959,
+                539
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 43,
+              "max_alpha": 128,
+              "inclusive_bbox": [
+                959,
+                476,
+                959,
+                518
+              ],
+              "corner_hairline": false
+            }
+          ]
+        },
+        "native.png": {
+          "sha256": "e652c796d14de0c56deb73a824e931e05e36d607482be95a3201080fec465f08",
+          "corner_hairline_pixels": 185,
+          "corner_hairline_max_alpha": 243,
+          "all_components": [
+            {
+              "pixels": 51,
+              "max_alpha": 243,
+              "inclusive_bbox": [
+                0,
+                0,
+                25,
+                25
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 44,
+              "max_alpha": 119,
+              "inclusive_bbox": [
+                0,
+                475,
+                0,
+                518
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 42,
+              "max_alpha": 239,
+              "inclusive_bbox": [
+                0,
+                521,
+                23,
+                539
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 49,
+              "max_alpha": 239,
+              "inclusive_bbox": [
+                935,
+                0,
+                959,
+                24
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 43,
+              "max_alpha": 235,
+              "inclusive_bbox": [
+                935,
+                521,
+                959,
+                539
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 44,
+              "max_alpha": 111,
+              "inclusive_bbox": [
+                959,
+                475,
+                959,
+                518
+              ],
+              "corner_hairline": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case": "taskbar-bottom-96",
+      "classification": "(b) comparator artifact \u2014 owner review",
+      "images": {
+        "reference-8x8.png": {
+          "sha256": "2caf7ae2444252f5ef23beba22325780f92af2815e1dff00aca38093c3eec6aa",
+          "corner_hairline_pixels": 84,
+          "corner_hairline_max_alpha": 219,
+          "all_components": [
+            {
+              "pixels": 49352,
+              "max_alpha": 255,
+              "inclusive_bbox": [
+                0,
+                0,
+                959,
+                518
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 42,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                0,
+                521,
+                23,
+                539
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 42,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                936,
+                521,
+                959,
+                539
+              ],
+              "corner_hairline": true
+            }
+          ]
+        },
+        "native.png": {
+          "sha256": "b59178c0859866457c9d687f6175a62322d606fd62cc76e58e0c17ccb63e3386",
+          "corner_hairline_pixels": 85,
+          "corner_hairline_max_alpha": 239,
+          "all_components": [
+            {
+              "pixels": 49363,
+              "max_alpha": 255,
+              "inclusive_bbox": [
+                0,
+                0,
+                959,
+                518
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 42,
+              "max_alpha": 239,
+              "inclusive_bbox": [
+                0,
+                521,
+                23,
+                539
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 43,
+              "max_alpha": 235,
+              "inclusive_bbox": [
+                935,
+                521,
+                959,
+                539
+              ],
+              "corner_hairline": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case": "workarea-normal-bounds-96",
+      "classification": "(b) comparator artifact \u2014 owner review",
+      "images": {
+        "reference-8x8.png": {
+          "sha256": "943b6064f27cabbedbcab6310ed021305223a046b88a42cd4a4f9cc799aa177f",
+          "corner_hairline_pixels": 94,
+          "corner_hairline_max_alpha": 219,
+          "all_components": [
+            {
+              "pixels": 47,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                0,
+                0,
+                23,
+                23
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 22514,
+              "max_alpha": 255,
+              "inclusive_bbox": [
+                0,
+                476,
+                959,
+                539
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 47,
+              "max_alpha": 219,
+              "inclusive_bbox": [
+                936,
+                0,
+                959,
+                23
+              ],
+              "corner_hairline": true
+            }
+          ]
+        },
+        "native.png": {
+          "sha256": "ec39ce60681c30604ca7283ebf0b386e25d0b13ef6d1d7f0088e2f7efef06e56",
+          "corner_hairline_pixels": 100,
+          "corner_hairline_max_alpha": 243,
+          "all_components": [
+            {
+              "pixels": 51,
+              "max_alpha": 243,
+              "inclusive_bbox": [
+                0,
+                0,
+                25,
+                25
+              ],
+              "corner_hairline": true
+            },
+            {
+              "pixels": 22520,
+              "max_alpha": 255,
+              "inclusive_bbox": [
+                0,
+                475,
+                959,
+                539
+              ],
+              "corner_hairline": false
+            },
+            {
+              "pixels": 49,
+              "max_alpha": 239,
+              "inclusive_bbox": [
+                935,
+                0,
+                959,
+                24
+              ],
+              "corner_hairline": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

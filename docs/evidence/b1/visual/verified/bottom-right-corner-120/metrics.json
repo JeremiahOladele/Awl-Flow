@@ -1,0 +1,144 @@
+{
+  "fixture": "bottom-right-corner",
+  "dpi": 120,
+  "width": 1200,
+  "height": 675,
+  "source_sha256": "907bf05a720165bb1fbaab2b9415a43778599aa91662b857337f6b0b38781a24",
+  "reference": "8x8 physical-pixel supersampling of original script field; opaque tint; no labels",
+  "native": "production D2D raw premultiplied BGRA readback",
+  "contour_comparison": "Actual production polygon segments vs original-script zero contours on independent0.25physicalpixel grid with field bisection; viewport/tile clips excluded. Thresholds unchanged.",
+  "iou": 0.9999824016472059,
+  "disputed_pixels": 2,
+  "disputed_farther_than_one_pixel": 0,
+  "far_disputes": [],
+  "alpha_mae": 0.0036555555555555556,
+  "boundary_alpha_mae": 0.2929652715939448,
+  "contour_max_px": 0.013474923681074566,
+  "contour_p99_px": 0.005645959901256427,
+  "thresholds": {
+    "iou": 0.995,
+    "alpha_mae": 2,
+    "boundary_alpha_mae": 16,
+    "contour_max_px": 0.5,
+    "contour_p99_px": 0.25,
+    "far_disputed": 0
+  },
+  "worst_contour": {
+    "distance": 0.013474923681074566,
+    "point": [
+      1093.5049023628235,
+      668.5
+    ]
+  },
+  "pass": true,
+  "alpha50_vs_pixel_sampled_field": {
+    "max_px": 0.20039682349624854,
+    "p99_px": 0.10074706078885151,
+    "worst": {
+      "distance": 0.20039682349624854,
+      "point": [
+        1199.5,
+        580.9464285695279
+      ]
+    },
+    "note": "Diagnostic coverage statistic, not a geometric-zero contour distance"
+  },
+  "native_geometry_segments": 3445,
+  "reference_geometry_segments": 13781,
+  "native_topology": {
+    "foreground_components_8connected": 1,
+    "interior_holes_4connected": 0
+  },
+  "reference_topology": {
+    "foreground_components_8connected": 1,
+    "interior_holes_4connected": 0
+  },
+  "topology_pass": true,
+  "crops": [
+    {
+      "name": "top-left",
+      "x": 0,
+      "y": 0,
+      "width": 90,
+      "height": 90,
+      "alpha_mae": 0.0874074074074074,
+      "boundary_alpha_mae": 2.5652173913043477,
+      "iou": 1,
+      "disputed_pixels": 0,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.007263216150646453,
+      "contour_p99_px": 0.005631154426952357
+    },
+    {
+      "name": "top-right",
+      "x": 1110,
+      "y": 0,
+      "width": 90,
+      "height": 90,
+      "alpha_mae": 0.06679012345679013,
+      "boundary_alpha_mae": 1.960144927536232,
+      "iou": 1,
+      "disputed_pixels": 0,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.0072632161506721,
+      "contour_p99_px": 0.005631154426961339
+    },
+    {
+      "name": "bottom-right",
+      "x": 1110,
+      "y": 585,
+      "width": 90,
+      "height": 90,
+      "alpha_mae": 0.0009876543209876543,
+      "boundary_alpha_mae": 0.0446927374301676,
+      "iou": 1,
+      "disputed_pixels": 0,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.0030211987150287113,
+      "contour_p99_px": 0.0030211987150287113
+    },
+    {
+      "name": "bottom-left",
+      "x": 0,
+      "y": 585,
+      "width": 90,
+      "height": 90,
+      "alpha_mae": 0.07037037037037037,
+      "boundary_alpha_mae": 2.0652173913043477,
+      "iou": 1,
+      "disputed_pixels": 0,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.007263216150646453,
+      "contour_p99_px": 0.005631154426961839
+    },
+    {
+      "name": "gap-0-start",
+      "x": 1110,
+      "y": 518,
+      "width": 90,
+      "height": 90,
+      "alpha_mae": 0.06962962962962962,
+      "boundary_alpha_mae": 2.462882096069869,
+      "iou": 0.9993328885923949,
+      "disputed_pixels": 1,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.013474923681071909,
+      "contour_p99_px": 0.01078589285399116
+    },
+    {
+      "name": "gap-0-end",
+      "x": 1043,
+      "y": 585,
+      "width": 90,
+      "height": 90,
+      "alpha_mae": 0.07135802469135802,
+      "boundary_alpha_mae": 2.524017467248908,
+      "iou": 0.9993328885923949,
+      "disputed_pixels": 1,
+      "disputed_farther_than_one_pixel": 0,
+      "contour_max_px": 0.013474923681074566,
+      "contour_p99_px": 0.010785892853991128
+    }
+  ],
+  "crop_alpha_thresholds_pass": true
+}

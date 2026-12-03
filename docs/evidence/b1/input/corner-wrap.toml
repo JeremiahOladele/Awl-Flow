@@ -1,0 +1,10 @@
+schema_version=2
+[frame]
+border_thickness=26
+inner_corner_radius=28
+end_fillet=20
+[theme]
+frame_color="#18252d"
+[[gap]]
+center_pct=0
+width_pct=8

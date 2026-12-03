@@ -1,0 +1,100 @@
+   Compiling windows-link v0.2.1
+   Compiling zmij v1.0.23
+   Compiling serde_core v1.0.229
+   Compiling serde_json v1.0.154
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling awl-core v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\core)
+   Compiling windows-strings v0.5.1
+   Compiling windows-result v0.4.1
+   Compiling windows-threading v0.2.1
+   Compiling windows-core v0.62.2
+   Compiling windows-future v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling windows-collections v0.3.2
+   Compiling windows v0.62.2
+   Compiling awl-platform v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\platform)
+    Finished `release` profile [optimized + debuginfo] target(s) in 50.63s
+     Running tests\region_coverage.rs (target\release\deps\region_coverage-53cfca4c83524da5.exe)
+
+running 1 test
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-left-corner-120 (0,582) alpha=80 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-left-corner-120 (0,583) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-left-corner-144 (0,699) alpha=80 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-left-corner-144 (0,700) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-left-corner-192 (0,933) alpha=80 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-left-corner-192 (0,934) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-left-corner-96 (0,466) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-left-corner-96 (0,467) alpha=32 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-right-corner-120 (1199,582) alpha=80 distance=0.6517824496888116
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-right-corner-120 (1199,583) alpha=32 distance=0.7715619496887441
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-right-corner-144 (1439,699) alpha=80 distance=0.6600839840894219
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-right-corner-144 (1439,700) alpha=32 distance=0.7679041102306019
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-right-corner-192 (1919,933) alpha=80 distance=0.6596684945404415
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-right-corner-192 (1919,934) alpha=48 distance=0.7531246876291438
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-right-corner-96 (959,466) alpha=32 distance=0.7699907204699481
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\bottom-right-corner-96 (959,467) alpha=16 distance=0.8737262222655089
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\one-gap-120 (507,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\one-gap-120 (508,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\one-gap-144 (609,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\one-gap-144 (610,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\one-gap-192 (813,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\one-gap-192 (814,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\one-gap-96 (406,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\one-gap-96 (407,0) alpha=32 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\origin-wrap-120 (88,0) alpha=16 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\origin-wrap-120 (89,0) alpha=16 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\origin-wrap-144 (105,0) alpha=16 distance=0.0000019099999946092794
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\origin-wrap-144 (106,0) alpha=16 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\origin-wrap-192 (140,0) alpha=16 distance=0.000001910000008820134
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\origin-wrap-192 (141,0) alpha=16 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\origin-wrap-96 (70,0) alpha=16 distance=0.0000019099999946092794
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\origin-wrap-96 (71,0) alpha=16 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\overlapping-gaps-120 (620,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\overlapping-gaps-120 (621,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\overlapping-gaps-144 (744,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\overlapping-gaps-144 (745,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\overlapping-gaps-96 (496,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\overlapping-gaps-96 (497,0) alpha=32 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\right-middle-gap-120 (1199,207) alpha=80 distance=0.6517824496888116
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\right-middle-gap-120 (1199,208) alpha=32 distance=0.7715619496887441
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\right-middle-gap-144 (1439,249) alpha=80 distance=0.6600839840894219
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\right-middle-gap-144 (1439,250) alpha=32 distance=0.7679041102306019
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\right-middle-gap-192 (1919,333) alpha=80 distance=0.6596684945404415
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\right-middle-gap-192 (1919,334) alpha=48 distance=0.7531246876291438
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\right-middle-gap-96 (959,166) alpha=32 distance=0.7699907204699481
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\right-middle-gap-96 (959,167) alpha=16 distance=0.8737262222655089
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\three-gaps-120 (845,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\three-gaps-120 (846,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\three-gaps-144 (1014,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\three-gaps-144 (1015,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\three-gaps-192 (1353,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\three-gaps-192 (1354,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\three-gaps-96 (676,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\three-gaps-96 (677,0) alpha=32 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\top-right-corner-120 (1107,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\top-right-corner-120 (1108,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\top-right-corner-144 (1329,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\top-right-corner-144 (1330,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\top-right-corner-192 (1773,0) alpha=64 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\top-right-corner-192 (1774,0) alpha=64 distance=0
+test native_input_region_covers_every_drawn_antialiasing_pixel has been running for over 60 seconds
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\top-right-corner-96 (886,0) alpha=48 distance=0
+miss C:\Users\USER\Desktop\Awl-Rust\crates\platform\../../docs/evidence/b1/visual/verified\top-right-corner-96 (887,0) alpha=32 distance=0
+cases=37 drawn_pixels=5403480 cases_with_clipped_aa=[("bottom-left-corner-120", 9), ("bottom-left-corner-144", 11), ("bottom-left-corner-192", 12), ("bottom-left-corner-96", 7), ("bottom-right-corner-120", 7), ("bottom-right-corner-144", 8), ("bottom-right-corner-192", 9), ("bottom-right-corner-96", 4), ("one-gap-120", 11), ("one-gap-144", 12), ("one-gap-192", 14), ("one-gap-96", 8), ("origin-wrap-120", 11), ("origin-wrap-144", 13), ("origin-wrap-192", 15), ("origin-wrap-96", 9), ("overlapping-gaps-120", 10), ("overlapping-gaps-144", 12), ("overlapping-gaps-96", 8), ("right-middle-gap-120", 7), ("right-middle-gap-144", 8), ("right-middle-gap-192", 9), ("right-middle-gap-96", 5), ("three-gaps-120", 29), ("three-gaps-144", 34), ("three-gaps-192", 39), ("three-gaps-96", 22), ("top-right-corner-120", 10), ("top-right-corner-144", 10), ("top-right-corner-192", 12), ("top-right-corner-96", 7)]
+
+thread 'native_input_region_covers_every_drawn_antialiasing_pixel' (16624) panicked at crates\platform\tests\region_coverage.rs:114:5:
+assertion `left == right` failed: incomplete real D2D artifact matrix
+  left: 37
+ right: 52
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test native_input_region_covers_every_drawn_antialiasing_pixel ... FAILED
+
+failures:
+
+failures:
+    native_input_region_covers_every_drawn_antialiasing_pixel
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 60.38s
+
+error: test failed, to rerun pass `-p awl-platform --test region_coverage`

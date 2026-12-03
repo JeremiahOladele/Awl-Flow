@@ -1,0 +1,6 @@
+fixture_pid=4448 hwnd=405ac desktop=1600x900 dedicated_content=true
+dxgi_fullscreen_state=true request_succeeded=true
+state exclusive=true borderless=false rect=RECT { left: 0, top: 0, right: 1600, bottom: 900 } foreground=405ac notification_state=Ok(QUERY_USER_NOTIFICATION_STATE(3))
+fullscreen_exit=true
+state exclusive=false borderless=false rect=RECT { left: 180, top: 140, right: 980, bottom: 640 } foreground=405ac notification_state=Ok(QUERY_USER_NOTIFICATION_STATE(2))
+cleanup_fullscreen_false=true

@@ -1,0 +1,319 @@
+[
+  {
+    "label": "01-maximize",
+    "action": "Native Maximize button observed index34",
+    "utc": "2026-10-13T18:41:36.427Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*AWL B2 DEDICATED TEST WINDOW — no p - Notepad"
+    },
+    "accessibility": {
+      "document_text": "AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"*AWL B2 DEDICATED TEST WINDOW — no p - Notepad\", App: Notepad.exe.\n\t0 window *AWL B2 DEDICATED TEST WINDOW — no p - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) AWL B2 DEDICATED TEST WINDOW — no p. Modified.\n\t\t\t\t\t\t\t8 text AWL B2 DEDICATED TEST WINDOW — no p\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t16 button Formatting ID: OverflowButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t18 button More options ID: OverflowButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 2, Column 50 ID: ContentTextBlock\n\t\t\t\t25 text 101 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: *AWL B2 DEDICATED TEST WINDOW — no p - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Restore\n\t\t\t35 button Close\n\nDocument text: ```\nAWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 900,
+        "id": "screenshot-0",
+        "originX": 0,
+        "originY": 0,
+        "width": 1600,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "02-maximized-edge-click",
+    "action": "Pointer into editor at18,90 near monitor left edge",
+    "utc": "2026-10-13T18:41:50.435Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*AWL B2 DEDICATED TEST WINDOW — no p - Notepad"
+    },
+    "accessibility": {
+      "document_text": "AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"*AWL B2 DEDICATED TEST WINDOW — no p - Notepad\", App: Notepad.exe.\n\t0 window *AWL B2 DEDICATED TEST WINDOW — no p - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) AWL B2 DEDICATED TEST WINDOW — no p. Modified.\n\t\t\t\t\t\t\t8 text AWL B2 DEDICATED TEST WINDOW — no p\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t36 button Headings\n\t\t\t\t37 button Lists\n\t\t\t\t38 button Bold (Ctrl+B)\n\t\t\t\t39 button Italic (Ctrl+I)\n\t\t\t\t40 button Strikethrough (Ctrl+Shift+X)\n\t\t\t\t41 button Link (Ctrl+K)\n\t\t\t\t42 button Table\n\t\t\t\t43 button Clear formatting (Ctrl+Space)\n\t\t\t\t44 button Writing tools ID: RewriteDropDownButton\n\t\t\t\t45 button What's new ID: FREButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t46 button Settings ID: SettingsButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 1, Column 1 ID: ContentTextBlock\n\t\t\t\t25 text 101 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: *AWL B2 DEDICATED TEST WINDOW — no p - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Restore\n\t\t\t35 button Close\n\nDocument text: ```\nAWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 900,
+        "id": "screenshot-0",
+        "originX": 0,
+        "originY": 0,
+        "width": 1600,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "03-edge-marker",
+    "action": "Typed marker after actual edge click",
+    "utc": "2026-10-13T18:42:01.606Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad"
+    },
+    "accessibility": {
+      "document_text": "B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\", App: Notepad.exe.\n\t0 window *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) B2_EDGE_INPUT_PASS AWL B2 DEDICATED. Modified.\n\t\t\t\t\t\t\t8 text B2_EDGE_INPUT_PASS AWL B2 DEDICATED\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t36 button Headings\n\t\t\t\t37 button Lists\n\t\t\t\t38 button Bold (Ctrl+B)\n\t\t\t\t39 button Italic (Ctrl+I)\n\t\t\t\t40 button Strikethrough (Ctrl+Shift+X)\n\t\t\t\t41 button Link (Ctrl+K)\n\t\t\t\t42 button Table\n\t\t\t\t43 button Clear formatting (Ctrl+Space)\n\t\t\t\t44 button Writing tools ID: RewriteDropDownButton\n\t\t\t\t45 button What's new ID: FREButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t46 button Settings ID: SettingsButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 1, Column 20 ID: ContentTextBlock\n\t\t\t\t25 text 120 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Restore\n\t\t\t35 button Close\n\nDocument text: ```\nB2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 900,
+        "id": "screenshot-0",
+        "originX": 0,
+        "originY": 0,
+        "width": 1600,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "04-restore",
+    "action": "Observed native Restore button",
+    "utc": "2026-10-13T18:42:10.117Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad"
+    },
+    "accessibility": {
+      "document_text": "B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\", App: Notepad.exe.\n\t0 window *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) B2_EDGE_INPUT_PASS AWL B2 DEDICATED. Modified.\n\t\t\t\t\t\t\t8 text B2_EDGE_INPUT_PASS AWL B2 DEDICATED\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t36 button Headings\n\t\t\t\t37 button Lists\n\t\t\t\t38 button Bold (Ctrl+B)\n\t\t\t\t39 button Italic (Ctrl+I)\n\t\t\t\t40 button Strikethrough (Ctrl+Shift+X)\n\t\t\t\t41 button Link (Ctrl+K)\n\t\t\t\t42 button Table\n\t\t\t\t43 button Clear formatting (Ctrl+Space)\n\t\t\t\t44 button Writing tools ID: RewriteDropDownButton\n\t\t\t\t45 button What's new ID: FREButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t46 button Settings ID: SettingsButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 1, Column 20 ID: ContentTextBlock\n\t\t\t\t25 text 120 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Maximize\n\t\t\t35 button Close\n\nDocument text: ```\nB2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 690,
+        "id": "screenshot-0",
+        "originX": 311,
+        "originY": 107,
+        "width": 859,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "05-move",
+    "action": "Native title drag420,20→620,180",
+    "utc": "2026-10-13T18:42:17.287Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad"
+    },
+    "accessibility": {
+      "document_text": "B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\", App: Notepad.exe.\n\t0 window *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) B2_EDGE_INPUT_PASS AWL B2 DEDICATED. Modified.\n\t\t\t\t\t\t\t8 text B2_EDGE_INPUT_PASS AWL B2 DEDICATED\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t36 button Headings\n\t\t\t\t37 button Lists\n\t\t\t\t38 button Bold (Ctrl+B)\n\t\t\t\t39 button Italic (Ctrl+I)\n\t\t\t\t40 button Strikethrough (Ctrl+Shift+X)\n\t\t\t\t41 button Link (Ctrl+K)\n\t\t\t\t42 button Table\n\t\t\t\t43 button Clear formatting (Ctrl+Space)\n\t\t\t\t44 button Writing tools ID: RewriteDropDownButton\n\t\t\t\t45 button What's new ID: FREButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t46 button Settings ID: SettingsButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 1, Column 20 ID: ContentTextBlock\n\t\t\t\t25 text 120 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Maximize\n\t\t\t35 button Close\n\nDocument text: ```\nB2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 633,
+        "id": "screenshot-0",
+        "originX": 511,
+        "originY": 267,
+        "width": 859,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "06-resize",
+    "action": "Real right resize border drag857,400→720,400",
+    "utc": "2026-10-13T18:42:42.234Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad"
+    },
+    "accessibility": {
+      "document_text": "B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\", App: Notepad.exe.\n\t0 window *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) B2_EDGE_INPUT_PASS AWL B2 DEDICATED. Modified.\n\t\t\t\t\t\t\t8 text B2_EDGE_INPUT_PASS AWL B2 DEDICATED\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t36 button Headings\n\t\t\t\t37 button Lists\n\t\t\t\t38 button Bold (Ctrl+B)\n\t\t\t\t39 button Italic (Ctrl+I)\n\t\t\t\t40 button Strikethrough (Ctrl+Shift+X)\n\t\t\t\t41 button Link (Ctrl+K)\n\t\t\t\t42 button Table\n\t\t\t\t43 button Clear formatting (Ctrl+Space)\n\t\t\t\t44 button Writing tools ID: RewriteDropDownButton\n\t\t\t\t45 button What's new ID: FREButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t46 button Settings ID: SettingsButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 2, Column 50 ID: ContentTextBlock\n\t\t\t\t25 text 120 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Maximize\n\t\t\t35 button Close\n\nDocument text: ```\nB2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 633,
+        "id": "screenshot-0",
+        "originX": 511,
+        "originY": 267,
+        "width": 859,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "07-native-size",
+    "action": "Systemmenu Size,Right,Left,Return; width859→848",
+    "utc": "2026-10-13T18:43:32.260Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad"
+    },
+    "accessibility": {
+      "document_text": "B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\", App: Notepad.exe.\n\t0 window *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) B2_EDGE_INPUT_PASS AWL B2 DEDICATED. Modified.\n\t\t\t\t\t\t\t8 text B2_EDGE_INPUT_PASS AWL B2 DEDICATED\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t36 button Headings\n\t\t\t\t37 button Lists\n\t\t\t\t38 button Bold (Ctrl+B)\n\t\t\t\t39 button Italic (Ctrl+I)\n\t\t\t\t40 button Strikethrough (Ctrl+Shift+X)\n\t\t\t\t41 button Link (Ctrl+K)\n\t\t\t\t42 button Table\n\t\t\t\t43 button Clear formatting (Ctrl+Space)\n\t\t\t\t44 button Writing tools ID: RewriteDropDownButton\n\t\t\t\t45 button What's new ID: FREButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t46 button Settings ID: SettingsButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 2, Column 50 ID: ContentTextBlock\n\t\t\t\t25 text 120 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Maximize\n\t\t\t35 button Close\n\nDocument text: ```\nB2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 633,
+        "id": "screenshot-0",
+        "originX": 511,
+        "originY": 267,
+        "width": 848,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "08-minimize",
+    "action": "Native Minimize button index33",
+    "utc": "2026-10-13T18:43:44.634Z",
+    "result": "window is minimized; call activate_window, refresh with get_window, then retry get_window_state",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad"
+    },
+    "screenshots": []
+  },
+  {
+    "label": "09-minimize-recovery",
+    "action": "Restore selected dedicated window after native minimize",
+    "utc": "2026-10-13T18:44:45.665Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad"
+    },
+    "accessibility": {
+      "document_text": "B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"*B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\", App: Notepad.exe.\n\t0 window *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) B2_EDGE_INPUT_PASS AWL B2 DEDICATED. Modified.\n\t\t\t\t\t\t\t8 text B2_EDGE_INPUT_PASS AWL B2 DEDICATED\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t54 button Formatting ID: OverflowButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t55 button More options ID: OverflowButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 2, Column 50 ID: ContentTextBlock\n\t\t\t\t25 text 120 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: *B2_EDGE_INPUT_PASS AWL B2 DEDICATED - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Maximize\n\t\t\t35 button Close\n\nDocument text: ```\nB2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 633,
+        "id": "screenshot-0",
+        "originX": 511,
+        "originY": 267,
+        "width": 848,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "10-move-left",
+    "action": "Within-window title drag420,20→0,100",
+    "utc": "2026-10-13T18:47:18.867Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "b2-test-resume.txt - Notepad"
+    },
+    "accessibility": {
+      "document_text": "B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"b2-test-resume.txt - Notepad\", App: Notepad.exe.\n\t0 window b2-test-resume.txt - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) b2-test-resume.txt. Unmodified.\n\t\t\t\t\t\t\t8 text b2-test-resume.txt\n\t\t\t\t\t\t\t167 button Close Tab ID: CloseButton\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t54 button Formatting ID: OverflowButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t55 button More options ID: OverflowButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 2, Column 50 ID: ContentTextBlock\n\t\t\t\t25 text 120 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: b2-test-resume.txt - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Maximize\n\t\t\t35 button Close\n\nDocument text: ```\nB2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 545,
+        "id": "screenshot-0",
+        "originX": 91,
+        "originY": 355,
+        "width": 848,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "11-reposition-recovery",
+    "action": "Native title drag from maximized window restores it into view; snap not established",
+    "utc": "2026-10-13T18:48:21.025Z",
+    "window": {
+      "app": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",
+      "id": 330220,
+      "title": "b2-test-resume.txt - Notepad"
+    },
+    "accessibility": {
+      "document_text": "B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.",
+      "focused_element": "2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.",
+      "tree": "Window: \"b2-test-resume.txt - Notepad\", App: Notepad.exe.\n\t0 window b2-test-resume.txt - Notepad Secondary Actions: Raise\n\t\t1 pane\n\t\t\t2 document (settable, string) Text editor Value: B2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content. Window tracking, retreat, focus and input checks.\n\t\t3 pane\n\t\t\t4 pane\n\t\t\t\t5 tab ID: Tabs\n\t\t\t\t\t6 list ID: TabListView\n\t\t\t\t\t\t7 tab item (selectable) b2-test-resume.txt. Unmodified.\n\t\t\t\t\t\t\t8 text b2-test-resume.txt\n\t\t\t\t\t\t\t167 button Close Tab ID: CloseButton\n\t\t\t\t\t9 button Add New Tab ID: AddButton\n\t\t10 pane\n\t\t\t11 pane\n\t\t\t\t12 menu bar ID: MenuBar\n\t\t\t\t\t13 menu item File ID: File\n\t\t\t\t\t14 menu item Edit ID: Edit\n\t\t\t\t\t15 menu item View ID: View\n\t\t\t\t175 button Headings\n\t\t\t\t176 button Lists\n\t\t\t\t177 button Bold (Ctrl+B)\n\t\t\t\t178 button Italic (Ctrl+I)\n\t\t\t\t179 button Strikethrough (Ctrl+Shift+X)\n\t\t\t\t180 button Link (Ctrl+K)\n\t\t\t\t181 button Table\n\t\t\t\t182 button Clear formatting (Ctrl+Space)\n\t\t\t\t183 button Writing tools ID: RewriteDropDownButton\n\t\t\t\t184 button What's new ID: FREButton\n\t\t\t\t17 button User avatar ID: AvatarButton\n\t\t\t\t185 button Settings ID: SettingsButton\n\t\t\t\t19 window Secondary Actions: Raise ID: PrivacyTeachingTip\n\t\t\t\t20 pane ID: PsDownloadDetailTeachingTip\n\t\t\t\t21 pane Local AI model must complete downloading to use this feature while signed out. ID: PsDownloadLightTeachingTip\n\t\t22 pane (disabled)\n\t\t\t23 pane (disabled)\n\t\t\t\t24 text Line 2, Column 50 ID: ContentTextBlock\n\t\t\t\t25 text 120 characters ID: ContentTextBlock\n\t\t\t\t26 text Plain text ID: ContentTextBlock\n\t\t\t\t27 text Zoom ID: ContentTextBlock\n\t\t\t\t28 text Windows (CRLF) ID: ContentTextBlock\n\t\t\t\t29 text UTF-8 ID: ContentTextBlock\n\t\t30 title bar (settable, string) Value: b2-test-resume.txt - Notepad\n\t\t\t31 menu bar System ID: MenuBar\n\t\t\t\t32 menu item System\n\t\t\t33 button Minimize\n\t\t\t34 button Maximize\n\t\t\t35 button Close\n\nDocument text: ```\nB2_EDGE_INPUT_PASS AWL B2 DEDICATED TEST WINDOW — no personal content.\nWindow tracking, retreat, focus and input checks.\n```"
+    },
+    "screenshots": [
+      {
+        "height": 690,
+        "id": "screenshot-0",
+        "originX": 376,
+        "originY": 0,
+        "width": 848,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "12-borderless-fullscreen",
+    "action": "F11 on separate profile about:blank Edge",
+    "utc": "2026-10-13T18:49:50.120Z",
+    "window": {
+      "app": "MSEdge",
+      "id": 460852,
+      "title": "about:blank - [InPrivate] - Microsoft​ Edge"
+    },
+    "screenshots": [
+      {
+        "height": 900,
+        "id": "screenshot-0",
+        "originX": 0,
+        "originY": 0,
+        "width": 1600,
+        "zIndex": 0
+      },
+      {
+        "height": 57,
+        "id": "screenshot-1",
+        "originX": 501,
+        "originY": 44,
+        "width": 597,
+        "zIndex": 1
+      }
+    ]
+  },
+  {
+    "label": "13-fullscreen-exit",
+    "action": "F11 returns blank test browser to restored window",
+    "utc": "2026-10-13T18:51:03.466Z",
+    "window": {
+      "app": "MSEdge",
+      "id": 460852,
+      "title": "about:blank - [InPrivate] - Microsoft​ Edge"
+    },
+    "screenshots": [
+      {
+        "height": 873,
+        "id": "screenshot-0",
+        "originX": 17,
+        "originY": 10,
+        "width": 1036,
+        "zIndex": 0
+      }
+    ]
+  },
+  {
+    "label": "14-close-test-browser",
+    "action": "Alt+F4 closes only fresh-profile blank browser",
+    "utc": "2026-10-13T18:52:44.753Z",
+    "result": true,
+    "screenshots": []
+  }
+]

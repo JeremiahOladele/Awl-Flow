@@ -1,0 +1,46 @@
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\awl_core-2e1w9jdj92b42\s-hnuxbro4h6-0dl4nfg-working`
+
+warning: `awl-core` (lib) generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b2_guard_adversarial-11gasyw1hpbny\s-hnuxbscu7j-145ptxy-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b3_optimization-23e9xby97trkb\s-hnuxcslc8k-1vwkrrb-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b2_cache-073v60s2f1t4f\s-hnuxbswq5o-0azywlk-working`
+
+warning: `awl-core` (test "b2_guard_adversarial") generated 1 warning
+warning: `awl-core` (test "b3_optimization") generated 1 warning
+warning: `awl-core` (test "b2_cache") generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b2_guard_cost-02dp1dh9kvmqr\s-hnuxbscuhd-1h91k10-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b3_integration_audit-1ldjxsp09vvn4\s-hnuxbsxdod-076ddri-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\parity-2dkkho8n24jyr\s-hnuxbsb12o-0d6cab7-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b2_guard-0tfwzv16skfcy\s-hnuxbt6gx0-1d6wzxu-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\awl_core-155n13x18tsav\s-hnuxbrqrig-17kquru-working`
+
+warning: `awl-core` (test "b2_guard_cost") generated 1 warning
+warning: `awl-core` (test "b3_integration_audit") generated 1 warning
+warning: `awl-core` (test "parity") generated 1 warning
+warning: `awl-core` (test "b2_guard") generated 1 warning
+warning: `awl-core` (lib test) generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\awl_config-27jt5cf75s0a4\s-hnuxbsbkff-0uzu4si-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\awl_config-0utbpvn5nvqu7\s-hnuxbsued0-0b3eijy-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b3_geometry-2c94s51yv1hlh\s-hnuxbsepam-0qs1jhq-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b2_geometry-08vypjvpc55gp\s-hnuxbse4x4-1gqj8eq-working`
+
+warning: `awl-config` (lib) generated 1 warning
+warning: `awl-config` (lib test) generated 1 warning
+warning: `awl-core` (test "b3_geometry") generated 1 warning
+warning: `awl-core` (test "b2_geometry") generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\adversarial-1uaaz1kchbtz7\s-hnuxbtbsfn-0vt4s8g-working`
+
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b3_adversarial-1jt6ro2ijjssl\s-hnuxbtclzf-0v5ylcu-working`
+
+warning: `awl-config` (test "adversarial") generated 1 warning
+warning: `awl-config` (test "b3_adversarial") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.50s

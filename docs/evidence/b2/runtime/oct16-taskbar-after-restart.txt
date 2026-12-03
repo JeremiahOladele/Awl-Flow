@@ -1,0 +1,11 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s
+     Running tests\tracking_adversarial.rs (target\debug\deps\tracking_adversarial-0e6259f73ac1b5de.exe)
+
+running 1 test
+taskbar_candidates=1 diagnostic_enumerations=1
+taskbar hwnd=203de bounds=Rect { x: 0, y: 898, width: 1600, height: 48 } visible=false minimized=false cloaked=false yield_true_eligible=false yield_false_eligible=false
+monitor bounds=Rect { x: 0, y: 0, width: 1600, height: 900 } work=Rect { x: 0, y: 0, width: 1600, height: 900 }
+test native_taskbar_policy_snapshot ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out; finished in 0.01s
+

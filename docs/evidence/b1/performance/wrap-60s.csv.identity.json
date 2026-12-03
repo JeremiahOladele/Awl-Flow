@@ -1,0 +1,9 @@
+{
+  "Pid": 15344,
+  "Path": "C:\\Users\\USER\\Desktop\\Awl-Rust\\target\\release\\Awl-Rust-Dev.exe",
+  "StartTime": "2026-10-13T03:02:22.3964779Z",
+  "Sha256": "553428B99137425A947A7385429C06F0F584ED17CA901D6EA5806894E75091A8",
+  "LogicalProcessors": 8,
+  "Sampling": "external PowerShell once per second; no product timer",
+  "BeginUtc": "2026-10-13T03:03:22.6405397Z"
+}

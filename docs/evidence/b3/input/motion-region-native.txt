@@ -1,0 +1,10 @@
+    Blocking waiting for file lock on build directory
+   Compiling awl-platform v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\platform)
+    Finished `release` profile [optimized + debuginfo] target(s) in 1m 05s
+     Running tests\b3_motion_input.rs (target\release\deps\b3_motion_input-42934c89a0cb22b0.exe)
+
+running 1 test
+installed native superset painted pixels checked=818270; misses=0; exact settle membership restored; four edges seven depth/reversal states
+test installed_motion_superset_loses_no_painted_shape_pixels_then_restores_exact_region ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.02s

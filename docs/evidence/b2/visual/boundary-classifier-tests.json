@@ -1,0 +1,60 @@
+{
+  "pass": true,
+  "tests": [
+    {
+      "name": "adjacent tile closures at128 are artificial",
+      "artificial": true,
+      "stats": {
+        "tile_candidate_segments": 1,
+        "artificial_seams_removed": 1,
+        "genuine_tile_aligned_contours_retained": 0
+      }
+    },
+    {
+      "name": "actual straight outer contour at128 is retained",
+      "artificial": false,
+      "stats": {
+        "tile_candidate_segments": 1,
+        "artificial_seams_removed": 0,
+        "genuine_tile_aligned_contours_retained": 1
+      }
+    },
+    {
+      "name": "alternate-fill hole boundary at128 is retained",
+      "artificial": false,
+      "stats": {
+        "tile_candidate_segments": 1,
+        "artificial_seams_removed": 0,
+        "genuine_tile_aligned_contours_retained": 1
+      }
+    },
+    {
+      "name": "horizontal artificial strip closure is removed",
+      "artificial": true,
+      "stats": {
+        "tile_candidate_segments": 1,
+        "artificial_seams_removed": 1,
+        "genuine_tile_aligned_contours_retained": 0
+      }
+    },
+    {
+      "name": "horizontal actual contour at128 is retained",
+      "artificial": false,
+      "stats": {
+        "tile_candidate_segments": 1,
+        "artificial_seams_removed": 0,
+        "genuine_tile_aligned_contours_retained": 1
+      }
+    },
+    {
+      "name": "unrelated tile coordinate outside its span does not exclude contour",
+      "artificial": false,
+      "stats": {
+        "tile_candidate_segments": 0,
+        "artificial_seams_removed": 0,
+        "genuine_tile_aligned_contours_retained": 0
+      }
+    }
+  ],
+  "alternate_fill_hole_and_outside_checks": true
+}

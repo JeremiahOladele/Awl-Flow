@@ -1,0 +1,9 @@
+[package]
+name = "awl-config"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+awl-core.workspace = true
+serde.workspace = true
+toml.workspace = true

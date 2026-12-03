@@ -1,0 +1,14 @@
+Window: "Awl B2 Native Fixture - F10 DXGI exclusive, F11 borderless, Escape exit", App: b2_window_fixture.exe.
+	0 window Awl B2 Native Fixture - F10 DXGI exclusive, F11 borderless, Escape exit Secondary Actions: Raise
+		1 edit (settable, string) Value: Dedicated real native window. No personal content. F10: request and verify DXGI exclusive fullscreen. F B2_GUARD_EDGE_INPUT_PASS 11: toggle borderless fullscreen. Escape: exit and restore the display. No timer, synthetic window bounds or fabricated fullscreen result. ID: 100
+			2 scroll bar (disabled, settable, float) Vertical Value: 0 ID: NonClientVerticalScrollBar
+				3 button (disabled) Line up ID: UpButton
+				4 button (disabled) Line down ID: DownButton
+		5 title bar (settable, string) Value: Awl B2 Native Fixture - F10 DXGI exclusive, F11 borderless, Escape exit
+			6 menu bar System ID: MenuBar
+				11 menu item System
+			8 button Minimize
+			9 button Restore
+			10 button Close
+
+The focused UI element is 1 edit (settable, string) Value: Dedicated real native window. No personal content. F10: request and verify DXGI exclusive fullscreen. F B2_GUARD_EDGE_INPUT_PASS 11: toggle borderless fullscreen. Escape: exit and restore the display. No timer, synthetic window bounds or fabricated fullscreen result. ID: 100.

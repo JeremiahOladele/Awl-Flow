@@ -1,0 +1,4 @@
+
+Algorithm : SHA256
+Hash      : 9283558557A2E3D5BD0FEB99BA64515A1912AD2EC62DF90E6CD9FE62FA628E4C
+Path      : C:\Users\USER\Desktop\Awl-Rust\target\release\Awl.exe

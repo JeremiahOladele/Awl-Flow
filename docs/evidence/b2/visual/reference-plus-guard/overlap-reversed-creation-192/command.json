@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\USER\\Desktop\\Awl-Rust\\target\\b2-straight-guard\\Awl-Rust-Dev.exe",
+  "args": [
+    "--export",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\reference-plus-guard\\overlap-reversed-creation-192\\native.bgra",
+    "--config",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\overlap-reversed-creation.toml",
+    "--window-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\overlap-reversed-creation.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\overlap-reversed-creation.opaque.json",
+    "--width",
+    "1920",
+    "--height",
+    "1080",
+    "--dpi",
+    "192",
+    "--log",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\reference-plus-guard\\overlap-reversed-creation-192\\export.log"
+  ]
+}

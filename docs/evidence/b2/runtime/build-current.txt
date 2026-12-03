@@ -1,0 +1,2 @@
+   Compiling awl v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\apps\awl)
+    Finished `release` profile [optimized + debuginfo] target(s) in 11.27s

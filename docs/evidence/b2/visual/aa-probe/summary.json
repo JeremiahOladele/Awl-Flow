@@ -1,0 +1,215 @@
+[
+  {
+    "factor": 1,
+    "binary_sha256": "c022a77b48244c6dd813b3bf4108b599db788502a05a3cc10284b9a7578e9ba5",
+    "highres_physical": [
+      960,
+      540
+    ],
+    "highres_dpi": 96,
+    "source_bgra_bytes": 2073600,
+    "downsample": "Exact arithmetic premultiplied BGRA box average, rounded once; diagnostic CPU operation only",
+    "probes": [
+      {
+        "x": 300,
+        "y": 0,
+        "alpha": 128,
+        "reference8": 112
+      },
+      {
+        "x": 288,
+        "y": 8,
+        "alpha": 128,
+        "reference8": 112
+      },
+      {
+        "x": 286,
+        "y": 14,
+        "alpha": 128,
+        "reference8": 112
+      },
+      {
+        "x": 283,
+        "y": 22,
+        "alpha": 143,
+        "reference8": 108
+      },
+      {
+        "x": 282,
+        "y": 23,
+        "alpha": 128,
+        "reference8": 108
+      },
+      {
+        "x": 278,
+        "y": 25,
+        "alpha": 128,
+        "reference8": 120
+      }
+    ],
+    "crops": [
+      {
+        "name": "window-left",
+        "iou": 0.9903381642512077,
+        "disputed": 6,
+        "union": 621,
+        "alpha_mae": 0.09915123456790123,
+        "boundary_alpha_mae": 3.2327044025157234,
+        "far_disputed": 0,
+        "raster_crop_pass": false
+      },
+      {
+        "name": "window-right",
+        "iou": 0.9951456310679612,
+        "disputed": 3,
+        "union": 618,
+        "alpha_mae": 0.09934413580246913,
+        "boundary_alpha_mae": 3.238993710691824,
+        "far_disputed": 0,
+        "raster_crop_pass": true
+      }
+    ]
+  },
+  {
+    "factor": 2,
+    "binary_sha256": "c022a77b48244c6dd813b3bf4108b599db788502a05a3cc10284b9a7578e9ba5",
+    "highres_physical": [
+      1920,
+      1080
+    ],
+    "highres_dpi": 192,
+    "source_bgra_bytes": 8294400,
+    "downsample": "Exact arithmetic premultiplied BGRA box average, rounded once; diagnostic CPU operation only",
+    "probes": [
+      {
+        "x": 300,
+        "y": 0,
+        "alpha": 116,
+        "reference8": 112
+      },
+      {
+        "x": 288,
+        "y": 8,
+        "alpha": 120,
+        "reference8": 112
+      },
+      {
+        "x": 286,
+        "y": 14,
+        "alpha": 120,
+        "reference8": 112
+      },
+      {
+        "x": 283,
+        "y": 22,
+        "alpha": 128,
+        "reference8": 108
+      },
+      {
+        "x": 282,
+        "y": 23,
+        "alpha": 124,
+        "reference8": 108
+      },
+      {
+        "x": 278,
+        "y": 25,
+        "alpha": 128,
+        "reference8": 120
+      }
+    ],
+    "crops": [
+      {
+        "name": "window-left",
+        "iou": 0.9967585089141004,
+        "disputed": 2,
+        "union": 617,
+        "alpha_mae": 0.05343364197530864,
+        "boundary_alpha_mae": 1.7421383647798743,
+        "far_disputed": 0,
+        "raster_crop_pass": true
+      },
+      {
+        "name": "window-right",
+        "iou": 0.9983739837398374,
+        "disputed": 1,
+        "union": 615,
+        "alpha_mae": 0.038580246913580245,
+        "boundary_alpha_mae": 1.2578616352201257,
+        "far_disputed": 0,
+        "raster_crop_pass": true
+      }
+    ]
+  },
+  {
+    "factor": 4,
+    "binary_sha256": "c022a77b48244c6dd813b3bf4108b599db788502a05a3cc10284b9a7578e9ba5",
+    "highres_physical": [
+      3840,
+      2160
+    ],
+    "highres_dpi": 384,
+    "source_bgra_bytes": 33177600,
+    "downsample": "Exact arithmetic premultiplied BGRA box average, rounded once; diagnostic CPU operation only",
+    "probes": [
+      {
+        "x": 300,
+        "y": 0,
+        "alpha": 115,
+        "reference8": 112
+      },
+      {
+        "x": 288,
+        "y": 8,
+        "alpha": 113,
+        "reference8": 112
+      },
+      {
+        "x": 286,
+        "y": 14,
+        "alpha": 116,
+        "reference8": 112
+      },
+      {
+        "x": 283,
+        "y": 22,
+        "alpha": 119,
+        "reference8": 108
+      },
+      {
+        "x": 282,
+        "y": 23,
+        "alpha": 119,
+        "reference8": 108
+      },
+      {
+        "x": 278,
+        "y": 25,
+        "alpha": 120,
+        "reference8": 120
+      }
+    ],
+    "crops": [
+      {
+        "name": "window-left",
+        "iou": 1,
+        "disputed": 0,
+        "union": 615,
+        "alpha_mae": 0.02816358024691358,
+        "boundary_alpha_mae": 0.9182389937106918,
+        "far_disputed": 0,
+        "raster_crop_pass": true
+      },
+      {
+        "name": "window-right",
+        "iou": 1,
+        "disputed": 0,
+        "union": 615,
+        "alpha_mae": 0.028742283950617283,
+        "boundary_alpha_mae": 0.9371069182389937,
+        "far_disputed": 0,
+        "raster_crop_pass": true
+      }
+    ]
+  }
+]

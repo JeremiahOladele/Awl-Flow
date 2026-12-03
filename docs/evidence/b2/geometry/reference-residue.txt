@@ -1,0 +1,2 @@
+{"fixture":"workarea-maximized","original_at_origin":-0.732842712474619,"original_at_top_pixel":0.050000000000000044,"native_safety_at_origin":-0.732842712474619}
+{"fixture":"full-monitor-maximized","original_at_origin":-0.732842712474619,"original_at_top_pixel":0.050000000000000044,"native_safety_at_origin":1000000000}

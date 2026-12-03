@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\USER\\Desktop\\Awl-Rust\\target\\b2-raster2x\\Awl-Rust-Dev.exe",
+  "argv": [
+    "--export",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\raster2x-final\\bottom-bite-120\\native.bgra",
+    "--config",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\bottom-bite.toml",
+    "--window-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\bottom-bite.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\bottom-bite.opaque.json",
+    "--width",
+    "1200",
+    "--height",
+    "675",
+    "--dpi",
+    "120",
+    "--log",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\raster2x-final\\bottom-bite-120\\export.log"
+  ]
+}

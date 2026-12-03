@@ -1,0 +1,282 @@
+//! Awl Runner drawing (AWL_RUNNER.md) inside the drawer's Notifications tab:
+//! an original mascot, rocks and drifting shapes, all from the core view.
+use super::system_drawer::Align;
+use super::*;
+use awl_core::runner::{Kind, Screen, View};
+
+pub(super) struct RunnerInk<'a> {
+    pub ink: &'a ID2D1SolidColorBrush,
+    pub muted: &'a ID2D1SolidColorBrush,
+    pub raised: &'a ID2D1SolidColorBrush,
+    pub hover: &'a ID2D1SolidColorBrush,
+    pub accent: &'a ID2D1SolidColorBrush,
+}
+
+fn rect(r: [f32; 4]) -> D2D_RECT_F {
+    D2D_RECT_F {
+        left: r[0],
+        top: r[1],
+        right: r[2],
+        bottom: r[3],
+    }
+}
+fn rounded(r: [f32; 4], radius: f32) -> D2D1_ROUNDED_RECT {
+    D2D1_ROUNDED_RECT {
+        rect: rect(r),
+        radiusX: radius,
+        radiusY: radius,
+    }
+}
+fn ellipse(cx: f32, cy: f32, rx: f32, ry: f32) -> D2D1_ELLIPSE {
+    D2D1_ELLIPSE {
+        point: Vector2 { X: cx, Y: cy },
+        radiusX: rx,
+        radiusY: ry,
+    }
+}
+
+impl Renderer {
+    pub(super) fn solid(&self, r: f32, g: f32, b: f32, a: f32) -> Result<ID2D1SolidColorBrush> {
+        unsafe {
+            self.d2d
+                .CreateSolidColorBrush(&D2D1_COLOR_F { r, g, b, a }, None)
+        }
+    }
+    /// A filled closed polygon through `points` (pixels).
+    unsafe fn polygon(&self, points: &[[f32; 2]], brush: &ID2D1SolidColorBrush) -> Result<()> {
+        unsafe {
+            let path = self.factory.CreatePathGeometry()?;
+            let sink = path.Open()?;
+            let p = |q: [f32; 2]| Vector2 { X: q[0], Y: q[1] };
+            sink.BeginFigure(p(points[0]), D2D1_FIGURE_BEGIN_FILLED);
+            for &q in &points[1..] {
+                sink.AddLine(p(q));
+            }
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+            sink.Close()?;
+            self.d2d.FillGeometry(&path, brush, None);
+            Ok(())
+        }
+    }
+    /// The mascot: a rounded teal body with one big eye looking ahead, a
+    /// sprout on top and two stubby feet (original Awl character).
+    unsafe fn mascot(&self, v: &View, s: f32) -> Result<()> {
+        let r = v.runner;
+        let (w, h) = (r[2] - r[0], r[3] - r[1]);
+        let body_c = self.solid(0.45, 0.78, 0.74, 1.)?;
+        let shade = self.solid(0.30, 0.58, 0.56, 1.)?;
+        let white = self.solid(0.97, 0.98, 0.98, 1.)?;
+        let pupil = self.solid(0.08, 0.10, 0.12, 1.)?;
+        unsafe {
+            // Feet (below the body's bottom third), alternating with the stride.
+            let foot_h = (h * 0.18).max(3. * s);
+            let body = [r[0], r[1], r[2], r[3] - foot_h * 0.6];
+            if !v.airborne {
+                let lift = |k: u8| if v.stride == k { foot_h * 0.45 } else { 0. };
+                for (k, fx) in [(0u8, 0.22f32), (1, 0.6)] {
+                    let x0 = r[0] + w * fx;
+                    self.d2d.FillRoundedRectangle(
+                        &rounded(
+                            [x0, r[3] - foot_h - lift(k), x0 + w * 0.22, r[3] - lift(k)],
+                            foot_h * 0.45,
+                        ),
+                        &shade,
+                    );
+                }
+            } else {
+                self.d2d.FillRoundedRectangle(
+                    &rounded(
+                        [
+                            r[0] + w * 0.3,
+                            body[3] - foot_h * 0.5,
+                            r[0] + w * 0.7,
+                            body[3] + foot_h * 0.3,
+                        ],
+                        foot_h * 0.4,
+                    ),
+                    &shade,
+                );
+            }
+            let radius = (body[3] - body[1]).min(body[2] - body[0]) * 0.45;
+            self.d2d
+                .FillRoundedRectangle(&rounded(body, radius), &body_c);
+            // Belly highlight.
+            let bw = body[2] - body[0];
+            let bh = body[3] - body[1];
+            self.d2d.FillEllipse(
+                &ellipse(
+                    body[0] + bw * 0.42,
+                    body[1] + bh * 0.68,
+                    bw * 0.24,
+                    bh * 0.16,
+                ),
+                &self.solid(0.62, 0.88, 0.84, 1.)?,
+            );
+            // Sprout on top (not while ducking).
+            if !v.ducking {
+                let sx = body[0] + bw * 0.46;
+                self.polygon(
+                    &[
+                        [sx, body[1] + 2. * s],
+                        [sx + 3. * s, body[1] - 5. * s],
+                        [sx + 10. * s, body[1] - 8. * s],
+                        [sx + 6. * s, body[1] - 2. * s],
+                    ],
+                    &shade,
+                )?;
+            }
+            // The eye, looking ahead (right).
+            let er = (bh * 0.24).min(bw * 0.2);
+            let (ex, ey) = (body[0] + bw * 0.68, body[1] + bh * 0.38);
+            self.d2d.FillEllipse(&ellipse(ex, ey, er, er), &white);
+            self.d2d
+                .FillEllipse(&ellipse(ex + er * 0.35, ey, er * 0.5, er * 0.55), &pupil);
+        }
+        Ok(())
+    }
+    pub(super) unsafe fn draw_runner(&self, v: &View, ink: &RunnerInk<'_>) -> Result<()> {
+        let s = v.scale;
+        let f = v.field;
+        unsafe {
+            self.d2d
+                .PushAxisAlignedClip(&rect(f), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            let result = (|| -> Result<()> {
+                let faint = self.solid(0.92, 0.92, 0.94, 0.16)?;
+                for c in &v.clouds {
+                    let (w, h) = (c[2] - c[0], c[3] - c[1]);
+                    self.d2d.FillRoundedRectangle(
+                        &rounded([c[0], c[1] + h * 0.4, c[2], c[3]], h * 0.3),
+                        &faint,
+                    );
+                    self.d2d.FillEllipse(
+                        &ellipse(c[0] + w * 0.38, c[1] + h * 0.45, w * 0.22, h * 0.45),
+                        &faint,
+                    );
+                    self.d2d.FillEllipse(
+                        &ellipse(c[0] + w * 0.62, c[1] + h * 0.55, w * 0.18, h * 0.35),
+                        &faint,
+                    );
+                }
+                // Ground line and pebbles.
+                let ground = self.solid(0.92, 0.92, 0.94, 0.35)?;
+                self.d2d.FillRectangle(
+                    &rect([f[0] + 6. * s, v.ground, f[2] - 6. * s, v.ground + 1.5 * s]),
+                    &ground,
+                );
+                for (k, &x) in v.pebbles.iter().enumerate() {
+                    let y = v.ground + (4. + 3. * (k % 3) as f32) * s;
+                    self.d2d.FillRectangle(
+                        &rect([x, y, x + (2. + (k % 2) as f32 * 3.) * s, y + 1.5 * s]),
+                        &ground,
+                    );
+                }
+                let rock = self.solid(0.56, 0.60, 0.66, 1.)?;
+                let rock_lit = self.solid(0.70, 0.74, 0.79, 1.)?;
+                let drift = self.solid(0.86, 0.62, 0.42, 1.)?;
+                for &(kind, o) in &v.obstacles {
+                    let (w, h) = (o[2] - o[0], o[3] - o[1]);
+                    match kind {
+                        Kind::Rock => {
+                            self.polygon(
+                                &[
+                                    [o[0], o[3]],
+                                    [o[0] + w * 0.08, o[1] + h * 0.35],
+                                    [o[0] + w * 0.4, o[1]],
+                                    [o[0] + w * 0.78, o[1] + h * 0.12],
+                                    [o[2], o[1] + h * 0.55],
+                                    [o[2], o[3]],
+                                ],
+                                &rock,
+                            )?;
+                            self.polygon(
+                                &[
+                                    [o[0] + w * 0.12, o[1] + h * 0.38],
+                                    [o[0] + w * 0.4, o[1] + h * 0.06],
+                                    [o[0] + w * 0.52, o[1] + h * 0.3],
+                                    [o[0] + w * 0.26, o[1] + h * 0.55],
+                                ],
+                                &rock_lit,
+                            )?;
+                        }
+                        Kind::Drifter(_) => {
+                            // A spinning-top diamond with a small glow.
+                            let (cx, cy) = ((o[0] + o[2]) / 2., (o[1] + o[3]) / 2.);
+                            self.polygon(
+                                &[[cx, o[1]], [o[2], cy], [cx, o[3]], [o[0], cy]],
+                                &drift,
+                            )?;
+                            self.d2d.FillEllipse(
+                                &ellipse(cx - w * 0.1, cy - h * 0.12, w * 0.1, h * 0.1),
+                                &self.solid(1., 0.9, 0.78, 0.9)?,
+                            );
+                        }
+                    }
+                }
+                self.mascot(v, s)?;
+                Ok(())
+            })();
+            self.d2d.PopAxisAlignedClip();
+            result?;
+            // Texts and controls over the field.
+            let (title, detail) = match v.screen {
+                Screen::Idle => ("All up to date!".to_owned(), "Click to play".to_owned()),
+                Screen::Ready => (
+                    "AWL RUNNER".to_owned(),
+                    "Space to start · Down to duck".to_owned(),
+                ),
+                Screen::Running => (String::new(), String::new()),
+                Screen::Over => (
+                    "GAME OVER".to_owned(),
+                    format!("Best {} · Space to play again", v.best),
+                ),
+            };
+            if !title.is_empty() {
+                self.drawer_text(
+                    &title,
+                    v.title,
+                    15. * s,
+                    true,
+                    Align::Center,
+                    ink.ink,
+                    false,
+                )?;
+                self.drawer_text(
+                    &detail,
+                    v.detail,
+                    11.5 * s,
+                    false,
+                    Align::Center,
+                    ink.muted,
+                    false,
+                )?;
+            }
+            if v.screen != Screen::Idle {
+                let c = v.close;
+                let fill = if v.close_hover { ink.hover } else { ink.raised };
+                self.d2d.FillRoundedRectangle(&rounded(c, 9. * s), fill);
+                if v.close_hover {
+                    self.d2d
+                        .FillRoundedRectangle(&rounded(c, 9. * s), ink.raised);
+                }
+                let x = String::from_utf16_lossy(&[0xE711]);
+                self.drawer_text(&x, c, 12. * s, false, Align::Center, ink.ink, true)?;
+                self.drawer_text(
+                    &v.score,
+                    [
+                        f[2] - 96. * s,
+                        f[1] + 14. * s,
+                        f[2] - 12. * s,
+                        f[1] + 34. * s,
+                    ],
+                    12. * s,
+                    true,
+                    Align::Trailing,
+                    ink.muted,
+                    false,
+                )?;
+            }
+            let _ = ink.accent;
+        }
+        Ok(())
+    }
+}

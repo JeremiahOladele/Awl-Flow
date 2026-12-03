@@ -1,0 +1,17 @@
+{
+  "pid": 2868,
+  "binary": "C:\\Users\\USER\\Desktop\\Awl-Rust\\target\\b2-live-final\\Awl-Rust-Dev.exe",
+  "sha256": "C022A77B48244C6DD813B3BF4108B599DB788502A05A3CC10284B9A7578E9BA5",
+  "elapsed_s": 30.6329276,
+  "cpu_delta_s": 0.015625,
+  "normalized_cpu_percent": 0.006375900552188816,
+  "logical_processors": 8,
+  "peak_private_mib": 15.375,
+  "peak_working_set_mib": 38.2265625,
+  "first_log_bytes": 22223,
+  "last_log_bytes": 22953,
+  "first_handles": 281,
+  "last_handles": 283,
+  "first_threads": 4,
+  "last_threads": 5
+}

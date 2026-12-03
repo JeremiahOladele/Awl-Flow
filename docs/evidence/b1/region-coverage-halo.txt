@@ -1,0 +1,22 @@
+   Compiling awl-platform v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\platform)
+    Finished `release` profile [optimized + debuginfo] target(s) in 33.68s
+     Running tests\region_coverage.rs (target\release\deps\region_coverage-53cfca4c83524da5.exe)
+
+running 1 test
+cases=38 drawn_pixels=5458197 cases_with_clipped_aa=[]
+
+thread 'native_input_region_covers_every_drawn_antialiasing_pixel' (24516) panicked at crates\platform\tests\region_coverage.rs:114:5:
+assertion `left == right` failed: incomplete real D2D artifact matrix
+  left: 38
+ right: 52
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test native_input_region_covers_every_drawn_antialiasing_pixel ... FAILED
+
+failures:
+
+failures:
+    native_input_region_covers_every_drawn_antialiasing_pixel
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.28s
+
+error: test failed, to rerun pass `-p awl-platform --test region_coverage`

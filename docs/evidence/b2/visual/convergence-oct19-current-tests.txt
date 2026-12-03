@@ -1,0 +1,33 @@
+✔ old PNG alpha decoder preserves reference bytes (32.4275ms)
+✔ support audit retains sub-byte witnesses, native-absent islands and UNKNOWN (1.5174ms)
+✔ comparator wrapper substitutes only coverage/labels, keeps every old threshold and crop code (12.7824ms)
+✔ B2 audit oracle includes approved hard cuts; continuous proof oracle intentionally excludes them (16.459ms)
+✔ native configuration provenance checks geometry values and gap placement (2.0723ms)
+✔ binary neighbors and exact verified sqrt enclosures (4.1697ms)
+✔ straight and diagonal exact affine half ties round upward (8.8192ms)
+✔ arbitrary binary-rational affine edge and absent/full area (1.8992ms)
+✔ analytic quarter circle enclosed by bounded integration (194.3077ms)
+✔ thin strip missed by all 8/16/32 lattices is not declared absent (139.8935ms)
+✔ byte-zero with unproved positive support remains OPEN (1.4242ms)
+✔ opaque split uses exact union; boundaries and overlap do not double count (2.195ms)
+✔ all budgets fail explicitly and retain conservative unresolved area (1.0281ms)
+✔ reference result independent of supplied native buffers (0.8489ms)
+✔ frozen manifest includes all 136 and delta audit refuses omissions, native swaps or threshold gaming (283.2869ms)
+✔ all 255 half-up thresholds use exact rational endpoint quantization (1.4198ms)
+✔ raw IEEE negative never proves support at exact real tangent (0.5681ms)
+✔ tiny byte-zero residual stays UNKNOWN and exhausted qstable budget fails (0.4737ms)
+✔ malformed or non-enclosing exact area certificates rejected (1.2676ms)
+✔ original-expression affine branch proves 125pct straight half pixel (10.0296ms)
+✔ branch classifier refuses curved rounded box but certifies straight side (0.3904ms)
+✔ all fixture scalar lattice encloses unchanged source, affine values retain 1e-9 parity (1949.251ms)
+✔ isolated sub-byte negative island is PRESENT despite zero output byte (16.1964ms)
+✔ near-tangent circle sliver is not erased by zero-byte quantization (29.753ms)
+✔ two separated sub-byte islands cannot both vanish behind a sparse-grid plateau (4.7045ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2919.0015

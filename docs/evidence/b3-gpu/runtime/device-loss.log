@@ -1,0 +1,58 @@
+Awl-Rust-Dev v0.0.0 checkpoint=B3 pid=16604 config=Some("C:\\Users\\USER\\Desktop\\Awl-Rust\\config\\b3-sections.toml") settings=Config { frame: Frame { border_thickness: 26.0, inner_corner_radius: 28.0, end_fillet: 20.0, merge_blend_radius: 40.0, snap_back_distance: 90.0, border_box_corner_radius: 14.0, window_margin: 14.0, window_smoothing: 12.0, window_corner_radius: 18.0, section_push_margin: 14.0, push_factor_60hz: 0.25, yield_to_taskbar: true, reservation: "none" }, theme: Theme { frame_color: "#18252d" }, gaps: [], migration: None, sections: [SectionInput { id: "dashboard", coordinate_space: "perimeter", edge: None, from_pct: 8.0, to_pct: 20.0, depth: 150.0, corner_radius: 20.0, label: "Dashboard" }, SectionInput { id: "launcher", coordinate_space: "perimeter", edge: None, from_pct: 66.0, to_pct: 77.0, depth: 90.0, corner_radius: 20.0, label: "Launcher" }, SectionInput { id: "media", coordinate_space: "perimeter", edge: None, from_pct: 36.0, to_pct: 44.0, depth: 130.0, corner_radius: 20.0, label: "Media" }], legacy_bar: None }
+monitors=1 no_taskbar_mutation=true reservation=false topology_hot_reload=false
+straight_edge_guard=true tracking_subscribed_before_enumeration=true startup_enumerations=1 first_observed_startup_order=true titles_logged=false
+monitor=Monitor { name: "\\\\.\\DISPLAY1", bounds: Rect { x: 0, y: 0, width: 1600, height: 900 }, work: Rect { x: 0, y: 0, width: 1600, height: 900 } } dpi=96 windows=2 opaque=0 fullscreen=false contour_us=213002 region_build_us=61351 region_install_us=386 buffers=4928976 vertices=28936
+probe=grid local=(4,4) field_px=-11.3125 region=true expected=true target=HWND(0xc049c) target_pid=16604 own_overlay=true
+probe=grid local=(1005,17) field_px=-13.2250 region=true expected=true target=HWND(0xc049c) target_pid=16604 own_overlay=true
+probe=grid local=(498,43) field_px=-83.0000 region=true expected=true target=HWND(0xc049c) target_pid=16604 own_overlay=true
+probe=grid local=(1512,56) field_px=30.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(914,82) field_px=-44.0000 region=true expected=true target=HWND(0xc049c) target_pid=16604 own_overlay=true
+probe=grid local=(316,108) field_px=72.9841 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1343,121) field_px=95.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(745,147) field_px=21.0000 region=false expected=false target=HWND(0x7c070e) target_pid=5732 own_overlay=false
+probe=grid local=(147,173) field_px=120.9643 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1148,186) field_px=152.8069 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(641,212) field_px=86.0000 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(56,238) field_px=30.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1057,251) field_px=144.1767 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(459,277) field_px=151.0000 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(1460,290) field_px=10.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(862,316) field_px=190.0000 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(264,342) field_px=236.5748 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(1265,355) field_px=205.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(667,381) field_px=255.0000 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(69,407) field_px=43.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1070,420) field_px=306.6435 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(472,446) field_px=320.0000 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(1473,459) field_px=-3.0000 region=true expected=true target=HWND(0xc049c) target_pid=16604 own_overlay=true
+probe=grid local=(875,485) field_px=358.3750 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(277,511) field_px=251.0000 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(1278,524) field_px=192.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(680,550) field_px=322.7750 region=false expected=false target=HWND(0x6a060c) target_pid=5732 own_overlay=false
+probe=grid local=(82,576) field_px=56.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1083,589) field_px=285.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(576,615) field_px=257.7750 region=false expected=false target=HWND(0x7c070e) target_pid=5732 own_overlay=false
+probe=grid local=(1590,628) field_px=-16.0000 region=true expected=true target=HWND(0xc049c) target_pid=16604 own_overlay=true
+probe=grid local=(992,654) field_px=220.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(394,680) field_px=192.7750 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1395,693) field_px=127.6279 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(797,719) field_px=153.8974 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(199,745) field_px=128.9999 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1200,758) field_px=116.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(602,784) field_px=88.7750 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(4,810) field_px=-22.0000 region=true expected=true target=HWND(0xc049c) target_pid=16604 own_overlay=true
+probe=grid local=(1005,823) field_px=51.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(407,849) field_px=23.7750 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+probe=grid local=(1421,862) field_px=12.0000 region=false expected=false target=HWND(0x1013e) target_pid=8836 own_overlay=false
+native_region_grid tested=8293 mismatches=0 aa_fringe_physical_px=2
+current_desktop_api_available=true dwm_cloak_filter=true
+window_query_unavailable hwnd=100ee error=80070005
+window_query_unavailable hwnd=10046 error=80070005
+window_query_unavailable hwnd=100fc error=80070005
+startup presents=4 commits=1 shared_strip_scratch_bytes=0 gpu_active=true gpu_failure=None shader_compile=startup_system_d3dcompiler third_party_dll=false tracking=true taskbar_mutation=false reservation=false
+window_query_unavailable hwnd=306b2 error=80070006
+window_query_unavailable hwnd=306b2 error=80070006
+window_query_unavailable hwnd=406b2 error=80070006
+window_query_unavailable hwnd=406b2 error=80070006
+device_loss code=HRESULT(0x887A0005) simulated=true action=recreate_cpu_fallback
+FAILED DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED (0x88980800)

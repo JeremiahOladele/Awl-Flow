@@ -1,0 +1,75 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.97s
+     Running tests\adversarial.rs (target\debug\deps\adversarial-043da90698b89734.exe)
+
+running 12 tests
+test legacy_migration_uses_approved_section_blend_not_border_blend ... ok
+test color_is_strict_hex_and_remains_opaque ... ok
+test byte_and_monitor_bounds_are_checked_before_geometry_use ... ok
+test physical_origins_cannot_overflow_win32_coordinates ... ok
+test taskbar_policy_default_and_opt_out_are_explicit_config_only ... ok
+test unknown_duplicate_and_ambiguous_fields_fail_closed ... ok
+test zero_is_valid_for_optional_radii_blends_and_margins ... ok
+test legacy_bar_is_real_geometry_on_each_selected_edge_not_silently_dropped ... ok
+test numeric_parameters_reject_nonfinite_negative_and_excessive_values ... ok
+test gap_extrema_counts_and_unknown_fields_are_validated ... ok
+test deterministic_byte_mutations_cannot_panic_the_real_parser ... ok
+test historical_one_dip_thickness_survives_migration_only ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+exit_code=0
+   Compiling awl-core v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.90s
+     Running tests\parity.rs (target\debug\deps\parity-aaae62c1f1094952.exe)
+
+running 6 tests
+test native_retains_sub_two_dip_interval_as_documented_generalization ... ok
+test straight_border_depth_and_fillet_never_thicken_straight_segments ... ok
+test full_loop_closed_at_four_corners_and_origin_wrapping_is_periodic ... ok
+test gap_complement_overlap_and_continuity_properties ... ok
+test zero_plateau_at_screen_edge_cannot_create_corner_input_islands ... ok
+oracle samples=174460, max absolute error=0.0000000000000284 DIP, tolerance=0.000000001
+test pinned_script_numeric_goldens_match_production_field ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
+
+exit_code=0
+    Finished `release` profile [optimized + debuginfo] target(s) in 0.13s
+     Running tests\region_coverage.rs (target\release\deps\region_coverage-53cfca4c83524da5.exe)
+
+running 1 test
+cases=52 drawn_pixels=7971794 cases_with_clipped_aa=[]
+test native_input_region_covers_every_drawn_antialiasing_pixel ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.73s
+
+exit_code=0
+
+Algorithm : SHA256
+Hash      : 98D9C61601D406D5AF033D754D7F87A7B68E7A0FF9DF974F7D391C6630374681
+Path      : C:\Users\USER\Desktop\Awl-Rust\crates\config\src\lib.rs
+
+Algorithm : SHA256
+Hash      : 83CB076A468B2346FC21CD26119C4A49F8E8E9A1DE75571DC8C106AF2A89F7DD
+Path      : C:\Users\USER\Desktop\Awl-Rust\crates\core\src\lib.rs
+
+Algorithm : SHA256
+Hash      : F20985A5E89701843B56FDD3E699CD5B71D0C8F5F51EBC4D7D452E003945091C
+Path      : C:\Users\USER\Desktop\Awl-Rust\crates\platform\src\lib.rs
+
+Algorithm : SHA256
+Hash      : ED88466C9F9A150E20444AAB4AA170DCF7A3C75E96C3C4F15685668366785EDA
+Path      : C:\Users\USER\Desktop\Awl-Rust\crates\render\src\lib.rs
+
+Algorithm : SHA256
+Hash      : D6F3BB89EBF19C807C4973D9E62368C5E7A34D26990F0CD83DEE3EE8357C8115
+Path      : C:\Users\USER\Desktop\Awl-Rust\apps\awl\src\main.rs
+
+
+
+Algorithm : SHA256
+Hash      : 44CBCA47FB54AB84F3BCF8DBB26D1AB7035745C1935BAD6C1006CC4CC97D9246
+Path      : C:\Users\USER\Desktop\Awl-Rust\target\b1-verified\Awl-Rust-Dev.exe
+
+
+visual_summary_cases=52 visual_summary_failed=0

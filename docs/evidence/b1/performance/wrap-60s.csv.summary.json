@@ -1,0 +1,15 @@
+{
+  "Pid": 15344,
+  "ElapsedSeconds": 60.8275771,
+  "CpuSecondsDelta": 0.0,
+  "CpuPercentSingleCore": 0.0,
+  "CpuPercentNormalized": 0.0,
+  "PeakPrivateMiB": 10.8671875,
+  "PeakWorkingSetMiB": 29.07421875,
+  "FirstHandles": 274,
+  "LastHandles": 274,
+  "FirstThreads": 7,
+  "LastThreads": 6,
+  "Samples": 61,
+  "Scope": "Exact native PID only. No ETW present/GPU/wake inference; no child hosts observed by this sampler."
+}

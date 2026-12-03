@@ -1,0 +1,95 @@
+Intel PresentMon service for frame and system performance measurement 
+
+
+PresentMonService.exe [OPTIONS]
+
+
+OPTIONS:
+  -h,     --help              Print this help message and exit 
+
+Connection:
+          --etw-session-name TEXT 
+                              Name to use when creating the ETW session 
+          --control-pipe TEXT Name of the named pipe to use for the client-service control 
+                              channel 
+          --shm-name-prefix TEXT 
+                              Prefix to use when naming shared memory segments 
+
+Shared Memory:
+          --frame-ring-samples UINT 
+                              Number of frame samples to retain per target 
+          --telemetry-ring-samples UINT 
+                              Number of telemetry samples to retain per ring 
+
+Debugging:
+  -d,     --debug             Stall service by running in a loop after startup waiting for 
+                              debugger to connect 
+          --timed-stop INT    Signal stop event after specified number of milliseconds 
+
+Playback:
+          --etl-test-file TEXT:FILE 
+                              Etl test file including necessary path 
+          --pace-playback     Process ETL events at similar cadence to realtime processing and 
+                              adjust timestamps 
+
+Logging:
+          --log-dir TEXT      Enable logging to a file in the specified directory 
+          --log-pipe-name TEXT 
+                              Name of the pipe to connect to for log IPC 
+          --enable-stdio-log  Enable logging to stderr 
+          --disable-colorized-stdio-log 
+                              Disable colorized stderr logging in console mode 
+          --enable-debugger-log 
+                              Enable logging to system debugger 
+          --disable-ipc-log   Disable logging to named pipe connection 
+          --log-level ENUM:value in {debug->60,error->20,fatal->10,info->40,none->0,performance->50,verbose->70,verbose2->80,warning->30} OR {60,20,10,40,0,50,70,80,30} 
+                              Severity to log at 
+          --log-name-pid      Append PID to log files instead of timestamp 
+          --log-verbose-modules ENUM:value in {chrome->12,core_hotkey->4,core_metric->3,core_window->5,count->13,etwq->6,ipc_ring->9,ipc_sto->8,kact->7,met_use->10,middleware->11,procwatch->1,tele_gpu->2,v8async->0} OR {12,4,3,5,13,6,9,8,7,10,11,1,2,0} ... 
+                              Verbose logging modules to enable 
+
+Testing:
+          --enable-test-control 
+                              Enable test control over stdio 
+[Option Group: Connection]
+  Control client connection 
+  
+  
+OPTIONS:
+  -h,     --help              Print this help message and exit 
+
+[Option Group: Shared Memory]
+  Shared memory ring sizing 
+  
+  
+OPTIONS:
+  -h,     --help              Print this help message and exit 
+
+[Option Group: Debugging]
+  Aids in debugging this tool 
+  
+  
+OPTIONS:
+  -h,     --help              Print this help message and exit 
+
+[Option Group: Playback]
+  Playback of recorded ETL files 
+  
+  
+OPTIONS:
+  -h,     --help              Print this help message and exit 
+
+[Option Group: Logging]
+  Control logging behavior 
+  
+  
+OPTIONS:
+  -h,     --help              Print this help message and exit 
+
+[Option Group: Testing]
+  Automated testing features 
+  
+  
+OPTIONS:
+  -h,     --help              Print this help message and exit 
+

@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\USER\\Desktop\\Awl-Rust\\target\\b2-visual-tiled\\Awl-Rust-Dev.exe",
+  "argv": [
+    "--export",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\tiled\\inside-margin-192\\native.bgra",
+    "--config",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\inside-margin.toml",
+    "--window-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\inside-margin.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\inside-margin.opaque.json",
+    "--width",
+    "1920",
+    "--height",
+    "1080",
+    "--dpi",
+    "192",
+    "--log",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\tiled\\inside-margin-192\\export.log"
+  ]
+}

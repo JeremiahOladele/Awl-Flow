@@ -1,0 +1,4266 @@
+[
+  {
+    "fixture": "custom-margin-radius",
+    "dpi": 96,
+    "disputed": 6,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.00018518518518518518,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "128,112",
+        2
+      ],
+      [
+        "124,143",
+        2
+      ],
+      [
+        "128,120",
+        1
+      ],
+      [
+        "123,131",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "20",
+        1
+      ],
+      [
+        "21",
+        1
+      ],
+      [
+        "24",
+        1
+      ],
+      [
+        "42",
+        1
+      ],
+      [
+        "506",
+        1
+      ],
+      [
+        "507",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "272",
+        1
+      ],
+      [
+        "273",
+        1
+      ],
+      [
+        "692",
+        1
+      ],
+      [
+        "926",
+        1
+      ],
+      [
+        "927",
+        1
+      ],
+      [
+        "932",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 273,
+        "y": 20,
+        "native": 128,
+        "reference8": 112,
+        "polygon8": 112,
+        "polygon_clipped_area_alpha": 118.63693032085621,
+        "reference128_alpha": 119.45343017578125,
+        "polygon128_alpha": 118.61297607421875,
+        "reference_center_field": 0.012500000000000178
+      },
+      {
+        "x": 692,
+        "y": 24,
+        "native": 128,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 122.14137567249054,
+        "reference128_alpha": 122.41058349609375,
+        "polygon128_alpha": 122.14599609375,
+        "reference_center_field": 0.012500000000000178
+      },
+      {
+        "x": 932,
+        "y": 42,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 131.0128354135668,
+        "reference128_alpha": 130.86181640625,
+        "polygon128_alpha": 131.0174560546875,
+        "reference_center_field": -0.008928571428571397
+      },
+      {
+        "x": 927,
+        "y": 506,
+        "native": 124,
+        "reference8": 143,
+        "polygon8": 143,
+        "polygon_clipped_area_alpha": 133.85447499909787,
+        "reference128_alpha": 133.3831787109375,
+        "polygon128_alpha": 133.86566162109375,
+        "reference_center_field": -0.008928571428572063
+      },
+      {
+        "x": 272,
+        "y": 21,
+        "native": 128,
+        "reference8": 112,
+        "polygon8": 112,
+        "polygon_clipped_area_alpha": 118.63693032074025,
+        "reference128_alpha": 119.45343017578125,
+        "polygon128_alpha": 118.61297607421875,
+        "reference_center_field": 0.012500000000000178
+      },
+      {
+        "x": 926,
+        "y": 507,
+        "native": 124,
+        "reference8": 143,
+        "polygon8": 143,
+        "polygon_clipped_area_alpha": 133.85447501394083,
+        "reference128_alpha": 133.3831787109375,
+        "polygon128_alpha": 133.86566162109375,
+        "reference_center_field": -0.008928571428572063
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "overlap-reversed-creation",
+    "dpi": 120,
+    "disputed": 6,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.00008395061728395062,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "119,128",
+        1
+      ],
+      [
+        "128,124",
+        1
+      ],
+      [
+        "128,120",
+        1
+      ],
+      [
+        "123,128",
+        1
+      ],
+      [
+        "123,131",
+        1
+      ],
+      [
+        "119,131",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "0",
+        1
+      ],
+      [
+        "1",
+        1
+      ],
+      [
+        "30",
+        1
+      ],
+      [
+        "32",
+        1
+      ],
+      [
+        "630",
+        1
+      ],
+      [
+        "636",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "343",
+        1
+      ],
+      [
+        "351",
+        1
+      ],
+      [
+        "442",
+        1
+      ],
+      [
+        "453",
+        1
+      ],
+      [
+        "1155",
+        1
+      ],
+      [
+        "1161",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 453,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.16943327499612,
+        "reference128_alpha": 116.15386962890625,
+        "polygon128_alpha": 116.16943359375,
+        "reference_center_field": 0.04517454535924878
+      },
+      {
+        "x": 442,
+        "y": 1,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 122.60805112325244,
+        "reference128_alpha": 122.5506591796875,
+        "polygon128_alpha": 122.59735107421875,
+        "reference_center_field": 0.017696756172965455
+      },
+      {
+        "x": 351,
+        "y": 30,
+        "native": 128,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 118.72897597347674,
+        "reference128_alpha": 119.344482421875,
+        "polygon128_alpha": 118.73748779296875,
+        "reference_center_field": 0.01666666666666039
+      },
+      {
+        "x": 343,
+        "y": 32,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 122.51953188731932,
+        "reference128_alpha": 122.62847900390625,
+        "polygon128_alpha": 122.47283935546875,
+        "reference_center_field": 0.01666666666666714
+      },
+      {
+        "x": 1161,
+        "y": 630,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 131.78033325180877,
+        "reference128_alpha": 131.37542724609375,
+        "polygon128_alpha": 131.78009033203125,
+        "reference_center_field": -0.007142857142878878
+      },
+      {
+        "x": 1155,
+        "y": 636,
+        "native": 119,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 131.78033323696582,
+        "reference128_alpha": 131.37542724609375,
+        "polygon128_alpha": 131.78009033203125,
+        "reference_center_field": -0.007142857142836689
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "overlap-reversed-creation",
+    "dpi": 144,
+    "disputed": 16,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.000013717421124828532,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "128,124",
+        4
+      ],
+      [
+        "119,128",
+        2
+      ],
+      [
+        "131,120",
+        2
+      ],
+      [
+        "123,128",
+        1
+      ],
+      [
+        "131,116",
+        1
+      ],
+      [
+        "135,112",
+        1
+      ],
+      [
+        "128,112",
+        1
+      ],
+      [
+        "135,124",
+        1
+      ],
+      [
+        "131,124",
+        1
+      ],
+      [
+        "128,120",
+        1
+      ],
+      [
+        "120,143",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "0",
+        3
+      ],
+      [
+        "34",
+        2
+      ],
+      [
+        "38",
+        2
+      ],
+      [
+        "39",
+        2
+      ],
+      [
+        "9",
+        1
+      ],
+      [
+        "10",
+        1
+      ],
+      [
+        "45",
+        1
+      ],
+      [
+        "54",
+        1
+      ],
+      [
+        "72",
+        1
+      ],
+      [
+        "737",
+        1
+      ],
+      [
+        "760",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "39",
+        2
+      ],
+      [
+        "45",
+        1
+      ],
+      [
+        "54",
+        1
+      ],
+      [
+        "72",
+        1
+      ],
+      [
+        "416",
+        1
+      ],
+      [
+        "424",
+        1
+      ],
+      [
+        "434",
+        1
+      ],
+      [
+        "435",
+        1
+      ],
+      [
+        "613",
+        1
+      ],
+      [
+        "614",
+        1
+      ],
+      [
+        "615",
+        1
+      ],
+      [
+        "1105",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 613,
+        "y": 0,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.40673859999663,
+        "reference128_alpha": 119.42230224609375,
+        "polygon128_alpha": 119.45343017578125,
+        "reference_center_field": 0.0311267494439402
+      },
+      {
+        "x": 614,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.7919921875,
+        "reference128_alpha": 116.66748046875,
+        "polygon128_alpha": 116.71417236328125,
+        "reference_center_field": 0.04173629053183853
+      },
+      {
+        "x": 435,
+        "y": 9,
+        "native": 131,
+        "reference8": 116,
+        "polygon8": 116,
+        "polygon_clipped_area_alpha": 119.99452142869245,
+        "reference128_alpha": 119.3756103515625,
+        "polygon128_alpha": 119.9981689453125,
+        "reference_center_field": 0.021878067335163953
+      },
+      {
+        "x": 434,
+        "y": 10,
+        "native": 131,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 121.75008806411824,
+        "reference128_alpha": 121.10321044921875,
+        "polygon128_alpha": 121.75689697265625,
+        "reference_center_field": 0.01809307345670441
+      },
+      {
+        "x": 424,
+        "y": 34,
+        "native": 135,
+        "reference8": 112,
+        "polygon8": 112,
+        "polygon_clipped_area_alpha": 124.0201163136544,
+        "reference128_alpha": 124.9786376953125,
+        "polygon128_alpha": 123.9825439453125,
+        "reference_center_field": 0
+      },
+      {
+        "x": 1105,
+        "y": 34,
+        "native": 128,
+        "reference8": 112,
+        "polygon8": 112,
+        "polygon_clipped_area_alpha": 124.02011631342248,
+        "reference128_alpha": 124.9786376953125,
+        "polygon128_alpha": 123.9825439453125,
+        "reference_center_field": 0
+      },
+      {
+        "x": 416,
+        "y": 38,
+        "native": 135,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 126.67875785794877,
+        "reference128_alpha": 126.9708251953125,
+        "polygon128_alpha": 126.67510986328125,
+        "reference_center_field": 1.0658141036401503e-14
+      },
+      {
+        "x": 1113,
+        "y": 38,
+        "native": 131,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 126.82856063434883,
+        "reference128_alpha": 126.9708251953125,
+        "polygon128_alpha": 126.83074951171875,
+        "reference_center_field": -3.58046925441613e-15
+      },
+      {
+        "x": 72,
+        "y": 39,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 122.63626116566115,
+        "reference128_alpha": 122.59735107421875,
+        "polygon128_alpha": 122.64404296875,
+        "reference_center_field": 0.017857142857138047
+      },
+      {
+        "x": 45,
+        "y": 54,
+        "native": 128,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 120.65015286625112,
+        "reference128_alpha": 120.5584716796875,
+        "polygon128_alpha": 120.63629150390625,
+        "reference_center_field": 0.01785714285714013
+      },
+      {
+        "x": 1390,
+        "y": 760,
+        "native": 120,
+        "reference8": 143,
+        "polygon8": 143,
+        "polygon_clipped_area_alpha": 128.7449962471146,
+        "reference128_alpha": 128.86962890625,
+        "polygon128_alpha": 128.8385009765625,
+        "reference_center_field": 0
+      },
+      {
+        "x": 615,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 113.67919890000337,
+        "reference128_alpha": 113.67919921875,
+        "polygon128_alpha": 113.67919921875,
+        "reference_center_field": 0.05354777520576093
+      },
+      {
+        "x": 1367,
+        "y": 39,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 122.63626116629894,
+        "reference128_alpha": 122.59735107421875,
+        "polygon128_alpha": 122.64404296875,
+        "reference_center_field": 0.017857142857142544
+      },
+      {
+        "x": 39,
+        "y": 737,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 122.63626116537125,
+        "reference128_alpha": 122.59735107421875,
+        "polygon128_alpha": 122.64404296875,
+        "reference_center_field": 0.017857142857133468
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "overlap-reversed-creation",
+    "dpi": 192,
+    "disputed": 15,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.000036651234567901234,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "123,131",
+        5
+      ],
+      [
+        "119,128",
+        2
+      ],
+      [
+        "128,112",
+        2
+      ],
+      [
+        "120,143",
+        2
+      ],
+      [
+        "128,124",
+        1
+      ],
+      [
+        "135,124",
+        1
+      ],
+      [
+        "128,120",
+        1
+      ],
+      [
+        "119,131",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "50",
+        2
+      ],
+      [
+        "0",
+        1
+      ],
+      [
+        "3",
+        1
+      ],
+      [
+        "22",
+        1
+      ],
+      [
+        "45",
+        1
+      ],
+      [
+        "46",
+        1
+      ],
+      [
+        "51",
+        1
+      ],
+      [
+        "83",
+        1
+      ],
+      [
+        "996",
+        1
+      ],
+      [
+        "1005",
+        1
+      ],
+      [
+        "1013",
+        1
+      ],
+      [
+        "1014",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "1864",
+        2
+      ],
+      [
+        "83",
+        1
+      ],
+      [
+        "554",
+        1
+      ],
+      [
+        "558",
+        1
+      ],
+      [
+        "565",
+        1
+      ],
+      [
+        "566",
+        1
+      ],
+      [
+        "694",
+        1
+      ],
+      [
+        "828",
+        1
+      ],
+      [
+        "1465",
+        1
+      ],
+      [
+        "1481",
+        1
+      ],
+      [
+        "1845",
+        1
+      ],
+      [
+        "1853",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 828,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 118.2861328125,
+        "reference128_alpha": 118.33282470703125,
+        "polygon128_alpha": 118.23944091796875,
+        "reference_center_field": 0.03505859374999992
+      },
+      {
+        "x": 1465,
+        "y": 22,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 127.91439077825999,
+        "reference128_alpha": 127.935791015625,
+        "polygon128_alpha": 127.92022705078125,
+        "reference_center_field": 0
+      },
+      {
+        "x": 566,
+        "y": 45,
+        "native": 128,
+        "reference8": 112,
+        "polygon8": 112,
+        "polygon_clipped_area_alpha": 119.94503262163562,
+        "reference128_alpha": 120.6829833984375,
+        "polygon128_alpha": 119.92034912109375,
+        "reference_center_field": 0.010416666666667851
+      },
+      {
+        "x": 558,
+        "y": 50,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 126.67048952273035,
+        "reference128_alpha": 126.87744140625,
+        "polygon128_alpha": 126.6595458984375,
+        "reference_center_field": 0
+      },
+      {
+        "x": 1481,
+        "y": 50,
+        "native": 135,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 126.67048952458572,
+        "reference128_alpha": 126.87744140625,
+        "polygon128_alpha": 126.6595458984375,
+        "reference_center_field": 0
+      },
+      {
+        "x": 554,
+        "y": 51,
+        "native": 128,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 123.82836392277568,
+        "reference128_alpha": 124.0447998046875,
+        "polygon128_alpha": 123.84246826171875,
+        "reference_center_field": 0.01041666666666674
+      },
+      {
+        "x": 1854,
+        "y": 1013,
+        "native": 120,
+        "reference8": 143,
+        "polygon8": 143,
+        "polygon_clipped_area_alpha": 130.70885181427002,
+        "reference128_alpha": 130.65948486328125,
+        "polygon128_alpha": 130.7373046875,
+        "reference_center_field": -0.004464285714284699
+      },
+      {
+        "x": 83,
+        "y": 1024,
+        "native": 119,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 127.79012192640948,
+        "reference128_alpha": 127.8424072265625,
+        "polygon128_alpha": 127.7801513671875,
+        "reference_center_field": 0
+      },
+      {
+        "x": 694,
+        "y": 3,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 117.16552766240966,
+        "reference128_alpha": 117.103271484375,
+        "polygon128_alpha": 117.1343994140625,
+        "reference_center_field": 0.03887822442894606
+      },
+      {
+        "x": 1864,
+        "y": 996,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 127.7901219134219,
+        "reference128_alpha": 127.8424072265625,
+        "polygon128_alpha": 127.7801513671875,
+        "reference_center_field": 0
+      },
+      {
+        "x": 1845,
+        "y": 1020,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 129.76698914018925,
+        "reference128_alpha": 129.678955078125,
+        "polygon128_alpha": 129.8345947265625,
+        "reference_center_field": -0.004464285714284699
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "overlap-stable-order",
+    "dpi": 120,
+    "disputed": 6,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.00008395061728395062,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "119,128",
+        1
+      ],
+      [
+        "128,124",
+        1
+      ],
+      [
+        "128,120",
+        1
+      ],
+      [
+        "123,128",
+        1
+      ],
+      [
+        "123,131",
+        1
+      ],
+      [
+        "119,131",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "0",
+        1
+      ],
+      [
+        "1",
+        1
+      ],
+      [
+        "30",
+        1
+      ],
+      [
+        "32",
+        1
+      ],
+      [
+        "630",
+        1
+      ],
+      [
+        "636",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "343",
+        1
+      ],
+      [
+        "351",
+        1
+      ],
+      [
+        "442",
+        1
+      ],
+      [
+        "453",
+        1
+      ],
+      [
+        "1155",
+        1
+      ],
+      [
+        "1161",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 453,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.16943327499612,
+        "reference128_alpha": 116.15386962890625,
+        "polygon128_alpha": 116.16943359375,
+        "reference_center_field": 0.04517454535924878
+      },
+      {
+        "x": 442,
+        "y": 1,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 122.60805112325244,
+        "reference128_alpha": 122.5506591796875,
+        "polygon128_alpha": 122.59735107421875,
+        "reference_center_field": 0.017696756172965455
+      },
+      {
+        "x": 351,
+        "y": 30,
+        "native": 128,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 118.72897597347674,
+        "reference128_alpha": 119.344482421875,
+        "polygon128_alpha": 118.73748779296875,
+        "reference_center_field": 0.01666666666666039
+      },
+      {
+        "x": 343,
+        "y": 32,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 122.51953188731932,
+        "reference128_alpha": 122.62847900390625,
+        "polygon128_alpha": 122.47283935546875,
+        "reference_center_field": 0.01666666666666714
+      },
+      {
+        "x": 1161,
+        "y": 630,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 131.78033325180877,
+        "reference128_alpha": 131.37542724609375,
+        "polygon128_alpha": 131.78009033203125,
+        "reference_center_field": -0.007142857142878878
+      },
+      {
+        "x": 1155,
+        "y": 636,
+        "native": 119,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 131.78033323696582,
+        "reference128_alpha": 131.37542724609375,
+        "polygon128_alpha": 131.78009033203125,
+        "reference_center_field": -0.007142857142836689
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "overlap-stable-order",
+    "dpi": 144,
+    "disputed": 16,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.000013717421124828532,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "128,124",
+        4
+      ],
+      [
+        "119,128",
+        2
+      ],
+      [
+        "131,120",
+        2
+      ],
+      [
+        "123,128",
+        1
+      ],
+      [
+        "131,116",
+        1
+      ],
+      [
+        "135,112",
+        1
+      ],
+      [
+        "128,112",
+        1
+      ],
+      [
+        "135,124",
+        1
+      ],
+      [
+        "131,124",
+        1
+      ],
+      [
+        "128,120",
+        1
+      ],
+      [
+        "120,143",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "0",
+        3
+      ],
+      [
+        "34",
+        2
+      ],
+      [
+        "38",
+        2
+      ],
+      [
+        "39",
+        2
+      ],
+      [
+        "9",
+        1
+      ],
+      [
+        "10",
+        1
+      ],
+      [
+        "45",
+        1
+      ],
+      [
+        "54",
+        1
+      ],
+      [
+        "72",
+        1
+      ],
+      [
+        "737",
+        1
+      ],
+      [
+        "760",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "39",
+        2
+      ],
+      [
+        "45",
+        1
+      ],
+      [
+        "54",
+        1
+      ],
+      [
+        "72",
+        1
+      ],
+      [
+        "416",
+        1
+      ],
+      [
+        "424",
+        1
+      ],
+      [
+        "434",
+        1
+      ],
+      [
+        "435",
+        1
+      ],
+      [
+        "613",
+        1
+      ],
+      [
+        "614",
+        1
+      ],
+      [
+        "615",
+        1
+      ],
+      [
+        "1105",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 613,
+        "y": 0,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.40673859999663,
+        "reference128_alpha": 119.42230224609375,
+        "polygon128_alpha": 119.45343017578125,
+        "reference_center_field": 0.0311267494439402
+      },
+      {
+        "x": 614,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.7919921875,
+        "reference128_alpha": 116.66748046875,
+        "polygon128_alpha": 116.71417236328125,
+        "reference_center_field": 0.04173629053183853
+      },
+      {
+        "x": 435,
+        "y": 9,
+        "native": 131,
+        "reference8": 116,
+        "polygon8": 116,
+        "polygon_clipped_area_alpha": 119.99452142869245,
+        "reference128_alpha": 119.3756103515625,
+        "polygon128_alpha": 119.9981689453125,
+        "reference_center_field": 0.021878067335163953
+      },
+      {
+        "x": 434,
+        "y": 10,
+        "native": 131,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 121.75008806411824,
+        "reference128_alpha": 121.10321044921875,
+        "polygon128_alpha": 121.75689697265625,
+        "reference_center_field": 0.01809307345670441
+      },
+      {
+        "x": 424,
+        "y": 34,
+        "native": 135,
+        "reference8": 112,
+        "polygon8": 112,
+        "polygon_clipped_area_alpha": 124.0201163136544,
+        "reference128_alpha": 124.9786376953125,
+        "polygon128_alpha": 123.9825439453125,
+        "reference_center_field": 0
+      },
+      {
+        "x": 1105,
+        "y": 34,
+        "native": 128,
+        "reference8": 112,
+        "polygon8": 112,
+        "polygon_clipped_area_alpha": 124.02011631342248,
+        "reference128_alpha": 124.9786376953125,
+        "polygon128_alpha": 123.9825439453125,
+        "reference_center_field": 0
+      },
+      {
+        "x": 416,
+        "y": 38,
+        "native": 135,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 126.67875785794877,
+        "reference128_alpha": 126.9708251953125,
+        "polygon128_alpha": 126.67510986328125,
+        "reference_center_field": 1.0658141036401503e-14
+      },
+      {
+        "x": 1113,
+        "y": 38,
+        "native": 131,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 126.82856063434883,
+        "reference128_alpha": 126.9708251953125,
+        "polygon128_alpha": 126.83074951171875,
+        "reference_center_field": -3.58046925441613e-15
+      },
+      {
+        "x": 72,
+        "y": 39,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 122.63626116566115,
+        "reference128_alpha": 122.59735107421875,
+        "polygon128_alpha": 122.64404296875,
+        "reference_center_field": 0.017857142857138047
+      },
+      {
+        "x": 45,
+        "y": 54,
+        "native": 128,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 120.65015286625112,
+        "reference128_alpha": 120.5584716796875,
+        "polygon128_alpha": 120.63629150390625,
+        "reference_center_field": 0.01785714285714013
+      },
+      {
+        "x": 1390,
+        "y": 760,
+        "native": 120,
+        "reference8": 143,
+        "polygon8": 143,
+        "polygon_clipped_area_alpha": 128.7449962471146,
+        "reference128_alpha": 128.86962890625,
+        "polygon128_alpha": 128.8385009765625,
+        "reference_center_field": 0
+      },
+      {
+        "x": 615,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 113.67919890000337,
+        "reference128_alpha": 113.67919921875,
+        "polygon128_alpha": 113.67919921875,
+        "reference_center_field": 0.05354777520576093
+      },
+      {
+        "x": 1367,
+        "y": 39,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 122.63626116629894,
+        "reference128_alpha": 122.59735107421875,
+        "polygon128_alpha": 122.64404296875,
+        "reference_center_field": 0.017857142857142544
+      },
+      {
+        "x": 39,
+        "y": 737,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 122.63626116537125,
+        "reference128_alpha": 122.59735107421875,
+        "polygon128_alpha": 122.64404296875,
+        "reference_center_field": 0.017857142857133468
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "overlap-stable-order",
+    "dpi": 192,
+    "disputed": 15,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.000036651234567901234,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-2-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "123,131",
+        5
+      ],
+      [
+        "119,128",
+        2
+      ],
+      [
+        "128,112",
+        2
+      ],
+      [
+        "120,143",
+        2
+      ],
+      [
+        "128,124",
+        1
+      ],
+      [
+        "135,124",
+        1
+      ],
+      [
+        "128,120",
+        1
+      ],
+      [
+        "119,131",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "50",
+        2
+      ],
+      [
+        "0",
+        1
+      ],
+      [
+        "3",
+        1
+      ],
+      [
+        "22",
+        1
+      ],
+      [
+        "45",
+        1
+      ],
+      [
+        "46",
+        1
+      ],
+      [
+        "51",
+        1
+      ],
+      [
+        "83",
+        1
+      ],
+      [
+        "996",
+        1
+      ],
+      [
+        "1005",
+        1
+      ],
+      [
+        "1013",
+        1
+      ],
+      [
+        "1014",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "1864",
+        2
+      ],
+      [
+        "83",
+        1
+      ],
+      [
+        "554",
+        1
+      ],
+      [
+        "558",
+        1
+      ],
+      [
+        "565",
+        1
+      ],
+      [
+        "566",
+        1
+      ],
+      [
+        "694",
+        1
+      ],
+      [
+        "828",
+        1
+      ],
+      [
+        "1465",
+        1
+      ],
+      [
+        "1481",
+        1
+      ],
+      [
+        "1845",
+        1
+      ],
+      [
+        "1853",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 828,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 118.2861328125,
+        "reference128_alpha": 118.33282470703125,
+        "polygon128_alpha": 118.23944091796875,
+        "reference_center_field": 0.03505859374999992
+      },
+      {
+        "x": 1465,
+        "y": 22,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 127.91439077825999,
+        "reference128_alpha": 127.935791015625,
+        "polygon128_alpha": 127.92022705078125,
+        "reference_center_field": 0
+      },
+      {
+        "x": 566,
+        "y": 45,
+        "native": 128,
+        "reference8": 112,
+        "polygon8": 112,
+        "polygon_clipped_area_alpha": 119.94503262163562,
+        "reference128_alpha": 120.6829833984375,
+        "polygon128_alpha": 119.92034912109375,
+        "reference_center_field": 0.010416666666667851
+      },
+      {
+        "x": 558,
+        "y": 50,
+        "native": 128,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 126.67048952273035,
+        "reference128_alpha": 126.87744140625,
+        "polygon128_alpha": 126.6595458984375,
+        "reference_center_field": 0
+      },
+      {
+        "x": 1481,
+        "y": 50,
+        "native": 135,
+        "reference8": 124,
+        "polygon8": 124,
+        "polygon_clipped_area_alpha": 126.67048952458572,
+        "reference128_alpha": 126.87744140625,
+        "polygon128_alpha": 126.6595458984375,
+        "reference_center_field": 0
+      },
+      {
+        "x": 554,
+        "y": 51,
+        "native": 128,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 123.82836392277568,
+        "reference128_alpha": 124.0447998046875,
+        "polygon128_alpha": 123.84246826171875,
+        "reference_center_field": 0.01041666666666674
+      },
+      {
+        "x": 1854,
+        "y": 1013,
+        "native": 120,
+        "reference8": 143,
+        "polygon8": 143,
+        "polygon_clipped_area_alpha": 130.70885181427002,
+        "reference128_alpha": 130.65948486328125,
+        "polygon128_alpha": 130.7373046875,
+        "reference_center_field": -0.004464285714284699
+      },
+      {
+        "x": 83,
+        "y": 1024,
+        "native": 119,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 127.79012192640948,
+        "reference128_alpha": 127.8424072265625,
+        "polygon128_alpha": 127.7801513671875,
+        "reference_center_field": 0
+      },
+      {
+        "x": 694,
+        "y": 3,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 117.16552766240966,
+        "reference128_alpha": 117.103271484375,
+        "polygon128_alpha": 117.1343994140625,
+        "reference_center_field": 0.03887822442894606
+      },
+      {
+        "x": 1864,
+        "y": 996,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 127.7901219134219,
+        "reference128_alpha": 127.8424072265625,
+        "polygon128_alpha": 127.7801513671875,
+        "reference_center_field": 0
+      },
+      {
+        "x": 1845,
+        "y": 1020,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 129.76698914018925,
+        "reference128_alpha": 129.678955078125,
+        "polygon128_alpha": 129.8345947265625,
+        "reference_center_field": -0.004464285714284699
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "taskbar-bottom",
+    "dpi": 96,
+    "disputed": 1029,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.0002160493827160494,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 3,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 1
+    },
+    "coverage_pairs": [
+      [
+        "111,128",
+        987
+      ],
+      [
+        "119,128",
+        36
+      ],
+      [
+        "123,128",
+        3
+      ],
+      [
+        "123,131",
+        1
+      ],
+      [
+        "128,120",
+        1
+      ],
+      [
+        "115,128",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "539",
+        956
+      ],
+      [
+        "503",
+        2
+      ],
+      [
+        "504",
+        2
+      ],
+      [
+        "505",
+        2
+      ],
+      [
+        "506",
+        2
+      ],
+      [
+        "507",
+        2
+      ],
+      [
+        "508",
+        2
+      ],
+      [
+        "509",
+        2
+      ],
+      [
+        "510",
+        2
+      ],
+      [
+        "511",
+        2
+      ],
+      [
+        "512",
+        2
+      ],
+      [
+        "513",
+        2
+      ]
+    ],
+    "columns": [
+      [
+        "959",
+        36
+      ],
+      [
+        "0",
+        34
+      ],
+      [
+        "25",
+        2
+      ],
+      [
+        "932",
+        2
+      ],
+      [
+        "957",
+        2
+      ],
+      [
+        "2",
+        1
+      ],
+      [
+        "3",
+        1
+      ],
+      [
+        "4",
+        1
+      ],
+      [
+        "5",
+        1
+      ],
+      [
+        "6",
+        1
+      ],
+      [
+        "7",
+        1
+      ],
+      [
+        "8",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 932,
+        "y": 42,
+        "native": 123,
+        "reference8": 131,
+        "polygon8": 131,
+        "polygon_clipped_area_alpha": 131.0128354135668,
+        "reference128_alpha": 130.86181640625,
+        "polygon128_alpha": 131.0174560546875,
+        "reference_center_field": -0.008928571428571397
+      },
+      {
+        "x": 25,
+        "y": 478,
+        "native": 128,
+        "reference8": 120,
+        "polygon8": 120,
+        "polygon_clipped_area_alpha": 119.63411813603216,
+        "reference128_alpha": 119.85809326171875,
+        "polygon128_alpha": 119.65576171875,
+        "reference_center_field": 0.02083333333333337
+      },
+      {
+        "x": 957,
+        "y": 494,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 125.75756543155876,
+        "reference128_alpha": 125.33660888671875,
+        "polygon128_alpha": 125.7568359375,
+        "reference_center_field": 0.008634646530987222
+      },
+      {
+        "x": 959,
+        "y": 502,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 127.48808395073866,
+        "reference128_alpha": 127.2509765625,
+        "polygon128_alpha": 127.5,
+        "reference_center_field": 0.0026320904417529434
+      },
+      {
+        "x": 959,
+        "y": 503,
+        "native": 115,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.91650423279498,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 959,
+        "y": 504,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 57,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405018068,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 186,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 314,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 443,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 572,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 700,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 829,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "two-half-monitor-windows",
+    "dpi": 120,
+    "disputed": 6,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.00002962962962962963,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "123,128",
+        3
+      ],
+      [
+        "115,128",
+        2
+      ],
+      [
+        "119,128",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "674",
+        4
+      ],
+      [
+        "0",
+        2
+      ]
+    ],
+    "columns": [
+      [
+        "592",
+        2
+      ],
+      [
+        "607",
+        2
+      ],
+      [
+        "591",
+        1
+      ],
+      [
+        "608",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 592,
+        "y": 0,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.7802734375,
+        "reference128_alpha": 119.70245361328125,
+        "polygon128_alpha": 119.8114013671875,
+        "reference_center_field": 0.029911777425386393
+      },
+      {
+        "x": 592,
+        "y": 674,
+        "native": 115,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.7802734375,
+        "reference128_alpha": 119.70245361328125,
+        "polygon128_alpha": 119.8114013671875,
+        "reference_center_field": 0.02991177742536197
+      },
+      {
+        "x": 608,
+        "y": 674,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 126.25536967621883,
+        "reference128_alpha": 126.23931884765625,
+        "polygon128_alpha": 126.2548828125,
+        "reference_center_field": 0.004783487902640243
+      },
+      {
+        "x": 607,
+        "y": 0,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.7802734375,
+        "reference128_alpha": 119.70245361328125,
+        "polygon128_alpha": 119.8114013671875,
+        "reference_center_field": 0.029911777425386393
+      },
+      {
+        "x": 591,
+        "y": 674,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 126.25536967621883,
+        "reference128_alpha": 126.23931884765625,
+        "polygon128_alpha": 126.2548828125,
+        "reference_center_field": 0.004783487902640243
+      },
+      {
+        "x": 607,
+        "y": 674,
+        "native": 115,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.7802734375,
+        "reference128_alpha": 119.70245361328125,
+        "polygon128_alpha": 119.8114013671875,
+        "reference_center_field": 0.02991177742536197
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "two-half-monitor-windows",
+    "dpi": 144,
+    "disputed": 6,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.0000102880658436214,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "119,128",
+        2
+      ],
+      [
+        "123,128",
+        2
+      ],
+      [
+        "111,128",
+        2
+      ]
+    ],
+    "rows": [
+      [
+        "809",
+        4
+      ],
+      [
+        "0",
+        2
+      ]
+    ],
+    "columns": [
+      [
+        "714",
+        2
+      ],
+      [
+        "725",
+        2
+      ],
+      [
+        "713",
+        1
+      ],
+      [
+        "726",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 714,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.54296938749326,
+        "reference128_alpha": 116.54296875,
+        "polygon128_alpha": 116.49627685546875,
+        "reference_center_field": 0.04241614822061826
+      },
+      {
+        "x": 725,
+        "y": 0,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.54296938749326,
+        "reference128_alpha": 116.54296875,
+        "polygon128_alpha": 116.49627685546875,
+        "reference_center_field": 0.04241614822061826
+      },
+      {
+        "x": 714,
+        "y": 809,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.54296937340405,
+        "reference128_alpha": 116.54296875,
+        "polygon128_alpha": 116.49627685546875,
+        "reference_center_field": 0.04241614822067713
+      },
+      {
+        "x": 713,
+        "y": 809,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 124.3626455499907,
+        "reference128_alpha": 124.40277099609375,
+        "polygon128_alpha": 124.3560791015625,
+        "reference_center_field": 0.011771336758205547
+      },
+      {
+        "x": 725,
+        "y": 809,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.54296940308996,
+        "reference128_alpha": 116.54296875,
+        "polygon128_alpha": 116.49627685546875,
+        "reference_center_field": 0.04241614822067713
+      },
+      {
+        "x": 726,
+        "y": 809,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 124.36264553514775,
+        "reference128_alpha": 124.40277099609375,
+        "polygon128_alpha": 124.3560791015625,
+        "reference_center_field": 0.011771336758205547
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "two-half-monitor-windows",
+    "dpi": 96,
+    "disputed": 2940,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.0002469135802469136,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 4,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "119,128",
+        1468
+      ],
+      [
+        "111,128",
+        1467
+      ],
+      [
+        "123,128",
+        4
+      ],
+      [
+        "115,128",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "539",
+        936
+      ],
+      [
+        "0",
+        934
+      ],
+      [
+        "3",
+        2
+      ],
+      [
+        "4",
+        2
+      ],
+      [
+        "5",
+        2
+      ],
+      [
+        "6",
+        2
+      ],
+      [
+        "7",
+        2
+      ],
+      [
+        "8",
+        2
+      ],
+      [
+        "9",
+        2
+      ],
+      [
+        "10",
+        2
+      ],
+      [
+        "11",
+        2
+      ],
+      [
+        "12",
+        2
+      ]
+    ],
+    "columns": [
+      [
+        "959",
+        536
+      ],
+      [
+        "0",
+        534
+      ],
+      [
+        "3",
+        2
+      ],
+      [
+        "4",
+        2
+      ],
+      [
+        "5",
+        2
+      ],
+      [
+        "6",
+        2
+      ],
+      [
+        "7",
+        2
+      ],
+      [
+        "8",
+        2
+      ],
+      [
+        "9",
+        2
+      ],
+      [
+        "10",
+        2
+      ],
+      [
+        "11",
+        2
+      ],
+      [
+        "12",
+        2
+      ]
+    ],
+    "samples": [
+      {
+        "x": 3,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.916504225,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 956,
+        "y": 0,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.91650422499663,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 959,
+        "y": 3,
+        "native": 115,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.91650422502562,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 959,
+        "y": 4,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980404994876,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 370,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.7998040499995,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 758,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980404999225,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 959,
+        "y": 86,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405296374,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 959,
+        "y": 270,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405667447,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 0,
+        "y": 454,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.7998040499995,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 203,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 590,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "workarea-normal-bounds",
+    "dpi": 96,
+    "disputed": 1945,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.00018518518518518518,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 3,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 1,
+      "interior_holes_4connected": 1
+    },
+    "coverage_pairs": [
+      [
+        "119,128",
+        1447
+      ],
+      [
+        "111,128",
+        493
+      ],
+      [
+        "123,128",
+        4
+      ],
+      [
+        "115,128",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "0",
+        954
+      ],
+      [
+        "3",
+        2
+      ],
+      [
+        "4",
+        2
+      ],
+      [
+        "5",
+        2
+      ],
+      [
+        "6",
+        2
+      ],
+      [
+        "7",
+        2
+      ],
+      [
+        "8",
+        2
+      ],
+      [
+        "9",
+        2
+      ],
+      [
+        "10",
+        2
+      ],
+      [
+        "11",
+        2
+      ],
+      [
+        "12",
+        2
+      ],
+      [
+        "13",
+        2
+      ]
+    ],
+    "columns": [
+      [
+        "959",
+        496
+      ],
+      [
+        "0",
+        494
+      ],
+      [
+        "3",
+        1
+      ],
+      [
+        "4",
+        1
+      ],
+      [
+        "5",
+        1
+      ],
+      [
+        "6",
+        1
+      ],
+      [
+        "7",
+        1
+      ],
+      [
+        "8",
+        1
+      ],
+      [
+        "9",
+        1
+      ],
+      [
+        "10",
+        1
+      ],
+      [
+        "11",
+        1
+      ],
+      [
+        "12",
+        1
+      ]
+    ],
+    "samples": [
+      {
+        "x": 3,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.916504225,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 956,
+        "y": 0,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.91650422499663,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 959,
+        "y": 3,
+        "native": 115,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.91650422502562,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 959,
+        "y": 4,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980404994876,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 246,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.7998040499995,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 489,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.7998040499995,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 732,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980404999225,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 959,
+        "y": 11,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405018068,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 0,
+        "y": 133,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405000131,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 959,
+        "y": 254,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 0,
+        "y": 376,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405000674,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "workarea-plus-taskbar",
+    "dpi": 120,
+    "disputed": 6,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.00002962962962962963,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "123,128",
+        4
+      ],
+      [
+        "119,128",
+        1
+      ],
+      [
+        "115,128",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "617",
+        2
+      ],
+      [
+        "632",
+        2
+      ],
+      [
+        "616",
+        1
+      ],
+      [
+        "633",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "1199",
+        4
+      ],
+      [
+        "0",
+        2
+      ]
+    ],
+    "samples": [
+      {
+        "x": 1199,
+        "y": 616,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 126.25536967621883,
+        "reference128_alpha": 126.23931884765625,
+        "polygon128_alpha": 126.2548828125,
+        "reference_center_field": 0.004783487902640243
+      },
+      {
+        "x": 1199,
+        "y": 617,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.7802734375,
+        "reference128_alpha": 119.70245361328125,
+        "polygon128_alpha": 119.8114013671875,
+        "reference_center_field": 0.02991177742536197
+      },
+      {
+        "x": 1199,
+        "y": 632,
+        "native": 115,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.7802734375,
+        "reference128_alpha": 119.70245361328125,
+        "polygon128_alpha": 119.8114013671875,
+        "reference_center_field": 0.02991177742536197
+      },
+      {
+        "x": 0,
+        "y": 617,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.7802734375,
+        "reference128_alpha": 119.70245361328125,
+        "polygon128_alpha": 119.8114013671875,
+        "reference_center_field": 0.029911777425386393
+      },
+      {
+        "x": 0,
+        "y": 632,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 119.7802734375,
+        "reference128_alpha": 119.70245361328125,
+        "polygon128_alpha": 119.8114013671875,
+        "reference_center_field": 0.029911777425386393
+      },
+      {
+        "x": 1199,
+        "y": 633,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 126.25536969106179,
+        "reference128_alpha": 126.23931884765625,
+        "polygon128_alpha": 126.2548828125,
+        "reference_center_field": 0.004783487902640243
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "workarea-plus-taskbar",
+    "dpi": 144,
+    "disputed": 6,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.0000102880658436214,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "119,128",
+        4
+      ],
+      [
+        "115,128",
+        1
+      ],
+      [
+        "111,128",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "744",
+        2
+      ],
+      [
+        "755",
+        2
+      ],
+      [
+        "743",
+        1
+      ],
+      [
+        "756",
+        1
+      ]
+    ],
+    "columns": [
+      [
+        "1439",
+        4
+      ],
+      [
+        "0",
+        2
+      ]
+    ],
+    "samples": [
+      {
+        "x": 1439,
+        "y": 743,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 124.36264559451956,
+        "reference128_alpha": 124.40277099609375,
+        "polygon128_alpha": 124.3560791015625,
+        "reference_center_field": 0.011771336758205547
+      },
+      {
+        "x": 1439,
+        "y": 744,
+        "native": 115,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.54296934371814,
+        "reference128_alpha": 116.54296875,
+        "polygon128_alpha": 116.49627685546875,
+        "reference_center_field": 0.04241614822067713
+      },
+      {
+        "x": 1439,
+        "y": 755,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.54296934371814,
+        "reference128_alpha": 116.54296875,
+        "polygon128_alpha": 116.49627685546875,
+        "reference_center_field": 0.04241614822067713
+      },
+      {
+        "x": 0,
+        "y": 744,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.54296938749326,
+        "reference128_alpha": 116.54296875,
+        "polygon128_alpha": 116.49627685546875,
+        "reference_center_field": 0.04241614822061826
+      },
+      {
+        "x": 0,
+        "y": 755,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.54296938749326,
+        "reference128_alpha": 116.54296875,
+        "polygon128_alpha": 116.49627685546875,
+        "reference_center_field": 0.04241614822061826
+      },
+      {
+        "x": 1439,
+        "y": 756,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 124.36264556483366,
+        "reference128_alpha": 124.40277099609375,
+        "polygon128_alpha": 124.3560791015625,
+        "reference_center_field": 0.011771336758205547
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  },
+  {
+    "fixture": "workarea-plus-taskbar",
+    "dpi": 96,
+    "disputed": 2940,
+    "polygon8_prediction": {
+      "iou": 1,
+      "disputed": 0,
+      "alpha_mae": 0.0002469135802469136,
+      "crops": [
+        {
+          "name": "top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-0-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-left",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-top-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-right",
+          "iou": 1,
+          "disputed": 0
+        },
+        {
+          "name": "window-1-bottom-left",
+          "iou": 1,
+          "disputed": 0
+        }
+      ],
+      "note": "Exact exported polygon parity sampled at original 8x8 pixel-center positions; interior native0/255 reused only where reference also0/255 and masks agree. Test-only prediction, not native renderer evidence."
+    },
+    "native_topology": {
+      "foreground_components_8connected": 4,
+      "interior_holes_4connected": 0
+    },
+    "reference_topology": {
+      "foreground_components_8connected": 2,
+      "interior_holes_4connected": 0
+    },
+    "coverage_pairs": [
+      [
+        "119,128",
+        1468
+      ],
+      [
+        "111,128",
+        1467
+      ],
+      [
+        "123,128",
+        4
+      ],
+      [
+        "115,128",
+        1
+      ]
+    ],
+    "rows": [
+      [
+        "539",
+        956
+      ],
+      [
+        "0",
+        954
+      ],
+      [
+        "3",
+        2
+      ],
+      [
+        "4",
+        2
+      ],
+      [
+        "5",
+        2
+      ],
+      [
+        "6",
+        2
+      ],
+      [
+        "7",
+        2
+      ],
+      [
+        "8",
+        2
+      ],
+      [
+        "9",
+        2
+      ],
+      [
+        "10",
+        2
+      ],
+      [
+        "11",
+        2
+      ],
+      [
+        "12",
+        2
+      ]
+    ],
+    "columns": [
+      [
+        "959",
+        516
+      ],
+      [
+        "0",
+        514
+      ],
+      [
+        "3",
+        2
+      ],
+      [
+        "4",
+        2
+      ],
+      [
+        "5",
+        2
+      ],
+      [
+        "6",
+        2
+      ],
+      [
+        "7",
+        2
+      ],
+      [
+        "8",
+        2
+      ],
+      [
+        "9",
+        2
+      ],
+      [
+        "10",
+        2
+      ],
+      [
+        "11",
+        2
+      ],
+      [
+        "12",
+        2
+      ]
+    ],
+    "samples": [
+      {
+        "x": 3,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.916504225,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 956,
+        "y": 0,
+        "native": 123,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.91650422499663,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 959,
+        "y": 3,
+        "native": 115,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 116.91650422502562,
+        "reference128_alpha": 116.71417236328125,
+        "polygon128_alpha": 116.91650390625,
+        "reference_center_field": 0.04465413087920389
+      },
+      {
+        "x": 959,
+        "y": 4,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980404994876,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 370,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.7998040499995,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 738,
+        "y": 0,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980404999225,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 959,
+        "y": 76,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405296374,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 959,
+        "y": 260,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405667447,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 0,
+        "y": 444,
+        "native": 119,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.7998040499995,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 223,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.79980405296374,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      },
+      {
+        "x": 590,
+        "y": 539,
+        "native": 111,
+        "reference8": 128,
+        "polygon8": 128,
+        "polygon_clipped_area_alpha": 114.799804049253,
+        "reference128_alpha": 115.546875,
+        "polygon128_alpha": 115.546875,
+        "reference_center_field": 0.050000000000000044
+      }
+    ],
+    "area_note": "Sum absolute clipped loop area; independently checked by alternate-fill 128x128 sampling at every sample. Nested loops could invalidate absolute sum, so parity value is retained."
+  }
+]

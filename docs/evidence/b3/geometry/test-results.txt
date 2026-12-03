@@ -1,0 +1,24 @@
+    Blocking waiting for file lock on build directory
+   Compiling awl-core v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\core)
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\awl_core-3fq4e6gp5rsjw\s-hnuezm1x0p-0cdqfce-working`
+
+warning: `awl-core` (lib) generated 1 warning
+warning: hard linking files in the incremental compilation cache failed. copying files instead. consider moving the cache directory to a file system which supports hard linking in session dir `\\?\C:\Users\USER\Desktop\Awl-Rust\target\debug\incremental\b3_geometry-3ftm9rd8v190z\s-hnueznffs8-13ielza-working`
+
+warning: `awl-core` (test "b3_geometry") generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.10s
+     Running tests\b3_geometry.rs (target\debug\deps\b3_geometry-ce02d642a68c2037.exe)
+
+running 7 tests
+default depth150->0 exact settle frames=23 at60Hz; theoretical90pct_ms=133.39871299418488
+test margin_overlap_is_inclusive_and_nonoverlapping_windows_do_not_push ... ok
+test multiple_windows_choose_tightest_clearance_and_recover_for_all_edges ... ok
+test time_scaled_easing_is_refresh_independent_before_snap_and_stops_exactly ... ok
+test sections_restore_original_border_exactly_when_removed ... ok
+test attached_sections_have_continuous_joins_and_no_remote_border_thickening ... ok
+B3 original-script cases=11 samples=44550 max_abs_error=2.842170943040401e-14 tolerance=1e-9
+test original_script_attached_and_pushed_fields_match_all_edges_in_toml_order ... ok
+test section_depth_changes_invalidate_contour_cache_and_removal_clears_it ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.98s
+

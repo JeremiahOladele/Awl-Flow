@@ -1,0 +1,12 @@
+schema_version = 2
+[frame]
+[theme]
+frame_color = "#18252D"
+[[section]]
+id = "top"
+coordinate_space = "perimeter"
+from_pct = 8
+to_pct = 20
+depth = 150
+corner_radius = 20
+label = ""

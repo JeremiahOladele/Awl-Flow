@@ -1,0 +1,21 @@
+{
+  "exe": "C:\\Users\\USER\\Desktop\\Awl-Rust\\target\\b2-straight-guard\\Awl-Rust-Dev.exe",
+  "args": [
+    "--export",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\reference-plus-guard\\workarea-plus-taskbar-144\\native.bgra",
+    "--config",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\workarea-plus-taskbar.toml",
+    "--window-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\workarea-plus-taskbar.windows.json",
+    "--opaque-fixture",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\configs\\workarea-plus-taskbar.opaque.json",
+    "--width",
+    "1440",
+    "--height",
+    "810",
+    "--dpi",
+    "144",
+    "--log",
+    "C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b2\\visual\\reference-plus-guard\\workarea-plus-taskbar-144\\export.log"
+  ]
+}

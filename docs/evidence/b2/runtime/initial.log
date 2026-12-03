@@ -1,0 +1,465 @@
+Awl-Rust-Dev v0.0.0 checkpoint=B2 pid=24240 config=None settings=Config { frame: Frame { border_thickness: 26.0, inner_corner_radius: 28.0, end_fillet: 20.0, merge_blend_radius: 40.0, snap_back_distance: 90.0, border_box_corner_radius: 14.0, window_margin: 14.0, window_smoothing: 12.0, window_corner_radius: 18.0, section_push_margin: 14.0, push_factor_60hz: 0.25, yield_to_taskbar: true, reservation: "none" }, theme: Theme { frame_color: "#18252d" }, gaps: [], migration: None, legacy_bar: None }
+monitors=1 no_taskbar_mutation=true reservation=false topology_hot_reload=false
+tracking_subscribed_before_enumeration=true startup_enumerations=1 first_observed_startup_order=true titles_logged=false
+monitor=Monitor { name: "\\\\.\\DISPLAY1", bounds: Rect { x: 0, y: 0, width: 1600, height: 900 }, work: Rect { x: 0, y: 0, width: 1600, height: 900 } } dpi=96 windows=1 opaque=0 fullscreen=false contour_us=128613 region_build_us=73277 region_install_us=609 buffers=1920000 vertices=10074
+probe=grid local=(4,4) field_px=-11.3125 region=true expected=true target=HWND(0x4909d8) target_pid=24240 own_overlay=true
+probe=grid local=(1005,17) field_px=-9.0000 region=true expected=true target=HWND(0x4909d8) target_pid=24240 own_overlay=true
+probe=grid local=(446,43) field_px=17.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1447,56) field_px=30.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(849,82) field_px=56.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(251,108) field_px=82.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1252,121) field_px=95.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(654,147) field_px=121.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(56,173) field_px=30.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1057,186) field_px=160.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(459,212) field_px=186.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1460,225) field_px=114.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(862,251) field_px=225.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(264,277) field_px=235.9911 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1265,290) field_px=264.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(667,316) field_px=290.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(69,342) field_px=43.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1070,355) field_px=329.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(472,381) field_px=355.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1473,394) field_px=101.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(875,420) field_px=394.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(277,446) field_px=251.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1278,459) field_px=296.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(680,485) field_px=389.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(82,511) field_px=56.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1083,524) field_px=350.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(485,550) field_px=324.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1486,563) field_px=88.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(888,589) field_px=285.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(290,615) field_px=254.2768 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1291,628) field_px=246.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(693,654) field_px=220.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(95,680) field_px=69.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1096,693) field_px=181.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(498,719) field_px=155.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1499,732) field_px=75.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(901,758) field_px=116.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(303,784) field_px=90.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1304,797) field_px=77.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(706,823) field_px=51.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(160,849) field_px=25.0000 region=false expected=false target=HWND(0x20128) target_pid=7968 own_overlay=false
+probe=grid local=(1161,862) field_px=23.5500 region=false expected=false target=HWND(0x100ec) target_pid=7968 own_overlay=false
+probe=grid local=(563,888) field_px=11.5500 region=false expected=false target=HWND(0x100ec) target_pid=7968 own_overlay=false
+native_region_grid tested=8480 mismatches=0 aa_fringe_physical_px=2
+window_query_unavailable hwnd=80046 error=80070005
+window_query_unavailable hwnd=10048 error=80070005
+window_query_unavailable hwnd=2003c error=80070005
+startup presents=4 commits=1 tracking=true taskbar_mutation=false reservation=false
+window_query_unavailable hwnd=309ee error=80070006
+window_query_unavailable hwnd=309a2 error=80070006
+window_query_unavailable hwnd=309a2 error=80070006
+window_query_unavailable hwnd=409a2 error=80070006
+window_query_unavailable hwnd=8c0a3a error=80070006
+window_query_unavailable hwnd=340a26 error=80070006
+window_query_unavailable hwnd=1f0a2c error=80070006
+window_query_unavailable hwnd=60a0e error=80070006
+window_query_unavailable hwnd=b0a10 error=80070006
+window_query_unavailable hwnd=80992 error=80070006
+window_query_unavailable hwnd=4088e error=80070006
+generation=1 monitor=0 events=1 windows=2 opaque=0 contour_us=284876 region_build_us=231677 region_install_us=1904 total_us=572186 presents=8 commits=2 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+generation=2 monitor=0 events=2 windows=2 opaque=0 contour_us=275373 region_build_us=205107 region_install_us=1390 total_us=508493 presents=12 commits=3 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=7089c error=80070006
+window_query_unavailable hwnd=1c04c0 error=80070006
+window_query_unavailable hwnd=3d0a38 error=80070006
+window_query_unavailable hwnd=130a30 error=80070006
+window_query_unavailable hwnd=a70a22 error=80070006
+window_query_unavailable hwnd=10a3c error=80070006
+window_query_unavailable hwnd=50a46 error=80070006
+window_query_unavailable hwnd=30a4a error=80070006
+window_query_unavailable hwnd=c09fe error=80070006
+window_query_unavailable hwnd=40a44 error=80070006
+generation=3 monitor=0 events=71 windows=2 opaque=0 contour_us=375500 region_build_us=192537 region_install_us=2066 total_us=613883 presents=16 commits=4 enumerations=1
+window_query_unavailable hwnd=b0a54 error=80070006
+window_query_unavailable hwnd=b0a54 error=80070006
+window_query_unavailable hwnd=c0a54 error=80070006
+window_query_unavailable hwnd=c0a54 error=80070006
+window_query_unavailable hwnd=1c04c0 error=80070006
+window_query_unavailable hwnd=1d04c0 error=80070006
+window_query_unavailable hwnd=1d04c0 error=80070006
+window_query_unavailable hwnd=1e04c0 error=80070006
+window_query_unavailable hwnd=d0a54 error=80070006
+window_query_unavailable hwnd=100a4c error=80070006
+window_query_unavailable hwnd=10a68 error=80070006
+window_query_unavailable hwnd=d0a54 error=80070006
+window_query_unavailable hwnd=e0a54 error=80070006
+window_query_unavailable hwnd=e0a54 error=80070006
+window_query_unavailable hwnd=f0a54 error=80070006
+window_query_unavailable hwnd=f0a54 error=80070006
+window_query_unavailable hwnd=100a54 error=80070006
+window_query_unavailable hwnd=100a54 error=80070006
+window_query_unavailable hwnd=110a54 error=80070006
+window_query_unavailable hwnd=110a54 error=80070006
+window_query_unavailable hwnd=120a54 error=80070006
+window_query_unavailable hwnd=120a54 error=80070006
+window_query_unavailable hwnd=130a54 error=80070006
+window_query_unavailable hwnd=130a54 error=80070006
+window_query_unavailable hwnd=140a54 error=80070006
+window_query_unavailable hwnd=140a54 error=80070006
+window_query_unavailable hwnd=150a54 error=80070006
+window_query_unavailable hwnd=150a54 error=80070006
+window_query_unavailable hwnd=160a54 error=80070006
+window_query_unavailable hwnd=160a54 error=80070006
+window_query_unavailable hwnd=170a54 error=80070006
+window_query_unavailable hwnd=170a54 error=80070006
+window_query_unavailable hwnd=180a54 error=80070006
+window_query_unavailable hwnd=180a54 error=80070006
+window_query_unavailable hwnd=190a54 error=80070006
+window_query_unavailable hwnd=190a54 error=80070006
+window_query_unavailable hwnd=1a0a54 error=80070006
+window_query_unavailable hwnd=1a0a54 error=80070006
+window_query_unavailable hwnd=1b0a54 error=80070006
+window_query_unavailable hwnd=1b0a54 error=80070006
+window_query_unavailable hwnd=1c0a54 error=80070006
+window_query_unavailable hwnd=1c0a54 error=80070006
+window_query_unavailable hwnd=1d0a54 error=80070006
+window_query_unavailable hwnd=1d0a54 error=80070006
+window_query_unavailable hwnd=1e0a54 error=80070006
+window_query_unavailable hwnd=1e0a54 error=80070006
+window_query_unavailable hwnd=1f0a54 error=80070006
+window_query_unavailable hwnd=1f0a54 error=80070006
+window_query_unavailable hwnd=200a54 error=80070006
+window_query_unavailable hwnd=200a54 error=80070006
+window_query_unavailable hwnd=210a54 error=80070006
+window_query_unavailable hwnd=210a54 error=80070006
+window_query_unavailable hwnd=220a54 error=80070006
+window_query_unavailable hwnd=220a54 error=80070006
+window_query_unavailable hwnd=230a54 error=80070006
+window_query_unavailable hwnd=10a6a error=80070006
+window_query_unavailable hwnd=10a6a error=80070006
+window_query_unavailable hwnd=20a6a error=80070006
+window_query_unavailable hwnd=20a6a error=80070006
+window_query_unavailable hwnd=30a6a error=80070006
+window_query_unavailable hwnd=30a6a error=80070006
+window_query_unavailable hwnd=40a6a error=80070006
+window_query_unavailable hwnd=40a6a error=80070006
+window_query_unavailable hwnd=50a6a error=80070006
+window_query_unavailable hwnd=50a6a error=80070006
+window_query_unavailable hwnd=1705ba error=80070006
+window_query_unavailable hwnd=1e04c0 error=80070006
+window_query_unavailable hwnd=230a54 error=80070006
+window_query_unavailable hwnd=50a46 error=80070006
+window_query_unavailable hwnd=60a46 error=80070006
+window_query_unavailable hwnd=60a46 error=80070006
+window_query_unavailable hwnd=70a46 error=80070006
+window_query_unavailable hwnd=70a46 error=80070006
+window_query_unavailable hwnd=509e6 error=80070006
+window_query_unavailable hwnd=e09be error=80070006
+window_query_unavailable hwnd=e09be error=80070006
+window_query_unavailable hwnd=f09be error=80070006
+window_query_unavailable hwnd=1805ba error=80070006
+window_query_unavailable hwnd=909f8 error=80070006
+window_query_unavailable hwnd=10087c error=80070006
+window_query_unavailable hwnd=10087c error=80070006
+window_query_unavailable hwnd=11087c error=80070006
+window_query_unavailable hwnd=c09f4 error=80070006
+window_query_unavailable hwnd=f09d6 error=80070006
+window_query_unavailable hwnd=809d4 error=80070006
+window_query_unavailable hwnd=403f0 error=80070006
+window_query_unavailable hwnd=1009b4 error=80070006
+window_query_unavailable hwnd=1109b4 error=80070006
+window_query_unavailable hwnd=1109b4 error=80070006
+window_query_unavailable hwnd=1209b4 error=80070006
+window_query_unavailable hwnd=1209b4 error=80070006
+window_query_unavailable hwnd=1309b4 error=80070006
+window_query_unavailable hwnd=503f0 error=80070006
+window_query_unavailable hwnd=909d4 error=80070006
+window_query_unavailable hwnd=1009d6 error=80070006
+window_query_unavailable hwnd=d09f4 error=80070006
+window_query_unavailable hwnd=d098c error=80070006
+window_query_unavailable hwnd=60a6a error=80070006
+window_query_unavailable hwnd=d098c error=80070006
+window_query_unavailable hwnd=60a6a error=80070006
+window_query_unavailable hwnd=70a6a error=80070006
+window_query_unavailable hwnd=70a6a error=80070006
+window_query_unavailable hwnd=80a6a error=80070006
+window_query_unavailable hwnd=e098c error=80070006
+window_query_unavailable hwnd=80a6a error=80070006
+window_query_unavailable hwnd=e098c error=80070006
+window_query_unavailable hwnd=f098c error=80070006
+window_query_unavailable hwnd=f098c error=80070006
+window_query_unavailable hwnd=308f0 error=80070006
+window_query_unavailable hwnd=140444 error=80070006
+window_query_unavailable hwnd=1e0720 error=80070006
+window_query_unavailable hwnd=40886 error=80070006
+window_query_unavailable hwnd=50a52 error=80070006
+window_query_unavailable hwnd=308fa error=80070006
+window_query_unavailable hwnd=50a52 error=80070006
+window_query_unavailable hwnd=308fa error=80070006
+window_query_unavailable hwnd=408fa error=80070006
+window_query_unavailable hwnd=60a52 error=80070006
+window_query_unavailable hwnd=408fa error=80070006
+window_query_unavailable hwnd=60a52 error=80070006
+window_query_unavailable hwnd=70a52 error=80070006
+window_query_unavailable hwnd=70a52 error=80070006
+window_query_unavailable hwnd=80a52 error=80070006
+window_query_unavailable hwnd=508fa error=80070006
+window_query_unavailable hwnd=608fa error=80070006
+window_query_unavailable hwnd=608fa error=80070006
+window_query_unavailable hwnd=708fa error=80070006
+window_query_unavailable hwnd=708fa error=80070006
+window_query_unavailable hwnd=808fa error=80070006
+window_query_unavailable hwnd=3091a error=80070006
+window_query_unavailable hwnd=808fa error=80070006
+window_query_unavailable hwnd=3091a error=80070006
+window_query_unavailable hwnd=4091a error=80070006
+window_query_unavailable hwnd=908fa error=80070006
+window_query_unavailable hwnd=908fa error=80070006
+window_query_unavailable hwnd=4091a error=80070006
+window_query_unavailable hwnd=5091a error=80070006
+window_query_unavailable hwnd=5091a error=80070006
+window_query_unavailable hwnd=6091a error=80070006
+window_query_unavailable hwnd=6091a error=80070006
+window_query_unavailable hwnd=f0a4e error=80070006
+window_query_unavailable hwnd=20a58 error=80070006
+window_query_unavailable hwnd=f0a4e error=80070006
+window_query_unavailable hwnd=20a58 error=80070006
+window_query_unavailable hwnd=30a58 error=80070006
+window_query_unavailable hwnd=100a4e error=80070006
+window_query_unavailable hwnd=30a58 error=80070006
+window_query_unavailable hwnd=100a4e error=80070006
+window_query_unavailable hwnd=110a4e error=80070006
+window_query_unavailable hwnd=40a58 error=80070006
+window_query_unavailable hwnd=110a4e error=80070006
+window_query_unavailable hwnd=40a58 error=80070006
+window_query_unavailable hwnd=78028c error=80070006
+window_query_unavailable hwnd=50a58 error=80070006
+window_query_unavailable hwnd=50a58 error=80070006
+window_query_unavailable hwnd=78028c error=80070006
+window_query_unavailable hwnd=79028c error=80070006
+window_query_unavailable hwnd=60a58 error=80070006
+window_query_unavailable hwnd=60a58 error=80070006
+window_query_unavailable hwnd=79028c error=80070006
+window_query_unavailable hwnd=7a028c error=80070006
+window_query_unavailable hwnd=7b028c error=80070006
+window_query_unavailable hwnd=7b028c error=80070006
+window_query_unavailable hwnd=7c028c error=80070006
+window_query_unavailable hwnd=7c028c error=80070006
+window_query_unavailable hwnd=120a4e error=80070006
+window_query_unavailable hwnd=120a4e error=80070006
+window_query_unavailable hwnd=7e028c error=80070006
+window_query_unavailable hwnd=7e028c error=80070006
+window_query_unavailable hwnd=7f028c error=80070006
+window_query_unavailable hwnd=7f028c error=80070006
+window_query_unavailable hwnd=80028c error=80070006
+window_query_unavailable hwnd=80a58 error=80070006
+window_query_unavailable hwnd=80a58 error=80070006
+window_query_unavailable hwnd=80028c error=80070006
+window_query_unavailable hwnd=81028c error=80070006
+window_query_unavailable hwnd=90a58 error=80070006
+window_query_unavailable hwnd=81028c error=80070006
+window_query_unavailable hwnd=82028c error=80070006
+window_query_unavailable hwnd=130a4e error=80070006
+window_query_unavailable hwnd=990890 error=80070006
+window_query_unavailable hwnd=90a58 error=80070006
+window_query_unavailable hwnd=a0a58 error=80070006
+window_query_unavailable hwnd=7091a error=80070006
+window_query_unavailable hwnd=7091a error=80070006
+window_query_unavailable hwnd=8091a error=80070006
+window_query_unavailable hwnd=8091a error=80070006
+window_query_unavailable hwnd=9091a error=80070006
+window_query_unavailable hwnd=9091a error=80070006
+window_query_unavailable hwnd=a091a error=80070006
+window_query_unavailable hwnd=b091a error=80070006
+window_query_unavailable hwnd=a08fa error=80070006
+window_query_unavailable hwnd=b091a error=80070006
+window_query_unavailable hwnd=a08fa error=80070006
+window_query_unavailable hwnd=b08fa error=80070006
+window_query_unavailable hwnd=c091a error=80070006
+window_query_unavailable hwnd=b08fa error=80070006
+window_query_unavailable hwnd=c091a error=80070006
+window_query_unavailable hwnd=d091a error=80070006
+window_query_unavailable hwnd=c08fa error=80070006
+window_query_unavailable hwnd=c08fa error=80070006
+window_query_unavailable hwnd=d091a error=80070006
+window_query_unavailable hwnd=e091a error=80070006
+window_query_unavailable hwnd=d08fa error=80070006
+window_query_unavailable hwnd=d08fa error=80070006
+window_query_unavailable hwnd=e091a error=80070006
+window_query_unavailable hwnd=80a52 error=80070006
+window_query_unavailable hwnd=90a52 error=80070006
+window_query_unavailable hwnd=f091a error=80070006
+window_query_unavailable hwnd=90a52 error=80070006
+window_query_unavailable hwnd=f091a error=80070006
+window_query_unavailable hwnd=10091a error=80070006
+window_query_unavailable hwnd=10091a error=80070006
+window_query_unavailable hwnd=11091a error=80070006
+window_query_unavailable hwnd=a0a52 error=80070006
+window_query_unavailable hwnd=b0a52 error=80070006
+window_query_unavailable hwnd=e08fa error=80070006
+window_query_unavailable hwnd=e08fa error=80070006
+window_query_unavailable hwnd=b0a52 error=80070006
+window_query_unavailable hwnd=11091a error=80070006
+window_query_unavailable hwnd=12091a error=80070006
+window_query_unavailable hwnd=c0a52 error=80070006
+window_query_unavailable hwnd=12091a error=80070006
+window_query_unavailable hwnd=c0a52 error=80070006
+window_query_unavailable hwnd=82028c error=80070006
+window_query_unavailable hwnd=990890 error=80070006
+window_query_unavailable hwnd=130a4e error=80070006
+window_query_unavailable hwnd=140a4e error=80070006
+window_query_unavailable hwnd=9a0890 error=80070006
+window_query_unavailable hwnd=9a0890 error=80070006
+window_query_unavailable hwnd=140a4e error=80070006
+window_query_unavailable hwnd=a0a58 error=80070006
+window_query_unavailable hwnd=b0a58 error=80070006
+window_query_unavailable hwnd=150a4e error=80070006
+window_query_unavailable hwnd=150a4e error=80070006
+window_query_unavailable hwnd=b0a58 error=80070006
+window_query_unavailable hwnd=c0a58 error=80070006
+window_query_unavailable hwnd=c0a58 error=80070006
+window_query_unavailable hwnd=d0a58 error=80070006
+window_query_unavailable hwnd=160a4e error=80070006
+window_query_unavailable hwnd=170a4e error=80070006
+window_query_unavailable hwnd=170a4e error=80070006
+window_query_unavailable hwnd=180a4e error=80070006
+window_query_unavailable hwnd=180a4e error=80070006
+window_query_unavailable hwnd=190a4e error=80070006
+window_query_unavailable hwnd=9b0890 error=80070006
+window_query_unavailable hwnd=190a4e error=80070006
+window_query_unavailable hwnd=9b0890 error=80070006
+window_query_unavailable hwnd=9c0890 error=80070006
+window_query_unavailable hwnd=1a0a4e error=80070006
+window_query_unavailable hwnd=9c0890 error=80070006
+window_query_unavailable hwnd=1a0a4e error=80070006
+window_query_unavailable hwnd=1b0a4e error=80070006
+window_query_unavailable hwnd=1b0a4e error=80070006
+window_query_unavailable hwnd=1c0a4e error=80070006
+window_query_unavailable hwnd=1c0a4e error=80070006
+window_query_unavailable hwnd=1d0a4e error=80070006
+window_query_unavailable hwnd=9d0890 error=80070006
+window_query_unavailable hwnd=1d0a4e error=80070006
+window_query_unavailable hwnd=9d0890 error=80070006
+window_query_unavailable hwnd=9e0890 error=80070006
+window_query_unavailable hwnd=1e0a4e error=80070006
+window_query_unavailable hwnd=9e0890 error=80070006
+window_query_unavailable hwnd=1e0a4e error=80070006
+window_query_unavailable hwnd=1f0a4e error=80070006
+window_query_unavailable hwnd=1f0a4e error=80070006
+window_query_unavailable hwnd=200a4e error=80070006
+window_query_unavailable hwnd=200a4e error=80070006
+window_query_unavailable hwnd=210a4e error=80070006
+window_query_unavailable hwnd=9f0890 error=80070006
+window_query_unavailable hwnd=210a4e error=80070006
+window_query_unavailable hwnd=9f0890 error=80070006
+window_query_unavailable hwnd=a00890 error=80070006
+window_query_unavailable hwnd=220a4e error=80070006
+window_query_unavailable hwnd=220a4e error=80070006
+window_query_unavailable hwnd=a00890 error=80070006
+window_query_unavailable hwnd=a10890 error=80070006
+window_query_unavailable hwnd=a10890 error=80070006
+window_query_unavailable hwnd=a20890 error=80070006
+window_query_unavailable hwnd=a20890 error=80070006
+window_query_unavailable hwnd=a30890 error=80070006
+window_query_unavailable hwnd=230a4e error=80070006
+window_query_unavailable hwnd=a30890 error=80070006
+window_query_unavailable hwnd=230a4e error=80070006
+generation=4 monitor=0 events=1 windows=2 opaque=0 contour_us=321558 region_build_us=194704 region_install_us=3760 total_us=539041 presents=20 commits=5 enumerations=1
+generation=5 monitor=0 events=12 windows=2 opaque=0 contour_us=345646 region_build_us=181054 region_install_us=1549 total_us=550570 presents=24 commits=6 enumerations=1
+generation=6 monitor=0 events=1 windows=2 opaque=0 contour_us=270761 region_build_us=171691 region_install_us=860 total_us=463668 presents=28 commits=7 enumerations=1
+generation=7 monitor=0 events=1 windows=2 opaque=0 contour_us=255281 region_build_us=175252 region_install_us=1353 total_us=449139 presents=32 commits=8 enumerations=1
+generation=8 monitor=0 events=1 windows=2 opaque=0 contour_us=252079 region_build_us=172309 region_install_us=1234 total_us=449145 presents=36 commits=9 enumerations=1
+generation=9 monitor=0 events=1 windows=2 opaque=0 contour_us=251347 region_build_us=219173 region_install_us=5677 total_us=500172 presents=40 commits=10 enumerations=1
+generation=10 monitor=0 events=1 windows=2 opaque=0 contour_us=287950 region_build_us=140980 region_install_us=953 total_us=446932 presents=44 commits=11 enumerations=1
+generation=11 monitor=0 events=1 windows=2 opaque=0 contour_us=277711 region_build_us=130267 region_install_us=998 total_us=432334 presents=48 commits=12 enumerations=1
+generation=12 monitor=0 events=1 windows=2 opaque=0 contour_us=213316 region_build_us=108043 region_install_us=1593 total_us=332520 presents=52 commits=13 enumerations=1
+generation=13 monitor=0 events=1 windows=2 opaque=0 contour_us=364867 region_build_us=255621 region_install_us=5236 total_us=646853 presents=56 commits=14 enumerations=1
+generation=14 monitor=0 events=22 windows=2 opaque=0 contour_us=367006 region_build_us=197901 region_install_us=3884 total_us=583956 presents=60 commits=15 enumerations=1
+generation=15 monitor=0 events=1 windows=2 opaque=0 contour_us=796136 region_build_us=190266 region_install_us=42264 total_us=1044283 presents=64 commits=16 enumerations=1
+generation=16 monitor=0 events=8 windows=2 opaque=0 contour_us=490611 region_build_us=257937 region_install_us=45402 total_us=809916 presents=68 commits=17 enumerations=1
+generation=17 monitor=0 events=6 windows=2 opaque=0 contour_us=364720 region_build_us=381663 region_install_us=1245 total_us=763960 presents=72 commits=18 enumerations=1
+generation=18 monitor=0 events=1 windows=2 opaque=0 contour_us=368278 region_build_us=207458 region_install_us=947 total_us=611087 presents=76 commits=19 enumerations=1
+generation=19 monitor=0 events=1 windows=2 opaque=0 contour_us=321947 region_build_us=180130 region_install_us=1766 total_us=526975 presents=80 commits=20 enumerations=1
+generation=20 monitor=0 events=1 windows=2 opaque=0 contour_us=347159 region_build_us=245091 region_install_us=1460 total_us=615633 presents=84 commits=21 enumerations=1
+generation=21 monitor=0 events=5 windows=2 opaque=0 contour_us=284651 region_build_us=164554 region_install_us=2036 total_us=482310 presents=88 commits=22 enumerations=1
+window_query_unavailable hwnd=110a52 error=80070006
+window_query_unavailable hwnd=19091a error=80070006
+window_query_unavailable hwnd=19091a error=80070006
+window_query_unavailable hwnd=110a52 error=80070006
+window_query_unavailable hwnd=260a4e error=80070006
+window_query_unavailable hwnd=a60890 error=80070006
+window_query_unavailable hwnd=85028c error=80070006
+window_query_unavailable hwnd=120a52 error=80070006
+window_query_unavailable hwnd=120a52 error=80070006
+window_query_unavailable hwnd=130a52 error=80070006
+window_query_unavailable hwnd=130a52 error=80070006
+window_query_unavailable hwnd=140a52 error=80070006
+window_query_unavailable hwnd=140a52 error=80070006
+window_query_unavailable hwnd=150a52 error=80070006
+window_query_unavailable hwnd=150a52 error=80070006
+window_query_unavailable hwnd=160a52 error=80070006
+window_query_unavailable hwnd=1a091a error=80070006
+window_query_unavailable hwnd=1a091a error=80070006
+window_query_unavailable hwnd=160a52 error=80070006
+window_query_unavailable hwnd=170a52 error=80070006
+window_query_unavailable hwnd=1b091a error=80070006
+window_query_unavailable hwnd=1b091a error=80070006
+window_query_unavailable hwnd=170a52 error=80070006
+generation=22 monitor=0 events=1 windows=2 opaque=0 contour_us=298085 region_build_us=285026 region_install_us=4137 total_us=603125 presents=92 commits=23 enumerations=1
+generation=23 monitor=0 events=13 windows=2 opaque=0 contour_us=369934 region_build_us=204481 region_install_us=1915 total_us=598464 presents=96 commits=24 enumerations=1
+generation=24 monitor=0 events=2 windows=2 opaque=0 contour_us=407971 region_build_us=201941 region_install_us=988 total_us=634895 presents=100 commits=25 enumerations=1
+window_query_unavailable hwnd=550872 error=80070006
+window_query_unavailable hwnd=190a52 error=80070006
+window_query_unavailable hwnd=550872 error=80070006
+window_query_unavailable hwnd=190a52 error=80070006
+generation=25 monitor=0 events=1 windows=2 opaque=0 contour_us=319338 region_build_us=179632 region_install_us=3560 total_us=515756 presents=104 commits=26 enumerations=1
+generation=26 monitor=0 events=13 windows=2 opaque=0 contour_us=320324 region_build_us=183577 region_install_us=1977 total_us=538088 presents=108 commits=27 enumerations=1
+generation=27 monitor=0 events=1 windows=2 opaque=0 contour_us=318768 region_build_us=184621 region_install_us=3013 total_us=571503 presents=112 commits=28 enumerations=1
+generation=28 monitor=0 events=1 windows=2 opaque=0 contour_us=261817 region_build_us=200715 region_install_us=876 total_us=492764 presents=116 commits=29 enumerations=1
+generation=29 monitor=0 events=1 windows=2 opaque=0 contour_us=342350 region_build_us=234233 region_install_us=1305 total_us=599632 presents=120 commits=30 enumerations=1
+generation=30 monitor=0 events=5 windows=2 opaque=0 contour_us=312053 region_build_us=183194 region_install_us=943 total_us=514477 presents=124 commits=31 enumerations=1
+generation=31 monitor=0 events=1 windows=2 opaque=0 contour_us=363028 region_build_us=328950 region_install_us=3365 total_us=717090 presents=128 commits=32 enumerations=1
+generation=32 monitor=0 events=8 windows=2 opaque=0 contour_us=335281 region_build_us=152281 region_install_us=2298 total_us=519176 presents=132 commits=33 enumerations=1
+generation=33 monitor=0 events=2 windows=2 opaque=0 contour_us=285133 region_build_us=172374 region_install_us=1451 total_us=484112 presents=136 commits=34 enumerations=1
+window_query_unavailable hwnd=e0a58 error=80070006
+window_query_unavailable hwnd=1b0a52 error=80070006
+window_query_unavailable hwnd=1b0a52 error=80070006
+window_query_unavailable hwnd=e0a58 error=80070006
+window_query_unavailable hwnd=f0a58 error=80070006
+window_query_unavailable hwnd=f0a58 error=80070006
+window_query_unavailable hwnd=100a58 error=80070006
+window_query_unavailable hwnd=1c0a52 error=80070006
+window_query_unavailable hwnd=570872 error=80070006
+window_query_unavailable hwnd=570872 error=80070006
+window_query_unavailable hwnd=1c0a52 error=80070006
+window_query_unavailable hwnd=1d0a52 error=80070006
+window_query_unavailable hwnd=580872 error=80070006
+window_query_unavailable hwnd=580872 error=80070006
+window_query_unavailable hwnd=1d0a52 error=80070006
+window_query_unavailable hwnd=100a58 error=80070006
+window_query_unavailable hwnd=260a4e error=80070006
+window_query_unavailable hwnd=a60890 error=80070006
+window_query_unavailable hwnd=85028c error=80070006
+window_query_unavailable hwnd=86028c error=80070006
+window_query_unavailable hwnd=86028c error=80070006
+window_query_unavailable hwnd=87028c error=80070006
+window_query_unavailable hwnd=87028c error=80070006
+window_query_unavailable hwnd=503f0 error=80070006
+window_query_unavailable hwnd=1309b4 error=80070006
+window_query_unavailable hwnd=1009d6 error=80070006
+window_query_unavailable hwnd=d09f4 error=80070006
+window_query_unavailable hwnd=909d4 error=80070006
+window_query_unavailable hwnd=a09d4 error=80070006
+window_query_unavailable hwnd=e09f4 error=80070006
+window_query_unavailable hwnd=1109d6 error=80070006
+window_query_unavailable hwnd=1409b4 error=80070006
+window_query_unavailable hwnd=603f0 error=80070006
+window_query_unavailable hwnd=88028c error=80070006
+window_query_unavailable hwnd=a70890 error=80070006
+window_query_unavailable hwnd=a70890 error=80070006
+window_query_unavailable hwnd=88028c error=80070006
+window_query_unavailable hwnd=89028c error=80070006
+window_query_unavailable hwnd=a80890 error=80070006
+window_query_unavailable hwnd=89028c error=80070006
+window_query_unavailable hwnd=a80890 error=80070006
+window_query_unavailable hwnd=a90890 error=80070006
+window_query_unavailable hwnd=a90890 error=80070006
+window_query_unavailable hwnd=aa0890 error=80070006
+captured_native_border_clicks=[]
+exit presents=136 commits=34 enumerations=1 generations=33

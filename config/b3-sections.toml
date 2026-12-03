@@ -1,0 +1,46 @@
+schema_version = 2
+home_dock = true
+hide_taskbar = true
+
+[frame]
+border_thickness = 39
+border_left_thickness = 58.5
+border_top_thickness = 12
+border_right_thickness = 12
+border_bottom_thickness = 12
+inner_corner_radius = 28
+end_fillet = 20
+border_box_corner_radius = 14
+yield_to_taskbar = true
+
+[theme]
+frame_color = "#080808"
+frame_underlay = true
+
+# Original mockup GLOBAL clockwise perimeter percentages (not edge percentages).
+[[section]]
+id = "dashboard"
+coordinate_space = "perimeter"
+from_pct = 8
+ to_pct = 20
+depth = 150
+corner_radius = 20
+label = "Dashboard"
+
+[[section]]
+id = "launcher"
+coordinate_space = "perimeter"
+from_pct = 66
+to_pct = 77
+depth = 90
+corner_radius = 20
+label = "Launcher"
+
+[[section]]
+id = "media"
+coordinate_space = "perimeter"
+from_pct = 36
+to_pct = 44
+depth = 130
+corner_radius = 20
+label = "Media"

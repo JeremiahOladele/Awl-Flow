@@ -1,0 +1,15 @@
+{
+  "binary_sha256": "ffff4b17152dfa79ce514ea1b0732c7f6ebf18c6736762182d2d7bc44bda58f8",
+  "source_sha256": "907bf05a720165bb1fbaab2b9415a43778599aa91662b857337f6b0b38781a24",
+  "selection": "all four edges: attached96 and pushed120; labels empty; existing original-script frame/fld and comparator gates",
+  "cases": [
+    {
+      "name": "top-pushed-120",
+      "pass": true
+    },
+    {
+      "name": "right-pushed-120",
+      "pass": true
+    }
+  ]
+}

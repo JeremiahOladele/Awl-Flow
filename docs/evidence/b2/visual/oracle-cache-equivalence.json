@@ -1,0 +1,17 @@
+{
+  "count": 704214,
+  "bit_identical": true,
+  "scope": "Same original script and exact same Math object; lexical lookup only",
+  "benchmarks": [
+    {
+      "name": "uncached",
+      "ms": 2436.2402,
+      "sum": 8434733.096995693
+    },
+    {
+      "name": "cached",
+      "ms": 361.3705999999984,
+      "sum": 8434733.096995693
+    }
+  ]
+}

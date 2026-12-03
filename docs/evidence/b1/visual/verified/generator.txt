@@ -1,0 +1,1 @@
+{"source_sha256":"907bf05a720165bb1fbaab2b9415a43778599aa91662b857337f6b0b38781a24","cases":13,"samples":174460,"directory":"C:\\Users\\USER\\Desktop\\Awl-Rust\\docs\\evidence\\b1\\geometry"}

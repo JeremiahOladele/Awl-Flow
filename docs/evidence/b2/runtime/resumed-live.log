@@ -1,0 +1,1632 @@
+Awl-Rust-Dev v0.0.0 checkpoint=B2 pid=10256 config=None settings=Config { frame: Frame { border_thickness: 26.0, inner_corner_radius: 28.0, end_fillet: 20.0, merge_blend_radius: 40.0, snap_back_distance: 90.0, border_box_corner_radius: 14.0, window_margin: 14.0, window_smoothing: 12.0, window_corner_radius: 18.0, section_push_margin: 14.0, push_factor_60hz: 0.25, yield_to_taskbar: true, reservation: "none" }, theme: Theme { frame_color: "#18252d" }, gaps: [], migration: None, legacy_bar: None }
+monitors=1 no_taskbar_mutation=true reservation=false topology_hot_reload=false
+tracking_subscribed_before_enumeration=true startup_enumerations=1 first_observed_startup_order=true titles_logged=false
+monitor=Monitor { name: "\\\\.\\DISPLAY1", bounds: Rect { x: 0, y: 0, width: 1600, height: 900 }, work: Rect { x: 0, y: 0, width: 1600, height: 900 } } dpi=96 windows=2 opaque=1 fullscreen=false contour_us=11783 region_build_us=1140 region_install_us=433 buffers=1920000 vertices=3256
+probe=grid local=(4,4) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1005,17) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(407,43) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1408,56) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(810,82) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(212,108) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1213,121) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(615,147) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(17,173) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1018,186) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(420,212) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1421,225) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(823,251) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(225,277) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1226,290) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(628,316) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(30,342) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1031,355) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(433,381) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1434,394) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(836,420) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(238,446) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1239,459) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(641,485) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(43,511) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1044,524) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(446,550) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1447,563) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(849,589) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(251,615) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1252,628) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(654,654) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(56,680) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1057,693) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(459,719) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1460,732) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(862,758) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(264,784) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1265,797) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(667,823) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(69,849) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(1070,862) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+probe=grid local=(472,888) field_px=1000000000.0000 region=false expected=false target=HWND(0x20490) target_pid=16732 own_overlay=false
+native_region_grid tested=8487 mismatches=0 aa_fringe_physical_px=2
+window_query_unavailable hwnd=80046 error=80070005
+window_query_unavailable hwnd=10048 error=80070005
+window_query_unavailable hwnd=2003c error=80070005
+startup presents=4 commits=1 tracking=true taskbar_mutation=false reservation=false
+window_query_unavailable hwnd=1e0a30 error=80070006
+window_query_unavailable hwnd=809c8 error=80070006
+window_query_unavailable hwnd=30a34 error=80070006
+window_query_unavailable hwnd=190a28 error=80070006
+window_query_unavailable hwnd=290844 error=80070006
+window_query_unavailable hwnd=2a0844 error=80070006
+window_query_unavailable hwnd=1f0a30 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=9088a error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=150636 error=80070006
+window_query_unavailable hwnd=1e0684 error=80070006
+window_query_unavailable hwnd=1e0684 error=80070006
+window_query_unavailable hwnd=d069c error=80070006
+window_query_unavailable hwnd=d069c error=80070006
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=4 commits=1
+window_query_unavailable hwnd=9088a error=80070006
+known-window-eligibility-refresh=true enumeration=false
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=4 commits=1
+window_query_unavailable hwnd=806e6 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+generation=1 monitor=0 events=1 windows=1 opaque=0 contour_us=154522 region_build_us=81798 region_install_us=1407 total_us=260286 rebuilt_tiles=40 presents=8 commits=2 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=2a0844 error=80070006
+window_query_unavailable hwnd=200a30 error=80070006
+window_query_unavailable hwnd=1f09d6 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=409b0 error=80070006
+window_query_unavailable hwnd=408d6 error=80070006
+window_query_unavailable hwnd=408fe error=80070006
+window_query_unavailable hwnd=d09fa error=80070006
+window_query_unavailable hwnd=1b0a28 error=80070006
+window_query_unavailable hwnd=50a34 error=80070006
+window_query_unavailable hwnd=906e6 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=2 monitor=0 events=1 windows=2 opaque=1 contour_us=19602 region_build_us=1569 region_install_us=744 total_us=25412 rebuilt_tiles=13 presents=12 commits=3 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=5707c0 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=6090e error=80070006
+window_query_unavailable hwnd=2407d0 error=80070006
+window_query_unavailable hwnd=6090e error=80070006
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=12 commits=3
+geometry_unchanged monitor=0 rebuilt_tiles=0 presents=12 commits=3
+window_query_unavailable hwnd=3507d0 error=80070006
+window_query_unavailable hwnd=3507d0 error=80070006
+generation=3 monitor=0 events=1 windows=1 opaque=0 contour_us=39382 region_build_us=44945 region_install_us=664 total_us=89990 rebuilt_tiles=13 presents=16 commits=4 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=b094c error=80070006
+window_query_unavailable hwnd=b094c error=80070006
+window_query_unavailable hwnd=5707c0 error=80070006
+window_query_unavailable hwnd=5807c0 error=80070006
+window_query_unavailable hwnd=2f079e error=80070006
+generation=4 monitor=0 events=1 windows=2 opaque=1 contour_us=38 region_build_us=75 region_install_us=2172 total_us=7713 rebuilt_tiles=0 presents=20 commits=5 enumerations=1
+window_query_unavailable hwnd=2c0844 error=80070006
+window_query_unavailable hwnd=408d6 error=80070006
+window_query_unavailable hwnd=409b0 error=80070006
+window_query_unavailable hwnd=906e6 error=80070006
+window_query_unavailable hwnd=1809c8 error=80070006
+window_query_unavailable hwnd=1809c8 error=80070006
+window_query_unavailable hwnd=a06e6 error=80070006
+window_query_unavailable hwnd=a06e6 error=80070006
+window_query_unavailable hwnd=1807d2 error=80070006
+window_query_unavailable hwnd=1807d2 error=80070006
+window_query_unavailable hwnd=2f0678 error=80070006
+generation=5 monitor=0 events=2 windows=1 opaque=0 contour_us=382 region_build_us=80302 region_install_us=2500 total_us=94895 rebuilt_tiles=0 presents=24 commits=6 enumerations=1
+window_query_unavailable hwnd=2d0844 error=80070006
+generation=6 monitor=0 events=1 windows=2 opaque=0 contour_us=11862 region_build_us=61606 region_install_us=1118 total_us=91354 rebuilt_tiles=4 presents=28 commits=7 enumerations=1
+window_query_unavailable hwnd=2e0844 error=80070006
+window_query_unavailable hwnd=f70682 error=80070006
+window_query_unavailable hwnd=f70682 error=80070006
+window_query_unavailable hwnd=f80682 error=80070006
+window_query_unavailable hwnd=f80682 error=80070006
+generation=7 monitor=0 events=2 windows=2 opaque=0 contour_us=10481 region_build_us=89292 region_install_us=1575 total_us=118130 rebuilt_tiles=4 presents=32 commits=8 enumerations=1
+window_query_unavailable hwnd=2f0844 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+generation=8 monitor=0 events=3 windows=1 opaque=0 contour_us=15107 region_build_us=58871 region_install_us=796 total_us=87920 rebuilt_tiles=4 presents=36 commits=9 enumerations=1
+window_query_unavailable hwnd=203068c error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=c407e6 error=80070006
+window_query_unavailable hwnd=c407e6 error=80070006
+window_query_unavailable hwnd=c507e6 error=80070006
+window_query_unavailable hwnd=c507e6 error=80070006
+window_query_unavailable hwnd=203068c error=80070006
+window_query_unavailable hwnd=204068c error=80070006
+window_query_unavailable hwnd=204068c error=80070006
+known-window-eligibility-refresh=true enumeration=false
+generation=9 monitor=0 events=1 windows=2 opaque=0 contour_us=9315 region_build_us=44305 region_install_us=1897 total_us=74480 rebuilt_tiles=4 presents=40 commits=10 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=205068c error=80070006
+window_query_unavailable hwnd=c607e6 error=80070006
+window_query_unavailable hwnd=409de error=80004005
+window_query_unavailable hwnd=205068c error=80070006
+window_query_unavailable hwnd=c0a34 error=80070006
+window_query_unavailable hwnd=4087e error=80070006
+window_query_unavailable hwnd=50892 error=80070006
+window_query_unavailable hwnd=508a6 error=80070006
+window_query_unavailable hwnd=c0788 error=80070006
+window_query_unavailable hwnd=11085e error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=30916 error=80070006
+window_query_unavailable hwnd=90918 error=80070006
+window_query_unavailable hwnd=3091c error=80070006
+window_query_unavailable hwnd=3091e error=80070006
+window_query_unavailable hwnd=30922 error=80070006
+window_query_unavailable hwnd=30924 error=80070006
+window_query_unavailable hwnd=30928 error=80070006
+window_query_unavailable hwnd=4092a error=80070006
+window_query_unavailable hwnd=30916 error=80070006
+window_query_unavailable hwnd=90918 error=80070006
+window_query_unavailable hwnd=3091c error=80070006
+window_query_unavailable hwnd=30922 error=80070006
+window_query_unavailable hwnd=30924 error=80070006
+window_query_unavailable hwnd=30928 error=80070006
+window_query_unavailable hwnd=5092a error=80070006
+window_query_unavailable hwnd=40928 error=80070006
+window_query_unavailable hwnd=40924 error=80070006
+window_query_unavailable hwnd=40922 error=80070006
+window_query_unavailable hwnd=4091e error=80070006
+window_query_unavailable hwnd=4091c error=80070006
+window_query_unavailable hwnd=a0918 error=80070006
+window_query_unavailable hwnd=40916 error=80070006
+window_query_unavailable hwnd=40960 error=80070006
+window_query_unavailable hwnd=3096e error=80070006
+window_query_unavailable hwnd=30972 error=80070006
+window_query_unavailable hwnd=c607e6 error=80070006
+window_query_unavailable hwnd=5096c error=80070006
+window_query_unavailable hwnd=5092a error=80070006
+window_query_unavailable hwnd=40928 error=80070006
+window_query_unavailable hwnd=40924 error=80070006
+window_query_unavailable hwnd=40922 error=80070006
+window_query_unavailable hwnd=4091e error=80070006
+window_query_unavailable hwnd=4091c error=80070006
+window_query_unavailable hwnd=a0918 error=80070006
+window_query_unavailable hwnd=40916 error=80070006
+window_query_unavailable hwnd=50916 error=80070006
+window_query_unavailable hwnd=b0854 error=80070006
+window_query_unavailable hwnd=b0918 error=80070006
+window_query_unavailable hwnd=5091c error=80070006
+window_query_unavailable hwnd=5091e error=80070006
+window_query_unavailable hwnd=50922 error=80070006
+window_query_unavailable hwnd=50924 error=80070006
+window_query_unavailable hwnd=50928 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=81095a error=80070006
+window_query_unavailable hwnd=60914 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=ba0964 error=80070006
+window_query_unavailable hwnd=a0792 error=80070006
+window_query_unavailable hwnd=e0828 error=80070006
+window_query_unavailable hwnd=50916 error=80070006
+window_query_unavailable hwnd=b0854 error=80070006
+window_query_unavailable hwnd=b0918 error=80070006
+window_query_unavailable hwnd=5091c error=80070006
+window_query_unavailable hwnd=5091e error=80070006
+window_query_unavailable hwnd=50922 error=80070006
+window_query_unavailable hwnd=50924 error=80070006
+window_query_unavailable hwnd=50928 error=80070006
+window_query_unavailable hwnd=3090a error=80070006
+window_query_unavailable hwnd=30902 error=80070006
+window_query_unavailable hwnd=11085e error=80070006
+window_query_unavailable hwnd=50892 error=80070006
+window_query_unavailable hwnd=c0a34 error=80070006
+window_query_unavailable hwnd=1d0a28 error=80070006
+window_query_unavailable hwnd=c0788 error=80070006
+window_query_unavailable hwnd=508a6 error=80070006
+window_query_unavailable hwnd=4087e error=80070006
+window_query_unavailable hwnd=30972 error=80070006
+window_query_unavailable hwnd=3096e error=80070006
+window_query_unavailable hwnd=3b08d2 error=80004005
+window_query_unavailable hwnd=de50882 error=80070006
+window_query_unavailable hwnd=60914 error=80070006
+window_query_unavailable hwnd=de50882 error=80070006
+window_query_unavailable hwnd=de60882 error=80070006
+window_query_unavailable hwnd=550a68 error=80070006
+window_query_unavailable hwnd=550a68 error=80070006
+window_query_unavailable hwnd=310972 error=80070006
+window_query_unavailable hwnd=310972 error=80070006
+window_query_unavailable hwnd=320972 error=80070006
+window_query_unavailable hwnd=320972 error=80070006
+window_query_unavailable hwnd=50960 error=80070006
+window_query_unavailable hwnd=6c0914 error=80070006
+window_query_unavailable hwnd=50960 error=80070006
+window_query_unavailable hwnd=380960 error=80070006
+window_query_unavailable hwnd=380960 error=80070006
+window_query_unavailable hwnd=9c0914 error=80070006
+window_query_unavailable hwnd=9c0914 error=80070006
+window_query_unavailable hwnd=9d0914 error=80070006
+window_query_unavailable hwnd=9d0914 error=80070006
+window_query_unavailable hwnd=9e0914 error=80070006
+window_query_unavailable hwnd=9e0914 error=80070006
+window_query_unavailable hwnd=9f0914 error=80070006
+window_query_unavailable hwnd=9f0914 error=80070006
+window_query_unavailable hwnd=a00914 error=80070006
+window_query_unavailable hwnd=a00914 error=80070006
+window_query_unavailable hwnd=a10914 error=80070006
+window_query_unavailable hwnd=a10914 error=80070006
+window_query_unavailable hwnd=ae0914 error=80070006
+window_query_unavailable hwnd=ae0914 error=80070006
+window_query_unavailable hwnd=11d0930 error=80070006
+window_query_unavailable hwnd=11d0930 error=80070006
+window_query_unavailable hwnd=1320914 error=80070006
+window_query_unavailable hwnd=1320914 error=80070006
+window_query_unavailable hwnd=17a0930 error=80070006
+window_query_unavailable hwnd=17a0930 error=80070006
+window_query_unavailable hwnd=1990930 error=80070006
+window_query_unavailable hwnd=1990930 error=80070006
+window_query_unavailable hwnd=2040930 error=80070006
+window_query_unavailable hwnd=2040930 error=80070006
+window_query_unavailable hwnd=170936 error=80070006
+window_query_unavailable hwnd=170936 error=80070006
+window_query_unavailable hwnd=290936 error=80070006
+window_query_unavailable hwnd=290936 error=80070006
+window_query_unavailable hwnd=7e0936 error=80070006
+window_query_unavailable hwnd=7e0936 error=80070006
+window_query_unavailable hwnd=2730914 error=80070006
+window_query_unavailable hwnd=2730914 error=80070006
+window_query_unavailable hwnd=29d0914 error=80070006
+window_query_unavailable hwnd=29d0914 error=80070006
+window_query_unavailable hwnd=950850 error=80070006
+window_query_unavailable hwnd=1f077e error=80070006
+window_query_unavailable hwnd=1f077e error=80070006
+window_query_unavailable hwnd=3f0678 error=80070006
+window_query_unavailable hwnd=3f0678 error=80070006
+window_query_unavailable hwnd=1f069c error=80070006
+window_query_unavailable hwnd=1f069c error=80070006
+window_query_unavailable hwnd=85069c error=80070006
+window_query_unavailable hwnd=85069c error=80070006
+window_query_unavailable hwnd=f8069c error=80070006
+window_query_unavailable hwnd=f8069c error=80070006
+window_query_unavailable hwnd=163069c error=80070006
+window_query_unavailable hwnd=60782 error=80070006
+window_query_unavailable hwnd=60782 error=80070006
+window_query_unavailable hwnd=70782 error=80070006
+window_query_unavailable hwnd=70782 error=80070006
+window_query_unavailable hwnd=5807c0 error=80070006
+window_query_unavailable hwnd=950850 error=80070006
+window_query_unavailable hwnd=de60882 error=80070006
+window_query_unavailable hwnd=5096c error=80070006
+window_query_unavailable hwnd=a0792 error=80070006
+window_query_unavailable hwnd=e0828 error=80070006
+window_query_unavailable hwnd=960938 error=80070006
+window_query_unavailable hwnd=3a0960 error=80070006
+generation=10 monitor=0 events=1 windows=2 opaque=0 contour_us=29357 region_build_us=49240 region_install_us=1119 total_us=85469 rebuilt_tiles=10 presents=44 commits=11 enumerations=1
+window_query_unavailable hwnd=300844 error=80070006
+generation=11 monitor=0 events=1 windows=2 opaque=0 contour_us=22934 region_build_us=56907 region_install_us=1110 total_us=85960 rebuilt_tiles=4 presents=48 commits=12 enumerations=1
+window_query_unavailable hwnd=310844 error=80070006
+window_query_unavailable hwnd=b0874 error=80070006
+generation=12 monitor=0 events=1 windows=2 opaque=1 contour_us=37 region_build_us=16 region_install_us=1720 total_us=18086 rebuilt_tiles=0 presents=52 commits=13 enumerations=1
+window_query_unavailable hwnd=320844 error=80070006
+generation=13 monitor=0 events=1 windows=2 opaque=0 contour_us=61687 region_build_us=47996 region_install_us=757 total_us=120401 rebuilt_tiles=12 presents=56 commits=14 enumerations=1
+generation=14 monitor=0 events=8 windows=2 opaque=0 contour_us=33087 region_build_us=45478 region_install_us=634 total_us=97927 rebuilt_tiles=9 presents=60 commits=15 enumerations=1
+window_query_unavailable hwnd=330844 error=80070006
+window_query_unavailable hwnd=70912 error=80070006
+window_query_unavailable hwnd=70912 error=80070006
+window_query_unavailable hwnd=80912 error=80070006
+window_query_unavailable hwnd=80912 error=80070006
+window_query_unavailable hwnd=90912 error=80070006
+window_query_unavailable hwnd=90912 error=80070006
+window_query_unavailable hwnd=a0912 error=80070006
+window_query_unavailable hwnd=a0912 error=80070006
+window_query_unavailable hwnd=2070930 error=80070006
+window_query_unavailable hwnd=d0874 error=80070006
+window_query_unavailable hwnd=130792 error=80070006
+window_query_unavailable hwnd=86095a error=80070006
+window_query_unavailable hwnd=86095a error=80070006
+window_query_unavailable hwnd=87095a error=80070006
+window_query_unavailable hwnd=130828 error=80070006
+window_query_unavailable hwnd=7085c error=80070006
+window_query_unavailable hwnd=7085c error=80070006
+window_query_unavailable hwnd=6089e error=80070006
+generation=15 monitor=0 events=1 windows=3 opaque=0 contour_us=108716 region_build_us=83938 region_install_us=4091 total_us=205732 rebuilt_tiles=25 presents=64 commits=16 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=708ae error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=40976 error=80070006
+window_query_unavailable hwnd=2406da error=80070006
+window_query_unavailable hwnd=3c06c4 error=80070006
+window_query_unavailable hwnd=2f06b8 error=80070006
+window_query_unavailable hwnd=80810 error=80070006
+window_query_unavailable hwnd=61b0814 error=80070006
+window_query_unavailable hwnd=c08c0 error=80070006
+window_query_unavailable hwnd=60922 error=80070006
+window_query_unavailable hwnd=6091c error=80070006
+window_query_unavailable hwnd=6091c error=80070006
+window_query_unavailable hwnd=8091c error=80070006
+window_query_unavailable hwnd=a0790 error=80070006
+window_query_unavailable hwnd=b0898 error=80070006
+window_query_unavailable hwnd=32079a error=80070006
+window_query_unavailable hwnd=140916 error=80070006
+window_query_unavailable hwnd=f091e error=80070006
+window_query_unavailable hwnd=340784 error=80070006
+window_query_unavailable hwnd=16090c error=80070006
+window_query_unavailable hwnd=340784 error=80070006
+window_query_unavailable hwnd=16090c error=80070006
+window_query_unavailable hwnd=360784 error=80070006
+window_query_unavailable hwnd=50954 error=80070006
+window_query_unavailable hwnd=508d4 error=80070006
+window_query_unavailable hwnd=50954 error=80070006
+window_query_unavailable hwnd=508d4 error=80070006
+window_query_unavailable hwnd=70956 error=80070006
+window_query_unavailable hwnd=e0954 error=80070006
+window_query_unavailable hwnd=e0954 error=80070006
+window_query_unavailable hwnd=23095c error=80070006
+window_query_unavailable hwnd=2d093e error=80070006
+window_query_unavailable hwnd=2d093e error=80070006
+window_query_unavailable hwnd=23095c error=80070006
+window_query_unavailable hwnd=3c06c4 error=80070006
+window_query_unavailable hwnd=4b06c4 error=80070006
+window_query_unavailable hwnd=8208d4 error=80070006
+window_query_unavailable hwnd=8208d4 error=80070006
+window_query_unavailable hwnd=360784 error=80070006
+window_query_unavailable hwnd=61095e error=80070006
+window_query_unavailable hwnd=1e0790 error=80070006
+window_query_unavailable hwnd=1e0790 error=80070006
+window_query_unavailable hwnd=6d095e error=80070006
+window_query_unavailable hwnd=300790 error=80070006
+window_query_unavailable hwnd=6d095e error=80070006
+window_query_unavailable hwnd=340790 error=80070006
+window_query_unavailable hwnd=6e095e error=80070006
+window_query_unavailable hwnd=6e095e error=80070006
+window_query_unavailable hwnd=340790 error=80070006
+window_query_unavailable hwnd=340844 error=80070006
+window_query_unavailable hwnd=8c06c4 error=80070006
+window_query_unavailable hwnd=3b0918 error=80070006
+window_query_unavailable hwnd=8c06c4 error=80070006
+window_query_unavailable hwnd=3b0918 error=80070006
+window_query_unavailable hwnd=3c0918 error=80070006
+window_query_unavailable hwnd=8d06c4 error=80070006
+window_query_unavailable hwnd=8d06c4 error=80070006
+window_query_unavailable hwnd=3c0918 error=80070006
+window_query_unavailable hwnd=4f0776 error=80070006
+window_query_unavailable hwnd=550918 error=80070006
+window_query_unavailable hwnd=550918 error=80070006
+window_query_unavailable hwnd=500776 error=80070006
+fullscreen_yield monitor=0 presents_suppressed=true input_suppressed=true
+window_query_unavailable hwnd=1308e4 error=80070006
+window_query_unavailable hwnd=150900 error=80070006
+window_query_unavailable hwnd=150900 error=80070006
+window_query_unavailable hwnd=1308e4 error=80070006
+window_query_unavailable hwnd=5108e2 error=80070006
+window_query_unavailable hwnd=160900 error=80070006
+window_query_unavailable hwnd=160900 error=80070006
+window_query_unavailable hwnd=5108e2 error=80070006
+window_query_unavailable hwnd=170900 error=80070006
+window_query_unavailable hwnd=7007c0 error=80070006
+window_query_unavailable hwnd=970850 error=80070006
+window_query_unavailable hwnd=7007c0 error=80070006
+window_query_unavailable hwnd=970850 error=80070006
+window_query_unavailable hwnd=ac07c0 error=80070006
+window_query_unavailable hwnd=ac07c0 error=80070006
+window_query_unavailable hwnd=31079e error=80070006
+window_query_unavailable hwnd=31079e error=80070006
+window_query_unavailable hwnd=1d07b4 error=80070006
+window_query_unavailable hwnd=2208ce error=80070006
+window_query_unavailable hwnd=1d07b4 error=80070006
+window_query_unavailable hwnd=2208ce error=80070006
+window_query_unavailable hwnd=d806a4 error=80070006
+window_query_unavailable hwnd=3907b4 error=80070006
+window_query_unavailable hwnd=d806a4 error=80070006
+window_query_unavailable hwnd=3907b4 error=80070006
+window_query_unavailable hwnd=500776 error=80070006
+window_query_unavailable hwnd=860750 error=80070006
+window_query_unavailable hwnd=570776 error=80070006
+window_query_unavailable hwnd=860750 error=80070006
+window_query_unavailable hwnd=570776 error=80070006
+window_query_unavailable hwnd=870750 error=80070006
+window_query_unavailable hwnd=3a07b4 error=80070006
+window_query_unavailable hwnd=870750 error=80070006
+window_query_unavailable hwnd=3a07b4 error=80070006
+window_query_unavailable hwnd=2a0898 error=80070006
+window_query_unavailable hwnd=5b0776 error=80070006
+window_query_unavailable hwnd=5b0776 error=80070006
+window_query_unavailable hwnd=2a0898 error=80070006
+window_query_unavailable hwnd=2b0898 error=80070006
+window_query_unavailable hwnd=5c0776 error=80070006
+window_query_unavailable hwnd=5c0776 error=80070006
+window_query_unavailable hwnd=2b0898 error=80070006
+window_query_unavailable hwnd=2d0898 error=80070006
+window_query_unavailable hwnd=a60750 error=80070006
+window_query_unavailable hwnd=a60750 error=80070006
+window_query_unavailable hwnd=2d0898 error=80070006
+window_query_unavailable hwnd=2e0898 error=80070006
+window_query_unavailable hwnd=a70750 error=80070006
+window_query_unavailable hwnd=a70750 error=80070006
+window_query_unavailable hwnd=2e0898 error=80070006
+window_query_unavailable hwnd=ac0750 error=80070006
+window_query_unavailable hwnd=450898 error=80070006
+window_query_unavailable hwnd=ac0750 error=80070006
+window_query_unavailable hwnd=450898 error=80070006
+window_query_unavailable hwnd=480898 error=80070006
+window_query_unavailable hwnd=ad0750 error=80070006
+window_query_unavailable hwnd=480898 error=80070006
+window_query_unavailable hwnd=ad0750 error=80070006
+window_query_unavailable hwnd=6e0a68 error=80070006
+window_query_unavailable hwnd=1d08e4 error=80070006
+window_query_unavailable hwnd=1706bc error=80070006
+window_query_unavailable hwnd=c09cc error=80070006
+window_query_unavailable hwnd=c09cc error=80070006
+window_query_unavailable hwnd=1d08e4 error=80070006
+window_query_unavailable hwnd=6e0a68 error=80070006
+window_query_unavailable hwnd=dd06c4 error=80070006
+window_query_unavailable hwnd=7c0776 error=80070006
+window_query_unavailable hwnd=11b06a4 error=80070006
+window_query_unavailable hwnd=7c0776 error=80070006
+window_query_unavailable hwnd=11b06a4 error=80070006
+window_query_unavailable hwnd=770a68 error=80070006
+window_query_unavailable hwnd=90970 error=80070006
+window_query_unavailable hwnd=90970 error=80070006
+window_query_unavailable hwnd=1b0958 error=80070006
+window_query_unavailable hwnd=1b0958 error=80070006
+generation=16 monitor=0 events=1 windows=3 opaque=0 contour_us=104 region_build_us=32470 region_install_us=847 total_us=40664 rebuilt_tiles=0 presents=68 commits=17 enumerations=1
+window_query_unavailable hwnd=8a095e error=80070006
+window_query_unavailable hwnd=770a68 error=80070006
+window_query_unavailable hwnd=dd06c4 error=80070006
+window_query_unavailable hwnd=1706bc error=80070006
+window_query_unavailable hwnd=5a0784 error=80070006
+window_query_unavailable hwnd=809ee error=80070006
+window_query_unavailable hwnd=5a0784 error=80070006
+window_query_unavailable hwnd=809ee error=80070006
+window_query_unavailable hwnd=9209b6 error=80070006
+window_query_unavailable hwnd=9209b6 error=80070006
+window_query_unavailable hwnd=1806bc error=80070006
+window_query_unavailable hwnd=1806bc error=80070006
+window_query_unavailable hwnd=2a09ee error=80070006
+window_query_unavailable hwnd=38098a error=80070006
+window_query_unavailable hwnd=38098a error=80070006
+window_query_unavailable hwnd=2a09ee error=80070006
+window_query_unavailable hwnd=ef07c0 error=80070006
+window_query_unavailable hwnd=44059c error=80070006
+window_query_unavailable hwnd=ef07c0 error=80070006
+window_query_unavailable hwnd=44059c error=80070006
+window_query_unavailable hwnd=6f094c error=80070006
+window_query_unavailable hwnd=6f094c error=80070006
+window_query_unavailable hwnd=290956 error=80070006
+window_query_unavailable hwnd=290956 error=80070006
+window_query_unavailable hwnd=86094c error=80070006
+window_query_unavailable hwnd=380956 error=80070006
+window_query_unavailable hwnd=380956 error=80070006
+window_query_unavailable hwnd=2406da error=80070006
+window_query_unavailable hwnd=91094c error=80070006
+window_query_unavailable hwnd=3b0956 error=80070006
+window_query_unavailable hwnd=3b0956 error=80070006
+window_query_unavailable hwnd=1070850 error=80070006
+window_query_unavailable hwnd=1070850 error=80070006
+window_query_unavailable hwnd=ef08d4 error=80070006
+window_query_unavailable hwnd=ef08d4 error=80070006
+window_query_unavailable hwnd=61b0814 error=80070006
+window_query_unavailable hwnd=80810 error=80070006
+window_query_unavailable hwnd=1f091a error=80070006
+window_query_unavailable hwnd=1f091a error=80070006
+window_query_unavailable hwnd=1308fa error=80070006
+window_query_unavailable hwnd=1308fa error=80070006
+window_query_unavailable hwnd=6400814 error=80070006
+window_query_unavailable hwnd=5b0872 error=80070006
+window_query_unavailable hwnd=6400814 error=80070006
+window_query_unavailable hwnd=5b0872 error=80070006
+window_query_unavailable hwnd=330922 error=80070006
+window_query_unavailable hwnd=330922 error=80070006
+window_query_unavailable hwnd=1508c2 error=80070006
+window_query_unavailable hwnd=1508c2 error=80070006
+window_query_unavailable hwnd=2908c2 error=80070006
+window_query_unavailable hwnd=2908c2 error=80070006
+window_query_unavailable hwnd=460922 error=80070006
+window_query_unavailable hwnd=460922 error=80070006
+generation=17 monitor=0 events=1 windows=2 opaque=0 contour_us=80078 region_build_us=101010 region_install_us=2518 total_us=210396 rebuilt_tiles=25 presents=72 commits=18 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=66c0814 error=80070006
+window_query_unavailable hwnd=1508a4 error=80070006
+window_query_unavailable hwnd=130828 error=80070006
+window_query_unavailable hwnd=d0874 error=80070006
+window_query_unavailable hwnd=2070930 error=80070006
+window_query_unavailable hwnd=32079a error=80070006
+window_query_unavailable hwnd=a08a2 error=80070006
+window_query_unavailable hwnd=140792 error=80070006
+window_query_unavailable hwnd=48086c error=80070006
+window_query_unavailable hwnd=3170914 error=80070006
+window_query_unavailable hwnd=88095a error=80070006
+window_query_unavailable hwnd=88095a error=80070006
+window_query_unavailable hwnd=89095a error=80070006
+window_query_unavailable hwnd=e096e error=80070006
+window_query_unavailable hwnd=5208c2 error=80070006
+window_query_unavailable hwnd=1808c6 error=80070006
+window_query_unavailable hwnd=e096e error=80070006
+window_query_unavailable hwnd=1e608a6 error=80070006
+window_query_unavailable hwnd=1e608a6 error=80070006
+window_query_unavailable hwnd=9087a error=80070006
+window_query_unavailable hwnd=57091e error=80070006
+window_query_unavailable hwnd=27085e error=80070006
+window_query_unavailable hwnd=750880 error=80070006
+window_query_unavailable hwnd=270700 error=80070006
+window_query_unavailable hwnd=c0912 error=80070006
+window_query_unavailable hwnd=3d073e error=80070006
+window_query_unavailable hwnd=1808c6 error=80070006
+window_query_unavailable hwnd=89095a error=80070006
+window_query_unavailable hwnd=140792 error=80070006
+window_query_unavailable hwnd=a08a2 error=80070006
+window_query_unavailable hwnd=9087a error=80070006
+window_query_unavailable hwnd=1508a4 error=80070006
+window_query_unavailable hwnd=53062a error=80070006
+window_query_unavailable hwnd=53062a error=80070006
+window_query_unavailable hwnd=54062a error=80070006
+window_query_unavailable hwnd=54062a error=80070006
+window_query_unavailable hwnd=66c0814 error=80070006
+window_query_unavailable hwnd=66d0814 error=80070006
+window_query_unavailable hwnd=33077c error=80070006
+window_query_unavailable hwnd=33077c error=80070006
+window_query_unavailable hwnd=7b07d0 error=80070006
+window_query_unavailable hwnd=7b07d0 error=80070006
+window_query_unavailable hwnd=99077c error=80070006
+window_query_unavailable hwnd=99077c error=80070006
+window_query_unavailable hwnd=7c07d0 error=80070006
+window_query_unavailable hwnd=1608a4 error=80070006
+window_query_unavailable hwnd=1608a4 error=80070006
+window_query_unavailable hwnd=56062a error=80070006
+window_query_unavailable hwnd=56062a error=80070006
+window_query_unavailable hwnd=1b0794 error=80070006
+window_query_unavailable hwnd=5b086c error=80070006
+window_query_unavailable hwnd=1e08a0 error=80070006
+window_query_unavailable hwnd=29091c error=80070006
+window_query_unavailable hwnd=a8062a error=80070006
+window_query_unavailable hwnd=a8062a error=80070006
+window_query_unavailable hwnd=29091c error=80070006
+window_query_unavailable hwnd=1b0794 error=80070006
+window_query_unavailable hwnd=a9062a error=80070006
+window_query_unavailable hwnd=66d0814 error=80070006
+window_query_unavailable hwnd=a9062a error=80070006
+window_query_unavailable hwnd=8208a4 error=80070006
+window_query_unavailable hwnd=8208a4 error=80070006
+window_query_unavailable hwnd=ac062a error=80070006
+window_query_unavailable hwnd=e20918 error=80070006
+window_query_unavailable hwnd=6b090c error=80070006
+window_query_unavailable hwnd=e20918 error=80070006
+window_query_unavailable hwnd=6b090c error=80070006
+window_query_unavailable hwnd=ac062a error=80070006
+window_query_unavailable hwnd=b1062a error=80070006
+window_query_unavailable hwnd=b1062a error=80070006
+window_query_unavailable hwnd=a408a4 error=80070006
+window_query_unavailable hwnd=ef0918 error=80070006
+window_query_unavailable hwnd=b2062a error=80070006
+window_query_unavailable hwnd=ef0918 error=80070006
+window_query_unavailable hwnd=b2062a error=80070006
+window_query_unavailable hwnd=a408a4 error=80070006
+window_query_unavailable hwnd=124062a error=80070006
+window_query_unavailable hwnd=124062a error=80070006
+window_query_unavailable hwnd=a508a4 error=80070006
+window_query_unavailable hwnd=a508a4 error=80070006
+window_query_unavailable hwnd=a708a4 error=80070006
+window_query_unavailable hwnd=151062a error=80070006
+window_query_unavailable hwnd=1400918 error=80070006
+window_query_unavailable hwnd=151062a error=80070006
+window_query_unavailable hwnd=1400918 error=80070006
+window_query_unavailable hwnd=a708a4 error=80070006
+window_query_unavailable hwnd=2b0794 error=80070006
+window_query_unavailable hwnd=18d062a error=80070006
+window_query_unavailable hwnd=6880814 error=80070006
+window_query_unavailable hwnd=18d062a error=80070006
+window_query_unavailable hwnd=6880814 error=80070006
+window_query_unavailable hwnd=2b0794 error=80070006
+window_query_unavailable hwnd=68a0814 error=80070006
+window_query_unavailable hwnd=68a0814 error=80070006
+window_query_unavailable hwnd=68b0814 error=80070006
+window_query_unavailable hwnd=20e087e error=80070006
+window_query_unavailable hwnd=2c0794 error=80070006
+window_query_unavailable hwnd=2c0794 error=80070006
+window_query_unavailable hwnd=20e087e error=80070006
+window_query_unavailable hwnd=68b0814 error=80070006
+window_query_unavailable hwnd=68c0814 error=80070006
+window_query_unavailable hwnd=2e0794 error=80070006
+window_query_unavailable hwnd=18f062a error=80070006
+window_query_unavailable hwnd=68c0814 error=80070006
+window_query_unavailable hwnd=2e0794 error=80070006
+window_query_unavailable hwnd=190062a error=80070006
+window_query_unavailable hwnd=190062a error=80070006
+window_query_unavailable hwnd=191062a error=80070006
+window_query_unavailable hwnd=191062a error=80070006
+window_query_unavailable hwnd=192062a error=80070006
+window_query_unavailable hwnd=68d0814 error=80070006
+window_query_unavailable hwnd=68d0814 error=80070006
+window_query_unavailable hwnd=281087e error=80070006
+window_query_unavailable hwnd=19b062a error=80070006
+window_query_unavailable hwnd=2606a8 error=80070006
+window_query_unavailable hwnd=2606a8 error=80070006
+window_query_unavailable hwnd=19b062a error=80070006
+window_query_unavailable hwnd=281087e error=80070006
+window_query_unavailable hwnd=69b0814 error=80070006
+window_query_unavailable hwnd=69b0814 error=80070006
+window_query_unavailable hwnd=69c0814 error=80070006
+window_query_unavailable hwnd=1a097c error=80070006
+window_query_unavailable hwnd=282087e error=80070006
+window_query_unavailable hwnd=282087e error=80070006
+window_query_unavailable hwnd=1a097c error=80070006
+window_query_unavailable hwnd=69c0814 error=80070006
+window_query_unavailable hwnd=69d0814 error=80070006
+window_query_unavailable hwnd=40097c error=80070006
+window_query_unavailable hwnd=1a8062a error=80070006
+window_query_unavailable hwnd=1a8062a error=80070006
+window_query_unavailable hwnd=69d0814 error=80070006
+window_query_unavailable hwnd=69e0814 error=80070006
+window_query_unavailable hwnd=69e0814 error=80070006
+window_query_unavailable hwnd=69f0814 error=80070006
+window_query_unavailable hwnd=41097c error=80070006
+window_query_unavailable hwnd=1a9062a error=80070006
+window_query_unavailable hwnd=1a9062a error=80070006
+window_query_unavailable hwnd=41097c error=80070006
+window_query_unavailable hwnd=69f0814 error=80070006
+window_query_unavailable hwnd=1f083c error=80070006
+window_query_unavailable hwnd=6c00814 error=80070006
+window_query_unavailable hwnd=4a097c error=80070006
+window_query_unavailable hwnd=6c00814 error=80070006
+window_query_unavailable hwnd=2906a8 error=80070006
+window_query_unavailable hwnd=2906a8 error=80070006
+window_query_unavailable hwnd=1f9062a error=80070006
+window_query_unavailable hwnd=1f083c error=80070006
+window_query_unavailable hwnd=31083c error=80070006
+window_query_unavailable hwnd=1f9062a error=80070006
+window_query_unavailable hwnd=31083c error=80070006
+window_query_unavailable hwnd=32083c error=80070006
+window_query_unavailable hwnd=6fb0814 error=80070006
+window_query_unavailable hwnd=6fb0814 error=80070006
+window_query_unavailable hwnd=32083c error=80070006
+window_query_unavailable hwnd=33083c error=80070006
+window_query_unavailable hwnd=148097c error=80070006
+window_query_unavailable hwnd=6706a8 error=80070006
+window_query_unavailable hwnd=6706a8 error=80070006
+window_query_unavailable hwnd=148097c error=80070006
+window_query_unavailable hwnd=33083c error=80070006
+window_query_unavailable hwnd=34083c error=80070006
+window_query_unavailable hwnd=34083c error=80070006
+window_query_unavailable hwnd=35083c error=80070006
+window_query_unavailable hwnd=149097c error=80070006
+window_query_unavailable hwnd=6806a8 error=80070006
+window_query_unavailable hwnd=149097c error=80070006
+window_query_unavailable hwnd=6806a8 error=80070006
+window_query_unavailable hwnd=35083c error=80070006
+window_query_unavailable hwnd=a806a8 error=80070006
+window_query_unavailable hwnd=7060814 error=80070006
+window_query_unavailable hwnd=7060814 error=80070006
+window_query_unavailable hwnd=c208a4 error=80070006
+window_query_unavailable hwnd=bf090c error=80070006
+window_query_unavailable hwnd=c10934 error=80070006
+window_query_unavailable hwnd=bf090c error=80070006
+window_query_unavailable hwnd=c10934 error=80070006
+window_query_unavailable hwnd=a806a8 error=80070006
+window_query_unavailable hwnd=1c00918 error=80070006
+window_query_unavailable hwnd=1c00918 error=80070006
+window_query_unavailable hwnd=19b097c error=80070006
+window_query_unavailable hwnd=f60934 error=80070006
+window_query_unavailable hwnd=9b0790 error=80070006
+window_query_unavailable hwnd=9b0790 error=80070006
+window_query_unavailable hwnd=14e091c error=80070006
+window_query_unavailable hwnd=bd091e error=80070006
+window_query_unavailable hwnd=14e091c error=80070006
+window_query_unavailable hwnd=bd091e error=80070006
+window_query_unavailable hwnd=28d062a error=80070006
+window_query_unavailable hwnd=28d062a error=80070006
+window_query_unavailable hwnd=19b097c error=80070006
+window_query_unavailable hwnd=2ae062a error=80070006
+window_query_unavailable hwnd=2000918 error=80070006
+window_query_unavailable hwnd=2000918 error=80070006
+window_query_unavailable hwnd=1d8097c error=80070006
+window_query_unavailable hwnd=e7073e error=80070006
+window_query_unavailable hwnd=e7073e error=80070006
+window_query_unavailable hwnd=1d8097c error=80070006
+window_query_unavailable hwnd=226097c error=80070006
+window_query_unavailable hwnd=25d0918 error=80070006
+window_query_unavailable hwnd=25d0918 error=80070006
+window_query_unavailable hwnd=226097c error=80070006
+window_query_unavailable hwnd=2680918 error=80070006
+window_query_unavailable hwnd=2680918 error=80070006
+window_query_unavailable hwnd=25a097c error=80070006
+window_query_unavailable hwnd=25a097c error=80070006
+window_query_unavailable hwnd=2ae062a error=80070006
+window_query_unavailable hwnd=2be0918 error=80070006
+window_query_unavailable hwnd=1ae06a8 error=80070006
+window_query_unavailable hwnd=16e091c error=80070006
+window_query_unavailable hwnd=16e091c error=80070006
+window_query_unavailable hwnd=2be0918 error=80070006
+window_query_unavailable hwnd=126090c error=80070006
+window_query_unavailable hwnd=126090c error=80070006
+window_query_unavailable hwnd=1fe08a6 error=80070006
+window_query_unavailable hwnd=129090c error=80070006
+window_query_unavailable hwnd=3b095c error=80070006
+window_query_unavailable hwnd=3b095c error=80070006
+window_query_unavailable hwnd=1fe08a6 error=80070006
+window_query_unavailable hwnd=ee091e error=80070006
+window_query_unavailable hwnd=20a08a6 error=80070006
+window_query_unavailable hwnd=280700 error=80070006
+window_query_unavailable hwnd=20a08a6 error=80070006
+window_query_unavailable hwnd=280700 error=80070006
+window_query_unavailable hwnd=ee091e error=80070006
+window_query_unavailable hwnd=1b40934 error=80070006
+window_query_unavailable hwnd=16085c error=80070006
+window_query_unavailable hwnd=f1091e error=80070006
+window_query_unavailable hwnd=16085c error=80070006
+window_query_unavailable hwnd=f1091e error=80070006
+window_query_unavailable hwnd=c208a4 error=80070006
+window_query_unavailable hwnd=1b40934 error=80070006
+window_query_unavailable hwnd=4b083c error=80070006
+window_query_unavailable hwnd=4b083c error=80070006
+window_query_unavailable hwnd=4c083c error=80070006
+window_query_unavailable hwnd=67059c error=80070006
+window_query_unavailable hwnd=1b50934 error=80070006
+window_query_unavailable hwnd=67059c error=80070006
+window_query_unavailable hwnd=4c083c error=80070006
+window_query_unavailable hwnd=4d083c error=80070006
+window_query_unavailable hwnd=5e0700 error=80070006
+window_query_unavailable hwnd=270864 error=80070006
+window_query_unavailable hwnd=5e0700 error=80070006
+window_query_unavailable hwnd=270864 error=80070006
+window_query_unavailable hwnd=4d083c error=80070006
+window_query_unavailable hwnd=4e083c error=80070006
+window_query_unavailable hwnd=4e083c error=80070006
+window_query_unavailable hwnd=4f083c error=80070006
+window_query_unavailable hwnd=280864 error=80070006
+window_query_unavailable hwnd=5f0700 error=80070006
+window_query_unavailable hwnd=5f0700 error=80070006
+window_query_unavailable hwnd=280864 error=80070006
+window_query_unavailable hwnd=4f083c error=80070006
+window_query_unavailable hwnd=50083c error=80070006
+window_query_unavailable hwnd=310864 error=80070006
+window_query_unavailable hwnd=600700 error=80070006
+window_query_unavailable hwnd=310864 error=80070006
+window_query_unavailable hwnd=600700 error=80070006
+window_query_unavailable hwnd=50083c error=80070006
+window_query_unavailable hwnd=51083c error=80070006
+window_query_unavailable hwnd=51083c error=80070006
+window_query_unavailable hwnd=7e077e error=80070006
+window_query_unavailable hwnd=52083c error=80070006
+window_query_unavailable hwnd=610700 error=80070006
+window_query_unavailable hwnd=610700 error=80070006
+window_query_unavailable hwnd=7e077e error=80070006
+window_query_unavailable hwnd=91077e error=80070006
+window_query_unavailable hwnd=7c083c error=80070006
+window_query_unavailable hwnd=7c083c error=80070006
+window_query_unavailable hwnd=320864 error=80070006
+window_query_unavailable hwnd=91077e error=80070006
+window_query_unavailable hwnd=c7083c error=80070006
+window_query_unavailable hwnd=6b059c error=80070006
+window_query_unavailable hwnd=c7083c error=80070006
+window_query_unavailable hwnd=6b059c error=80070006
+window_query_unavailable hwnd=6c059c error=80070006
+window_query_unavailable hwnd=320864 error=80070006
+window_query_unavailable hwnd=6c059c error=80070006
+window_query_unavailable hwnd=1bb0934 error=80070006
+window_query_unavailable hwnd=1bb0934 error=80070006
+window_query_unavailable hwnd=1bc0934 error=80070006
+window_query_unavailable hwnd=6d059c error=80070006
+window_query_unavailable hwnd=6d059c error=80070006
+window_query_unavailable hwnd=a706ee error=80070006
+window_query_unavailable hwnd=a706ee error=80070006
+window_query_unavailable hwnd=1bc0934 error=80070006
+window_query_unavailable hwnd=1bd0934 error=80070006
+window_query_unavailable hwnd=a806ee error=80070006
+window_query_unavailable hwnd=6e059c error=80070006
+window_query_unavailable hwnd=6e059c error=80070006
+window_query_unavailable hwnd=a806ee error=80070006
+window_query_unavailable hwnd=1bd0934 error=80070006
+window_query_unavailable hwnd=1be0934 error=80070006
+window_query_unavailable hwnd=1be0934 error=80070006
+window_query_unavailable hwnd=1bf0934 error=80070006
+window_query_unavailable hwnd=a906ee error=80070006
+window_query_unavailable hwnd=6f059c error=80070006
+window_query_unavailable hwnd=6f059c error=80070006
+window_query_unavailable hwnd=a906ee error=80070006
+window_query_unavailable hwnd=1bf0934 error=80070006
+window_query_unavailable hwnd=1c00934 error=80070006
+window_query_unavailable hwnd=1c00934 error=80070006
+window_query_unavailable hwnd=1c10934 error=80070006
+window_query_unavailable hwnd=1c10934 error=80070006
+window_query_unavailable hwnd=1c20934 error=80070006
+window_query_unavailable hwnd=aa06ee error=80070006
+window_query_unavailable hwnd=70059c error=80070006
+window_query_unavailable hwnd=70059c error=80070006
+window_query_unavailable hwnd=aa06ee error=80070006
+window_query_unavailable hwnd=1c20934 error=80070006
+window_query_unavailable hwnd=1c30934 error=80070006
+window_query_unavailable hwnd=1c30934 error=80070006
+window_query_unavailable hwnd=1c40934 error=80070006
+window_query_unavailable hwnd=1c40934 error=80070006
+window_query_unavailable hwnd=1c50934 error=80070006
+window_query_unavailable hwnd=ab06ee error=80070006
+window_query_unavailable hwnd=71059c error=80070006
+window_query_unavailable hwnd=ab06ee error=80070006
+window_query_unavailable hwnd=71059c error=80070006
+window_query_unavailable hwnd=1c50934 error=80070006
+window_query_unavailable hwnd=1c60934 error=80070006
+window_query_unavailable hwnd=5908e0 error=80070006
+window_query_unavailable hwnd=8a059c error=80070006
+window_query_unavailable hwnd=8a059c error=80070006
+window_query_unavailable hwnd=1c60934 error=80070006
+window_query_unavailable hwnd=1c70934 error=80070006
+window_query_unavailable hwnd=1c70934 error=80070006
+window_query_unavailable hwnd=1c80934 error=80070006
+window_query_unavailable hwnd=e0846 error=80070006
+window_query_unavailable hwnd=5a08e0 error=80070006
+window_query_unavailable hwnd=5a08e0 error=80070006
+window_query_unavailable hwnd=e0846 error=80070006
+window_query_unavailable hwnd=1c80934 error=80070006
+window_query_unavailable hwnd=1c90934 error=80070006
+window_query_unavailable hwnd=f0846 error=80070006
+window_query_unavailable hwnd=5b08e0 error=80070006
+window_query_unavailable hwnd=f0846 error=80070006
+window_query_unavailable hwnd=5b08e0 error=80070006
+window_query_unavailable hwnd=1c90934 error=80070006
+window_query_unavailable hwnd=1ca0934 error=80070006
+window_query_unavailable hwnd=1ca0934 error=80070006
+window_query_unavailable hwnd=1cb0934 error=80070006
+window_query_unavailable hwnd=5c08e0 error=80070006
+window_query_unavailable hwnd=100846 error=80070006
+window_query_unavailable hwnd=100846 error=80070006
+window_query_unavailable hwnd=5c08e0 error=80070006
+window_query_unavailable hwnd=1cb0934 error=80070006
+window_query_unavailable hwnd=1cc0934 error=80070006
+window_query_unavailable hwnd=1cc0934 error=80070006
+window_query_unavailable hwnd=1cd0934 error=80070006
+window_query_unavailable hwnd=6d08e0 error=80070006
+window_query_unavailable hwnd=160846 error=80070006
+window_query_unavailable hwnd=160846 error=80070006
+window_query_unavailable hwnd=6d08e0 error=80070006
+window_query_unavailable hwnd=1cd0934 error=80070006
+window_query_unavailable hwnd=1ce0934 error=80070006
+window_query_unavailable hwnd=1ce0934 error=80070006
+window_query_unavailable hwnd=1cf0934 error=80070006
+window_query_unavailable hwnd=6e08e0 error=80070006
+window_query_unavailable hwnd=170846 error=80070006
+window_query_unavailable hwnd=170846 error=80070006
+window_query_unavailable hwnd=6e08e0 error=80070006
+window_query_unavailable hwnd=ce08e0 error=80070006
+window_query_unavailable hwnd=ce08e0 error=80070006
+window_query_unavailable hwnd=1cf0934 error=80070006
+window_query_unavailable hwnd=dd08e0 error=80070006
+window_query_unavailable hwnd=1c0846 error=80070006
+window_query_unavailable hwnd=1c0846 error=80070006
+window_query_unavailable hwnd=dd08e0 error=80070006
+window_query_unavailable hwnd=de08e0 error=80070006
+window_query_unavailable hwnd=670700 error=80070006
+window_query_unavailable hwnd=ea059c error=80070006
+window_query_unavailable hwnd=670700 error=80070006
+window_query_unavailable hwnd=de08e0 error=80070006
+window_query_unavailable hwnd=df08e0 error=80070006
+window_query_unavailable hwnd=df08e0 error=80070006
+window_query_unavailable hwnd=e008e0 error=80070006
+window_query_unavailable hwnd=eb059c error=80070006
+window_query_unavailable hwnd=680700 error=80070006
+window_query_unavailable hwnd=680700 error=80070006
+window_query_unavailable hwnd=eb059c error=80070006
+window_query_unavailable hwnd=e008e0 error=80070006
+window_query_unavailable hwnd=e108e0 error=80070006
+window_query_unavailable hwnd=e108e0 error=80070006
+window_query_unavailable hwnd=e208e0 error=80070006
+window_query_unavailable hwnd=1e0846 error=80070006
+window_query_unavailable hwnd=e208e0 error=80070006
+window_query_unavailable hwnd=1e0846 error=80070006
+window_query_unavailable hwnd=1f0846 error=80070006
+window_query_unavailable hwnd=1f0846 error=80070006
+window_query_unavailable hwnd=200846 error=80070006
+window_query_unavailable hwnd=200846 error=80070006
+window_query_unavailable hwnd=250846 error=80070006
+window_query_unavailable hwnd=6a0700 error=80070006
+window_query_unavailable hwnd=370864 error=80070006
+window_query_unavailable hwnd=6a0700 error=80070006
+window_query_unavailable hwnd=370864 error=80070006
+window_query_unavailable hwnd=250846 error=80070006
+window_query_unavailable hwnd=260846 error=80070006
+window_query_unavailable hwnd=260846 error=80070006
+window_query_unavailable hwnd=270846 error=80070006
+window_query_unavailable hwnd=270846 error=80070006
+window_query_unavailable hwnd=280846 error=80070006
+window_query_unavailable hwnd=2fa0918 error=80070006
+window_query_unavailable hwnd=280846 error=80070006
+window_query_unavailable hwnd=2fb0918 error=80070006
+window_query_unavailable hwnd=2fb0918 error=80070006
+window_query_unavailable hwnd=2a0846 error=80070006
+window_query_unavailable hwnd=10c08e0 error=80070006
+window_query_unavailable hwnd=c50700 error=80070006
+window_query_unavailable hwnd=c50700 error=80070006
+window_query_unavailable hwnd=10c08e0 error=80070006
+window_query_unavailable hwnd=2a0846 error=80070006
+window_query_unavailable hwnd=2b0846 error=80070006
+window_query_unavailable hwnd=2b0846 error=80070006
+window_query_unavailable hwnd=2c0846 error=80070006
+window_query_unavailable hwnd=1160700 error=80070006
+window_query_unavailable hwnd=10e08e0 error=80070006
+window_query_unavailable hwnd=10e08e0 error=80070006
+window_query_unavailable hwnd=1160700 error=80070006
+window_query_unavailable hwnd=2c0846 error=80070006
+window_query_unavailable hwnd=2d0846 error=80070006
+window_query_unavailable hwnd=2d0846 error=80070006
+window_query_unavailable hwnd=340846 error=80070006
+window_query_unavailable hwnd=3030918 error=80070006
+window_query_unavailable hwnd=1170700 error=80070006
+window_query_unavailable hwnd=3030918 error=80070006
+window_query_unavailable hwnd=1170700 error=80070006
+window_query_unavailable hwnd=340846 error=80070006
+window_query_unavailable hwnd=7c07d0 error=80070006
+window_query_unavailable hwnd=960938 error=80070006
+window_query_unavailable hwnd=1e08a0 error=80070006
+window_query_unavailable hwnd=750880 error=80070006
+window_query_unavailable hwnd=27085e error=80070006
+window_query_unavailable hwnd=5b086c error=80070006
+window_query_unavailable hwnd=5208c2 error=80070006
+generation=18 monitor=0 events=1 windows=2 opaque=0 contour_us=14166 region_build_us=27015 region_install_us=478 total_us=60640 rebuilt_tiles=9 presents=76 commits=19 enumerations=1
+generation=19 monitor=0 events=11 windows=2 opaque=0 contour_us=12333 region_build_us=27192 region_install_us=409 total_us=48485 rebuilt_tiles=9 presents=80 commits=20 enumerations=1
+generation=20 monitor=0 events=2 windows=2 opaque=0 contour_us=18143 region_build_us=38911 region_install_us=325 total_us=66476 rebuilt_tiles=9 presents=84 commits=21 enumerations=1
+generation=21 monitor=0 events=10 windows=2 opaque=0 contour_us=20182 region_build_us=43366 region_install_us=311 total_us=82212 rebuilt_tiles=9 presents=88 commits=22 enumerations=1
+generation=22 monitor=0 events=1 windows=2 opaque=0 contour_us=15276 region_build_us=36625 region_install_us=458 total_us=65515 rebuilt_tiles=9 presents=92 commits=23 enumerations=1
+generation=23 monitor=0 events=1 windows=2 opaque=0 contour_us=16443 region_build_us=35425 region_install_us=360 total_us=65607 rebuilt_tiles=9 presents=96 commits=24 enumerations=1
+generation=24 monitor=0 events=1 windows=2 opaque=0 contour_us=13298 region_build_us=29236 region_install_us=231 total_us=49736 rebuilt_tiles=9 presents=100 commits=25 enumerations=1
+generation=25 monitor=0 events=1 windows=2 opaque=0 contour_us=14436 region_build_us=33968 region_install_us=459 total_us=64377 rebuilt_tiles=9 presents=104 commits=26 enumerations=1
+generation=26 monitor=0 events=1 windows=2 opaque=0 contour_us=18229 region_build_us=33900 region_install_us=968 total_us=65253 rebuilt_tiles=9 presents=108 commits=27 enumerations=1
+generation=27 monitor=0 events=1 windows=2 opaque=0 contour_us=14843 region_build_us=30858 region_install_us=262 total_us=49193 rebuilt_tiles=9 presents=112 commits=28 enumerations=1
+generation=28 monitor=0 events=1 windows=2 opaque=0 contour_us=16418 region_build_us=38162 region_install_us=342 total_us=65808 rebuilt_tiles=9 presents=116 commits=29 enumerations=1
+generation=29 monitor=0 events=1 windows=2 opaque=0 contour_us=16970 region_build_us=34449 region_install_us=329 total_us=64272 rebuilt_tiles=9 presents=120 commits=30 enumerations=1
+generation=30 monitor=0 events=1 windows=2 opaque=0 contour_us=20280 region_build_us=27700 region_install_us=1102 total_us=65277 rebuilt_tiles=9 presents=124 commits=31 enumerations=1
+generation=31 monitor=0 events=1 windows=2 opaque=0 contour_us=12738 region_build_us=29905 region_install_us=304 total_us=49055 rebuilt_tiles=9 presents=128 commits=32 enumerations=1
+generation=32 monitor=0 events=1 windows=2 opaque=0 contour_us=10936 region_build_us=29538 region_install_us=1590 total_us=49212 rebuilt_tiles=8 presents=132 commits=33 enumerations=1
+generation=33 monitor=0 events=1 windows=2 opaque=0 contour_us=11354 region_build_us=30764 region_install_us=381 total_us=48433 rebuilt_tiles=8 presents=136 commits=34 enumerations=1
+generation=34 monitor=0 events=1 windows=2 opaque=0 contour_us=11952 region_build_us=30564 region_install_us=274 total_us=49332 rebuilt_tiles=8 presents=140 commits=35 enumerations=1
+generation=35 monitor=0 events=1 windows=2 opaque=0 contour_us=12015 region_build_us=32681 region_install_us=282 total_us=48750 rebuilt_tiles=8 presents=144 commits=36 enumerations=1
+generation=36 monitor=0 events=1 windows=2 opaque=0 contour_us=14341 region_build_us=32641 region_install_us=385 total_us=65723 rebuilt_tiles=9 presents=148 commits=37 enumerations=1
+generation=37 monitor=0 events=1 windows=2 opaque=0 contour_us=15752 region_build_us=36091 region_install_us=340 total_us=65890 rebuilt_tiles=9 presents=152 commits=38 enumerations=1
+generation=38 monitor=0 events=1 windows=2 opaque=0 contour_us=22747 region_build_us=50934 region_install_us=519 total_us=80556 rebuilt_tiles=9 presents=156 commits=39 enumerations=1
+generation=39 monitor=0 events=1 windows=2 opaque=0 contour_us=20253 region_build_us=35587 region_install_us=346 total_us=65831 rebuilt_tiles=9 presents=160 commits=40 enumerations=1
+generation=40 monitor=0 events=1 windows=2 opaque=0 contour_us=11536 region_build_us=32732 region_install_us=290 total_us=49339 rebuilt_tiles=8 presents=164 commits=41 enumerations=1
+generation=41 monitor=0 events=1 windows=2 opaque=0 contour_us=12909 region_build_us=32808 region_install_us=631 total_us=64995 rebuilt_tiles=8 presents=168 commits=42 enumerations=1
+generation=42 monitor=0 events=1 windows=2 opaque=0 contour_us=11736 region_build_us=31947 region_install_us=346 total_us=49362 rebuilt_tiles=8 presents=172 commits=43 enumerations=1
+generation=43 monitor=0 events=1 windows=2 opaque=0 contour_us=12691 region_build_us=29969 region_install_us=506 total_us=48575 rebuilt_tiles=9 presents=176 commits=44 enumerations=1
+generation=44 monitor=0 events=1 windows=2 opaque=0 contour_us=23627 region_build_us=29396 region_install_us=338 total_us=65648 rebuilt_tiles=15 presents=180 commits=45 enumerations=1
+generation=45 monitor=0 events=1 windows=2 opaque=0 contour_us=26363 region_build_us=35012 region_install_us=355 total_us=65963 rebuilt_tiles=15 presents=184 commits=46 enumerations=1
+generation=46 monitor=0 events=1 windows=2 opaque=0 contour_us=25788 region_build_us=34931 region_install_us=272 total_us=65774 rebuilt_tiles=15 presents=188 commits=47 enumerations=1
+generation=47 monitor=0 events=1 windows=2 opaque=0 contour_us=23722 region_build_us=33684 region_install_us=729 total_us=66084 rebuilt_tiles=15 presents=192 commits=48 enumerations=1
+generation=48 monitor=0 events=1 windows=2 opaque=0 contour_us=23882 region_build_us=30987 region_install_us=559 total_us=65738 rebuilt_tiles=15 presents=196 commits=49 enumerations=1
+generation=49 monitor=0 events=1 windows=2 opaque=0 contour_us=21490 region_build_us=29029 region_install_us=353 total_us=66014 rebuilt_tiles=15 presents=200 commits=50 enumerations=1
+generation=50 monitor=0 events=1 windows=2 opaque=0 contour_us=21083 region_build_us=26609 region_install_us=244 total_us=65864 rebuilt_tiles=14 presents=204 commits=51 enumerations=1
+generation=51 monitor=0 events=1 windows=2 opaque=0 contour_us=23600 region_build_us=31570 region_install_us=333 total_us=66110 rebuilt_tiles=14 presents=208 commits=52 enumerations=1
+generation=52 monitor=0 events=1 windows=2 opaque=0 contour_us=20657 region_build_us=30583 region_install_us=912 total_us=65766 rebuilt_tiles=14 presents=212 commits=53 enumerations=1
+generation=53 monitor=0 events=1 windows=2 opaque=0 contour_us=28028 region_build_us=30129 region_install_us=248 total_us=65737 rebuilt_tiles=14 presents=216 commits=54 enumerations=1
+generation=54 monitor=0 events=1 windows=2 opaque=0 contour_us=23811 region_build_us=28387 region_install_us=311 total_us=65340 rebuilt_tiles=14 presents=220 commits=55 enumerations=1
+generation=55 monitor=0 events=1 windows=2 opaque=0 contour_us=20783 region_build_us=29343 region_install_us=416 total_us=65935 rebuilt_tiles=14 presents=224 commits=56 enumerations=1
+generation=56 monitor=0 events=1 windows=2 opaque=0 contour_us=21762 region_build_us=33081 region_install_us=356 total_us=65966 rebuilt_tiles=14 presents=228 commits=57 enumerations=1
+generation=57 monitor=0 events=1 windows=2 opaque=0 contour_us=22111 region_build_us=31479 region_install_us=345 total_us=65768 rebuilt_tiles=14 presents=232 commits=58 enumerations=1
+generation=58 monitor=0 events=1 windows=2 opaque=0 contour_us=26065 region_build_us=38388 region_install_us=463 total_us=82555 rebuilt_tiles=14 presents=236 commits=59 enumerations=1
+generation=59 monitor=0 events=1 windows=2 opaque=0 contour_us=25988 region_build_us=31418 region_install_us=599 total_us=66068 rebuilt_tiles=14 presents=240 commits=60 enumerations=1
+generation=60 monitor=0 events=1 windows=2 opaque=0 contour_us=33381 region_build_us=40701 region_install_us=1360 total_us=88084 rebuilt_tiles=14 presents=244 commits=61 enumerations=1
+generation=61 monitor=0 events=1 windows=2 opaque=0 contour_us=29275 region_build_us=44363 region_install_us=560 total_us=82407 rebuilt_tiles=14 presents=248 commits=62 enumerations=1
+generation=62 monitor=0 events=1 windows=2 opaque=0 contour_us=26866 region_build_us=43773 region_install_us=343 total_us=82645 rebuilt_tiles=15 presents=252 commits=63 enumerations=1
+generation=63 monitor=0 events=1 windows=2 opaque=0 contour_us=21458 region_build_us=36869 region_install_us=357 total_us=66002 rebuilt_tiles=15 presents=256 commits=64 enumerations=1
+generation=64 monitor=0 events=1 windows=2 opaque=0 contour_us=24106 region_build_us=47064 region_install_us=1087 total_us=82545 rebuilt_tiles=15 presents=260 commits=65 enumerations=1
+generation=65 monitor=0 events=1 windows=2 opaque=0 contour_us=28002 region_build_us=51492 region_install_us=477 total_us=97527 rebuilt_tiles=15 presents=264 commits=66 enumerations=1
+generation=66 monitor=0 events=1 windows=2 opaque=0 contour_us=33666 region_build_us=39174 region_install_us=469 total_us=82365 rebuilt_tiles=14 presents=268 commits=67 enumerations=1
+generation=67 monitor=0 events=1 windows=2 opaque=0 contour_us=27429 region_build_us=44868 region_install_us=539 total_us=82439 rebuilt_tiles=14 presents=272 commits=68 enumerations=1
+generation=68 monitor=0 events=1 windows=2 opaque=0 contour_us=33350 region_build_us=39558 region_install_us=886 total_us=82550 rebuilt_tiles=14 presents=276 commits=69 enumerations=1
+generation=69 monitor=0 events=1 windows=2 opaque=0 contour_us=31576 region_build_us=49115 region_install_us=755 total_us=99138 rebuilt_tiles=14 presents=280 commits=70 enumerations=1
+generation=70 monitor=0 events=1 windows=2 opaque=0 contour_us=30831 region_build_us=37677 region_install_us=492 total_us=82466 rebuilt_tiles=15 presents=284 commits=71 enumerations=1
+generation=71 monitor=0 events=1 windows=2 opaque=0 contour_us=14889 region_build_us=35644 region_install_us=1197 total_us=65946 rebuilt_tiles=10 presents=288 commits=72 enumerations=1
+generation=72 monitor=0 events=1 windows=2 opaque=0 contour_us=23295 region_build_us=47855 region_install_us=1177 total_us=80913 rebuilt_tiles=10 presents=292 commits=73 enumerations=1
+generation=73 monitor=0 events=1 windows=2 opaque=0 contour_us=21224 region_build_us=36517 region_install_us=402 total_us=65560 rebuilt_tiles=9 presents=296 commits=74 enumerations=1
+generation=74 monitor=0 events=1 windows=2 opaque=0 contour_us=6119 region_build_us=45353 region_install_us=430 total_us=65682 rebuilt_tiles=3 presents=300 commits=75 enumerations=1
+generation=75 monitor=0 events=1 windows=2 opaque=0 contour_us=19767 region_build_us=38809 region_install_us=476 total_us=64132 rebuilt_tiles=9 presents=304 commits=76 enumerations=1
+generation=76 monitor=0 events=1 windows=2 opaque=0 contour_us=14537 region_build_us=35906 region_install_us=442 total_us=65985 rebuilt_tiles=9 presents=308 commits=77 enumerations=1
+generation=77 monitor=0 events=1 windows=2 opaque=0 contour_us=8306 region_build_us=42621 region_install_us=789 total_us=65821 rebuilt_tiles=4 presents=312 commits=78 enumerations=1
+generation=78 monitor=0 events=1 windows=2 opaque=0 contour_us=7836 region_build_us=35929 region_install_us=366 total_us=47972 rebuilt_tiles=4 presents=316 commits=79 enumerations=1
+generation=79 monitor=0 events=1 windows=2 opaque=0 contour_us=5114 region_build_us=35987 region_install_us=1026 total_us=49320 rebuilt_tiles=3 presents=320 commits=80 enumerations=1
+generation=80 monitor=0 events=1 windows=2 opaque=0 contour_us=4347 region_build_us=41179 region_install_us=737 total_us=65294 rebuilt_tiles=2 presents=324 commits=81 enumerations=1
+generation=81 monitor=0 events=1 windows=2 opaque=0 contour_us=8560 region_build_us=45641 region_install_us=628 total_us=65490 rebuilt_tiles=4 presents=328 commits=82 enumerations=1
+generation=82 monitor=0 events=1 windows=2 opaque=0 contour_us=6440 region_build_us=35060 region_install_us=564 total_us=49177 rebuilt_tiles=3 presents=332 commits=83 enumerations=1
+generation=83 monitor=0 events=1 windows=2 opaque=0 contour_us=6908 region_build_us=36941 region_install_us=973 total_us=49061 rebuilt_tiles=3 presents=336 commits=84 enumerations=1
+generation=84 monitor=0 events=1 windows=2 opaque=0 contour_us=7947 region_build_us=43933 region_install_us=961 total_us=66067 rebuilt_tiles=4 presents=340 commits=85 enumerations=1
+generation=85 monitor=0 events=1 windows=2 opaque=0 contour_us=7707 region_build_us=45053 region_install_us=577 total_us=64365 rebuilt_tiles=4 presents=344 commits=86 enumerations=1
+generation=86 monitor=0 events=1 windows=2 opaque=0 contour_us=5232 region_build_us=33508 region_install_us=625 total_us=49466 rebuilt_tiles=4 presents=348 commits=87 enumerations=1
+generation=87 monitor=0 events=1 windows=2 opaque=0 contour_us=5234 region_build_us=27322 region_install_us=591 total_us=47364 rebuilt_tiles=4 presents=352 commits=88 enumerations=1
+generation=88 monitor=0 events=1 windows=2 opaque=0 contour_us=4664 region_build_us=28582 region_install_us=682 total_us=49483 rebuilt_tiles=3 presents=356 commits=89 enumerations=1
+generation=89 monitor=0 events=1 windows=2 opaque=0 contour_us=15839 region_build_us=31284 region_install_us=664 total_us=64560 rebuilt_tiles=9 presents=360 commits=90 enumerations=1
+generation=90 monitor=0 events=1 windows=2 opaque=0 contour_us=14625 region_build_us=29727 region_install_us=281 total_us=49348 rebuilt_tiles=9 presents=364 commits=91 enumerations=1
+generation=91 monitor=0 events=1 windows=2 opaque=0 contour_us=13552 region_build_us=33986 region_install_us=236 total_us=65795 rebuilt_tiles=8 presents=368 commits=92 enumerations=1
+generation=92 monitor=0 events=1 windows=2 opaque=0 contour_us=13143 region_build_us=32571 region_install_us=343 total_us=49260 rebuilt_tiles=8 presents=372 commits=93 enumerations=1
+generation=93 monitor=0 events=1 windows=2 opaque=0 contour_us=18563 region_build_us=34898 region_install_us=1081 total_us=65534 rebuilt_tiles=8 presents=376 commits=94 enumerations=1
+generation=94 monitor=0 events=1 windows=2 opaque=0 contour_us=15124 region_build_us=37954 region_install_us=413 total_us=65964 rebuilt_tiles=8 presents=380 commits=95 enumerations=1
+generation=95 monitor=0 events=1 windows=2 opaque=0 contour_us=15993 region_build_us=29688 region_install_us=1026 total_us=49369 rebuilt_tiles=14 presents=384 commits=96 enumerations=1
+generation=96 monitor=0 events=1 windows=2 opaque=0 contour_us=24088 region_build_us=28404 region_install_us=484 total_us=66350 rebuilt_tiles=14 presents=388 commits=97 enumerations=1
+generation=97 monitor=0 events=1 windows=2 opaque=0 contour_us=23780 region_build_us=28436 region_install_us=1317 total_us=65278 rebuilt_tiles=14 presents=392 commits=98 enumerations=1
+generation=98 monitor=0 events=1 windows=2 opaque=0 contour_us=21918 region_build_us=31628 region_install_us=435 total_us=66625 rebuilt_tiles=14 presents=396 commits=99 enumerations=1
+generation=99 monitor=0 events=1 windows=2 opaque=0 contour_us=22663 region_build_us=33426 region_install_us=335 total_us=64666 rebuilt_tiles=14 presents=400 commits=100 enumerations=1
+generation=100 monitor=0 events=1 windows=2 opaque=0 contour_us=20224 region_build_us=28996 region_install_us=349 total_us=65949 rebuilt_tiles=14 presents=404 commits=101 enumerations=1
+generation=101 monitor=0 events=1 windows=2 opaque=0 contour_us=20247 region_build_us=29363 region_install_us=717 total_us=66070 rebuilt_tiles=14 presents=408 commits=102 enumerations=1
+generation=102 monitor=0 events=1 windows=2 opaque=0 contour_us=28310 region_build_us=31527 region_install_us=627 total_us=64999 rebuilt_tiles=14 presents=412 commits=103 enumerations=1
+generation=103 monitor=0 events=1 windows=2 opaque=0 contour_us=30122 region_build_us=34401 region_install_us=1053 total_us=82689 rebuilt_tiles=14 presents=416 commits=104 enumerations=1
+generation=104 monitor=0 events=1 windows=2 opaque=0 contour_us=34285 region_build_us=35664 region_install_us=874 total_us=82535 rebuilt_tiles=14 presents=420 commits=105 enumerations=1
+generation=105 monitor=0 events=1 windows=2 opaque=0 contour_us=22964 region_build_us=33736 region_install_us=755 total_us=66208 rebuilt_tiles=14 presents=424 commits=106 enumerations=1
+generation=106 monitor=0 events=1 windows=2 opaque=0 contour_us=22190 region_build_us=33784 region_install_us=281 total_us=65525 rebuilt_tiles=14 presents=428 commits=107 enumerations=1
+generation=107 monitor=0 events=1 windows=2 opaque=0 contour_us=22138 region_build_us=25288 region_install_us=297 total_us=65697 rebuilt_tiles=14 presents=432 commits=108 enumerations=1
+generation=108 monitor=0 events=1 windows=2 opaque=0 contour_us=53344 region_build_us=45295 region_install_us=990 total_us=115700 rebuilt_tiles=23 presents=436 commits=109 enumerations=1
+generation=109 monitor=0 events=1 windows=2 opaque=0 contour_us=54587 region_build_us=36929 region_install_us=332 total_us=99202 rebuilt_tiles=23 presents=440 commits=110 enumerations=1
+generation=110 monitor=0 events=1 windows=2 opaque=0 contour_us=29670 region_build_us=30879 region_install_us=482 total_us=66011 rebuilt_tiles=15 presents=444 commits=111 enumerations=1
+generation=111 monitor=0 events=1 windows=2 opaque=0 contour_us=30543 region_build_us=24995 region_install_us=367 total_us=71807 rebuilt_tiles=15 presents=448 commits=112 enumerations=1
+generation=112 monitor=0 events=1 windows=2 opaque=0 contour_us=24453 region_build_us=33740 region_install_us=1178 total_us=65596 rebuilt_tiles=15 presents=452 commits=113 enumerations=1
+generation=113 monitor=0 events=1 windows=2 opaque=0 contour_us=23401 region_build_us=30839 region_install_us=258 total_us=66074 rebuilt_tiles=15 presents=456 commits=114 enumerations=1
+generation=114 monitor=0 events=1 windows=2 opaque=0 contour_us=23862 region_build_us=31789 region_install_us=248 total_us=66151 rebuilt_tiles=15 presents=460 commits=115 enumerations=1
+generation=115 monitor=0 events=1 windows=2 opaque=0 contour_us=26348 region_build_us=31710 region_install_us=899 total_us=65145 rebuilt_tiles=16 presents=464 commits=116 enumerations=1
+generation=116 monitor=0 events=1 windows=2 opaque=0 contour_us=14616 region_build_us=31182 region_install_us=271 total_us=48950 rebuilt_tiles=9 presents=468 commits=117 enumerations=1
+generation=117 monitor=0 events=1 windows=2 opaque=0 contour_us=19597 region_build_us=31821 region_install_us=1294 total_us=66230 rebuilt_tiles=10 presents=472 commits=118 enumerations=1
+generation=118 monitor=0 events=1 windows=2 opaque=0 contour_us=14416 region_build_us=31597 region_install_us=948 total_us=64594 rebuilt_tiles=9 presents=476 commits=119 enumerations=1
+generation=119 monitor=0 events=1 windows=2 opaque=0 contour_us=19948 region_build_us=35832 region_install_us=268 total_us=65945 rebuilt_tiles=9 presents=480 commits=120 enumerations=1
+generation=120 monitor=0 events=1 windows=2 opaque=0 contour_us=14465 region_build_us=30434 region_install_us=238 total_us=49670 rebuilt_tiles=9 presents=484 commits=121 enumerations=1
+generation=121 monitor=0 events=1 windows=2 opaque=0 contour_us=14836 region_build_us=28625 region_install_us=706 total_us=48695 rebuilt_tiles=9 presents=488 commits=122 enumerations=1
+generation=122 monitor=0 events=1 windows=2 opaque=0 contour_us=14530 region_build_us=33664 region_install_us=229 total_us=66334 rebuilt_tiles=9 presents=492 commits=123 enumerations=1
+generation=123 monitor=0 events=1 windows=2 opaque=0 contour_us=13656 region_build_us=33553 region_install_us=559 total_us=64790 rebuilt_tiles=9 presents=496 commits=124 enumerations=1
+generation=124 monitor=0 events=1 windows=2 opaque=0 contour_us=14337 region_build_us=33444 region_install_us=348 total_us=65859 rebuilt_tiles=9 presents=500 commits=125 enumerations=1
+generation=125 monitor=0 events=1 windows=2 opaque=0 contour_us=20043 region_build_us=38239 region_install_us=667 total_us=65277 rebuilt_tiles=9 presents=504 commits=126 enumerations=1
+generation=126 monitor=0 events=1 windows=2 opaque=0 contour_us=22103 region_build_us=36963 region_install_us=491 total_us=65731 rebuilt_tiles=9 presents=508 commits=127 enumerations=1
+generation=127 monitor=0 events=1 windows=2 opaque=0 contour_us=14771 region_build_us=33195 region_install_us=278 total_us=66450 rebuilt_tiles=9 presents=512 commits=128 enumerations=1
+generation=128 monitor=0 events=1 windows=2 opaque=0 contour_us=13910 region_build_us=32902 region_install_us=251 total_us=65176 rebuilt_tiles=9 presents=516 commits=129 enumerations=1
+generation=129 monitor=0 events=1 windows=2 opaque=0 contour_us=25127 region_build_us=33335 region_install_us=271 total_us=65997 rebuilt_tiles=16 presents=520 commits=130 enumerations=1
+generation=130 monitor=0 events=1 windows=2 opaque=0 contour_us=25019 region_build_us=31717 region_install_us=446 total_us=66088 rebuilt_tiles=16 presents=524 commits=131 enumerations=1
+generation=131 monitor=0 events=1 windows=2 opaque=0 contour_us=25030 region_build_us=32724 region_install_us=237 total_us=65866 rebuilt_tiles=16 presents=528 commits=132 enumerations=1
+generation=132 monitor=0 events=1 windows=2 opaque=0 contour_us=24275 region_build_us=29710 region_install_us=288 total_us=65421 rebuilt_tiles=16 presents=532 commits=133 enumerations=1
+generation=133 monitor=0 events=1 windows=2 opaque=0 contour_us=23516 region_build_us=31677 region_install_us=315 total_us=66259 rebuilt_tiles=16 presents=536 commits=134 enumerations=1
+generation=134 monitor=0 events=1 windows=2 opaque=0 contour_us=20821 region_build_us=32018 region_install_us=452 total_us=65604 rebuilt_tiles=15 presents=540 commits=135 enumerations=1
+generation=135 monitor=0 events=1 windows=2 opaque=0 contour_us=25941 region_build_us=39215 region_install_us=815 total_us=82484 rebuilt_tiles=15 presents=544 commits=136 enumerations=1
+generation=136 monitor=0 events=1 windows=2 opaque=0 contour_us=30542 region_build_us=31882 region_install_us=361 total_us=65698 rebuilt_tiles=15 presents=548 commits=137 enumerations=1
+generation=137 monitor=0 events=1 windows=2 opaque=0 contour_us=19112 region_build_us=20514 region_install_us=255 total_us=49129 rebuilt_tiles=10 presents=552 commits=138 enumerations=1
+generation=138 monitor=0 events=1 windows=2 opaque=0 contour_us=13322 region_build_us=18011 region_install_us=617 total_us=49587 rebuilt_tiles=10 presents=556 commits=139 enumerations=1
+generation=139 monitor=0 events=1 windows=2 opaque=0 contour_us=23963 region_build_us=15229 region_install_us=208 total_us=48519 rebuilt_tiles=10 presents=560 commits=140 enumerations=1
+generation=140 monitor=0 events=1 windows=2 opaque=0 contour_us=17206 region_build_us=19667 region_install_us=667 total_us=49400 rebuilt_tiles=9 presents=564 commits=141 enumerations=1
+generation=141 monitor=0 events=1 windows=2 opaque=0 contour_us=19181 region_build_us=21923 region_install_us=517 total_us=48905 rebuilt_tiles=10 presents=568 commits=142 enumerations=1
+generation=142 monitor=0 events=1 windows=2 opaque=0 contour_us=19628 region_build_us=21051 region_install_us=367 total_us=49281 rebuilt_tiles=10 presents=572 commits=143 enumerations=1
+generation=143 monitor=0 events=1 windows=2 opaque=0 contour_us=25097 region_build_us=28661 region_install_us=467 total_us=65838 rebuilt_tiles=10 presents=576 commits=144 enumerations=1
+generation=144 monitor=0 events=1 windows=2 opaque=0 contour_us=28417 region_build_us=27323 region_install_us=307 total_us=66371 rebuilt_tiles=11 presents=580 commits=145 enumerations=1
+generation=145 monitor=0 events=1 windows=2 opaque=0 contour_us=38345 region_build_us=20382 region_install_us=242 total_us=65059 rebuilt_tiles=19 presents=584 commits=146 enumerations=1
+generation=146 monitor=0 events=1 windows=2 opaque=0 contour_us=34202 region_build_us=24149 region_install_us=255 total_us=66142 rebuilt_tiles=19 presents=588 commits=147 enumerations=1
+generation=147 monitor=0 events=1 windows=2 opaque=0 contour_us=40029 region_build_us=33239 region_install_us=280 total_us=82177 rebuilt_tiles=23 presents=592 commits=148 enumerations=1
+generation=148 monitor=0 events=1 windows=2 opaque=0 contour_us=41039 region_build_us=34572 region_install_us=243 total_us=82662 rebuilt_tiles=23 presents=596 commits=149 enumerations=1
+generation=149 monitor=0 events=1 windows=2 opaque=0 contour_us=23035 region_build_us=33424 region_install_us=299 total_us=64523 rebuilt_tiles=15 presents=600 commits=150 enumerations=1
+generation=150 monitor=0 events=1 windows=2 opaque=0 contour_us=21958 region_build_us=29870 region_install_us=325 total_us=66070 rebuilt_tiles=15 presents=604 commits=151 enumerations=1
+generation=151 monitor=0 events=1 windows=2 opaque=0 contour_us=22079 region_build_us=34787 region_install_us=339 total_us=65799 rebuilt_tiles=15 presents=608 commits=152 enumerations=1
+generation=152 monitor=0 events=1 windows=2 opaque=0 contour_us=25484 region_build_us=35631 region_install_us=290 total_us=65720 rebuilt_tiles=15 presents=612 commits=153 enumerations=1
+generation=153 monitor=0 events=1 windows=2 opaque=0 contour_us=20397 region_build_us=30660 region_install_us=900 total_us=66449 rebuilt_tiles=14 presents=616 commits=154 enumerations=1
+generation=154 monitor=0 events=1 windows=2 opaque=0 contour_us=20398 region_build_us=31551 region_install_us=387 total_us=65538 rebuilt_tiles=14 presents=620 commits=155 enumerations=1
+generation=155 monitor=0 events=1 windows=2 opaque=0 contour_us=19961 region_build_us=27921 region_install_us=350 total_us=65898 rebuilt_tiles=14 presents=624 commits=156 enumerations=1
+generation=156 monitor=0 events=1 windows=2 opaque=0 contour_us=19475 region_build_us=28382 region_install_us=357 total_us=65965 rebuilt_tiles=14 presents=628 commits=157 enumerations=1
+generation=157 monitor=0 events=1 windows=2 opaque=0 contour_us=24023 region_build_us=36701 region_install_us=298 total_us=79079 rebuilt_tiles=14 presents=632 commits=158 enumerations=1
+generation=158 monitor=0 events=1 windows=2 opaque=0 contour_us=28768 region_build_us=37456 region_install_us=347 total_us=83390 rebuilt_tiles=14 presents=636 commits=159 enumerations=1
+generation=159 monitor=0 events=1 windows=2 opaque=0 contour_us=20149 region_build_us=32686 region_install_us=342 total_us=64562 rebuilt_tiles=14 presents=640 commits=160 enumerations=1
+generation=160 monitor=0 events=1 windows=2 opaque=0 contour_us=19203 region_build_us=32290 region_install_us=575 total_us=66153 rebuilt_tiles=14 presents=644 commits=161 enumerations=1
+generation=161 monitor=0 events=1 windows=2 opaque=0 contour_us=19548 region_build_us=28723 region_install_us=405 total_us=65338 rebuilt_tiles=14 presents=648 commits=162 enumerations=1
+generation=162 monitor=0 events=1 windows=2 opaque=0 contour_us=20195 region_build_us=31674 region_install_us=314 total_us=64658 rebuilt_tiles=14 presents=652 commits=163 enumerations=1
+generation=163 monitor=0 events=1 windows=2 opaque=0 contour_us=18848 region_build_us=27812 region_install_us=317 total_us=66024 rebuilt_tiles=14 presents=656 commits=164 enumerations=1
+generation=164 monitor=0 events=1 windows=2 opaque=0 contour_us=19588 region_build_us=29725 region_install_us=519 total_us=66128 rebuilt_tiles=14 presents=660 commits=165 enumerations=1
+generation=165 monitor=0 events=1 windows=2 opaque=0 contour_us=20042 region_build_us=30119 region_install_us=515 total_us=65280 rebuilt_tiles=14 presents=664 commits=166 enumerations=1
+generation=166 monitor=0 events=1 windows=2 opaque=0 contour_us=22355 region_build_us=38141 region_install_us=687 total_us=82200 rebuilt_tiles=14 presents=668 commits=167 enumerations=1
+generation=167 monitor=0 events=1 windows=2 opaque=0 contour_us=23912 region_build_us=42935 region_install_us=698 total_us=82410 rebuilt_tiles=14 presents=672 commits=168 enumerations=1
+generation=168 monitor=0 events=1 windows=2 opaque=0 contour_us=27489 region_build_us=41717 region_install_us=374 total_us=82625 rebuilt_tiles=15 presents=676 commits=169 enumerations=1
+generation=169 monitor=0 events=1 windows=2 opaque=0 contour_us=22826 region_build_us=32083 region_install_us=800 total_us=66276 rebuilt_tiles=15 presents=680 commits=170 enumerations=1
+generation=170 monitor=0 events=1 windows=2 opaque=0 contour_us=28365 region_build_us=27733 region_install_us=332 total_us=62068 rebuilt_tiles=15 presents=684 commits=171 enumerations=1
+generation=171 monitor=0 events=1 windows=2 opaque=0 contour_us=23884 region_build_us=29837 region_install_us=845 total_us=65897 rebuilt_tiles=15 presents=688 commits=172 enumerations=1
+generation=172 monitor=0 events=1 windows=2 opaque=0 contour_us=24597 region_build_us=34479 region_install_us=499 total_us=64332 rebuilt_tiles=15 presents=692 commits=173 enumerations=1
+generation=173 monitor=0 events=1 windows=2 opaque=0 contour_us=29068 region_build_us=39759 region_install_us=735 total_us=82750 rebuilt_tiles=15 presents=696 commits=174 enumerations=1
+generation=174 monitor=0 events=1 windows=2 opaque=0 contour_us=23196 region_build_us=29994 region_install_us=314 total_us=66387 rebuilt_tiles=15 presents=700 commits=175 enumerations=1
+generation=175 monitor=0 events=1 windows=2 opaque=0 contour_us=21760 region_build_us=29647 region_install_us=363 total_us=64907 rebuilt_tiles=15 presents=704 commits=176 enumerations=1
+generation=176 monitor=0 events=1 windows=2 opaque=0 contour_us=21839 region_build_us=28105 region_install_us=1074 total_us=62833 rebuilt_tiles=15 presents=708 commits=177 enumerations=1
+generation=177 monitor=0 events=1 windows=2 opaque=0 contour_us=22019 region_build_us=30255 region_install_us=303 total_us=65003 rebuilt_tiles=15 presents=712 commits=178 enumerations=1
+generation=178 monitor=0 events=1 windows=2 opaque=0 contour_us=24214 region_build_us=40455 region_install_us=727 total_us=81243 rebuilt_tiles=15 presents=716 commits=179 enumerations=1
+generation=179 monitor=0 events=1 windows=2 opaque=0 contour_us=20679 region_build_us=31508 region_install_us=337 total_us=66299 rebuilt_tiles=15 presents=720 commits=180 enumerations=1
+generation=180 monitor=0 events=1 windows=2 opaque=0 contour_us=21421 region_build_us=31564 region_install_us=537 total_us=61220 rebuilt_tiles=15 presents=724 commits=181 enumerations=1
+generation=181 monitor=0 events=1 windows=2 opaque=0 contour_us=12347 region_build_us=31405 region_install_us=782 total_us=49442 rebuilt_tiles=9 presents=728 commits=182 enumerations=1
+generation=182 monitor=0 events=1 windows=2 opaque=0 contour_us=14246 region_build_us=33248 region_install_us=344 total_us=65684 rebuilt_tiles=9 presents=732 commits=183 enumerations=1
+generation=183 monitor=0 events=1 windows=2 opaque=0 contour_us=12813 region_build_us=30876 region_install_us=689 total_us=49236 rebuilt_tiles=9 presents=736 commits=184 enumerations=1
+generation=184 monitor=0 events=1 windows=2 opaque=0 contour_us=13055 region_build_us=32947 region_install_us=382 total_us=49425 rebuilt_tiles=8 presents=740 commits=185 enumerations=1
+generation=185 monitor=0 events=1 windows=2 opaque=0 contour_us=13314 region_build_us=32657 region_install_us=904 total_us=65066 rebuilt_tiles=8 presents=744 commits=186 enumerations=1
+generation=186 monitor=0 events=1 windows=2 opaque=0 contour_us=12276 region_build_us=29799 region_install_us=292 total_us=49483 rebuilt_tiles=9 presents=748 commits=187 enumerations=1
+generation=187 monitor=0 events=1 windows=2 opaque=0 contour_us=13772 region_build_us=31051 region_install_us=612 total_us=65326 rebuilt_tiles=9 presents=752 commits=188 enumerations=1
+generation=188 monitor=0 events=1 windows=2 opaque=0 contour_us=13853 region_build_us=34225 region_install_us=846 total_us=65677 rebuilt_tiles=9 presents=756 commits=189 enumerations=1
+generation=189 monitor=0 events=1 windows=2 opaque=0 contour_us=15982 region_build_us=34056 region_install_us=1072 total_us=66061 rebuilt_tiles=9 presents=760 commits=190 enumerations=1
+generation=190 monitor=0 events=1 windows=2 opaque=0 contour_us=19786 region_build_us=31703 region_install_us=377 total_us=66035 rebuilt_tiles=9 presents=764 commits=191 enumerations=1
+generation=191 monitor=0 events=1 windows=2 opaque=0 contour_us=12100 region_build_us=28371 region_install_us=555 total_us=57308 rebuilt_tiles=9 presents=768 commits=192 enumerations=1
+generation=192 monitor=0 events=1 windows=2 opaque=0 contour_us=11683 region_build_us=28004 region_install_us=436 total_us=48871 rebuilt_tiles=9 presents=772 commits=193 enumerations=1
+generation=193 monitor=0 events=1 windows=2 opaque=0 contour_us=12653 region_build_us=32006 region_install_us=324 total_us=47894 rebuilt_tiles=9 presents=776 commits=194 enumerations=1
+generation=194 monitor=0 events=1 windows=2 opaque=0 contour_us=13017 region_build_us=29943 region_install_us=286 total_us=49183 rebuilt_tiles=9 presents=780 commits=195 enumerations=1
+generation=195 monitor=0 events=1 windows=2 opaque=0 contour_us=12164 region_build_us=32040 region_install_us=257 total_us=47943 rebuilt_tiles=9 presents=784 commits=196 enumerations=1
+generation=196 monitor=0 events=1 windows=2 opaque=0 contour_us=13148 region_build_us=28487 region_install_us=446 total_us=49348 rebuilt_tiles=9 presents=788 commits=197 enumerations=1
+generation=197 monitor=0 events=1 windows=2 opaque=0 contour_us=12728 region_build_us=30530 region_install_us=238 total_us=47580 rebuilt_tiles=9 presents=792 commits=198 enumerations=1
+generation=198 monitor=0 events=1 windows=2 opaque=0 contour_us=12561 region_build_us=34795 region_install_us=385 total_us=65800 rebuilt_tiles=8 presents=796 commits=199 enumerations=1
+generation=199 monitor=0 events=1 windows=2 opaque=0 contour_us=18278 region_build_us=44178 region_install_us=631 total_us=65797 rebuilt_tiles=8 presents=800 commits=200 enumerations=1
+generation=200 monitor=0 events=1 windows=2 opaque=0 contour_us=15898 region_build_us=37924 region_install_us=339 total_us=65656 rebuilt_tiles=8 presents=804 commits=201 enumerations=1
+generation=201 monitor=0 events=1 windows=2 opaque=0 contour_us=14424 region_build_us=32505 region_install_us=279 total_us=66520 rebuilt_tiles=9 presents=808 commits=202 enumerations=1
+generation=202 monitor=0 events=1 windows=2 opaque=0 contour_us=14626 region_build_us=30128 region_install_us=295 total_us=48219 rebuilt_tiles=9 presents=812 commits=203 enumerations=1
+generation=203 monitor=0 events=1 windows=2 opaque=0 contour_us=13749 region_build_us=31437 region_install_us=295 total_us=49320 rebuilt_tiles=9 presents=816 commits=204 enumerations=1
+generation=204 monitor=0 events=1 windows=2 opaque=0 contour_us=15947 region_build_us=35779 region_install_us=414 total_us=65984 rebuilt_tiles=9 presents=820 commits=205 enumerations=1
+generation=205 monitor=0 events=1 windows=2 opaque=0 contour_us=20539 region_build_us=50570 region_install_us=671 total_us=81971 rebuilt_tiles=9 presents=824 commits=206 enumerations=1
+generation=206 monitor=0 events=1 windows=2 opaque=0 contour_us=14965 region_build_us=33260 region_install_us=826 total_us=65851 rebuilt_tiles=9 presents=828 commits=207 enumerations=1
+generation=207 monitor=0 events=1 windows=2 opaque=0 contour_us=13488 region_build_us=30903 region_install_us=396 total_us=49470 rebuilt_tiles=9 presents=832 commits=208 enumerations=1
+generation=208 monitor=0 events=1 windows=2 opaque=0 contour_us=14748 region_build_us=32316 region_install_us=528 total_us=65379 rebuilt_tiles=9 presents=836 commits=209 enumerations=1
+generation=209 monitor=0 events=1 windows=2 opaque=0 contour_us=13688 region_build_us=26747 region_install_us=307 total_us=49663 rebuilt_tiles=9 presents=840 commits=210 enumerations=1
+generation=210 monitor=0 events=1 windows=2 opaque=0 contour_us=11904 region_build_us=28051 region_install_us=298 total_us=47921 rebuilt_tiles=8 presents=844 commits=211 enumerations=1
+generation=211 monitor=0 events=1 windows=2 opaque=0 contour_us=11759 region_build_us=27849 region_install_us=341 total_us=49335 rebuilt_tiles=8 presents=848 commits=212 enumerations=1
+generation=212 monitor=0 events=1 windows=2 opaque=0 contour_us=12531 region_build_us=27933 region_install_us=350 total_us=49280 rebuilt_tiles=8 presents=852 commits=213 enumerations=1
+generation=213 monitor=0 events=1 windows=2 opaque=0 contour_us=12097 region_build_us=27270 region_install_us=238 total_us=49296 rebuilt_tiles=8 presents=856 commits=214 enumerations=1
+generation=214 monitor=0 events=1 windows=2 opaque=0 contour_us=11583 region_build_us=28197 region_install_us=315 total_us=49090 rebuilt_tiles=8 presents=860 commits=215 enumerations=1
+generation=215 monitor=0 events=1 windows=2 opaque=0 contour_us=12073 region_build_us=26573 region_install_us=320 total_us=55466 rebuilt_tiles=8 presents=864 commits=216 enumerations=1
+generation=216 monitor=0 events=1 windows=2 opaque=0 contour_us=11634 region_build_us=25002 region_install_us=317 total_us=49641 rebuilt_tiles=8 presents=868 commits=217 enumerations=1
+generation=217 monitor=0 events=1 windows=2 opaque=0 contour_us=11352 region_build_us=27822 region_install_us=318 total_us=49099 rebuilt_tiles=8 presents=872 commits=218 enumerations=1
+generation=218 monitor=0 events=1 windows=2 opaque=0 contour_us=11021 region_build_us=26912 region_install_us=658 total_us=49276 rebuilt_tiles=8 presents=876 commits=219 enumerations=1
+generation=219 monitor=0 events=1 windows=2 opaque=0 contour_us=11333 region_build_us=26689 region_install_us=306 total_us=48425 rebuilt_tiles=8 presents=880 commits=220 enumerations=1
+generation=220 monitor=0 events=1 windows=2 opaque=0 contour_us=11592 region_build_us=26642 region_install_us=669 total_us=49074 rebuilt_tiles=8 presents=884 commits=221 enumerations=1
+generation=221 monitor=0 events=1 windows=2 opaque=0 contour_us=11400 region_build_us=28170 region_install_us=318 total_us=49069 rebuilt_tiles=8 presents=888 commits=222 enumerations=1
+generation=222 monitor=0 events=1 windows=2 opaque=0 contour_us=11243 region_build_us=27850 region_install_us=605 total_us=49413 rebuilt_tiles=8 presents=892 commits=223 enumerations=1
+generation=223 monitor=0 events=1 windows=2 opaque=0 contour_us=11284 region_build_us=26997 region_install_us=329 total_us=49568 rebuilt_tiles=8 presents=896 commits=224 enumerations=1
+generation=224 monitor=0 events=1 windows=2 opaque=0 contour_us=13652 region_build_us=46061 region_install_us=298 total_us=65780 rebuilt_tiles=8 presents=900 commits=225 enumerations=1
+generation=225 monitor=0 events=1 windows=2 opaque=0 contour_us=13673 region_build_us=39376 region_install_us=313 total_us=65632 rebuilt_tiles=8 presents=904 commits=226 enumerations=1
+generation=226 monitor=0 events=1 windows=2 opaque=0 contour_us=15937 region_build_us=41114 region_install_us=373 total_us=65988 rebuilt_tiles=8 presents=908 commits=227 enumerations=1
+generation=227 monitor=0 events=1 windows=2 opaque=0 contour_us=18157 region_build_us=28497 region_install_us=268 total_us=64946 rebuilt_tiles=8 presents=912 commits=228 enumerations=1
+generation=228 monitor=0 events=1 windows=2 opaque=0 contour_us=18675 region_build_us=28522 region_install_us=620 total_us=65706 rebuilt_tiles=9 presents=916 commits=229 enumerations=1
+generation=229 monitor=0 events=1 windows=2 opaque=0 contour_us=15792 region_build_us=28608 region_install_us=251 total_us=47469 rebuilt_tiles=9 presents=920 commits=230 enumerations=1
+generation=230 monitor=0 events=1 windows=2 opaque=0 contour_us=14861 region_build_us=28321 region_install_us=921 total_us=49423 rebuilt_tiles=9 presents=924 commits=231 enumerations=1
+generation=231 monitor=0 events=1 windows=2 opaque=0 contour_us=18448 region_build_us=29085 region_install_us=309 total_us=65455 rebuilt_tiles=9 presents=928 commits=232 enumerations=1
+generation=232 monitor=0 events=1 windows=2 opaque=0 contour_us=13743 region_build_us=28401 region_install_us=300 total_us=49118 rebuilt_tiles=9 presents=932 commits=233 enumerations=1
+generation=233 monitor=0 events=1 windows=2 opaque=0 contour_us=13934 region_build_us=30546 region_install_us=298 total_us=50293 rebuilt_tiles=9 presents=936 commits=234 enumerations=1
+generation=234 monitor=0 events=1 windows=2 opaque=0 contour_us=16557 region_build_us=33833 region_install_us=510 total_us=65122 rebuilt_tiles=9 presents=940 commits=235 enumerations=1
+generation=235 monitor=0 events=1 windows=2 opaque=0 contour_us=13811 region_build_us=27476 region_install_us=207 total_us=48999 rebuilt_tiles=9 presents=944 commits=236 enumerations=1
+generation=236 monitor=0 events=1 windows=2 opaque=0 contour_us=14077 region_build_us=38840 region_install_us=543 total_us=66127 rebuilt_tiles=9 presents=948 commits=237 enumerations=1
+generation=237 monitor=0 events=1 windows=2 opaque=0 contour_us=17147 region_build_us=39729 region_install_us=525 total_us=64222 rebuilt_tiles=9 presents=952 commits=238 enumerations=1
+generation=238 monitor=0 events=1 windows=2 opaque=0 contour_us=21303 region_build_us=41914 region_install_us=347 total_us=83188 rebuilt_tiles=9 presents=956 commits=239 enumerations=1
+generation=239 monitor=0 events=1 windows=2 opaque=0 contour_us=18000 region_build_us=29195 region_install_us=633 total_us=65149 rebuilt_tiles=9 presents=960 commits=240 enumerations=1
+generation=240 monitor=0 events=1 windows=2 opaque=0 contour_us=14537 region_build_us=29282 region_install_us=242 total_us=48445 rebuilt_tiles=9 presents=964 commits=241 enumerations=1
+generation=241 monitor=0 events=1 windows=2 opaque=0 contour_us=14989 region_build_us=30469 region_install_us=255 total_us=49633 rebuilt_tiles=9 presents=968 commits=242 enumerations=1
+generation=242 monitor=0 events=1 windows=2 opaque=0 contour_us=14301 region_build_us=38245 region_install_us=467 total_us=65097 rebuilt_tiles=9 presents=972 commits=243 enumerations=1
+generation=243 monitor=0 events=1 windows=2 opaque=0 contour_us=19176 region_build_us=41983 region_install_us=780 total_us=65751 rebuilt_tiles=9 presents=976 commits=244 enumerations=1
+generation=244 monitor=0 events=1 windows=2 opaque=0 contour_us=21192 region_build_us=43913 region_install_us=909 total_us=82490 rebuilt_tiles=9 presents=980 commits=245 enumerations=1
+generation=245 monitor=0 events=1 windows=2 opaque=0 contour_us=16432 region_build_us=34220 region_install_us=846 total_us=66070 rebuilt_tiles=9 presents=984 commits=246 enumerations=1
+generation=246 monitor=0 events=1 windows=2 opaque=0 contour_us=16836 region_build_us=34560 region_install_us=340 total_us=64046 rebuilt_tiles=9 presents=988 commits=247 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=988 commits=247
+window_query_unavailable hwnd=5508c2 error=80070006
+window_query_unavailable hwnd=5e086c error=80070006
+window_query_unavailable hwnd=2a085e error=80070006
+window_query_unavailable hwnd=2a085e error=80070006
+window_query_unavailable hwnd=2b085e error=80070006
+window_query_unavailable hwnd=13e0936 error=80070006
+window_query_unavailable hwnd=b2094c error=80070006
+window_query_unavailable hwnd=400942 error=80070006
+window_query_unavailable hwnd=1d07f8 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=2c0954 error=80070006
+window_query_unavailable hwnd=760880 error=80070006
+window_query_unavailable hwnd=1f08a0 error=80070006
+window_query_unavailable hwnd=2b5087e error=80070006
+window_query_unavailable hwnd=940744 error=80070006
+window_query_unavailable hwnd=607ca error=80070006
+window_query_unavailable hwnd=408ea error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=247 monitor=0 events=1 windows=3 opaque=1 contour_us=22221 region_build_us=4029 region_install_us=1155 total_us=39316 rebuilt_tiles=13 presents=992 commits=248 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=40904 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=40904 error=80070006
+window_query_unavailable hwnd=e06f0 error=80070006
+generation=248 monitor=0 events=1 windows=2 opaque=0 contour_us=29750 region_build_us=26280 region_install_us=304 total_us=68549 rebuilt_tiles=13 presents=996 commits=249 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=f06f0 error=80070006
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=996 commits=249
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=996 commits=249
+geometry_unchanged monitor=0 rebuilt_tiles=8 presents=996 commits=249
+geometry_unchanged monitor=0 rebuilt_tiles=8 presents=996 commits=249
+geometry_unchanged monitor=0 rebuilt_tiles=8 presents=996 commits=249
+geometry_unchanged monitor=0 rebuilt_tiles=8 presents=996 commits=249
+generation=249 monitor=0 events=1 windows=2 opaque=0 contour_us=13532 region_build_us=32334 region_install_us=387 total_us=50756 rebuilt_tiles=9 presents=1000 commits=250 enumerations=1
+generation=250 monitor=0 events=1 windows=2 opaque=0 contour_us=14664 region_build_us=32204 region_install_us=488 total_us=66057 rebuilt_tiles=9 presents=1004 commits=251 enumerations=1
+generation=251 monitor=0 events=1 windows=2 opaque=0 contour_us=21464 region_build_us=33476 region_install_us=290 total_us=64010 rebuilt_tiles=10 presents=1008 commits=252 enumerations=1
+generation=252 monitor=0 events=1 windows=2 opaque=0 contour_us=13953 region_build_us=36831 region_install_us=372 total_us=66214 rebuilt_tiles=9 presents=1012 commits=253 enumerations=1
+generation=253 monitor=0 events=1 windows=2 opaque=0 contour_us=13013 region_build_us=30144 region_install_us=300 total_us=48870 rebuilt_tiles=8 presents=1016 commits=254 enumerations=1
+generation=254 monitor=0 events=1 windows=2 opaque=0 contour_us=10728 region_build_us=30186 region_install_us=356 total_us=49224 rebuilt_tiles=8 presents=1020 commits=255 enumerations=1
+generation=255 monitor=0 events=1 windows=2 opaque=0 contour_us=15221 region_build_us=39659 region_install_us=947 total_us=65999 rebuilt_tiles=8 presents=1024 commits=256 enumerations=1
+generation=256 monitor=0 events=1 windows=2 opaque=0 contour_us=27195 region_build_us=32890 region_install_us=255 total_us=64592 rebuilt_tiles=15 presents=1028 commits=257 enumerations=1
+generation=257 monitor=0 events=1 windows=2 opaque=0 contour_us=21643 region_build_us=29385 region_install_us=593 total_us=65907 rebuilt_tiles=15 presents=1032 commits=258 enumerations=1
+generation=258 monitor=0 events=1 windows=2 opaque=0 contour_us=22151 region_build_us=30753 region_install_us=425 total_us=66264 rebuilt_tiles=15 presents=1036 commits=259 enumerations=1
+generation=259 monitor=0 events=1 windows=2 opaque=0 contour_us=19844 region_build_us=29909 region_install_us=681 total_us=65485 rebuilt_tiles=14 presents=1040 commits=260 enumerations=1
+generation=260 monitor=0 events=1 windows=2 opaque=0 contour_us=18434 region_build_us=27054 region_install_us=311 total_us=66071 rebuilt_tiles=14 presents=1044 commits=261 enumerations=1
+generation=261 monitor=0 events=1 windows=2 opaque=0 contour_us=18506 region_build_us=26797 region_install_us=406 total_us=66353 rebuilt_tiles=14 presents=1048 commits=262 enumerations=1
+generation=262 monitor=0 events=1 windows=2 opaque=0 contour_us=19911 region_build_us=30066 region_install_us=685 total_us=64652 rebuilt_tiles=14 presents=1052 commits=263 enumerations=1
+generation=263 monitor=0 events=1 windows=2 opaque=0 contour_us=19566 region_build_us=28548 region_install_us=332 total_us=66364 rebuilt_tiles=14 presents=1056 commits=264 enumerations=1
+generation=264 monitor=0 events=1 windows=2 opaque=0 contour_us=20398 region_build_us=32003 region_install_us=465 total_us=65640 rebuilt_tiles=15 presents=1060 commits=265 enumerations=1
+generation=265 monitor=0 events=1 windows=2 opaque=0 contour_us=19659 region_build_us=30114 region_install_us=529 total_us=64386 rebuilt_tiles=15 presents=1064 commits=266 enumerations=1
+generation=266 monitor=0 events=1 windows=2 opaque=0 contour_us=43014 region_build_us=29753 region_install_us=491 total_us=82682 rebuilt_tiles=23 presents=1068 commits=267 enumerations=1
+generation=267 monitor=0 events=1 windows=2 opaque=0 contour_us=38524 region_build_us=31754 region_install_us=420 total_us=83042 rebuilt_tiles=23 presents=1072 commits=268 enumerations=1
+generation=268 monitor=0 events=1 windows=2 opaque=0 contour_us=29298 region_build_us=30368 region_install_us=227 total_us=64940 rebuilt_tiles=17 presents=1076 commits=269 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=10 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=18 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=18 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=17 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1076 commits=269
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1076 commits=269
+generation=269 monitor=0 events=1 windows=2 opaque=0 contour_us=15967 region_build_us=31271 region_install_us=263 total_us=63428 rebuilt_tiles=9 presents=1080 commits=270 enumerations=1
+generation=270 monitor=0 events=1 windows=2 opaque=0 contour_us=13994 region_build_us=30567 region_install_us=264 total_us=48806 rebuilt_tiles=9 presents=1084 commits=271 enumerations=1
+generation=271 monitor=0 events=1 windows=2 opaque=0 contour_us=13305 region_build_us=29816 region_install_us=297 total_us=48927 rebuilt_tiles=9 presents=1088 commits=272 enumerations=1
+generation=272 monitor=0 events=1 windows=2 opaque=0 contour_us=11960 region_build_us=27712 region_install_us=460 total_us=49704 rebuilt_tiles=9 presents=1092 commits=273 enumerations=1
+generation=273 monitor=0 events=1 windows=2 opaque=0 contour_us=12595 region_build_us=29074 region_install_us=248 total_us=48851 rebuilt_tiles=9 presents=1096 commits=274 enumerations=1
+generation=274 monitor=0 events=1 windows=2 opaque=0 contour_us=14435 region_build_us=30303 region_install_us=221 total_us=48684 rebuilt_tiles=9 presents=1100 commits=275 enumerations=1
+generation=275 monitor=0 events=1 windows=2 opaque=0 contour_us=13991 region_build_us=30193 region_install_us=596 total_us=49348 rebuilt_tiles=9 presents=1104 commits=276 enumerations=1
+generation=276 monitor=0 events=1 windows=2 opaque=0 contour_us=13715 region_build_us=30730 region_install_us=224 total_us=49530 rebuilt_tiles=9 presents=1108 commits=277 enumerations=1
+generation=277 monitor=0 events=1 windows=2 opaque=0 contour_us=21564 region_build_us=28258 region_install_us=772 total_us=65930 rebuilt_tiles=15 presents=1112 commits=278 enumerations=1
+generation=278 monitor=0 events=1 windows=2 opaque=0 contour_us=21498 region_build_us=27654 region_install_us=469 total_us=66229 rebuilt_tiles=15 presents=1116 commits=279 enumerations=1
+generation=279 monitor=0 events=1 windows=2 opaque=0 contour_us=19510 region_build_us=28705 region_install_us=1028 total_us=64782 rebuilt_tiles=14 presents=1120 commits=280 enumerations=1
+generation=280 monitor=0 events=1 windows=2 opaque=0 contour_us=20697 region_build_us=29823 region_install_us=348 total_us=65249 rebuilt_tiles=14 presents=1124 commits=281 enumerations=1
+generation=281 monitor=0 events=1 windows=2 opaque=0 contour_us=23133 region_build_us=35970 region_install_us=707 total_us=65955 rebuilt_tiles=14 presents=1128 commits=282 enumerations=1
+generation=282 monitor=0 events=1 windows=2 opaque=0 contour_us=28829 region_build_us=37997 region_install_us=624 total_us=82520 rebuilt_tiles=14 presents=1132 commits=283 enumerations=1
+generation=283 monitor=0 events=1 windows=2 opaque=0 contour_us=23923 region_build_us=46428 region_install_us=677 total_us=81688 rebuilt_tiles=14 presents=1136 commits=284 enumerations=1
+generation=284 monitor=0 events=1 windows=2 opaque=0 contour_us=30819 region_build_us=39800 region_install_us=395 total_us=82431 rebuilt_tiles=15 presents=1140 commits=285 enumerations=1
+generation=285 monitor=0 events=1 windows=2 opaque=0 contour_us=43774 region_build_us=20810 region_install_us=427 total_us=82247 rebuilt_tiles=19 presents=1144 commits=286 enumerations=1
+generation=286 monitor=0 events=1 windows=2 opaque=0 contour_us=32226 region_build_us=19957 region_install_us=900 total_us=65696 rebuilt_tiles=19 presents=1148 commits=287 enumerations=1
+generation=287 monitor=0 events=1 windows=2 opaque=0 contour_us=31806 region_build_us=17204 region_install_us=861 total_us=64873 rebuilt_tiles=19 presents=1152 commits=288 enumerations=1
+generation=288 monitor=0 events=1 windows=2 opaque=0 contour_us=19677 region_build_us=20040 region_install_us=329 total_us=49170 rebuilt_tiles=11 presents=1156 commits=289 enumerations=1
+generation=289 monitor=0 events=1 windows=2 opaque=0 contour_us=18736 region_build_us=17352 region_install_us=338 total_us=49070 rebuilt_tiles=11 presents=1160 commits=290 enumerations=1
+generation=290 monitor=0 events=1 windows=2 opaque=0 contour_us=22305 region_build_us=15712 region_install_us=321 total_us=49414 rebuilt_tiles=11 presents=1164 commits=291 enumerations=1
+generation=291 monitor=0 events=1 windows=2 opaque=0 contour_us=24718 region_build_us=19573 region_install_us=525 total_us=49331 rebuilt_tiles=15 presents=1168 commits=292 enumerations=1
+generation=292 monitor=0 events=1 windows=2 opaque=0 contour_us=29020 region_build_us=33478 region_install_us=226 total_us=81830 rebuilt_tiles=15 presents=1172 commits=293 enumerations=1
+generation=293 monitor=0 events=1 windows=2 opaque=0 contour_us=25891 region_build_us=29095 region_install_us=697 total_us=66197 rebuilt_tiles=15 presents=1176 commits=294 enumerations=1
+generation=294 monitor=0 events=1 windows=2 opaque=0 contour_us=25764 region_build_us=33500 region_install_us=323 total_us=63970 rebuilt_tiles=15 presents=1180 commits=295 enumerations=1
+generation=295 monitor=0 events=1 windows=2 opaque=0 contour_us=29410 region_build_us=33256 region_install_us=230 total_us=66103 rebuilt_tiles=15 presents=1184 commits=296 enumerations=1
+generation=296 monitor=0 events=1 windows=2 opaque=0 contour_us=23293 region_build_us=27867 region_install_us=680 total_us=65879 rebuilt_tiles=15 presents=1188 commits=297 enumerations=1
+generation=297 monitor=0 events=1 windows=2 opaque=0 contour_us=19636 region_build_us=26590 region_install_us=304 total_us=65777 rebuilt_tiles=15 presents=1192 commits=298 enumerations=1
+generation=298 monitor=0 events=1 windows=2 opaque=0 contour_us=21134 region_build_us=27185 region_install_us=379 total_us=66009 rebuilt_tiles=15 presents=1196 commits=299 enumerations=1
+generation=299 monitor=0 events=1 windows=2 opaque=0 contour_us=26861 region_build_us=30384 region_install_us=416 total_us=67671 rebuilt_tiles=15 presents=1200 commits=300 enumerations=1
+generation=300 monitor=0 events=1 windows=2 opaque=0 contour_us=26220 region_build_us=32422 region_install_us=199 total_us=66216 rebuilt_tiles=15 presents=1204 commits=301 enumerations=1
+generation=301 monitor=0 events=1 windows=2 opaque=0 contour_us=25443 region_build_us=30884 region_install_us=522 total_us=64421 rebuilt_tiles=16 presents=1208 commits=302 enumerations=1
+generation=302 monitor=0 events=1 windows=2 opaque=0 contour_us=18099 region_build_us=31139 region_install_us=298 total_us=65501 rebuilt_tiles=10 presents=1212 commits=303 enumerations=1
+generation=303 monitor=0 events=3 windows=2 opaque=0 contour_us=16413 region_build_us=28959 region_install_us=723 total_us=49035 rebuilt_tiles=10 presents=1216 commits=304 enumerations=1
+generation=304 monitor=0 events=1 windows=2 opaque=0 contour_us=17014 region_build_us=34952 region_install_us=605 total_us=65402 rebuilt_tiles=10 presents=1220 commits=305 enumerations=1
+generation=305 monitor=0 events=1 windows=2 opaque=0 contour_us=24767 region_build_us=30124 region_install_us=236 total_us=66421 rebuilt_tiles=17 presents=1224 commits=306 enumerations=1
+generation=306 monitor=0 events=1 windows=2 opaque=0 contour_us=27260 region_build_us=30170 region_install_us=309 total_us=65588 rebuilt_tiles=16 presents=1228 commits=307 enumerations=1
+generation=307 monitor=0 events=3 windows=2 opaque=0 contour_us=27494 region_build_us=29973 region_install_us=319 total_us=65499 rebuilt_tiles=16 presents=1232 commits=308 enumerations=1
+generation=308 monitor=0 events=1 windows=2 opaque=0 contour_us=27600 region_build_us=29918 region_install_us=318 total_us=66163 rebuilt_tiles=16 presents=1236 commits=309 enumerations=1
+generation=309 monitor=0 events=1 windows=2 opaque=0 contour_us=29232 region_build_us=30592 region_install_us=313 total_us=66073 rebuilt_tiles=16 presents=1240 commits=310 enumerations=1
+generation=310 monitor=0 events=1 windows=2 opaque=0 contour_us=28134 region_build_us=33668 region_install_us=238 total_us=64455 rebuilt_tiles=15 presents=1244 commits=311 enumerations=1
+generation=311 monitor=0 events=1 windows=2 opaque=0 contour_us=19807 region_build_us=27351 region_install_us=222 total_us=66267 rebuilt_tiles=15 presents=1248 commits=312 enumerations=1
+generation=312 monitor=0 events=1 windows=2 opaque=0 contour_us=19922 region_build_us=32366 region_install_us=455 total_us=65593 rebuilt_tiles=15 presents=1252 commits=313 enumerations=1
+generation=313 monitor=0 events=1 windows=2 opaque=0 contour_us=24844 region_build_us=38598 region_install_us=697 total_us=81820 rebuilt_tiles=15 presents=1256 commits=314 enumerations=1
+generation=314 monitor=0 events=1 windows=2 opaque=0 contour_us=25374 region_build_us=30076 region_install_us=340 total_us=65821 rebuilt_tiles=15 presents=1260 commits=315 enumerations=1
+generation=315 monitor=0 events=1 windows=2 opaque=0 contour_us=30922 region_build_us=39556 region_install_us=491 total_us=82669 rebuilt_tiles=15 presents=1264 commits=316 enumerations=1
+generation=316 monitor=0 events=1 windows=2 opaque=0 contour_us=30404 region_build_us=37630 region_install_us=790 total_us=81588 rebuilt_tiles=15 presents=1268 commits=317 enumerations=1
+generation=317 monitor=0 events=1 windows=2 opaque=0 contour_us=31288 region_build_us=26815 region_install_us=585 total_us=66226 rebuilt_tiles=15 presents=1272 commits=318 enumerations=1
+generation=318 monitor=0 events=1 windows=2 opaque=0 contour_us=33249 region_build_us=26667 region_install_us=588 total_us=70538 rebuilt_tiles=15 presents=1276 commits=319 enumerations=1
+generation=319 monitor=0 events=1 windows=2 opaque=0 contour_us=25392 region_build_us=30661 region_install_us=693 total_us=65583 rebuilt_tiles=15 presents=1280 commits=320 enumerations=1
+generation=320 monitor=0 events=1 windows=2 opaque=0 contour_us=27172 region_build_us=32740 region_install_us=234 total_us=65882 rebuilt_tiles=15 presents=1284 commits=321 enumerations=1
+generation=321 monitor=0 events=1 windows=2 opaque=0 contour_us=42943 region_build_us=34228 region_install_us=652 total_us=80650 rebuilt_tiles=24 presents=1288 commits=322 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1288 commits=322
+generation=322 monitor=0 events=1 windows=2 opaque=0 contour_us=24326 region_build_us=30448 region_install_us=300 total_us=59512 rebuilt_tiles=15 presents=1292 commits=323 enumerations=1
+generation=323 monitor=0 events=1 windows=2 opaque=0 contour_us=21231 region_build_us=29962 region_install_us=285 total_us=66506 rebuilt_tiles=15 presents=1296 commits=324 enumerations=1
+generation=324 monitor=0 events=1 windows=2 opaque=0 contour_us=29160 region_build_us=31043 region_install_us=232 total_us=64818 rebuilt_tiles=15 presents=1300 commits=325 enumerations=1
+generation=325 monitor=0 events=6 windows=2 opaque=0 contour_us=23706 region_build_us=31674 region_install_us=332 total_us=66126 rebuilt_tiles=15 presents=1304 commits=326 enumerations=1
+generation=326 monitor=0 events=1 windows=2 opaque=0 contour_us=22535 region_build_us=33157 region_install_us=331 total_us=62515 rebuilt_tiles=15 presents=1308 commits=327 enumerations=1
+generation=327 monitor=0 events=1 windows=2 opaque=0 contour_us=29863 region_build_us=37706 region_install_us=612 total_us=81910 rebuilt_tiles=16 presents=1312 commits=328 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1312 commits=328
+generation=328 monitor=0 events=1 windows=2 opaque=0 contour_us=22993 region_build_us=29889 region_install_us=345 total_us=59759 rebuilt_tiles=16 presents=1316 commits=329 enumerations=1
+generation=329 monitor=0 events=1 windows=2 opaque=0 contour_us=41260 region_build_us=32092 region_install_us=703 total_us=82494 rebuilt_tiles=24 presents=1320 commits=330 enumerations=1
+generation=330 monitor=0 events=1 windows=2 opaque=0 contour_us=36705 region_build_us=30952 region_install_us=307 total_us=82611 rebuilt_tiles=23 presents=1324 commits=331 enumerations=1
+generation=331 monitor=0 events=1 windows=2 opaque=0 contour_us=34341 region_build_us=28630 region_install_us=333 total_us=82543 rebuilt_tiles=23 presents=1328 commits=332 enumerations=1
+generation=332 monitor=0 events=1 windows=2 opaque=0 contour_us=54871 region_build_us=37380 region_install_us=512 total_us=110921 rebuilt_tiles=23 presents=1332 commits=333 enumerations=1
+generation=333 monitor=0 events=1 windows=2 opaque=0 contour_us=52634 region_build_us=37959 region_install_us=407 total_us=98830 rebuilt_tiles=23 presents=1336 commits=334 enumerations=1
+generation=334 monitor=0 events=1 windows=2 opaque=0 contour_us=44779 region_build_us=34567 region_install_us=1049 total_us=99348 rebuilt_tiles=23 presents=1340 commits=335 enumerations=1
+generation=335 monitor=0 events=1 windows=2 opaque=0 contour_us=56139 region_build_us=34048 region_install_us=318 total_us=99258 rebuilt_tiles=23 presents=1344 commits=336 enumerations=1
+generation=336 monitor=0 events=1 windows=2 opaque=0 contour_us=41034 region_build_us=27716 region_install_us=906 total_us=82168 rebuilt_tiles=23 presents=1348 commits=337 enumerations=1
+generation=337 monitor=0 events=1 windows=2 opaque=0 contour_us=30834 region_build_us=20618 region_install_us=522 total_us=65850 rebuilt_tiles=19 presents=1352 commits=338 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1352 commits=338
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1352 commits=338
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1352 commits=338
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1352 commits=338
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1352 commits=338
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1352 commits=338
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1352 commits=338
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1352 commits=338
+generation=338 monitor=0 events=1 windows=2 opaque=0 contour_us=28845 region_build_us=16928 region_install_us=361 total_us=56309 rebuilt_tiles=19 presents=1356 commits=339 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1356 commits=339
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1356 commits=339
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1356 commits=339
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1356 commits=339
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1356 commits=339
+window_query_unavailable hwnd=2c0954 error=80070006
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1356 commits=339
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1356 commits=339
+geometry_unchanged monitor=0 rebuilt_tiles=19 presents=1356 commits=339
+generation=339 monitor=0 events=2 windows=2 opaque=0 contour_us=34046 region_build_us=21600 region_install_us=333 total_us=58605 rebuilt_tiles=19 presents=1360 commits=340 enumerations=1
+generation=340 monitor=0 events=1 windows=2 opaque=0 contour_us=42992 region_build_us=24255 region_install_us=447 total_us=80992 rebuilt_tiles=19 presents=1364 commits=341 enumerations=1
+generation=341 monitor=0 events=1 windows=2 opaque=0 contour_us=39881 region_build_us=29760 region_install_us=688 total_us=82329 rebuilt_tiles=23 presents=1368 commits=342 enumerations=1
+generation=342 monitor=0 events=1 windows=2 opaque=0 contour_us=45429 region_build_us=36817 region_install_us=583 total_us=97692 rebuilt_tiles=23 presents=1372 commits=343 enumerations=1
+generation=343 monitor=0 events=3 windows=2 opaque=0 contour_us=38480 region_build_us=32527 region_install_us=662 total_us=82327 rebuilt_tiles=23 presents=1376 commits=344 enumerations=1
+generation=344 monitor=0 events=1 windows=2 opaque=0 contour_us=36433 region_build_us=29505 region_install_us=481 total_us=82796 rebuilt_tiles=23 presents=1380 commits=345 enumerations=1
+generation=345 monitor=0 events=1 windows=2 opaque=0 contour_us=39356 region_build_us=34465 region_install_us=497 total_us=85496 rebuilt_tiles=23 presents=1384 commits=346 enumerations=1
+generation=346 monitor=0 events=1 windows=2 opaque=0 contour_us=54040 region_build_us=42016 region_install_us=315 total_us=114433 rebuilt_tiles=23 presents=1388 commits=347 enumerations=1
+generation=347 monitor=0 events=1 windows=2 opaque=0 contour_us=48653 region_build_us=40979 region_install_us=560 total_us=99158 rebuilt_tiles=23 presents=1392 commits=348 enumerations=1
+generation=348 monitor=0 events=1 windows=2 opaque=0 contour_us=50750 region_build_us=32091 region_install_us=551 total_us=97612 rebuilt_tiles=23 presents=1396 commits=349 enumerations=1
+generation=349 monitor=0 events=1 windows=2 opaque=0 contour_us=39816 region_build_us=34902 region_install_us=578 total_us=82791 rebuilt_tiles=23 presents=1400 commits=350 enumerations=1
+generation=350 monitor=0 events=1 windows=2 opaque=0 contour_us=39457 region_build_us=30763 region_install_us=316 total_us=82787 rebuilt_tiles=23 presents=1404 commits=351 enumerations=1
+generation=351 monitor=0 events=1 windows=2 opaque=0 contour_us=36195 region_build_us=33374 region_install_us=472 total_us=88733 rebuilt_tiles=23 presents=1408 commits=352 enumerations=1
+generation=352 monitor=0 events=1 windows=2 opaque=0 contour_us=38891 region_build_us=30840 region_install_us=664 total_us=82774 rebuilt_tiles=23 presents=1412 commits=353 enumerations=1
+generation=353 monitor=0 events=1 windows=2 opaque=0 contour_us=37140 region_build_us=31287 region_install_us=544 total_us=82468 rebuilt_tiles=23 presents=1416 commits=354 enumerations=1
+generation=354 monitor=0 events=1 windows=2 opaque=0 contour_us=40769 region_build_us=33702 region_install_us=282 total_us=82587 rebuilt_tiles=23 presents=1420 commits=355 enumerations=1
+generation=355 monitor=0 events=1 windows=2 opaque=0 contour_us=20713 region_build_us=32909 region_install_us=333 total_us=66209 rebuilt_tiles=15 presents=1424 commits=356 enumerations=1
+generation=356 monitor=0 events=1 windows=2 opaque=0 contour_us=22069 region_build_us=33113 region_install_us=336 total_us=65852 rebuilt_tiles=15 presents=1428 commits=357 enumerations=1
+generation=357 monitor=0 events=1 windows=2 opaque=0 contour_us=24346 region_build_us=33572 region_install_us=622 total_us=65655 rebuilt_tiles=16 presents=1432 commits=358 enumerations=1
+generation=358 monitor=0 events=1 windows=2 opaque=0 contour_us=23366 region_build_us=33416 region_install_us=254 total_us=64927 rebuilt_tiles=16 presents=1436 commits=359 enumerations=1
+generation=359 monitor=0 events=1 windows=2 opaque=0 contour_us=23160 region_build_us=32719 region_install_us=569 total_us=65729 rebuilt_tiles=16 presents=1440 commits=360 enumerations=1
+generation=360 monitor=0 events=1 windows=2 opaque=0 contour_us=14187 region_build_us=34090 region_install_us=288 total_us=66461 rebuilt_tiles=9 presents=1444 commits=361 enumerations=1
+generation=361 monitor=0 events=1 windows=2 opaque=0 contour_us=13396 region_build_us=35217 region_install_us=507 total_us=65182 rebuilt_tiles=9 presents=1448 commits=362 enumerations=1
+generation=362 monitor=0 events=1 windows=2 opaque=0 contour_us=18440 region_build_us=35724 region_install_us=305 total_us=65869 rebuilt_tiles=9 presents=1452 commits=363 enumerations=1
+generation=363 monitor=0 events=1 windows=2 opaque=0 contour_us=13395 region_build_us=32357 region_install_us=896 total_us=66161 rebuilt_tiles=9 presents=1456 commits=364 enumerations=1
+generation=364 monitor=0 events=1 windows=2 opaque=0 contour_us=12340 region_build_us=29016 region_install_us=688 total_us=47998 rebuilt_tiles=9 presents=1460 commits=365 enumerations=1
+generation=365 monitor=0 events=1 windows=2 opaque=0 contour_us=13243 region_build_us=31122 region_install_us=306 total_us=49366 rebuilt_tiles=9 presents=1464 commits=366 enumerations=1
+generation=366 monitor=0 events=1 windows=2 opaque=0 contour_us=11803 region_build_us=28095 region_install_us=314 total_us=48350 rebuilt_tiles=8 presents=1468 commits=367 enumerations=1
+generation=367 monitor=0 events=1 windows=2 opaque=0 contour_us=10355 region_build_us=28506 region_install_us=225 total_us=49438 rebuilt_tiles=8 presents=1472 commits=368 enumerations=1
+generation=368 monitor=0 events=1 windows=2 opaque=0 contour_us=11305 region_build_us=29476 region_install_us=345 total_us=48807 rebuilt_tiles=8 presents=1476 commits=369 enumerations=1
+generation=369 monitor=0 events=1 windows=2 opaque=0 contour_us=11788 region_build_us=29655 region_install_us=327 total_us=49491 rebuilt_tiles=8 presents=1480 commits=370 enumerations=1
+generation=370 monitor=0 events=1 windows=2 opaque=0 contour_us=11131 region_build_us=27920 region_install_us=257 total_us=47965 rebuilt_tiles=8 presents=1484 commits=371 enumerations=1
+generation=371 monitor=0 events=1 windows=2 opaque=0 contour_us=10998 region_build_us=28712 region_install_us=331 total_us=49390 rebuilt_tiles=8 presents=1488 commits=372 enumerations=1
+generation=372 monitor=0 events=1 windows=2 opaque=0 contour_us=10472 region_build_us=29389 region_install_us=715 total_us=49337 rebuilt_tiles=8 presents=1492 commits=373 enumerations=1
+generation=373 monitor=0 events=1 windows=2 opaque=0 contour_us=10277 region_build_us=28752 region_install_us=337 total_us=49159 rebuilt_tiles=8 presents=1496 commits=374 enumerations=1
+generation=374 monitor=0 events=1 windows=2 opaque=0 contour_us=19171 region_build_us=28586 region_install_us=789 total_us=58739 rebuilt_tiles=8 presents=1500 commits=375 enumerations=1
+generation=375 monitor=0 events=1 windows=2 opaque=0 contour_us=11438 region_build_us=31994 region_install_us=458 total_us=48688 rebuilt_tiles=8 presents=1504 commits=376 enumerations=1
+generation=376 monitor=0 events=1 windows=2 opaque=0 contour_us=13443 region_build_us=32060 region_install_us=381 total_us=49366 rebuilt_tiles=9 presents=1508 commits=377 enumerations=1
+generation=377 monitor=0 events=1 windows=2 opaque=0 contour_us=16136 region_build_us=32685 region_install_us=805 total_us=65961 rebuilt_tiles=9 presents=1512 commits=378 enumerations=1
+generation=378 monitor=0 events=1 windows=2 opaque=0 contour_us=31204 region_build_us=35532 region_install_us=731 total_us=82867 rebuilt_tiles=16 presents=1516 commits=379 enumerations=1
+generation=379 monitor=0 events=1 windows=2 opaque=0 contour_us=34201 region_build_us=49384 region_install_us=578 total_us=98820 rebuilt_tiles=15 presents=1520 commits=380 enumerations=1
+generation=380 monitor=0 events=1 windows=2 opaque=0 contour_us=26053 region_build_us=37442 region_install_us=361 total_us=82695 rebuilt_tiles=15 presents=1524 commits=381 enumerations=1
+generation=381 monitor=0 events=1 windows=2 opaque=0 contour_us=13403 region_build_us=21267 region_install_us=696 total_us=48227 rebuilt_tiles=10 presents=1528 commits=382 enumerations=1
+generation=382 monitor=0 events=1 windows=2 opaque=0 contour_us=15293 region_build_us=19719 region_install_us=1002 total_us=49327 rebuilt_tiles=11 presents=1532 commits=383 enumerations=1
+generation=383 monitor=0 events=1 windows=2 opaque=0 contour_us=41132 region_build_us=32174 region_install_us=474 total_us=81637 rebuilt_tiles=23 presents=1536 commits=384 enumerations=1
+generation=384 monitor=0 events=1 windows=2 opaque=0 contour_us=40710 region_build_us=31991 region_install_us=364 total_us=80548 rebuilt_tiles=24 presents=1540 commits=385 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=16 presents=1540 commits=385
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1540 commits=385
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1540 commits=385
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1540 commits=385
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1540 commits=385
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=1540 commits=385
+generation=385 monitor=0 events=1 windows=2 opaque=0 contour_us=14466 region_build_us=32068 region_install_us=701 total_us=51725 rebuilt_tiles=9 presents=1544 commits=386 enumerations=1
+generation=386 monitor=0 events=1 windows=2 opaque=0 contour_us=25931 region_build_us=30584 region_install_us=239 total_us=65956 rebuilt_tiles=15 presents=1548 commits=387 enumerations=1
+generation=387 monitor=0 events=1 windows=2 opaque=0 contour_us=11924 region_build_us=30428 region_install_us=724 total_us=47749 rebuilt_tiles=8 presents=1552 commits=388 enumerations=1
+generation=388 monitor=0 events=1 windows=2 opaque=0 contour_us=12531 region_build_us=26030 region_install_us=216 total_us=49499 rebuilt_tiles=8 presents=1556 commits=389 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=8 presents=1556 commits=389
+geometry_unchanged monitor=0 rebuilt_tiles=8 presents=1556 commits=389
+generation=389 monitor=0 events=1 windows=2 opaque=0 contour_us=13145 region_build_us=33521 region_install_us=1175 total_us=53600 rebuilt_tiles=8 presents=1560 commits=390 enumerations=1
+generation=390 monitor=0 events=1 windows=2 opaque=0 contour_us=15365 region_build_us=38580 region_install_us=592 total_us=64919 rebuilt_tiles=8 presents=1564 commits=391 enumerations=1
+generation=391 monitor=0 events=1 windows=2 opaque=0 contour_us=14751 region_build_us=29966 region_install_us=908 total_us=49155 rebuilt_tiles=10 presents=1568 commits=392 enumerations=1
+generation=392 monitor=0 events=1 windows=2 opaque=0 contour_us=6145 region_build_us=39025 region_install_us=277 total_us=48205 rebuilt_tiles=4 presents=1572 commits=393 enumerations=1
+generation=393 monitor=0 events=1 windows=2 opaque=0 contour_us=5479 region_build_us=35978 region_install_us=672 total_us=49246 rebuilt_tiles=3 presents=1576 commits=394 enumerations=1
+generation=394 monitor=0 events=1 windows=2 opaque=0 contour_us=20481 region_build_us=41525 region_install_us=766 total_us=80896 rebuilt_tiles=9 presents=1580 commits=395 enumerations=1
+generation=395 monitor=0 events=1 windows=2 opaque=0 contour_us=16989 region_build_us=35272 region_install_us=511 total_us=65274 rebuilt_tiles=9 presents=1584 commits=396 enumerations=1
+generation=396 monitor=0 events=1 windows=2 opaque=0 contour_us=12461 region_build_us=30575 region_install_us=357 total_us=49183 rebuilt_tiles=9 presents=1588 commits=397 enumerations=1
+generation=397 monitor=0 events=1 windows=2 opaque=0 contour_us=12635 region_build_us=29023 region_install_us=259 total_us=49503 rebuilt_tiles=8 presents=1592 commits=398 enumerations=1
+generation=398 monitor=0 events=1 windows=2 opaque=0 contour_us=15193 region_build_us=37829 region_install_us=971 total_us=65662 rebuilt_tiles=9 presents=1596 commits=399 enumerations=1
+generation=399 monitor=0 events=1 windows=2 opaque=0 contour_us=14384 region_build_us=36141 region_install_us=1086 total_us=64482 rebuilt_tiles=9 presents=1600 commits=400 enumerations=1
+generation=400 monitor=0 events=1 windows=2 opaque=0 contour_us=14982 region_build_us=35117 region_install_us=337 total_us=65861 rebuilt_tiles=10 presents=1604 commits=401 enumerations=1
+generation=401 monitor=0 events=1 windows=2 opaque=0 contour_us=26015 region_build_us=35621 region_install_us=844 total_us=66030 rebuilt_tiles=15 presents=1608 commits=402 enumerations=1
+generation=402 monitor=0 events=1 windows=2 opaque=0 contour_us=21849 region_build_us=32002 region_install_us=793 total_us=65692 rebuilt_tiles=14 presents=1612 commits=403 enumerations=1
+generation=403 monitor=0 events=1 windows=2 opaque=0 contour_us=18622 region_build_us=17386 region_install_us=819 total_us=45185 rebuilt_tiles=10 presents=1616 commits=404 enumerations=1
+generation=404 monitor=0 events=1 windows=2 opaque=0 contour_us=13290 region_build_us=20608 region_install_us=486 total_us=49682 rebuilt_tiles=9 presents=1620 commits=405 enumerations=1
+generation=405 monitor=0 events=1 windows=2 opaque=0 contour_us=5873 region_build_us=15733 region_install_us=233 total_us=32298 rebuilt_tiles=4 presents=1624 commits=406 enumerations=1
+generation=406 monitor=0 events=1 windows=2 opaque=0 contour_us=9185 region_build_us=18046 region_install_us=299 total_us=45760 rebuilt_tiles=4 presents=1628 commits=407 enumerations=1
+generation=407 monitor=0 events=1 windows=2 opaque=0 contour_us=4549 region_build_us=14753 region_install_us=297 total_us=33078 rebuilt_tiles=4 presents=1632 commits=408 enumerations=1
+generation=408 monitor=0 events=1 windows=2 opaque=0 contour_us=4733 region_build_us=16586 region_install_us=302 total_us=32106 rebuilt_tiles=4 presents=1636 commits=409 enumerations=1
+generation=409 monitor=0 events=1 windows=2 opaque=0 contour_us=4652 region_build_us=16504 region_install_us=258 total_us=32495 rebuilt_tiles=4 presents=1640 commits=410 enumerations=1
+generation=410 monitor=0 events=1 windows=2 opaque=0 contour_us=8816 region_build_us=20218 region_install_us=787 total_us=33063 rebuilt_tiles=9 presents=1644 commits=411 enumerations=1
+generation=411 monitor=0 events=1 windows=2 opaque=0 contour_us=13264 region_build_us=22434 region_install_us=944 total_us=48043 rebuilt_tiles=8 presents=1648 commits=412 enumerations=1
+generation=412 monitor=0 events=1 windows=2 opaque=0 contour_us=19900 region_build_us=28139 region_install_us=1673 total_us=62716 rebuilt_tiles=8 presents=1652 commits=413 enumerations=1
+generation=413 monitor=0 events=1 windows=2 opaque=0 contour_us=20243 region_build_us=30114 region_install_us=1964 total_us=65628 rebuilt_tiles=10 presents=1656 commits=414 enumerations=1
+generation=414 monitor=0 events=1 windows=2 opaque=0 contour_us=47159 region_build_us=36712 region_install_us=2258 total_us=98650 rebuilt_tiles=17 presents=1660 commits=415 enumerations=1
+generation=415 monitor=0 events=1 windows=2 opaque=0 contour_us=51751 region_build_us=27222 region_install_us=708 total_us=96756 rebuilt_tiles=17 presents=1664 commits=416 enumerations=1
+generation=416 monitor=0 events=1 windows=2 opaque=0 contour_us=27730 region_build_us=30103 region_install_us=479 total_us=65579 rebuilt_tiles=16 presents=1668 commits=417 enumerations=1
+generation=417 monitor=0 events=1 windows=2 opaque=0 contour_us=26325 region_build_us=31116 region_install_us=291 total_us=66239 rebuilt_tiles=16 presents=1672 commits=418 enumerations=1
+generation=418 monitor=0 events=1 windows=2 opaque=0 contour_us=18741 region_build_us=28869 region_install_us=270 total_us=64501 rebuilt_tiles=10 presents=1676 commits=419 enumerations=1
+generation=419 monitor=0 events=1 windows=2 opaque=0 contour_us=14669 region_build_us=32995 region_install_us=276 total_us=66007 rebuilt_tiles=9 presents=1680 commits=420 enumerations=1
+generation=420 monitor=0 events=1 windows=2 opaque=0 contour_us=13320 region_build_us=29071 region_install_us=835 total_us=49211 rebuilt_tiles=9 presents=1684 commits=421 enumerations=1
+generation=421 monitor=0 events=1 windows=2 opaque=0 contour_us=20598 region_build_us=36830 region_install_us=266 total_us=65563 rebuilt_tiles=9 presents=1688 commits=422 enumerations=1
+generation=422 monitor=0 events=1 windows=2 opaque=0 contour_us=35303 region_build_us=33907 region_install_us=795 total_us=82587 rebuilt_tiles=18 presents=1692 commits=423 enumerations=1
+generation=423 monitor=0 events=1 windows=2 opaque=0 contour_us=16244 region_build_us=32148 region_install_us=236 total_us=66166 rebuilt_tiles=10 presents=1696 commits=424 enumerations=1
+generation=424 monitor=0 events=1 windows=2 opaque=0 contour_us=17084 region_build_us=27963 region_install_us=364 total_us=47908 rebuilt_tiles=9 presents=1700 commits=425 enumerations=1
+generation=425 monitor=0 events=1 windows=2 opaque=0 contour_us=15167 region_build_us=28737 region_install_us=314 total_us=49410 rebuilt_tiles=9 presents=1704 commits=426 enumerations=1
+generation=426 monitor=0 events=1 windows=2 opaque=0 contour_us=12965 region_build_us=36614 region_install_us=333 total_us=64553 rebuilt_tiles=8 presents=1708 commits=427 enumerations=1
+generation=427 monitor=0 events=1 windows=2 opaque=0 contour_us=13754 region_build_us=33704 region_install_us=239 total_us=65949 rebuilt_tiles=9 presents=1712 commits=428 enumerations=1
+generation=428 monitor=0 events=1 windows=2 opaque=0 contour_us=5835 region_build_us=19918 region_install_us=484 total_us=32881 rebuilt_tiles=4 presents=1716 commits=429 enumerations=1
+generation=429 monitor=0 events=1 windows=2 opaque=0 contour_us=10852 region_build_us=19863 region_install_us=238 total_us=48358 rebuilt_tiles=4 presents=1720 commits=430 enumerations=1
+generation=430 monitor=0 events=1 windows=2 opaque=0 contour_us=5188 region_build_us=18436 region_install_us=235 total_us=31768 rebuilt_tiles=4 presents=1724 commits=431 enumerations=1
+generation=431 monitor=0 events=1 windows=2 opaque=0 contour_us=5899 region_build_us=22189 region_install_us=255 total_us=32782 rebuilt_tiles=4 presents=1728 commits=432 enumerations=1
+generation=432 monitor=0 events=1 windows=2 opaque=0 contour_us=6387 region_build_us=17543 region_install_us=639 total_us=32483 rebuilt_tiles=4 presents=1732 commits=433 enumerations=1
+generation=433 monitor=0 events=1 windows=2 opaque=0 contour_us=4890 region_build_us=24475 region_install_us=421 total_us=32661 rebuilt_tiles=3 presents=1736 commits=434 enumerations=1
+generation=434 monitor=0 events=1 windows=2 opaque=0 contour_us=3513 region_build_us=14252 region_install_us=941 total_us=32226 rebuilt_tiles=3 presents=1740 commits=435 enumerations=1
+generation=435 monitor=0 events=1 windows=2 opaque=0 contour_us=3920 region_build_us=16335 region_install_us=242 total_us=25627 rebuilt_tiles=3 presents=1744 commits=436 enumerations=1
+generation=436 monitor=0 events=1 windows=2 opaque=0 contour_us=3602 region_build_us=15419 region_install_us=308 total_us=32723 rebuilt_tiles=3 presents=1748 commits=437 enumerations=1
+generation=437 monitor=0 events=1 windows=2 opaque=0 contour_us=3543 region_build_us=17150 region_install_us=436 total_us=32541 rebuilt_tiles=3 presents=1752 commits=438 enumerations=1
+generation=438 monitor=0 events=2 windows=2 opaque=0 contour_us=36776 region_build_us=25961 region_install_us=538 total_us=72091 rebuilt_tiles=21 presents=1756 commits=439 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=1006f0 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=707ca error=80070006
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=2d0606 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=439 monitor=0 events=9 windows=3 opaque=0 contour_us=6058 region_build_us=22162 region_install_us=581 total_us=40650 rebuilt_tiles=4 presents=1760 commits=440 enumerations=1
+generation=440 monitor=0 events=1 windows=2 opaque=0 contour_us=9161 region_build_us=39462 region_install_us=959 total_us=60063 rebuilt_tiles=4 presents=1764 commits=441 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=441 monitor=0 events=3 windows=1 opaque=0 contour_us=38757 region_build_us=34674 region_install_us=379 total_us=86419 rebuilt_tiles=21 presents=1768 commits=442 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=780880 error=80070006
+window_query_unavailable hwnd=2e0954 error=80070006
+window_query_unavailable hwnd=2b7087e error=80070006
+window_query_unavailable hwnd=960744 error=80070006
+window_query_unavailable hwnd=42098a error=80070006
+window_query_unavailable hwnd=70904 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=442 monitor=0 events=1 windows=2 opaque=0 contour_us=39694 region_build_us=29859 region_install_us=380 total_us=87400 rebuilt_tiles=23 presents=1772 commits=443 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=443 monitor=0 events=1 windows=2 opaque=0 contour_us=36431 region_build_us=28465 region_install_us=1111 total_us=81515 rebuilt_tiles=23 presents=1776 commits=444 enumerations=1
+generation=444 monitor=0 events=65 windows=2 opaque=0 contour_us=43485 region_build_us=30623 region_install_us=348 total_us=79422 rebuilt_tiles=24 presents=1780 commits=445 enumerations=1
+generation=445 monitor=0 events=36 windows=2 opaque=0 contour_us=24745 region_build_us=34280 region_install_us=378 total_us=62249 rebuilt_tiles=14 presents=1784 commits=446 enumerations=1
+generation=446 monitor=0 events=2 windows=2 opaque=0 contour_us=13208 region_build_us=30860 region_install_us=498 total_us=47574 rebuilt_tiles=8 presents=1788 commits=447 enumerations=1
+generation=447 monitor=0 events=26 windows=2 opaque=0 contour_us=13726 region_build_us=32543 region_install_us=327 total_us=64373 rebuilt_tiles=9 presents=1792 commits=448 enumerations=1
+generation=448 monitor=0 events=10 windows=2 opaque=0 contour_us=13471 region_build_us=29551 region_install_us=358 total_us=48372 rebuilt_tiles=9 presents=1796 commits=449 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=310606 error=80070006
+window_query_unavailable hwnd=2008a0 error=80070006
+geometry_unchanged monitor=0 rebuilt_tiles=2 presents=1796 commits=449
+geometry_unchanged monitor=0 rebuilt_tiles=2 presents=1796 commits=449
+generation=449 monitor=0 events=3 windows=2 opaque=0 contour_us=14699 region_build_us=35445 region_install_us=436 total_us=64728 rebuilt_tiles=9 presents=1800 commits=450 enumerations=1
+generation=450 monitor=0 events=57 windows=2 opaque=0 contour_us=17518 region_build_us=35730 region_install_us=339 total_us=57054 rebuilt_tiles=9 presents=1804 commits=451 enumerations=1
+generation=451 monitor=0 events=6 windows=2 opaque=0 contour_us=12341 region_build_us=31419 region_install_us=320 total_us=48723 rebuilt_tiles=8 presents=1808 commits=452 enumerations=1
+generation=452 monitor=0 events=2 windows=2 opaque=0 contour_us=12499 region_build_us=31142 region_install_us=293 total_us=50630 rebuilt_tiles=8 presents=1812 commits=453 enumerations=1
+generation=453 monitor=0 events=36 windows=2 opaque=0 contour_us=14100 region_build_us=35075 region_install_us=501 total_us=61216 rebuilt_tiles=9 presents=1816 commits=454 enumerations=1
+generation=454 monitor=0 events=3 windows=2 opaque=0 contour_us=13428 region_build_us=29054 region_install_us=206 total_us=45885 rebuilt_tiles=9 presents=1820 commits=455 enumerations=1
+generation=455 monitor=0 events=42 windows=2 opaque=0 contour_us=12898 region_build_us=28435 region_install_us=310 total_us=46158 rebuilt_tiles=9 presents=1824 commits=456 enumerations=1
+generation=456 monitor=0 events=15 windows=2 opaque=0 contour_us=11938 region_build_us=28696 region_install_us=541 total_us=48486 rebuilt_tiles=9 presents=1828 commits=457 enumerations=1
+generation=457 monitor=0 events=3 windows=2 opaque=0 contour_us=11654 region_build_us=27124 region_install_us=434 total_us=48677 rebuilt_tiles=9 presents=1832 commits=458 enumerations=1
+generation=458 monitor=0 events=2 windows=2 opaque=0 contour_us=16454 region_build_us=27786 region_install_us=219 total_us=63366 rebuilt_tiles=9 presents=1836 commits=459 enumerations=1
+generation=459 monitor=0 events=45 windows=2 opaque=0 contour_us=13502 region_build_us=26594 region_install_us=284 total_us=58950 rebuilt_tiles=9 presents=1840 commits=460 enumerations=1
+generation=460 monitor=0 events=3 windows=2 opaque=0 contour_us=12461 region_build_us=33174 region_install_us=396 total_us=64707 rebuilt_tiles=8 presents=1844 commits=461 enumerations=1
+generation=461 monitor=0 events=15 windows=2 opaque=0 contour_us=12373 region_build_us=27170 region_install_us=354 total_us=48463 rebuilt_tiles=8 presents=1848 commits=462 enumerations=1
+generation=462 monitor=0 events=2 windows=2 opaque=0 contour_us=11045 region_build_us=28451 region_install_us=279 total_us=45842 rebuilt_tiles=8 presents=1852 commits=463 enumerations=1
+generation=463 monitor=0 events=12 windows=2 opaque=0 contour_us=10815 region_build_us=27820 region_install_us=870 total_us=48113 rebuilt_tiles=8 presents=1856 commits=464 enumerations=1
+generation=464 monitor=0 events=15 windows=2 opaque=0 contour_us=11931 region_build_us=31499 region_install_us=246 total_us=48231 rebuilt_tiles=9 presents=1860 commits=465 enumerations=1
+generation=465 monitor=0 events=18 windows=2 opaque=0 contour_us=13154 region_build_us=35248 region_install_us=694 total_us=61484 rebuilt_tiles=9 presents=1864 commits=466 enumerations=1
+generation=466 monitor=0 events=3 windows=2 opaque=0 contour_us=23023 region_build_us=33769 region_install_us=667 total_us=65722 rebuilt_tiles=14 presents=1868 commits=467 enumerations=1
+generation=467 monitor=0 events=48 windows=2 opaque=0 contour_us=22496 region_build_us=32503 region_install_us=434 total_us=72154 rebuilt_tiles=14 presents=1872 commits=468 enumerations=1
+generation=468 monitor=0 events=57 windows=2 opaque=0 contour_us=22055 region_build_us=38898 region_install_us=527 total_us=77567 rebuilt_tiles=13 presents=1876 commits=469 enumerations=1
+generation=469 monitor=0 events=51 windows=2 opaque=0 contour_us=13208 region_build_us=19213 region_install_us=406 total_us=44922 rebuilt_tiles=9 presents=1880 commits=470 enumerations=1
+generation=470 monitor=0 events=42 windows=2 opaque=0 contour_us=11096 region_build_us=19165 region_install_us=354 total_us=45927 rebuilt_tiles=9 presents=1884 commits=471 enumerations=1
+generation=471 monitor=0 events=2 windows=2 opaque=0 contour_us=12212 region_build_us=16969 region_install_us=829 total_us=32409 rebuilt_tiles=9 presents=1888 commits=472 enumerations=1
+generation=472 monitor=0 events=6 windows=2 opaque=0 contour_us=13316 region_build_us=18762 region_install_us=279 total_us=49116 rebuilt_tiles=9 presents=1892 commits=473 enumerations=1
+generation=473 monitor=0 events=6 windows=2 opaque=0 contour_us=11529 region_build_us=18054 region_install_us=329 total_us=48342 rebuilt_tiles=9 presents=1896 commits=474 enumerations=1
+generation=474 monitor=0 events=6 windows=2 opaque=0 contour_us=15324 region_build_us=18595 region_install_us=334 total_us=48548 rebuilt_tiles=9 presents=1900 commits=475 enumerations=1
+generation=475 monitor=0 events=3 windows=2 opaque=0 contour_us=15066 region_build_us=20703 region_install_us=378 total_us=48959 rebuilt_tiles=9 presents=1904 commits=476 enumerations=1
+generation=476 monitor=0 events=3 windows=2 opaque=0 contour_us=18759 region_build_us=28467 region_install_us=792 total_us=65588 rebuilt_tiles=9 presents=1908 commits=477 enumerations=1
+generation=477 monitor=0 events=6 windows=2 opaque=0 contour_us=17713 region_build_us=27549 region_install_us=536 total_us=48404 rebuilt_tiles=9 presents=1912 commits=478 enumerations=1
+generation=478 monitor=0 events=6 windows=2 opaque=0 contour_us=14517 region_build_us=27260 region_install_us=499 total_us=48375 rebuilt_tiles=9 presents=1916 commits=479 enumerations=1
+generation=479 monitor=0 events=12 windows=2 opaque=0 contour_us=16757 region_build_us=32194 region_install_us=1152 total_us=64793 rebuilt_tiles=9 presents=1920 commits=480 enumerations=1
+generation=480 monitor=0 events=12 windows=2 opaque=0 contour_us=12360 region_build_us=19844 region_install_us=668 total_us=48691 rebuilt_tiles=9 presents=1924 commits=481 enumerations=1
+generation=481 monitor=0 events=4 windows=2 opaque=0 contour_us=11374 region_build_us=19269 region_install_us=664 total_us=44714 rebuilt_tiles=9 presents=1928 commits=482 enumerations=1
+generation=482 monitor=0 events=2 windows=2 opaque=0 contour_us=11889 region_build_us=18783 region_install_us=908 total_us=48648 rebuilt_tiles=9 presents=1932 commits=483 enumerations=1
+generation=483 monitor=0 events=9 windows=2 opaque=0 contour_us=11577 region_build_us=18257 region_install_us=326 total_us=48948 rebuilt_tiles=9 presents=1936 commits=484 enumerations=1
+generation=484 monitor=0 events=3 windows=2 opaque=0 contour_us=13529 region_build_us=18562 region_install_us=341 total_us=48901 rebuilt_tiles=13 presents=1940 commits=485 enumerations=1
+generation=485 monitor=0 events=6 windows=2 opaque=0 contour_us=18505 region_build_us=28113 region_install_us=529 total_us=64102 rebuilt_tiles=13 presents=1944 commits=486 enumerations=1
+generation=486 monitor=0 events=18 windows=2 opaque=0 contour_us=17633 region_build_us=28796 region_install_us=352 total_us=58767 rebuilt_tiles=13 presents=1948 commits=487 enumerations=1
+generation=487 monitor=0 events=3 windows=2 opaque=0 contour_us=18245 region_build_us=29169 region_install_us=366 total_us=65451 rebuilt_tiles=13 presents=1952 commits=488 enumerations=1
+generation=488 monitor=0 events=21 windows=2 opaque=0 contour_us=17954 region_build_us=29150 region_install_us=480 total_us=64304 rebuilt_tiles=13 presents=1956 commits=489 enumerations=1
+generation=489 monitor=0 events=9 windows=2 opaque=0 contour_us=20318 region_build_us=29042 region_install_us=384 total_us=64962 rebuilt_tiles=13 presents=1960 commits=490 enumerations=1
+generation=490 monitor=0 events=6 windows=2 opaque=0 contour_us=18272 region_build_us=30467 region_install_us=796 total_us=65072 rebuilt_tiles=13 presents=1964 commits=491 enumerations=1
+generation=491 monitor=0 events=6 windows=2 opaque=0 contour_us=18003 region_build_us=28901 region_install_us=372 total_us=65371 rebuilt_tiles=13 presents=1968 commits=492 enumerations=1
+window_query_unavailable hwnd=1d07f8 error=80070006
+window_query_unavailable hwnd=13e0936 error=80070006
+window_query_unavailable hwnd=2b085e error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=492 monitor=0 events=1 windows=3 opaque=0 contour_us=37162 region_build_us=22307 region_install_us=350 total_us=68659 rebuilt_tiles=21 presents=1972 commits=493 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=493 monitor=0 events=2 windows=2 opaque=0 contour_us=38901 region_build_us=27999 region_install_us=349 total_us=73042 rebuilt_tiles=21 presents=1976 commits=494 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+window_query_unavailable hwnd=970744 error=80070006
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=494 monitor=0 events=1 windows=3 opaque=0 contour_us=34021 region_build_us=23630 region_install_us=475 total_us=68827 rebuilt_tiles=21 presents=1980 commits=495 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=495 monitor=0 events=1 windows=3 opaque=0 contour_us=33041 region_build_us=21931 region_install_us=320 total_us=60619 rebuilt_tiles=21 presents=1984 commits=496 enumerations=1
+generation=496 monitor=0 events=5 windows=3 opaque=0 contour_us=31206 region_build_us=15694 region_install_us=298 total_us=49243 rebuilt_tiles=17 presents=1988 commits=497 enumerations=1
+generation=497 monitor=0 events=1 windows=3 opaque=0 contour_us=11342 region_build_us=13979 region_install_us=329 total_us=32173 rebuilt_tiles=8 presents=1992 commits=498 enumerations=1
+generation=498 monitor=0 events=1 windows=3 opaque=0 contour_us=13958 region_build_us=13601 region_install_us=294 total_us=44365 rebuilt_tiles=8 presents=1996 commits=499 enumerations=1
+generation=499 monitor=0 events=1 windows=3 opaque=0 contour_us=11454 region_build_us=15080 region_install_us=254 total_us=44129 rebuilt_tiles=8 presents=2000 commits=500 enumerations=1
+generation=500 monitor=0 events=1 windows=3 opaque=0 contour_us=13733 region_build_us=17360 region_install_us=292 total_us=49104 rebuilt_tiles=8 presents=2004 commits=501 enumerations=1
+generation=501 monitor=0 events=1 windows=3 opaque=0 contour_us=13488 region_build_us=20058 region_install_us=780 total_us=48156 rebuilt_tiles=8 presents=2008 commits=502 enumerations=1
+generation=502 monitor=0 events=1 windows=3 opaque=0 contour_us=12582 region_build_us=16374 region_install_us=844 total_us=32502 rebuilt_tiles=8 presents=2012 commits=503 enumerations=1
+generation=503 monitor=0 events=1 windows=3 opaque=0 contour_us=11884 region_build_us=15623 region_install_us=501 total_us=32724 rebuilt_tiles=8 presents=2016 commits=504 enumerations=1
+generation=504 monitor=0 events=1 windows=3 opaque=0 contour_us=11884 region_build_us=14661 region_install_us=278 total_us=32936 rebuilt_tiles=8 presents=2020 commits=505 enumerations=1
+generation=505 monitor=0 events=1 windows=3 opaque=0 contour_us=12044 region_build_us=17170 region_install_us=325 total_us=32066 rebuilt_tiles=8 presents=2024 commits=506 enumerations=1
+generation=506 monitor=0 events=1 windows=3 opaque=0 contour_us=13158 region_build_us=17414 region_install_us=1099 total_us=47871 rebuilt_tiles=8 presents=2028 commits=507 enumerations=1
+generation=507 monitor=0 events=1 windows=3 opaque=0 contour_us=14348 region_build_us=19142 region_install_us=490 total_us=48739 rebuilt_tiles=9 presents=2032 commits=508 enumerations=1
+generation=508 monitor=0 events=1 windows=3 opaque=0 contour_us=16637 region_build_us=20679 region_install_us=615 total_us=47130 rebuilt_tiles=9 presents=2036 commits=509 enumerations=1
+generation=509 monitor=0 events=1 windows=3 opaque=0 contour_us=14961 region_build_us=18751 region_install_us=501 total_us=49344 rebuilt_tiles=9 presents=2040 commits=510 enumerations=1
+generation=510 monitor=0 events=1 windows=3 opaque=0 contour_us=13342 region_build_us=17280 region_install_us=346 total_us=49340 rebuilt_tiles=9 presents=2044 commits=511 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=2044 commits=511
+window_query_unavailable hwnd=2c085e error=80070006
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=2044 commits=511
+geometry_unchanged monitor=0 rebuilt_tiles=10 presents=2044 commits=511
+generation=511 monitor=0 events=1 windows=3 opaque=0 contour_us=23958 region_build_us=28395 region_install_us=361 total_us=60106 rebuilt_tiles=14 presents=2048 commits=512 enumerations=1
+generation=512 monitor=0 events=4 windows=3 opaque=0 contour_us=22980 region_build_us=27769 region_install_us=356 total_us=64504 rebuilt_tiles=14 presents=2052 commits=513 enumerations=1
+generation=513 monitor=0 events=1 windows=3 opaque=0 contour_us=27264 region_build_us=35729 region_install_us=276 total_us=73008 rebuilt_tiles=14 presents=2056 commits=514 enumerations=1
+generation=514 monitor=0 events=1 windows=3 opaque=0 contour_us=37455 region_build_us=45967 region_install_us=745 total_us=99104 rebuilt_tiles=14 presents=2060 commits=515 enumerations=1
+generation=515 monitor=0 events=1 windows=3 opaque=0 contour_us=27323 region_build_us=17293 region_install_us=466 total_us=48897 rebuilt_tiles=10 presents=2064 commits=516 enumerations=1
+generation=516 monitor=0 events=1 windows=3 opaque=0 contour_us=19926 region_build_us=23837 region_install_us=465 total_us=48961 rebuilt_tiles=10 presents=2068 commits=517 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=2068 commits=517
+generation=517 monitor=0 events=1 windows=3 opaque=0 contour_us=22746 region_build_us=30051 region_install_us=468 total_us=59854 rebuilt_tiles=9 presents=2072 commits=518 enumerations=1
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=2072 commits=518
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=2072 commits=518
+geometry_unchanged monitor=0 rebuilt_tiles=9 presents=2072 commits=518
+generation=518 monitor=0 events=1 windows=3 opaque=0 contour_us=22187 region_build_us=28068 region_install_us=339 total_us=59067 rebuilt_tiles=9 presents=2076 commits=519 enumerations=1
+generation=519 monitor=0 events=1 windows=3 opaque=0 contour_us=20627 region_build_us=18770 region_install_us=341 total_us=48818 rebuilt_tiles=9 presents=2080 commits=520 enumerations=1
+generation=520 monitor=0 events=1 windows=3 opaque=0 contour_us=15445 region_build_us=19337 region_install_us=628 total_us=49248 rebuilt_tiles=10 presents=2084 commits=521 enumerations=1
+generation=521 monitor=0 events=1 windows=3 opaque=0 contour_us=24022 region_build_us=23930 region_install_us=281 total_us=65638 rebuilt_tiles=10 presents=2088 commits=522 enumerations=1
+generation=522 monitor=0 events=1 windows=3 opaque=0 contour_us=18388 region_build_us=24517 region_install_us=530 total_us=48432 rebuilt_tiles=10 presents=2092 commits=523 enumerations=1
+generation=523 monitor=0 events=1 windows=3 opaque=0 contour_us=24371 region_build_us=18800 region_install_us=689 total_us=49135 rebuilt_tiles=10 presents=2096 commits=524 enumerations=1
+generation=524 monitor=0 events=1 windows=3 opaque=0 contour_us=44684 region_build_us=23354 region_install_us=795 total_us=82540 rebuilt_tiles=17 presents=2100 commits=525 enumerations=1
+generation=525 monitor=0 events=1 windows=3 opaque=0 contour_us=49966 region_build_us=21114 region_install_us=348 total_us=82511 rebuilt_tiles=17 presents=2104 commits=526 enumerations=1
+generation=526 monitor=0 events=1 windows=3 opaque=0 contour_us=19879 region_build_us=15391 region_install_us=453 total_us=49321 rebuilt_tiles=10 presents=2108 commits=527 enumerations=1
+generation=527 monitor=0 events=1 windows=3 opaque=0 contour_us=16538 region_build_us=14025 region_install_us=427 total_us=49350 rebuilt_tiles=10 presents=2112 commits=528 enumerations=1
+generation=528 monitor=0 events=1 windows=3 opaque=0 contour_us=27073 region_build_us=19093 region_install_us=680 total_us=66118 rebuilt_tiles=15 presents=2116 commits=529 enumerations=1
+generation=529 monitor=0 events=1 windows=3 opaque=0 contour_us=34613 region_build_us=27184 region_install_us=354 total_us=65803 rebuilt_tiles=15 presents=2120 commits=530 enumerations=1
+generation=530 monitor=0 events=1 windows=3 opaque=0 contour_us=32285 region_build_us=38810 region_install_us=557 total_us=84219 rebuilt_tiles=15 presents=2124 commits=531 enumerations=1
+generation=531 monitor=0 events=1 windows=3 opaque=0 contour_us=29731 region_build_us=14118 region_install_us=336 total_us=55039 rebuilt_tiles=15 presents=2128 commits=532 enumerations=1
+generation=532 monitor=0 events=1 windows=2 opaque=0 contour_us=42448 region_build_us=39124 region_install_us=465 total_us=94151 rebuilt_tiles=15 presents=2132 commits=533 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=533 monitor=0 events=1 windows=1 opaque=0 contour_us=23385 region_build_us=39838 region_install_us=2164 total_us=78893 rebuilt_tiles=13 presents=2136 commits=534 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+generation=534 monitor=0 events=56 windows=1 opaque=0 contour_us=20276 region_build_us=41590 region_install_us=863 total_us=76086 rebuilt_tiles=17 presents=2140 commits=535 enumerations=1
+window_query_unavailable hwnd=40402 error=80070006
+generation=535 monitor=0 events=6 windows=1 opaque=0 contour_us=20263 region_build_us=35089 region_install_us=923 total_us=66513 rebuilt_tiles=17 presents=2144 commits=536 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+generation=536 monitor=0 events=5 windows=1 opaque=0 contour_us=27202 region_build_us=35121 region_install_us=543 total_us=70473 rebuilt_tiles=17 presents=2148 commits=537 enumerations=1
+known-window-eligibility-refresh=true enumeration=false
+known-window-eligibility-refresh=true enumeration=false
+generation=537 monitor=0 events=1 windows=1 opaque=0 contour_us=22541 region_build_us=29426 region_install_us=309 total_us=66444 rebuilt_tiles=17 presents=2152 commits=538 enumerations=1
+generation=538 monitor=0 events=1 windows=1 opaque=0 contour_us=15293 region_build_us=32415 region_install_us=435 total_us=66433 rebuilt_tiles=17 presents=2156 commits=539 enumerations=1
+generation=539 monitor=0 events=1 windows=1 opaque=0 contour_us=21166 region_build_us=28767 region_install_us=499 total_us=66387 rebuilt_tiles=17 presents=2160 commits=540 enumerations=1
+generation=540 monitor=0 events=1 windows=1 opaque=0 contour_us=18865 region_build_us=38660 region_install_us=277 total_us=66337 rebuilt_tiles=17 presents=2164 commits=541 enumerations=1
+generation=541 monitor=0 events=1 windows=1 opaque=0 contour_us=19591 region_build_us=26657 region_install_us=539 total_us=66458 rebuilt_tiles=17 presents=2168 commits=542 enumerations=1
+generation=542 monitor=0 events=1 windows=1 opaque=0 contour_us=20251 region_build_us=25428 region_install_us=1888 total_us=66453 rebuilt_tiles=17 presents=2172 commits=543 enumerations=1
+generation=543 monitor=0 events=2 windows=1 opaque=0 contour_us=37106 region_build_us=32190 region_install_us=385 total_us=82921 rebuilt_tiles=15 presents=2176 commits=544 enumerations=1
+captured_native_border_clicks=[]
+exit presents=2176 commits=544 enumerations=1 generations=543

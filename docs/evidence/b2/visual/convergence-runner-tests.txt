@@ -1,0 +1,13 @@
+✔ old PNG alpha decoder preserves reference bytes (60.4651ms)
+✔ support audit retains sub-byte witnesses, native-absent islands and UNKNOWN (9.7351ms)
+✔ comparator wrapper substitutes only coverage/labels, keeps every old threshold and crop code (34.3636ms)
+✔ B2 audit oracle includes approved hard cuts; continuous proof oracle intentionally excludes them (51.7565ms)
+✔ native configuration provenance checks geometry values and gap placement (8.0957ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1032.3774

@@ -1,0 +1,14 @@
+   Compiling awl-core v0.0.0 (C:\Users\USER\Desktop\Awl-Rust\crates\core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.43s
+     Running tests\b2_guard.rs (target\debug\deps\b2_guard-2840985d340584e3.exe)
+
+running 6 tests
+test monitor_corner_is_preserved_but_square_maximize_exclusion_remains_absolute ... ok
+test all_four_straight_rims_disappear_without_changing_protected_corners ... ok
+test unrelated_windows_and_zero_fillet_leave_original_field_bit_identical ... ok
+test radius_margin_and_narrow_span_are_finite_and_taper_is_c1 ... ok
+test overlapping_guards_preserve_creation_order_semantics ... ok
+test enabling_guard_and_window_changes_invalidate_cached_geometry ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.30s
+

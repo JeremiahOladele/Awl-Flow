@@ -18,6 +18,7 @@ History:
 - 0.5.0 (2026-12-03): Awl Capture attached to the border (bar, review and recording report are sections of the border and ride down with the open topdash), recordings play inside the review panel, and the closed topdash's bump is gone. releases/Awl-Rust-Dev-0.5.0.exe, SHA-256 CAA2A298171871CD62B346C8B7EFC7F81B1D7CB54EE29DBA5ECACAD5E854F3EA.
 - 0.5.1 (2026-12-03): bug fix: Awl Capture's bar was hidden under the picking layer (no Capture button), and Esc quit Awl (its hotkey shared the quit hotkey's id; also on the Performance panel). releases/Awl-Rust-Dev-0.5.1.exe, SHA-256 A438FAE7B10B616C49F3CA5E2481451B37927328022A453B02D8CC488B446912.
 - 0.6.0 (2026-12-03): Awl Runner, an original runner game in the Notifications tab when there are no notifications (dot for new ones while playing); the recording report sits in the top-right corner joined to both borders and can be dragged; the move cursor over the capture region. releases/Awl-Rust-Dev-0.6.0.exe, SHA-256 CAF4C68D5FD500671B57FCC2247296A39EDEDE20854D4D3BB6F45167D713074C.
+- 0.7.0 (2026-12-03): slower Awl Runner with a speed level every 100 points, jump and level-up sounds; the Awl detail shows the version; a working Calculator in search; "Coming soon" on Compressor, Converter, Quick Browse and Update; Config switch to start Awl at sign-in. releases/Awl-Rust-Dev-0.7.0.exe, SHA-256 B9817A068CC3B07CFFD89CEDD0267BF3E9841F4704F54BC912A836384B520D27.
 
 ## Building a release (no per-change folders)
 

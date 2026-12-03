@@ -1,3 +1,37 @@
+# Current checkpoint: v0.7.0 — pre-release changes (runner speed and sounds, version, Calculator, Coming soon, auto start) — 2026-12-03
+
+Branch `main`. Slice: AWL_070.md (owner request of 2026-12-03). Last completed step: release 0.7.0; all gates H1–H10 pass (see "Result" in AWL_070.md). Committed. Next step: owner check, and the owner's choice of a product name (advice in the 0.7.0 report; nothing renamed; a rename changes the dev identity rule in AGENTS.md and needs the owner). Not authorized: renaming, Compressor, Converter, Quick Browse, Update.
+
+Update the identity copy (quit Awl, then in PowerShell):
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; .\tools\identity\Update-IdentityBinary.ps1 -Binary .\releases\Awl-Rust-Dev-0.7.0.exe
+```
+
+Open owner-run checks:
+1. Awl Runner: slower start; every 100 points a chime and a step up in speed; a blip on each jump.
+2. Hover the Awl logo: the panel shows "Awl v0.7.0".
+3. ">Calculator": type and click sums with brackets, x², √; Enter; Backspace on an empty sum goes back to commands; Esc closes.
+4. Compressor, Converter, Quick Browse (and Update Awl) show "Coming soon".
+5. Config → "Start Awl when you sign in" on; sign out and in: Awl starts with your wallpaper. It writes a value named Awl-Rust-Dev under your user's Run key; turn the switch off to remove it.
+(0.6.0's checks 1–4 remain open if not yet done.)
+
+Known, outside this slice: the drawer native test overflows in a debug build (run it with --release); `wallpaper_capture::tests::native_gpu_window_capture_fills_full_frame` fails, the same on 0.3.0.
+
+Release: releases/Awl-Rust-Dev-0.7.0.exe, SHA-256 B9817A068CC3B07CFFD89CEDD0267BF3E9841F4704F54BC912A836384B520D27.
+
+Command Prompt:
+```cmd
+cd /d "C:\Users\jerem\Desktop\Awl-Rust"
+start "" "%LOCALAPPDATA%\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" --config config/awl.toml --log target/awl-0.7.0-owner.log
+```
+
+PowerShell:
+```powershell
+cd "C:\Users\jerem\Desktop\Awl-Rust"; Start-Process "$env:LOCALAPPDATA\Awl-Rust-Dev\identity\app\Awl-Rust-Dev.exe" -ArgumentList '--config config/awl.toml --log target/awl-0.7.0-owner.log'
+```
+
+Earlier checkpoints follow.
+
 # Current checkpoint: v0.6.0 — Awl Runner, report in the corner, move cursor — 2026-12-03
 
 Branch `main`. Slice: AWL_RUNNER.md (owner request of 2026-12-03). Last completed step: release 0.6.0; all gates G1–G9 pass (see "Result" in AWL_RUNNER.md). Committed. Next step: owner check. Not authorized: more minigames, Compressor and Converter (still stubs), any further Awl Capture work.

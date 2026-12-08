@@ -2,12 +2,14 @@
 //! choices are stored; a missing value means the config file's default.
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Settings {
     /// Hide Awl's overlays from screenshots and recordings.
     pub hide_from_recordings: Option<bool>,
     /// Print Screen opens Awl Capture (AWL_CAPTURE_SCREENSHOTS.md); None = on.
     pub print_screen_capture: Option<bool>,
+    /// The home dock's Recent category (AWL_110.md); None = off.
+    pub recent_apps: Option<bool>,
     /// Awl Capture recording height in pixels and microphone (step 2);
     /// None = the default (1080p or the monitor's height; microphone on).
     pub capture_quality: Option<u32>,
@@ -17,6 +19,18 @@ pub struct Settings {
     pub contrast: Option<f32>,
     pub speed: Option<f32>,
     pub springiness: Option<f32>,
+    /// Border outset (AWL_120 D4).
+    pub outset: Option<f32>,
+    /// The Dashboard's weather place, as typed (AWL_120 D5).
+    pub weather_location: Option<String>,
+    /// AWL_138: lyrics on the desktop; the island's switches and place
+    /// (centre as fractions of the main monitor).
+    pub desktop_lyrics: Option<bool>,
+    pub island_always_on: Option<bool>,
+    pub island_above_fullscreen: Option<bool>,
+    pub island_place: Option<[f64; 2]>,
+    /// AWL_139: where the desktop lyrics sit (a fraction of the height).
+    pub desktop_lyrics_at: Option<f64>,
 }
 use awl_core::appearance::Slider;
 /// The JSON key for each appearance slider.
@@ -26,6 +40,7 @@ fn key(slider: Slider) -> &'static str {
         Slider::Contrast => "element_contrast",
         Slider::Speed => "animation_speed",
         Slider::Springiness => "springiness",
+        Slider::Outset => "border_outset",
     }
 }
 impl Settings {
@@ -35,6 +50,7 @@ impl Settings {
             Slider::Contrast => self.contrast,
             Slider::Speed => self.speed,
             Slider::Springiness => self.springiness,
+            Slider::Outset => self.outset,
         }
     }
     pub fn set_slider(&mut self, slider: Slider, value: f32) {
@@ -43,6 +59,7 @@ impl Settings {
             Slider::Contrast => &mut self.contrast,
             Slider::Speed => &mut self.speed,
             Slider::Springiness => &mut self.springiness,
+            Slider::Outset => &mut self.outset,
         };
         *slot = Some(value);
     }
@@ -83,6 +100,30 @@ impl Settings {
         let mut settings = Self {
             hide_from_recordings: flag("hide_from_recordings")?,
             print_screen_capture: flag("print_screen_capture")?,
+            recent_apps: flag("recent_apps")?,
+            desktop_lyrics: flag("desktop_lyrics")?,
+            island_always_on: flag("island_always_on")?,
+            island_above_fullscreen: flag("island_above_fullscreen")?,
+            desktop_lyrics_at: match object.get("desktop_lyrics_at") {
+                None => None,
+                Some(v) => Some(
+                    v.as_f64()
+                        .filter(|f| (0. ..=1.).contains(f))
+                        .ok_or_else(|| std::io::Error::other("invalid settings"))?,
+                ),
+            },
+            island_place: match object.get("island_place") {
+                None => None,
+                Some(v) => {
+                    let pair = v
+                        .as_array()
+                        .filter(|a| a.len() == 2)
+                        .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?]))
+                        .filter(|p| p.iter().all(|f| (0. ..=1.).contains(f)))
+                        .ok_or_else(|| std::io::Error::other("invalid settings"))?;
+                    Some(pair)
+                }
+            },
             capture_microphone: flag("capture_microphone")?,
             capture_quality: match object.get("capture_quality") {
                 None => None,
@@ -90,6 +131,15 @@ impl Settings {
                     v.as_u64()
                         .filter(|q| (2..=8640).contains(q))
                         .map(|q| q as u32)
+                        .ok_or_else(|| std::io::Error::other("invalid settings"))?,
+                ),
+            },
+            weather_location: match object.get("weather_location") {
+                None => None,
+                Some(v) => Some(
+                    v.as_str()
+                        .filter(|p| !p.trim().is_empty() && p.chars().count() <= 64)
+                        .map(str::to_string)
                         .ok_or_else(|| std::io::Error::other("invalid settings"))?,
                 ),
             },
@@ -118,11 +168,33 @@ impl Settings {
         if let Some(v) = self.print_screen_capture {
             json.insert("print_screen_capture".into(), v.into());
         }
+        if let Some(v) = self.recent_apps {
+            json.insert("recent_apps".into(), v.into());
+        }
         if let Some(v) = self.capture_quality {
             json.insert("capture_quality".into(), v.into());
         }
         if let Some(v) = self.capture_microphone {
             json.insert("capture_microphone".into(), v.into());
+        }
+        for (name, v) in [
+            ("desktop_lyrics", self.desktop_lyrics),
+            ("island_always_on", self.island_always_on),
+            ("island_above_fullscreen", self.island_above_fullscreen),
+        ] {
+            if let Some(v) = v {
+                json.insert(name.into(), v.into());
+            }
+        }
+        if let Some(at) = self.desktop_lyrics_at {
+            json.insert("desktop_lyrics_at".into(), ((at * 10_000.).round() / 10_000.).into());
+        }
+        if let Some([x, y]) = self.island_place {
+            let round = |f: f64| (f * 10_000.).round() / 10_000.;
+            json.insert("island_place".into(), serde_json::json!([round(x), round(y)]));
+        }
+        if let Some(v) = &self.weather_location {
+            json.insert("weather_location".into(), v.clone().into());
         }
         for slider in awl_core::appearance::SLIDERS {
             if let Some(v) = self.slider(slider) {
@@ -207,6 +279,32 @@ mod appearance_tests {
 }
 
 #[cfg(test)]
+mod outset_tests {
+    use super::*;
+    /// AWL_120 D4: the border outset round-trips; out of range is an error.
+    #[test]
+    fn d4_outset_round_trips() {
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/settings-fixture-outset");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        let mut s = Settings::default();
+        s.outset = Some(34.);
+        // AWL_120 D5: the weather place round-trips too.
+        s.weather_location = Some("São Paulo".into());
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).unwrap(), s);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("border_outset")
+        );
+        std::fs::write(&path, br#"{"border_outset":300}"#).unwrap();
+        assert!(Settings::load(&path).is_err());
+    }
+}
+
+#[cfg(test)]
 mod capture_tests {
     use super::*;
     /// AWL_CAPTURE_SCREENSHOTS.md gate K2.
@@ -239,6 +337,29 @@ mod capture_tests {
             assert!(Settings::load(&path).is_err());
             assert_eq!(std::fs::read(&path).unwrap(), bytes, "left untouched");
         }
+    }
+    /// AWL_110 R5: the Recent switch round-trips, is off when missing and
+    /// rejects bad values.
+    #[test]
+    fn r5_recent_switch_round_trips_defaults_off() {
+        let dir =
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/settings-fixture-recent");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        let missing = Settings::load(&path).unwrap();
+        assert!(!missing.recent_apps.unwrap_or(false), "off when missing");
+        for value in [Some(true), Some(false)] {
+            let s = Settings {
+                recent_apps: value,
+                print_screen_capture: Some(false),
+                ..Default::default()
+            };
+            s.save(&path).unwrap();
+            assert_eq!(Settings::load(&path).unwrap(), s);
+        }
+        std::fs::write(&path, br#"{"recent_apps":"on"}"#).unwrap();
+        assert!(Settings::load(&path).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
     /// AWL_CAPTURE_SCREENSHOTS.md gate R5.
     #[test]
@@ -280,6 +401,38 @@ mod capture_tests {
             std::fs::write(&path, &bytes).unwrap();
             assert!(Settings::load(&path).is_err(), "{bytes:?}");
             assert_eq!(std::fs::read(&path).unwrap(), bytes, "left untouched");
+        }
+    }
+}
+
+#[cfg(test)]
+mod island_tests {
+    use super::*;
+    /// AWL_138 S1: desktop lyrics and the island's settings round-trip; a
+    /// bad place is an error.
+    #[test]
+    fn s1_island_settings_round_trip() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/settings-fixture-island");
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("settings.json");
+        let s = Settings {
+            desktop_lyrics: Some(true),
+            island_always_on: Some(false),
+            island_above_fullscreen: Some(true),
+            island_place: Some([0.25, 0.75]),
+            desktop_lyrics_at: Some(0.4),
+            ..Default::default()
+        };
+        s.save(&path).unwrap();
+        assert_eq!(Settings::load(&path).unwrap(), s);
+        for bad in [
+            br#"{"island_place":[2,0.5]}"#.to_vec(),
+            br#"{"island_place":[0.5]}"#.to_vec(),
+            br#"{"desktop_lyrics":1}"#.to_vec(),
+            br#"{"desktop_lyrics_at":1.5}"#.to_vec(),
+        ] {
+            std::fs::write(&path, &bad).unwrap();
+            assert!(Settings::load(&path).is_err());
         }
     }
 }

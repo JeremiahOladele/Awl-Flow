@@ -68,6 +68,32 @@ fn message_kind(message: u32, wparam: WPARAM, captured: bool) -> Option<Kind> {
     })
 }
 
+/// AWL_145: a wheel turn over an overlay: (window, client x, client y,
+/// notches; up is positive).
+pub type Wheel = (usize, i32, i32, f32);
+static WHEELS: Mutex<Vec<Wheel>> = Mutex::new(Vec::new());
+/// Record a WM_MOUSEWHEEL (its point is on the screen).
+pub fn wheel(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) {
+    let mut p = POINT {
+        x: lparam.0 as i16 as i32,
+        y: (lparam.0 >> 16) as i16 as i32,
+    };
+    unsafe {
+        let _ = windows::Win32::Graphics::Gdi::ScreenToClient(hwnd, &mut p);
+    }
+    let notches = f32::from((wparam.0 >> 16) as u16 as i16) / 120.;
+    if let Ok(mut w) = WHEELS.lock() {
+        if w.len() < 64 {
+            w.push((hwnd.0 as usize, p.x, p.y, notches));
+        }
+    }
+    unsafe {
+        let _ = PostThreadMessageW(GetCurrentThreadId(), WAKE, WPARAM(0), LPARAM(0));
+    }
+}
+pub fn take_wheels() -> Vec<Wheel> {
+    WHEELS.lock().map(|mut w| std::mem::take(&mut *w)).unwrap_or_default()
+}
 pub fn take() -> Vec<Event> {
     EVENTS
         .lock()

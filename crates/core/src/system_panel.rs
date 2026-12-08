@@ -928,6 +928,8 @@ pub enum Action {
     Toggle(RadioKind),
     /// Explicit Windows Settings page.
     OpenSettings(&'static str),
+    /// Open an in-panel page (AWL_132.md).
+    OpenPage(crate::panel_pages::Page),
     /// Explicit click: ask Windows for notification access.
     RequestNotificationAccess,
     /// Re-read notification access (the Notifications tab was opened).
@@ -938,7 +940,11 @@ pub enum Action {
 /// The action a tile runs on a click.
 pub fn tile_action(s: Setting) -> Action {
     match s {
-        Setting::Wifi => Action::Toggle(RadioKind::Wifi),
+        // AWL_132 (owner 2026-12-08): Wi-Fi and Project work inside the panel.
+        Setting::Wifi => Action::OpenPage(crate::panel_pages::Page::Wifi),
+        Setting::DisplayLayout => Action::OpenPage(crate::panel_pages::Page::Project),
+        // No public casting API: Windows' own Cast flyout (AWL_132 1.5.1).
+        Setting::Cast => Action::OpenSettings(crate::panel_pages::CAST_FLYOUT_URI),
         Setting::Bluetooth => Action::Toggle(RadioKind::Bluetooth),
         Setting::Cellular => Action::Toggle(RadioKind::Cellular),
         Setting::Hotspot => Action::Toggle(RadioKind::Hotspot),
@@ -958,6 +964,8 @@ pub enum Value {
     },
     Text(String),
     OpenSettings,
+    /// Opens an in-panel page; the caption says what it holds.
+    Page(&'static str),
 }
 impl Value {
     /// Lit (accent) when a radio is actually on or a live status is shown.
@@ -965,7 +973,7 @@ impl Value {
         match self {
             Value::Toggle { actual, .. } => *actual == Radio::On,
             Value::Text(_) => true,
-            Value::OpenSettings => false,
+            Value::OpenSettings | Value::Page(_) => false,
         }
     }
     /// Short caption under a tray tile's label.
@@ -981,6 +989,7 @@ impl Value {
             },
             Value::Text(t) => t.clone(),
             Value::OpenSettings => "Settings".into(),
+            Value::Page(caption) => (*caption).into(),
         }
     }
 }
@@ -1039,6 +1048,11 @@ pub struct DrawerView {
     /// Awl Runner (AWL_RUNNER.md), set by the app on the Notifications tab
     /// when there are no notifications or while its screen is open.
     pub runner: Option<crate::runner::View>,
+    /// AWL_146: Awl Snake, set by the app while its screen is open.
+    pub snake: Option<crate::snake::View>,
+    /// An in-panel page (AWL_132.md), set by the app while one is open on the
+    /// System tab; it replaces the tiles.
+    pub page: Option<crate::panel_pages::PageView>,
 }
 
 pub const DRAWER_SECONDS: f64 = 0.22;
@@ -1526,6 +1540,8 @@ impl Drawer {
             feed_button_hover: self.hovered == Some(Item::FeedButton),
             feed_list: None,
             runner: None,
+            snake: None,
+            page: None,
             scroll_thumb,
         })
     }
@@ -2002,7 +2018,11 @@ mod tests {
         let mut slots = Slots::default();
         assert_eq!(
             d.activate(Item::Slot(0), &mut slots),
-            Action::Toggle(RadioKind::Wifi)
+            Action::OpenPage(crate::panel_pages::Page::Wifi)
+        );
+        assert_eq!(
+            d.activate(Item::Quick(Setting::DisplayLayout), &mut slots),
+            Action::OpenPage(crate::panel_pages::Page::Project)
         );
         assert_eq!(
             d.activate(Item::Slot(2), &mut slots),

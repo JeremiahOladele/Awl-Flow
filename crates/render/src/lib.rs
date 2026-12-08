@@ -1,6 +1,8 @@
 //! Small strip swap chains, one visual root/target per monitor. UI-thread only.
 mod app_search;
 mod capture;
+mod desktop_lyrics;
+mod island;
 pub use capture::CaptureLayer;
 mod video;
 pub use video::{VideoLayer, VideoState};
@@ -13,6 +15,7 @@ mod notification_list;
 mod performance;
 mod quick_controls;
 mod runner;
+mod status_window;
 mod system_drawer;
 mod wallpaper_picker;
 pub use system_drawer::glyph as setting_glyph;
@@ -128,6 +131,10 @@ pub struct Renderer {
     pub performance: Option<awl_core::performance::View>,
     /// Awl Capture's border section (AWL_CAPTURE_ATTACHED.md).
     pub capture: Option<awl_core::capture::View>,
+    /// Bottom-right status window (AWL_133.md).
+    pub status_window: Option<awl_core::status_window::View>,
+    /// AWL_138: the island's contents.
+    pub island: Option<awl_core::island::View>,
     /// The review page's preview image and its serial (repaint key).
     capture_image: Option<(u64, ID2D1Bitmap1)>,
     capture_serial: u64,
@@ -198,6 +205,8 @@ struct StripScene {
             (
                 Option<awl_core::performance::View>,
                 Option<(awl_core::capture::View, u64)>,
+                Option<awl_core::status_window::View>,
+                Option<awl_core::island::View>,
             ),
         )>,
     >,
@@ -376,6 +385,8 @@ impl Renderer {
                 system_drawer: None,
                 performance: None,
                 capture: None,
+                status_window: None,
+                island: None,
                 capture_image: None,
                 capture_serial: 0,
                 theme: Default::default(),
@@ -763,6 +774,8 @@ impl Renderer {
                         (
                             self.performance_for_band(*band),
                             self.capture_for_band(*band),
+                            self.status_for_band(*band),
+                            self.island_for_band(*band),
                         ),
                     ))),
                 });
@@ -839,6 +852,8 @@ impl Renderer {
                     (
                         self.performance_for_band(strip.band),
                         self.capture_for_band(strip.band),
+                        self.status_for_band(strip.band),
+                        self.island_for_band(strip.band),
                     ),
                 );
                 let mut old_label = strip.old_label.borrow_mut();
@@ -1140,8 +1155,10 @@ impl Renderer {
                 self.draw_system_drawer()?;
                 self.draw_app_search()?;
                 self.draw_performance()?;
+                self.draw_status_window()?;
             }
             self.draw_capture(band)?;
+            self.draw_island()?;
 
             self.d2d.EndDraw(None, None)?;
             self.d2d.SetTarget(None);
@@ -1756,7 +1773,9 @@ impl Renderer {
                     .and_then(|_| self.draw_system_drawer())
                     .and_then(|_| self.draw_app_search())
                     .and_then(|_| self.draw_performance())
-                    .and_then(|_| self.draw_capture(*band));
+                    .and_then(|_| self.draw_status_window())
+                    .and_then(|_| self.draw_capture(*band))
+                    .and_then(|_| self.draw_island());
                 self.d2d.PopLayer();
                 result?;
             }

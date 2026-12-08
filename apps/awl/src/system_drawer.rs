@@ -5,6 +5,10 @@
 //! level. Every side effect goes through [`Devices`]; the app passes [`Windows`],
 //! tests pass a recording fake. Geometry comes from `awl_core::system_panel`.
 use awl_core::notification_list::{self as list, ListHit, ListLayout};
+use awl_core::panel_pages::{
+    self as pages, ConnectRequest, Page, PageHit, PageLayout, PageView, ProjectEffect, ProjectPage,
+    Topology, WifiEffect, WifiPage,
+};
 use awl_core::{
     quick_controls,
     system_panel::*,
@@ -32,7 +36,24 @@ pub trait Devices {
     fn remove_notification(&mut self, id: u32);
     /// Subscribe to change events; returns whether it holds.
     fn watch_notifications(&mut self) -> bool;
+    /// AWL_132 Wi-Fi page: one scan request (the list arrives later).
+    fn wifi_scan(&mut self);
+    /// Explicit Connect: Ok(profile made for this attempt) or refused.
+    fn wifi_connect(&mut self, request: ConnectRequest) -> Result<Option<String>, ()>;
+    fn wifi_disconnect(&mut self);
+    /// Delete a profile Awl made for a failed attempt.
+    fn wifi_forget(&mut self, profile: &str);
+    /// Arm the one-shot connect deadline wake.
+    fn wifi_deadline(&mut self);
+    /// AWL_132 Project page: read the current display mode (read only).
+    fn display_mode(&mut self) -> Option<(Topology, u32)>;
+    /// Explicit click: switch the display mode (result arrives later).
+    fn display_apply(&mut self, t: Topology);
 }
+
+/// One-shot Wi-Fi connect deadline.
+pub const CONNECT_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(pages::CONNECT_SECONDS);
 
 /// State shared by every monitor: slots, radio toggles, notification feed.
 pub struct Shared {
@@ -57,6 +78,12 @@ pub struct Shared {
     pub falling: Option<f64>,
     /// Removed here but maybe not yet in Windows: filtered from reloads.
     removed: Vec<u32>,
+    /// AWL_132 pages (one Wi-Fi adapter and one display layout for all monitors).
+    pub wifi: WifiPage,
+    pub project: ProjectPage,
+    wifi_deadline: Option<std::time::Instant>,
+    /// Pending high surrogate of a typed character.
+    high: Option<u16>,
 }
 impl Shared {
     pub fn default_path() -> Option<PathBuf> {
@@ -87,6 +114,10 @@ impl Shared {
             leaving: Vec::new(),
             falling: None,
             removed: Vec::new(),
+            wifi: WifiPage::default(),
+            project: ProjectPage::default(),
+            wifi_deadline: None,
+            high: None,
         }
     }
     /// Start the swipe of one notification (explicit delete click).
@@ -253,6 +284,108 @@ impl Shared {
         }
         changed
     }
+    /// Expire the Wi-Fi connect deadline (AWL_132); true if it fired.
+    pub fn expire_wifi(&mut self, now: std::time::Instant, dev: &mut impl Devices) -> bool {
+        if self.wifi_deadline.is_some_and(|d| now >= d) {
+            self.wifi_deadline = None;
+            let fx = self.wifi.deadline();
+            self.wifi_effects(fx, dev);
+            return true;
+        }
+        false
+    }
+    /// Carry out Wi-Fi page effects. Returns true if the drawer should close
+    /// (a Windows Settings page opened).
+    pub fn wifi_effects(&mut self, effects: Vec<WifiEffect>, dev: &mut impl Devices) -> bool {
+        let mut close = false;
+        for e in effects {
+            match e {
+                WifiEffect::Scan => dev.wifi_scan(),
+                WifiEffect::Connect(request) => {
+                    let started = dev.wifi_connect(request);
+                    let more = self.wifi.started(started);
+                    close |= self.wifi_effects(more, dev);
+                }
+                WifiEffect::Disconnect => dev.wifi_disconnect(),
+                WifiEffect::Forget(profile) => dev.wifi_forget(&profile),
+                WifiEffect::OpenSettings(uri) => {
+                    dev.radio(Effect::OpenSettings(uri));
+                    close = true;
+                }
+                // Native focus follows `wifi.typing` (main keeps it in step).
+                WifiEffect::Typing(_) => {}
+                WifiEffect::ArmDeadline => {
+                    self.wifi_deadline = Some(std::time::Instant::now() + CONNECT_TIMEOUT);
+                    dev.wifi_deadline();
+                }
+                WifiEffect::Toggle => close |= self.run(Action::Toggle(RadioKind::Wifi), dev),
+            }
+        }
+        if !self.wifi.busy() {
+            self.wifi_deadline = None;
+        }
+        close
+    }
+    /// A Wi-Fi backend result (list, attempt end, disconnect).
+    pub fn wifi_outcome(&mut self, outcome: awl_platform::wifi::Outcome, dev: &mut impl Devices) {
+        use awl_platform::wifi::Outcome;
+        let fx = match outcome {
+            Outcome::Listed(result) => self.wifi.listed(result),
+            Outcome::Finished { ssid, ok } => self.wifi.finished(&ssid, ok),
+            Outcome::Disconnected => self.wifi.disconnected(),
+        };
+        self.wifi_effects(fx, dev);
+    }
+    /// The actual Wi-Fi radio state, while a Wi-Fi page is open.
+    pub fn wifi_radio(&mut self, dev: &mut impl Devices) {
+        let on = self.toggles[0].actual() == Radio::On;
+        let fx = self.wifi.radio(on);
+        self.wifi_effects(fx, dev);
+    }
+    /// A key for the password field. Returns true if the drawer should close.
+    pub fn wifi_key(&mut self, key: crate::app_search::DrawerKey, dev: &mut impl Devices) -> bool {
+        use crate::app_search::DrawerKey;
+        match key {
+            DrawerKey::Char(v) => {
+                if (0xd800..=0xdbff).contains(&v) {
+                    self.high = Some(v);
+                } else {
+                    let text = match self.high.take() {
+                        Some(h) => String::from_utf16_lossy(&[h, v]),
+                        None => String::from_utf16_lossy(&[v]),
+                    };
+                    self.wifi.char(&text);
+                }
+                false
+            }
+            DrawerKey::Key(k, ctrl) => {
+                let fx = self.wifi.key(k, ctrl);
+                self.wifi_effects(fx, dev)
+            }
+            DrawerKey::Lost => {
+                self.wifi.focus_lost();
+                false
+            }
+            DrawerKey::Ignored => false,
+        }
+    }
+    /// Project page effects.
+    fn project_effects(&mut self, effects: Vec<ProjectEffect>, dev: &mut impl Devices) {
+        for e in effects {
+            match e {
+                ProjectEffect::Read => {
+                    let state = dev.display_mode();
+                    self.project.state(state);
+                }
+                ProjectEffect::Apply(t) => dev.display_apply(t),
+            }
+        }
+    }
+    /// A display mode switch finished.
+    pub fn project_applied(&mut self, ok: bool, dev: &mut impl Devices) {
+        let fx = self.project.applied(ok);
+        self.project_effects(fx, dev);
+    }
     /// Run a drawer action. Returns true if the drawer should close.
     pub fn run(&mut self, action: Action, dev: &mut impl Devices) -> bool {
         match action {
@@ -279,6 +412,8 @@ impl Shared {
                 dev.radio(Effect::OpenSettings(uri));
                 true
             }
+            // Pages are per monitor: `Monitor::run` opens them.
+            Action::OpenPage(_) => false,
             Action::ClearNotifications => {
                 // The cards fall out of view first; Windows is cleared when
                 // the fall ends (`advance_list`).
@@ -349,6 +484,11 @@ impl Shared {
             ),
             Setting::Volume => percent(levels[0]),
             Setting::Brightness => percent(levels[1]),
+            Setting::DisplayLayout => Value::Page(
+                self.project
+                    .current
+                    .map_or("Display mode", |(t, _)| t.label()),
+            ),
             _ => Value::OpenSettings,
         }
     }
@@ -423,6 +563,17 @@ pub struct Monitor {
     /// Awl Runner in this drawer's Notifications tab.
     pub runner: awl_core::runner::Game,
     pub runner_hover: bool,
+    /// AWL_146: Awl Snake, its close hover, and the idle scene's game
+    /// button under the pointer.
+    pub snake: awl_core::snake::Game,
+    pub snake_hover: bool,
+    pub pick_hover: Option<u8>,
+    /// AWL_132: the in-panel page shown on the System tab, its scroll (DIP),
+    /// the pressed and hovered items.
+    pub page: Option<Page>,
+    pub page_scroll: f64,
+    page_pressed: Option<PageHit>,
+    pub page_hover: Option<PageHit>,
 }
 impl Monitor {
     /// Awl Runner is shown: the Notifications tab of the open drawer, with
@@ -430,7 +581,11 @@ impl Monitor {
     pub fn runner_shown(&self, shared: &Shared) -> bool {
         self.drawer.open
             && self.drawer.tab == Tab::Notifications
-            && (self.runner.open() || shared.feed.state() == FeedState::Empty)
+            && (self.game_open() || shared.feed.state() == FeedState::Empty)
+    }
+    /// AWL_146: a game's screen is open (Runner or Snake).
+    pub fn game_open(&self) -> bool {
+        self.runner.open() || self.snake.open()
     }
     /// The drawer's viewport (DIP), where the game plays.
     pub fn runner_viewport(&self, shared: &Shared, w: f64, h: f64) -> [f64; 4] {
@@ -441,12 +596,29 @@ impl Monitor {
     /// Leave the game when its tab or the drawer closes (AWL_RUNNER.md G5).
     /// True when it closed.
     pub fn runner_keep(&mut self) -> bool {
-        if self.runner.open() && !(self.drawer.open && self.drawer.tab == Tab::Notifications) {
+        if self.game_open() && !(self.drawer.open && self.drawer.tab == Tab::Notifications) {
             self.runner.close();
             self.runner_hover = false;
+            self.snake.close();
+            self.snake_hover = false;
             return true;
         }
         false
+    }
+    /// AWL_146: Awl Snake's drawing data while its screen is open.
+    pub fn snake_view(
+        &self,
+        shared: &Shared,
+        w: f64,
+        h: f64,
+        scale: f32,
+    ) -> Option<awl_core::snake::View> {
+        if !self.snake.open() || !self.runner_shown(shared) {
+            return None;
+        }
+        let vp = self.runner_viewport(shared, w, h);
+        let dot = shared.feed.state() == FeedState::Ready;
+        Some(awl_core::snake::view(&self.snake, vp, scale, dot, self.snake_hover))
     }
     /// The game's drawing data, when shown; `dot` when notifications came in.
     pub fn runner_view(
@@ -456,24 +628,20 @@ impl Monitor {
         h: f64,
         scale: f32,
     ) -> Option<awl_core::runner::View> {
-        if !self.runner_shown(shared) {
+        if !self.runner_shown(shared) || self.snake.open() {
             return None;
         }
         let vp = self.runner_viewport(shared, w, h);
         let dot = self.runner.open() && shared.feed.state() == FeedState::Ready;
-        Some(awl_core::runner::view(
-            &self.runner,
-            vp,
-            scale,
-            dot,
-            self.runner_hover,
-        ))
+        let mut v = awl_core::runner::view(&self.runner, vp, scale, dot, self.runner_hover);
+        v.pick_hover = self.pick_hover.filter(|_| !self.runner.open());
+        Some(v)
     }
     /// The notification list layout while it is shown (Notifications tab, listed).
     pub fn list_layout(&self, shared: &Shared, w: f64, h: f64) -> Option<ListLayout> {
         if self.drawer.tab != Tab::Notifications
             || shared.feed.state() != FeedState::Ready
-            || self.runner.open()
+            || self.game_open()
         {
             return None;
         }
@@ -539,6 +707,152 @@ impl Monitor {
         }
     }
 }
+/// AWL_132 pages.
+impl Monitor {
+    /// The page layout while a page shows (System tab of this drawer).
+    pub fn page_layout(&self, shared: &Shared, w: f64, h: f64) -> Option<PageLayout> {
+        let page = self
+            .page
+            .filter(|_| self.drawer.tab == Tab::Configuration)?;
+        let vp = self
+            .drawer
+            .layout(w, h, &quick_tiles(&shared.slots))
+            .viewport;
+        Some(match page {
+            Page::Wifi => PageLayout::wifi(vp, &shared.wifi),
+            Page::Project => PageLayout::project(vp, &shared.project),
+        })
+    }
+    /// Drawing data for the page (pixels), when shown.
+    pub fn page_view(&mut self, shared: &Shared, w: f64, h: f64, scale: f32) -> Option<PageView> {
+        let layout = self.page_layout(shared, w, h)?;
+        self.page_scroll = layout.clamp_scroll(self.page_scroll);
+        Some(match self.page? {
+            Page::Wifi => {
+                let t = &shared.toggles[0];
+                let value = shared.value(Setting::Wifi, &Snapshot::default(), [None; 2]);
+                let caption = match value {
+                    Value::Toggle { fallback: true, .. } => "Open settings".into(),
+                    Value::Toggle { busy: true, .. } => "Working…".into(),
+                    _ => match t.actual() {
+                        Radio::On => "On".into(),
+                        Radio::Off => "Off".into(),
+                        Radio::Unknown => "Unknown".into(),
+                    },
+                };
+                pages::wifi_view(
+                    &layout,
+                    &shared.wifi,
+                    pages::SwitchState {
+                        on: t.actual() == Radio::On,
+                        caption,
+                        hover: self.page_hover == Some(PageHit::Switch),
+                    },
+                    scale,
+                    self.page_scroll,
+                    self.page_hover,
+                )
+            }
+            Page::Project => pages::project_view(
+                &layout,
+                &shared.project,
+                scale,
+                self.page_scroll,
+                self.page_hover,
+            ),
+        })
+    }
+    /// Open a page (a Wi-Fi or Project tile click).
+    pub fn open_page(&mut self, page: Page, shared: &mut Shared, dev: &mut impl Devices) -> bool {
+        if self.page == Some(Page::Wifi) && page != Page::Wifi {
+            let fx = shared.wifi.leave();
+            shared.wifi_effects(fx, dev);
+        }
+        self.page = Some(page);
+        self.page_scroll = 0.;
+        self.page_pressed = None;
+        self.page_hover = None;
+        match page {
+            Page::Wifi => {
+                let fx = shared.wifi.open(shared.toggles[0].actual() == Radio::On);
+                shared.wifi_effects(fx, dev)
+            }
+            Page::Project => {
+                let fx = shared.project.open();
+                shared.project_effects(fx, dev);
+                false
+            }
+        }
+    }
+    /// Leave the page (Back, another tab, drawer closed). The password goes.
+    pub fn leave_page(&mut self, shared: &mut Shared, dev: &mut impl Devices) {
+        if self.page.take() == Some(Page::Wifi) {
+            let fx = shared.wifi.leave();
+            shared.wifi_effects(fx, dev);
+        }
+        self.page_pressed = None;
+        self.page_hover = None;
+        self.page_scroll = 0.;
+    }
+    /// Leave the page once the drawer closed or left the System tab.
+    /// Returns true when it did.
+    pub fn reconcile(&mut self, shared: &mut Shared, dev: &mut impl Devices) -> bool {
+        if self.page.is_some() && !(self.drawer.open && self.drawer.tab == Tab::Configuration) {
+            self.leave_page(shared, dev);
+            return true;
+        }
+        false
+    }
+    /// The Wi-Fi password field wants the keyboard on this monitor now.
+    pub fn wants_typing(&self, shared: &Shared) -> bool {
+        self.page == Some(Page::Wifi)
+            && self.drawer.open
+            && self.drawer.tab == Tab::Configuration
+            && shared.wifi.typing
+    }
+    /// Run a tile/row action here (pages open per monitor). True: close.
+    fn run(&mut self, action: Action, shared: &mut Shared, dev: &mut impl Devices) -> bool {
+        match action {
+            Action::OpenPage(page) => self.open_page(page, shared, dev),
+            action => shared.run(action, dev),
+        }
+    }
+    /// A completed click on a page item. True: the drawer should close.
+    fn page_activate(&mut self, hit: PageHit, shared: &mut Shared, dev: &mut impl Devices) -> bool {
+        match hit {
+            PageHit::Back => {
+                self.leave_page(shared, dev);
+                false
+            }
+            PageHit::Switch => shared.wifi_effects(vec![WifiEffect::Toggle], dev),
+            PageHit::Row(i) => {
+                let fx = shared.wifi.select(i);
+                shared.wifi_effects(fx, dev)
+            }
+            PageHit::Field => {
+                let fx = shared.wifi.focus_field();
+                shared.wifi_effects(fx, dev)
+            }
+            PageHit::Eye => {
+                shared.wifi.toggle_show();
+                false
+            }
+            PageHit::Button(b) => {
+                let fx = shared.wifi.press(b);
+                shared.wifi_effects(fx, dev)
+            }
+            PageHit::StateButton => match shared.wifi.list.button() {
+                Some((_, uri)) => shared.wifi_effects(vec![WifiEffect::OpenSettings(uri)], dev),
+                None => false,
+            },
+            PageHit::Mode(t) => {
+                let fx = shared.project.click(t);
+                shared.project_effects(fx, dev);
+                false
+            }
+        }
+    }
+}
 impl Monitor {
     /// `x`, `y` in monitor-local physical pixels; `w`, `h` in DIP.
     #[allow(clippy::too_many_arguments)]
@@ -567,10 +881,33 @@ impl Monitor {
                 // Awl Runner takes clicks on its scene or game screen.
                 if self.runner_shown(shared) && self.drawer.contains(w, h, p[0], p[1]) {
                     let vp = self.runner_viewport(shared, w, h);
+                    // AWL_146: Awl Snake's screen.
+                    if let Some(hit) = awl_core::snake::hit(&self.snake, vp, p[0], p[1]) {
+                        use awl_core::snake::Hit;
+                        match hit {
+                            Hit::Close => {
+                                self.snake.close();
+                                self.snake_hover = false;
+                            }
+                            Hit::Start => self.snake.start(),
+                        }
+                        return Response {
+                            handled: true,
+                            changed: true,
+                            ..r
+                        };
+                    }
                     if let Some(hit) = awl_core::runner::hit(&self.runner, vp, p[0], p[1]) {
                         use awl_core::runner::Hit;
                         match hit {
-                            Hit::Open => self.runner.show(),
+                            Hit::Open => {
+                                self.runner.show();
+                                self.pick_hover = None;
+                            }
+                            Hit::Snake => {
+                                self.snake.show(vp);
+                                self.pick_hover = None;
+                            }
                             Hit::Close => {
                                 self.runner.close();
                                 self.runner_hover = false;
@@ -587,6 +924,14 @@ impl Monitor {
                 if self.drawer.contains(w, h, p[0], p[1]) {
                     let layout = self.drawer.layout(w, h, &tiles);
                     self.pressed = self.drawer.hit(&layout, p[0], p[1]);
+                    self.page_pressed = None;
+                    if let Some(l) = self.page_layout(shared, w, h) {
+                        // A page covers the tiles: only tabs and the gear stay.
+                        self.page_pressed = l.hit(p[0], p[1], self.page_scroll);
+                        self.pressed = self
+                            .pressed
+                            .filter(|i| matches!(i, Item::Tab(_) | Item::AllSettings));
+                    }
                     self.list_pressed = self.list_hit(shared, w, h, p);
                     self.from_slim = false;
                     if matches!(self.pressed, Some(Item::Slot(_) | Item::Quick(_))) {
@@ -631,6 +976,27 @@ impl Monitor {
                 r
             }
             Kind::Move => {
+                // AWL_146: the snake's close button, the idle scene's game buttons.
+                if self.snake.open() {
+                    let vp = self.runner_viewport(shared, w, h);
+                    let hover = awl_core::snake::hit(&self.snake, vp, p[0], p[1])
+                        == Some(awl_core::snake::Hit::Close);
+                    if hover != self.snake_hover {
+                        self.snake_hover = hover;
+                        r.changed = true;
+                    }
+                } else if !self.runner.open() && self.runner_shown(shared) {
+                    let vp = self.runner_viewport(shared, w, h);
+                    let hover = match awl_core::runner::hit(&self.runner, vp, p[0], p[1]) {
+                        Some(awl_core::runner::Hit::Open) => Some(0),
+                        Some(awl_core::runner::Hit::Snake) => Some(1),
+                        _ => None,
+                    };
+                    if hover != self.pick_hover {
+                        self.pick_hover = hover;
+                        r.changed = true;
+                    }
+                }
                 if self.runner.open() {
                     let vp = self.runner_viewport(shared, w, h);
                     let hover = awl_core::runner::hit(&self.runner, vp, p[0], p[1])
@@ -678,6 +1044,10 @@ impl Monitor {
                             let next = l.clamp_scroll(self.list_scroll + self.last[1] - p[1]);
                             r.changed |= next != self.list_scroll;
                             self.list_scroll = next;
+                        } else if let Some(l) = self.page_layout(shared, w, h) {
+                            let next = l.clamp_scroll(self.page_scroll + self.last[1] - p[1]);
+                            r.changed |= next != self.page_scroll;
+                            self.page_scroll = next;
                         } else {
                             let layout = self.drawer.layout(w, h, &tiles);
                             r.changed |= self.drawer.scroll_by(&layout, self.last[1] - p[1]);
@@ -688,6 +1058,7 @@ impl Monitor {
                 if decision != Decision::Undecided {
                     self.pressed = None;
                     self.list_pressed = None;
+                    self.page_pressed = None;
                 }
                 self.last = p;
                 r
@@ -704,7 +1075,7 @@ impl Monitor {
                         let here = self.drawer.hit(&layout, p[0], p[1]);
                         if let Some(item) = pressed.filter(|&i| Some(i) == here) {
                             let action = self.drawer.activate(item, &mut shared.slots);
-                            if shared.run(action, dev) {
+                            if self.run(action, shared, dev) {
                                 self.drawer.settle(false);
                             }
                         }
@@ -746,14 +1117,24 @@ impl Monitor {
                         {
                             self.list_activate(hit, shared, dev);
                         }
+                        let page_here = self
+                            .page_layout(shared, w, h)
+                            .and_then(|l| l.hit(p[0], p[1], self.page_scroll));
+                        if let Some(hit) =
+                            self.page_pressed.take().filter(|&h| Some(h) == page_here)
+                            && self.page_activate(hit, shared, dev)
+                        {
+                            self.drawer.settle(false);
+                        }
                         let layout = self.drawer.layout(w, h, &tiles);
                         let here = self.drawer.hit(&layout, p[0], p[1]);
                         if let Some(item) = self.pressed.take().filter(|&i| Some(i) == here) {
                             let action = self.drawer.activate(item, &mut shared.slots);
-                            if shared.run(action, dev) {
+                            if self.run(action, shared, dev) {
                                 self.drawer.settle(false);
                             }
                         }
+                        self.reconcile(shared, dev);
                     }
                     Decision::Undecided => {
                         // Tap on a slim track sets that level (a click, not motion).
@@ -771,6 +1152,7 @@ impl Monitor {
             Kind::Cancel => {
                 self.pressed = None;
                 self.list_pressed = None;
+                self.page_pressed = None;
                 quick.held = None;
                 if self.tile_press.take().is_some() {
                     // Capture loss mid-drag: the tile glides back, no swap.
@@ -810,9 +1192,24 @@ impl Monitor {
                 let list_hover = (kind == Kind::Hover && self.drawer.contains(w, h, p[0], p[1]))
                     .then(|| self.list_hit(shared, w, h, p))
                     .flatten();
-                r.changed = self.drawer.hovered != hovered || self.list_hover != list_hover;
+                let page = self.page_layout(shared, w, h);
+                let page_hover = (kind == Kind::Hover && self.drawer.contains(w, h, p[0], p[1]))
+                    .then(|| {
+                        page.as_ref()
+                            .and_then(|l| l.hit(p[0], p[1], self.page_scroll))
+                    })
+                    .flatten();
+                let hovered = if page.is_some() {
+                    hovered.filter(|i| matches!(i, Item::Tab(_) | Item::AllSettings))
+                } else {
+                    hovered
+                };
+                r.changed = self.drawer.hovered != hovered
+                    || self.list_hover != list_hover
+                    || self.page_hover != page_hover;
                 self.drawer.hovered = hovered;
                 self.list_hover = list_hover;
+                self.page_hover = page_hover;
                 r.handled = self.drawer.contains(w, h, p[0], p[1]);
                 r
             }
@@ -894,6 +1291,42 @@ impl Devices for Windows<'_> {
         let watching = awl_platform::notification_feed::watch();
         let _ = writeln!(self.log, "notification_list change_events={watching}");
         watching
+    }
+    // AWL_132. The log never holds a network name or a password.
+    fn wifi_scan(&mut self) {
+        let _ = writeln!(self.log, "wifi scan");
+        awl_platform::wifi::scan();
+    }
+    fn wifi_connect(&mut self, request: ConnectRequest) -> Result<Option<String>, ()> {
+        let saved = request.profile.is_some();
+        let result = awl_platform::wifi::connect(request);
+        let _ = writeln!(
+            self.log,
+            "wifi connect saved={saved} started={} new_profile={}",
+            result.is_ok(),
+            matches!(result, Ok(Some(_)))
+        );
+        result
+    }
+    fn wifi_disconnect(&mut self) {
+        let _ = writeln!(self.log, "wifi disconnect");
+        awl_platform::wifi::disconnect();
+    }
+    fn wifi_forget(&mut self, profile: &str) {
+        let _ = writeln!(self.log, "wifi forget_failed_profile");
+        awl_platform::wifi::forget(profile);
+    }
+    fn wifi_deadline(&mut self) {
+        awl_platform::wifi::arm_deadline(self.hwnd, CONNECT_TIMEOUT.as_millis() as u32);
+    }
+    fn display_mode(&mut self) -> Option<(Topology, u32)> {
+        let state = awl_platform::display_mode::read();
+        let _ = writeln!(self.log, "display_mode read={state:?}");
+        state
+    }
+    fn display_apply(&mut self, t: Topology) {
+        let _ = writeln!(self.log, "display_mode apply={t:?}");
+        awl_platform::display_mode::apply(t);
     }
 }
 

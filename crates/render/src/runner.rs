@@ -219,7 +219,7 @@ impl Renderer {
             result?;
             // Texts and controls over the field.
             let (title, detail) = match v.screen {
-                Screen::Idle => ("All up to date!".to_owned(), "Click to play".to_owned()),
+                Screen::Idle => ("All up to date!".to_owned(), "Pick a game".to_owned()),
                 Screen::Ready => (
                     "AWL RUNNER".to_owned(),
                     "Space to start · Down to duck".to_owned(),
@@ -250,6 +250,26 @@ impl Renderer {
                     false,
                 )?;
             }
+            // AWL_146: the idle scene's game buttons.
+            if v.screen == Screen::Idle {
+                for (k, b) in v.picks.iter().enumerate() {
+                    let on = v.pick_hover == Some(k as u8);
+                    let radius = (b[3] - b[1]) / 2.;
+                    self.d2d.FillRoundedRectangle(&rounded(*b, radius), if on { ink.hover } else { ink.raised });
+                    if on {
+                        self.d2d.FillRoundedRectangle(&rounded(*b, radius), ink.raised);
+                    }
+                    self.drawer_text(
+                        awl_core::runner::GAMES[k],
+                        *b,
+                        12.5 * s,
+                        true,
+                        Align::Center,
+                        if on { ink.accent } else { ink.ink },
+                        false,
+                    )?;
+                }
+            }
             if v.screen != Screen::Idle {
                 let c = v.close;
                 let fill = if v.close_hover { ink.hover } else { ink.raised };
@@ -279,4 +299,104 @@ impl Renderer {
         }
         Ok(())
     }
+    /// AWL_146: Awl Snake: a faint dot grid on the drawer's background, an
+    /// amber gem, and a teal segmented snake whose head has the Runner
+    /// mascot's eye, looking where it goes.
+    pub(super) unsafe fn draw_snake(&self, v: &awl_core::snake::View, ink: &RunnerInk<'_>) -> Result<()> {
+        use awl_core::snake::{Dir, Screen as S};
+        let s = v.scale;
+        let b = v.board;
+        let c = v.cell;
+        unsafe {
+            // The board: a soft panel and dots at every other cell corner.
+            let panel = self.solid(0.92, 0.92, 0.94, 0.05)?;
+            self.d2d.FillRoundedRectangle(&rounded([b[0] - 4. * s, b[1] - 4. * s, b[2] + 4. * s, b[3] + 4. * s], 10. * s), &panel);
+            let dots = self.solid(0.92, 0.92, 0.94, 0.14)?;
+            let (cols, rows) = (((b[2] - b[0]) / c).round() as i32, ((b[3] - b[1]) / c).round() as i32);
+            let d = (1.2 * s).max(1.);
+            for y in (2..rows).step_by(2) {
+                for x in (2..cols).step_by(2) {
+                    let (px, py) = (b[0] + x as f32 * c, b[1] + y as f32 * c);
+                    self.d2d.FillRectangle(&rect([px - d / 2., py - d / 2., px + d / 2., py + d / 2.]), &dots);
+                }
+            }
+            // The gem: an amber diamond with a glint.
+            let f = v.food;
+            let (fx, fy) = ((f[0] + f[2]) / 2., (f[1] + f[3]) / 2.);
+            let r = c * 0.44;
+            self.polygon(&[[fx, fy - r], [fx + r, fy], [fx, fy + r], [fx - r, fy]], &self.solid(0.86, 0.62, 0.42, 1.)?)?;
+            self.d2d.FillEllipse(&ellipse(fx - r * 0.25, fy - r * 0.3, r * 0.2, r * 0.2), &self.solid(1., 0.9, 0.78, 0.9)?);
+            // The snake, tail first so the head sits on top; segments get a
+            // little lighter toward the head.
+            let n = v.segments.len().max(1) as f32;
+            for (k, seg) in v.segments.iter().enumerate().rev() {
+                let t = 1. - k as f32 / n;
+                let fill = self.solid(0.30 + 0.15 * t, 0.58 + 0.20 * t, 0.56 + 0.18 * t, 1.)?;
+                let inset = if k == 0 { 0.25 * s } else { 1. * s };
+                let cell = [seg[0] + inset, seg[1] + inset, seg[2] - inset, seg[3] - inset];
+                self.d2d.FillRoundedRectangle(&rounded(cell, c * 0.36), &fill);
+                // Bridge to the next segment so the body reads as one.
+                if let Some(next) = v.segments.get(k + 1) {
+                    let (ax, ay) = ((seg[0] + seg[2]) / 2., (seg[1] + seg[3]) / 2.);
+                    let (bx, by) = ((next[0] + next[2]) / 2., (next[1] + next[3]) / 2.);
+                    let w = c - 2. * s;
+                    self.d2d.FillRectangle(
+                        &rect([ax.min(bx) - w / 2., ay.min(by) - w / 2., ax.max(bx) + w / 2., ay.max(by) + w / 2.]),
+                        &fill,
+                    );
+                }
+            }
+            if let Some(h) = v.segments.first() {
+                let (hx, hy) = ((h[0] + h[2]) / 2., (h[1] + h[3]) / 2.);
+                let (dx, dy) = match v.dir {
+                    Dir::Up => (0., -1.),
+                    Dir::Down => (0., 1.),
+                    Dir::Left => (-1., 0.),
+                    Dir::Right => (1., 0.),
+                };
+                let er = c * 0.2;
+                let (ex, ey) = (hx + dx * c * 0.14, hy + dy * c * 0.14);
+                self.d2d.FillEllipse(&ellipse(ex, ey, er, er), &self.solid(0.97, 0.98, 0.98, 1.)?);
+                self.d2d.FillEllipse(
+                    &ellipse(ex + dx * er * 0.4, ey + dy * er * 0.4, er * 0.5, er * 0.5),
+                    &self.solid(0.08, 0.10, 0.12, 1.)?,
+                );
+            }
+            // Texts, the close button and the score.
+            let (title, detail) = match v.screen {
+                S::Ready => ("AWL SNAKE".to_owned(), "Arrows to steer · Space to start".to_owned()),
+                S::Over if v.won => ("BOARD CLEARED!".to_owned(), format!("Best {} · Space to play again", v.best)),
+                S::Over => ("GAME OVER".to_owned(), format!("Best {} · Space to play again", v.best)),
+                _ => (String::new(), String::new()),
+            };
+            if !title.is_empty() {
+                let back = self.solid(0.08, 0.09, 0.11, 0.72)?;
+                self.d2d.FillRoundedRectangle(
+                    &rounded([b[0] + 12. * s, v.title[1] - 8. * s, b[2] - 12. * s, v.detail[3] + 8. * s], 12. * s),
+                    &back,
+                );
+                self.drawer_text(&title, v.title, 15. * s, true, Align::Center, ink.ink, false)?;
+                self.drawer_text(&detail, v.detail, 11.5 * s, false, Align::Center, ink.muted, false)?;
+            }
+            let x = v.close;
+            self.d2d.FillRoundedRectangle(&rounded(x, 9. * s), if v.close_hover { ink.hover } else { ink.raised });
+            if v.close_hover {
+                self.d2d.FillRoundedRectangle(&rounded(x, 9. * s), ink.raised);
+            }
+            let glyph = String::from_utf16_lossy(&[0xE711]);
+            self.drawer_text(&glyph, x, 12. * s, false, Align::Center, ink.ink, true)?;
+            let fl = v.field;
+            self.drawer_text(
+                &v.score,
+                [fl[2] - 96. * s, fl[1] + 14. * s, fl[2] - 12. * s, fl[1] + 34. * s],
+                12. * s,
+                true,
+                Align::Trailing,
+                ink.muted,
+                false,
+            )?;
+        }
+        Ok(())
+    }
+
 }

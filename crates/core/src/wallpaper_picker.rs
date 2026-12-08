@@ -10,9 +10,13 @@ pub const GROW: f32 = 0.3;
 /// The middle card is pushed up by this many DIP.
 pub const LIFT: f32 = 26.;
 pub const DRAG_SLOP: f32 = 6.;
-/// DIP kept free in the panel: top pad, the title under the middle card and
-/// the hint line.
-pub const RESERVED: f32 = TOP_PAD + 76.;
+/// DIP kept free under the cards: the middle card's name, its monitor label
+/// and the search field (AWL_133.md; was 76 with the hint line).
+pub const BOTTOM: f32 = 116.;
+/// DIP kept free in the panel: top pad plus `BOTTOM`.
+pub const RESERVED: f32 = TOP_PAD + BOTTOM;
+/// Longest name filter, in characters (AWL_133.md).
+pub const FILTER_LIMIT: usize = 64;
 /// The section's drawn top edge sits below its rectangle (border blend), so
 /// the lifted middle card keeps this much room at the top.
 pub const TOP_PAD: f32 = 30.;
@@ -88,13 +92,68 @@ pub struct PickerView {
     pub renaming: Option<String>,
     /// The final panel the cards are laid out in (pixels).
     pub panel: [f32; 4],
+    /// Library entries shown as cards, in order (AWL_133.md name filter).
+    pub shown: Vec<usize>,
+    /// The name filter typed after `>wallpaper`.
+    pub filter: String,
+    /// The library entry applied on this monitor, if any.
+    pub applied: Option<usize>,
+    /// This monitor's name ("Main", "Display 2"), shown under the applied card.
+    pub monitor: String,
+    /// The search field along the bottom and its clear button (pixels).
+    pub field: [f32; 4],
+    pub clear: [f32; 4],
 }
 
 impl PickerView {
     /// The library entry shown by card `index`, or None for a "+" card.
     pub fn entry(&self, index: usize) -> Option<usize> {
-        entry(index, self.plus + 1, self.leading)
+        entry(index, self.plus + 1, self.leading).and_then(|slot| self.shown.get(slot).copied())
     }
+}
+/// Library entries whose shown name matches `filter`: case-insensitive,
+/// every whitespace-separated term must occur. Empty filter: all, in order.
+pub fn matches(titles: &[String], filter: &str) -> Vec<usize> {
+    let terms: Vec<String> = filter.split_whitespace().map(str::to_lowercase).collect();
+    titles
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| {
+            let lower = t.to_lowercase();
+            terms.iter().all(|q| lower.contains(q.as_str()))
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+/// "Main" for the primary monitor, else "Display N" (N = index + 1).
+pub fn monitor_label(index: usize, primary: bool) -> String {
+    if primary {
+        "Main".into()
+    } else {
+        format!("Display {}", index + 1)
+    }
+}
+/// The search field along the bottom of the picker panel (pixels).
+pub fn field_rect(panel: [f32; 4], scale: f32) -> [f32; 4] {
+    let s = scale;
+    let width = (panel[2] - panel[0] - 28. * s).min(720. * s).max(80. * s);
+    let l = (panel[0] + panel[2] - width) / 2.;
+    [l, panel[3] - 56. * s, l + width, panel[3] - 14. * s]
+}
+/// The clear (X) button at the right end of the field.
+pub fn clear_rect(field: [f32; 4], scale: f32) -> [f32; 4] {
+    let y = (field[1] + field[3]) / 2.;
+    [
+        field[2] - 40. * scale,
+        y - 18. * scale,
+        field[2] - 4. * scale,
+        y + 18. * scale,
+    ]
+}
+/// The monitor label line under the middle card's name.
+pub fn monitor_rect(card: [f32; 4], scale: f32) -> [f32; 4] {
+    let t = title_rect(card, scale);
+    [t[0], t[3], t[2], t[3] + 18. * scale]
 }
 
 fn entry(index: usize, count: usize, leading: bool) -> Option<usize> {
@@ -140,6 +199,8 @@ pub struct Picker {
     leading: bool,
     /// Name being edited for the selected wallpaper.
     pub renaming: Option<String>,
+    /// Name filter (AWL_133.md); empty shows every wallpaper.
+    pub filter: String,
 }
 impl Default for Picker {
     fn default() -> Self {
@@ -152,6 +213,7 @@ impl Default for Picker {
             adding: None,
             leading: false,
             renaming: None,
+            filter: String::new(),
         }
     }
 }
@@ -335,7 +397,7 @@ impl Picker {
         let s = scale * k;
         let cx = (panel[0] + panel[2]) / 2.;
         // Centre the row in the area above the title and hint lines.
-        let middle = (panel[1] + TOP_PAD * scale + panel[3] - 76. * scale) / 2.;
+        let middle = (panel[1] + TOP_PAD * scale + panel[3] - BOTTOM * scale) / 2.;
         let cy = middle + LIFT * s / 2.;
         let position = self.position.value;
         let mut cards: Vec<Card> = (0..count)
@@ -358,7 +420,27 @@ impl Picker {
         cards
     }
     pub fn view(&self, panel: [f32; 4], count: usize, scale: f32) -> PickerView {
+        let shown: Vec<usize> = (0..count.saturating_sub(1 + self.leading as usize)).collect();
+        self.view_filtered(panel, &shown, None, "", scale)
+    }
+    /// The view with only `shown` library entries as cards (AWL_133.md).
+    pub fn view_filtered(
+        &self,
+        panel: [f32; 4],
+        shown: &[usize],
+        applied: Option<usize>,
+        monitor: &str,
+        scale: f32,
+    ) -> PickerView {
+        let count = shown.len() + 1 + self.leading as usize;
+        let field = field_rect(panel, scale);
         PickerView {
+            shown: shown.to_vec(),
+            filter: self.filter.clone(),
+            applied,
+            monitor: monitor.to_owned(),
+            field,
+            clear: clear_rect(field, scale),
             cards: self.cards(panel, count, scale),
             plus: count.saturating_sub(1),
             leading: self.leading,
@@ -670,6 +752,67 @@ mod tests {
             }
         }
         assert_eq!(fit([0., 0., 800., 440.], 1.), 1.);
+    }
+    /// AWL_133.md gate S2.
+    #[test]
+    fn s2_filter_matches_and_maps_cards_to_entries() {
+        let titles: Vec<String> = ["Beach", "waveA", "WaveB", "forest wave"]
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        assert_eq!(matches(&titles, ""), vec![0, 1, 2, 3]);
+        assert_eq!(matches(&titles, "  "), vec![0, 1, 2, 3]);
+        assert_eq!(matches(&titles, "WAVE"), vec![1, 2, 3]);
+        assert_eq!(matches(&titles, "wave b"), vec![2]);
+        assert_eq!(matches(&titles, "forest WAVE"), vec![3]);
+        assert!(matches(&titles, "zzz").is_empty());
+        for leading in [false, true] {
+            let mut p = Picker::default();
+            p.set_leading(leading);
+            let l = leading as usize;
+            let shown = matches(&titles, "wave");
+            let v = p.view_filtered(panel(1.), &shown, Some(2), "Main", 1.);
+            assert_eq!(v.plus + 1, shown.len() + 1 + l, "matches + 1 (+ leading)");
+            assert_eq!(v.entry(l), Some(1));
+            assert_eq!(v.entry(l + 1), Some(2));
+            assert_eq!(v.entry(l + 2), Some(3));
+            assert_eq!(v.entry(l + 3), None);
+            if leading {
+                assert_eq!(v.entry(0), None);
+            }
+            assert_eq!((v.applied, v.monitor.as_str()), (Some(2), "Main"));
+            // The unfiltered view is unchanged.
+            let all = p.view(panel(1.), 5 + l, 1.);
+            assert_eq!(all.entry(l + 3), Some(3));
+        }
+        assert_eq!(monitor_label(0, true), "Main");
+        assert_eq!(monitor_label(1, false), "Display 2");
+    }
+    /// AWL_133.md gate S4.
+    #[test]
+    fn s4_field_and_clear_sit_inside_under_the_monitor_label() {
+        use crate::app_search::picker_panel;
+        for h in [300., 480., 600., 720., 900., 1080., 1440., 2160.] {
+            for w in [640., 1280., 1920., 3840.] {
+                for s in SCALES {
+                    let pn = picker_panel(w, h, s, 1.);
+                    let mut p = Picker::default();
+                    p.snap(2, 5);
+                    let v = p.view_filtered(pn, &[0, 1, 2, 3], Some(2), "Main", s);
+                    let inside = |r: [f32; 4]| {
+                        r[0] >= pn[0] && r[2] <= pn[2] && r[1] >= pn[1] && r[3] <= pn[3]
+                    };
+                    assert!(inside(v.field) && inside(v.clear), "{w}x{h} {s}");
+                    assert!(v.clear[0] > v.field[0] + 34. * s && v.clear[2] <= v.field[2]);
+                    let mid = v.cards.last().unwrap();
+                    let label = monitor_rect(mid.rect, s);
+                    assert!(
+                        label[3] <= v.field[1] + 1e-3,
+                        "label above field {w}x{h} {s}"
+                    );
+                }
+            }
+        }
     }
     #[test]
     fn add_sheet_targets_fit_inside_the_sheet() {

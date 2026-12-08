@@ -21,22 +21,37 @@ impl EdgeContact {
     }
 }
 
+/// Covered-edge reveal (AWL_131.md): opening springs over this long (at
+/// Config speed 1, shaped by springiness); closing eases out quickly.
+pub const REVEAL_OPEN_SECONDS: f64 = 0.32;
+pub const REVEAL_CLOSE_SECONDS: f64 = 0.12;
 pub struct Reveal {
     edges: [Ease; 4],
+    /// Each edge's current target (0 hidden, 1 revealed).
+    targets: [f32; 4],
 }
 impl Default for Reveal {
     fn default() -> Self {
         Self {
-            edges: [Ease::new(0., 0.08); 4],
+            edges: [Ease::new(0., REVEAL_CLOSE_SECONDS); 4],
+            targets: [0.; 4],
         }
     }
 }
 impl Reveal {
     pub fn update(&mut self, contact: [bool; 4], captured: bool, dt: f64) -> bool {
         let old = self.values();
-        for (edge, contact) in self.edges.iter_mut().zip(contact) {
-            if !captured {
-                edge.target(if contact { 1. } else { 0. });
+        for ((edge, target), contact) in self.edges.iter_mut().zip(&mut self.targets).zip(contact) {
+            let want = if contact { 1. } else { 0. };
+            if !captured && *target != want {
+                // A new motion starts from where the edge is now: no jump.
+                *edge = if contact {
+                    Ease::spring(edge.value, REVEAL_OPEN_SECONDS)
+                } else {
+                    Ease::new(edge.value, REVEAL_CLOSE_SECONDS)
+                };
+                edge.target(want);
+                *target = want;
             }
             edge.advance(dt);
         }
@@ -86,13 +101,41 @@ mod tests {
             assert_eq!(c.revealed, [false; 4]);
         }
     }
+    /// AWL_131.md A2: the reveal springs open over 0.32 s (overshoot, then
+    /// exactly 1) and closes within 0.12 s.
+    #[test]
+    fn a2_reveal_springs_open_and_closes_quickly() {
+        let mut r = Reveal::default();
+        let mut peak = 0f32;
+        let mut t = 0.;
+        let open = [false, false, false, true];
+        while t < REVEAL_OPEN_SECONDS - 1e-9 {
+            r.update(open, false, 1. / 120.);
+            t += 1. / 120.;
+            peak = peak.max(r.values()[3]);
+            assert!(r.values()[3] >= 0.);
+        }
+        r.update(open, false, 1. / 120.);
+        assert!(peak > 1., "overshoot at the default springiness: {peak}");
+        assert_eq!(r.values()[3], 1.);
+        assert!(!r.active());
+        assert!(!r.update(open, false, 1. / 60.));
+        let mut t = 0.;
+        while t < REVEAL_CLOSE_SECONDS + 1e-9 {
+            r.update([false; 4], false, 1. / 120.);
+            t += 1. / 120.;
+        }
+        assert_eq!(r.values(), [0.; 4]);
+        assert!(!r.active());
+    }
     #[test]
     fn finite_reveal_reverses_without_jump_and_capture_keeps_it_open() {
         let mut r = Reveal::default();
         r.update([false, false, false, true], false, 0.05);
         let mid = r.values();
         assert!(mid[3] > 0. && mid[3] < 1.);
-        r.update([false; 4], true, 0.2);
+        // AWL_131.md: the open now takes 0.32 s, so the held step is 0.4 s.
+        r.update([false; 4], true, 0.4);
         assert_eq!(r.values()[3], 1.);
         r.update([false; 4], false, 0.);
         assert_eq!(r.values()[3], 1.);

@@ -339,7 +339,10 @@ impl Renderer {
         }) {
             return true;
         }
-        if self.drawer_for_band(band).is_some() || self.performance_intersects(band) {
+        if self.drawer_for_band(band).is_some()
+            || self.performance_intersects(band)
+            || self.status_intersects(band)
+        {
             return true;
         }
         self.quick_controls.as_ref().is_some_and(|v| {
@@ -1157,6 +1160,45 @@ impl Renderer {
                 [-3., -5.],
                 [-5., -5.],
             ]],
+            // A clock (AWL_110.md): a ring with the hands at three o'clock.
+            Category::Recent => &[
+                &[
+                    [8., 0.],
+                    [6.93, 4.],
+                    [4., 6.93],
+                    [0., 8.],
+                    [-4., 6.93],
+                    [-6.93, 4.],
+                    [-8., 0.],
+                    [-6.93, -4.],
+                    [-4., -6.93],
+                    [0., -8.],
+                    [4., -6.93],
+                    [6.93, -4.],
+                ],
+                &[
+                    [6., 0.],
+                    [5.2, 3.],
+                    [3., 5.2],
+                    [0., 6.],
+                    [-3., 5.2],
+                    [-5.2, 3.],
+                    [-6., 0.],
+                    [-5.2, -3.],
+                    [-3., -5.2],
+                    [0., -6.],
+                    [3., -5.2],
+                    [5.2, -3.],
+                ],
+                &[
+                    [-0.9, -4.5],
+                    [0.9, -4.5],
+                    [0.9, -0.9],
+                    [3.5, -0.9],
+                    [3.5, 0.9],
+                    [-0.9, 0.9],
+                ],
+            ],
             Category::Favorites => unreachable!(),
         };
         let draw = || -> Result<()> {

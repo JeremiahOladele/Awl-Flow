@@ -1,6 +1,7 @@
 //! Right-edge system drawer drawing (RIGHT_SYSTEM_PANEL.md slice 2). Draws into
 //! the existing right strip from a CPU-geometry `DrawerView`; no new surface.
 use super::*;
+use awl_core::panel_pages::{ButtonView, PageView};
 use awl_core::system_panel::{DrawerView, FeedState, Setting, Tab, TileView, Value};
 
 /// Segoe Fluent Icons / Segoe MDL2 Assets codepoint for each setting.
@@ -231,6 +232,34 @@ impl Renderer {
                 )?;
             }
             let vp = view.viewport;
+            // AWL_146: Awl Snake, and the same dot by the tab.
+            if view.tab == Tab::Notifications
+                && let Some(game) = &view.snake
+            {
+                if game.dot {
+                    let t = view.tabs[0];
+                    let dot = self.solid(0.95, 0.47, 0.38, 1.)?;
+                    self.d2d.FillEllipse(
+                        &D2D1_ELLIPSE {
+                            point: Vector2 { X: t[2] - 10. * s, Y: t[1] + 9. * s },
+                            radiusX: 3.5 * s,
+                            radiusY: 3.5 * s,
+                        },
+                        &dot,
+                    );
+                }
+                self.draw_snake(
+                    game,
+                    &super::runner::RunnerInk {
+                        ink: &ink,
+                        muted: &muted,
+                        raised: &raised,
+                        hover: &hover,
+                        accent: &accent,
+                    },
+                )?;
+                return Ok(());
+            }
             // Awl Runner (AWL_RUNNER.md): the idle scene or the game, and a
             // dot by the tab when notifications came in while playing.
             if view.tab == Tab::Notifications
@@ -552,80 +581,101 @@ impl Renderer {
                 },
                 None,
             )?;
-            self.d2d
-                .PushAxisAlignedClip(&rounded(vp, 0.).rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-            let result = (|| -> Result<()> {
-                heading(
-                    view.header,
-                    "Tray",
-                    "Shown in the sidebar",
-                    if view.dragging {
-                        "Drop on a tile to swap"
-                    } else {
-                        "Drag tiles to swap"
+            // AWL_132: an in-panel page replaces the tiles.
+            let page_result = view.page.as_ref().map(|page| {
+                self.draw_panel_page(
+                    page,
+                    s,
+                    &PageInk {
+                        ink: &ink,
+                        soft: &soft,
+                        muted: &muted,
+                        surface: &surface,
+                        raised: &raised,
+                        accent: &accent,
+                        on_accent: &on_accent,
+                        edge: &edge,
                     },
-                )?;
-                heading(
-                    view.controls_header,
-                    "Controls",
-                    "\u{203A} opens Windows Settings",
-                    "",
-                )?;
-                heading(view.settings_header, "Settings", "", "")?;
+                )
+            });
+            if let Some(r) = page_result {
+                r?;
+            } else {
                 self.d2d
-                    .FillRoundedRectangle(&rounded(view.links_box, 14. * s), &well);
-                for link in &view.links {
-                    let r = link.rect;
-                    self.glass(r, 10. * s, link.hover, s)?;
-                    let all = link.setting == Setting::AllSettings;
-                    self.setting_glyph(
-                        link.setting,
-                        [r[0] + 8. * s, r[1], r[0] + 32. * s, r[3]],
-                        15. * s,
-                        if all { &accent } else { &soft },
+                    .PushAxisAlignedClip(&rounded(vp, 0.).rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                let result = (|| -> Result<()> {
+                    heading(
+                        view.header,
+                        "Tray",
+                        "Shown in the sidebar",
+                        if view.dragging {
+                            "Drop on a tile to swap"
+                        } else {
+                            "Drag tiles to swap"
+                        },
                     )?;
-                    self.drawer_text(
-                        link.setting.label(),
-                        [r[0] + 42. * s, r[1], r[2] - 30. * s, r[3]],
-                        13. * s,
-                        all,
-                        Align::Leading,
-                        if all { &accent } else { &ink },
-                        false,
+                    heading(
+                        view.controls_header,
+                        "Controls",
+                        "\u{203A} opens Windows Settings",
+                        "",
                     )?;
-                    self.drawer_text(
-                        &chevron,
-                        [r[2] - 28. * s, r[1], r[2] - 8. * s, r[3]],
-                        11. * s,
-                        false,
-                        Align::Center,
-                        &muted,
-                        true,
-                    )?;
+                    heading(view.settings_header, "Settings", "", "")?;
+                    self.d2d
+                        .FillRoundedRectangle(&rounded(view.links_box, 14. * s), &well);
+                    for link in &view.links {
+                        let r = link.rect;
+                        self.glass(r, 10. * s, link.hover, s)?;
+                        let all = link.setting == Setting::AllSettings;
+                        self.setting_glyph(
+                            link.setting,
+                            [r[0] + 8. * s, r[1], r[0] + 32. * s, r[3]],
+                            15. * s,
+                            if all { &accent } else { &soft },
+                        )?;
+                        self.drawer_text(
+                            link.setting.label(),
+                            [r[0] + 42. * s, r[1], r[2] - 30. * s, r[3]],
+                            13. * s,
+                            all,
+                            Align::Leading,
+                            if all { &accent } else { &ink },
+                            false,
+                        )?;
+                        self.drawer_text(
+                            &chevron,
+                            [r[2] - 28. * s, r[1], r[2] - 8. * s, r[3]],
+                            11. * s,
+                            false,
+                            Align::Center,
+                            &muted,
+                            true,
+                        )?;
+                    }
+                    for tile in view.slots.iter().filter(|t| !t.dragging) {
+                        draw_tile(tile, true)?;
+                    }
+                    for tile in view.quick.iter().filter(|t| !t.dragging) {
+                        draw_tile(tile, false)?;
+                    }
+                    // The dragged tile rides on top of everything else.
+                    if let Some(t) = view.slots.iter().find(|t| t.dragging) {
+                        draw_tile(t, true)?;
+                    }
+                    if let Some(t) = view.quick.iter().find(|t| t.dragging) {
+                        draw_tile(t, false)?;
+                    }
+                    Ok(())
+                })();
+                self.d2d.PopAxisAlignedClip();
+                result?;
+                if let Some([a, b]) = view.scroll_thumb {
+                    let h = vp[3] - vp[1];
+                    let x = vp[2] + 5. * s;
+                    let thumb = [x, vp[1] + a * h, x + 3. * s, vp[1] + b * h];
+                    self.d2d
+                        .FillRoundedRectangle(&rounded(thumb, 1.5 * s), &brush(0.92, 0.25)?);
                 }
-                for tile in view.slots.iter().filter(|t| !t.dragging) {
-                    draw_tile(tile, true)?;
-                }
-                for tile in view.quick.iter().filter(|t| !t.dragging) {
-                    draw_tile(tile, false)?;
-                }
-                // The dragged tile rides on top of everything else.
-                if let Some(t) = view.slots.iter().find(|t| t.dragging) {
-                    draw_tile(t, true)?;
-                }
-                if let Some(t) = view.quick.iter().find(|t| t.dragging) {
-                    draw_tile(t, false)?;
-                }
-                Ok(())
-            })();
-            self.d2d.PopAxisAlignedClip();
-            result?;
-            if let Some([a, b]) = view.scroll_thumb {
-                let h = vp[3] - vp[1];
-                let x = vp[2] + 5. * s;
-                let thumb = [x, vp[1] + a * h, x + 3. * s, vp[1] + b * h];
-                self.d2d
-                    .FillRoundedRectangle(&rounded(thumb, 1.5 * s), &brush(0.92, 0.25)?);
             }
             let f = view.footer;
             self.d2d.FillRectangle(
@@ -643,6 +693,303 @@ impl Renderer {
                 .FillRoundedRectangle(&rounded(a, 10. * s), &surface);
             self.glass(a, 10. * s, view.all_settings_hover, s)?;
             self.setting_glyph(Setting::AllSettings, a, 16. * s, &soft)?;
+        }
+        Ok(())
+    }
+}
+
+/// Brushes for an in-panel page.
+pub(super) struct PageInk<'a> {
+    pub ink: &'a ID2D1SolidColorBrush,
+    pub soft: &'a ID2D1SolidColorBrush,
+    pub muted: &'a ID2D1SolidColorBrush,
+    pub surface: &'a ID2D1SolidColorBrush,
+    pub raised: &'a ID2D1SolidColorBrush,
+    pub accent: &'a ID2D1SolidColorBrush,
+    pub on_accent: &'a ID2D1SolidColorBrush,
+    pub edge: &'a ID2D1SolidColorBrush,
+}
+const BACK: u16 = 0xE76B;
+const WIFI_BARS: [u16; 4] = [0xE872, 0xE873, 0xE874, 0xE701];
+const LOCK: u16 = 0xE72E;
+const EYE: u16 = 0xE890;
+const EYE_OFF: u16 = 0xED1A;
+const MONITOR: u16 = 0xE7F4;
+fn glyph_text(g: u16) -> String {
+    String::from_utf16_lossy(&[g])
+}
+
+impl Renderer {
+    /// One in-panel page (AWL_132.md): header, Wi-Fi switch, rows, fields,
+    /// buttons and notes, all at the rects the core layout gave.
+    pub(super) fn draw_panel_page(&self, page: &PageView, s: f32, k: &PageInk) -> Result<()> {
+        unsafe {
+            let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {
+                rect: D2D_RECT_F {
+                    left: r[0],
+                    top: r[1],
+                    right: r[2],
+                    bottom: r[3],
+                },
+                radiusX: radius,
+                radiusY: radius,
+            };
+            let alarm = self.solid(0.95, 0.47, 0.38, 1.)?;
+            // Header: back button and title.
+            let b = page.back;
+            self.glass(b, 9. * s, if page.back_hover { 1. } else { 0. }, s)?;
+            self.drawer_text(
+                &glyph_text(BACK),
+                b,
+                13. * s,
+                false,
+                Align::Center,
+                k.soft,
+                true,
+            )?;
+            let h = page.header;
+            self.drawer_text(
+                page.title,
+                [b[2] + 6. * s, h[1], h[2], h[3]],
+                15. * s,
+                true,
+                Align::Leading,
+                k.ink,
+                false,
+            )?;
+            let button = |v: &ButtonView| -> Result<()> {
+                let r = v.rect;
+                let pill = rounded(r, (r[3] - r[1]) / 2.);
+                let fill = if v.primary { k.accent } else { k.raised };
+                let text = if v.primary { k.on_accent } else { k.ink };
+                let a = if v.enabled { 1. } else { 0.4 };
+                fill.SetOpacity(a);
+                self.d2d.FillRoundedRectangle(&pill, fill);
+                fill.SetOpacity(1.);
+                if v.hover && v.enabled {
+                    self.glass(r, (r[3] - r[1]) / 2., 1., s)?;
+                }
+                text.SetOpacity(a);
+                let res = self.drawer_text(v.label, r, 12.5 * s, true, Align::Center, text, false);
+                text.SetOpacity(1.);
+                res
+            };
+            let body = page.body;
+            self.d2d
+                .PushAxisAlignedClip(&rounded(body, 0.).rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            let result = (|| -> Result<()> {
+                if let Some((r, on, caption, hover)) = &page.switch {
+                    let r = *r;
+                    self.d2d
+                        .FillRoundedRectangle(&rounded(r, 14. * s), k.surface);
+                    self.glass(r, 14. * s, if *hover { 1. } else { 0. }, s)?;
+                    self.drawer_text(
+                        "Wi-Fi",
+                        [
+                            r[0] + 16. * s,
+                            r[1] + 8. * s,
+                            r[2] - 70. * s,
+                            r[1] + 28. * s,
+                        ],
+                        13. * s,
+                        true,
+                        Align::Leading,
+                        k.ink,
+                        false,
+                    )?;
+                    self.drawer_text(
+                        caption,
+                        [
+                            r[0] + 16. * s,
+                            r[1] + 27. * s,
+                            r[2] - 70. * s,
+                            r[1] + 44. * s,
+                        ],
+                        11.5 * s,
+                        false,
+                        Align::Leading,
+                        k.muted,
+                        false,
+                    )?;
+                    // The switch: a pill with its knob left (off) or right (on).
+                    let cy = (r[1] + r[3]) / 2.;
+                    let sw = [r[2] - 58. * s, cy - 10. * s, r[2] - 16. * s, cy + 10. * s];
+                    let pill = rounded(sw, 10. * s);
+                    if *on {
+                        self.d2d.FillRoundedRectangle(&pill, k.accent);
+                    } else {
+                        self.d2d.DrawRoundedRectangle(&pill, k.soft, 1.5 * s, None);
+                    }
+                    let kx = if *on {
+                        sw[2] - 10. * s
+                    } else {
+                        sw[0] + 10. * s
+                    };
+                    self.d2d.FillEllipse(
+                        &D2D1_ELLIPSE {
+                            point: Vector2 { X: kx, Y: cy },
+                            radiusX: 6. * s,
+                            radiusY: 6. * s,
+                        },
+                        if *on { k.on_accent } else { k.soft },
+                    );
+                }
+                if let Some((r, text)) = page.message {
+                    self.drawer_text(text, r, 13. * s, false, Align::Center, k.muted, false)?;
+                }
+                if let Some(v) = &page.state_button {
+                    button(v)?;
+                }
+                for row in &page.rows {
+                    let r = row.rect;
+                    let a = if row.enabled { 1. } else { 0.45 };
+                    if row.selected {
+                        self.d2d
+                            .FillRoundedRectangle(&rounded(r, 12. * s), k.surface);
+                    }
+                    if row.lit && row.bars == 0 {
+                        // The current display mode.
+                        self.d2d
+                            .FillRoundedRectangle(&rounded(r, 12. * s), k.surface);
+                        self.d2d.DrawRoundedRectangle(
+                            &rounded(r, 12. * s),
+                            k.accent,
+                            1.5 * s,
+                            None,
+                        );
+                    }
+                    self.glass(row.head, 12. * s, if row.hover { 1. } else { 0. }, s)?;
+                    let hd = row.head;
+                    let icon = [hd[0] + 8. * s, hd[1], hd[0] + 40. * s, hd[3]];
+                    let glyph = if row.bars == 0 {
+                        MONITOR
+                    } else {
+                        WIFI_BARS[usize::from(row.bars.clamp(1, 4)) - 1]
+                    };
+                    let tone = if row.lit { k.accent } else { k.soft };
+                    tone.SetOpacity(a);
+                    self.drawer_text(
+                        &glyph_text(glyph),
+                        icon,
+                        16. * s,
+                        false,
+                        Align::Center,
+                        tone,
+                        true,
+                    )?;
+                    tone.SetOpacity(1.);
+                    if row.secured {
+                        self.drawer_text(
+                            &glyph_text(LOCK),
+                            [icon[2] - 14. * s, hd[1] + 26. * s, icon[2], hd[1] + 40. * s],
+                            8. * s,
+                            false,
+                            Align::Center,
+                            k.soft,
+                            true,
+                        )?;
+                    }
+                    let has_detail = !row.detail.is_empty();
+                    let name_box = if has_detail {
+                        [
+                            hd[0] + 48. * s,
+                            hd[1] + 8. * s,
+                            hd[2] - 12. * s,
+                            hd[1] + 28. * s,
+                        ]
+                    } else {
+                        [hd[0] + 48. * s, hd[1], hd[2] - 12. * s, hd[3]]
+                    };
+                    k.ink.SetOpacity(a);
+                    self.drawer_text(
+                        &row.name,
+                        name_box,
+                        13. * s,
+                        true,
+                        Align::Leading,
+                        k.ink,
+                        false,
+                    )?;
+                    k.ink.SetOpacity(1.);
+                    if has_detail {
+                        self.drawer_text(
+                            row.detail,
+                            [
+                                hd[0] + 48. * s,
+                                hd[1] + 27. * s,
+                                hd[2] - 12. * s,
+                                hd[1] + 44. * s,
+                            ],
+                            11.5 * s,
+                            false,
+                            Align::Leading,
+                            if row.lit { k.accent } else { k.muted },
+                            false,
+                        )?;
+                    }
+                    if let Some(f) = &row.field {
+                        let fr = f.rect;
+                        self.d2d
+                            .FillRoundedRectangle(&rounded(fr, 9. * s), k.raised);
+                        self.d2d.DrawRoundedRectangle(
+                            &rounded(fr, 9. * s),
+                            if f.focused { k.accent } else { k.edge },
+                            if f.focused { 1.5 * s } else { s },
+                            None,
+                        );
+                        let text_box = [fr[0] + 12. * s, fr[1], f.eye[0] - 4. * s, fr[3]];
+                        if f.text.is_empty() {
+                            self.drawer_text(
+                                "Password",
+                                text_box,
+                                12.5 * s,
+                                false,
+                                Align::Leading,
+                                k.muted,
+                                false,
+                            )?;
+                        } else {
+                            self.drawer_text(
+                                &f.text,
+                                text_box,
+                                12.5 * s,
+                                false,
+                                Align::Leading,
+                                k.ink,
+                                false,
+                            )?;
+                        }
+                        self.drawer_text(
+                            &glyph_text(if f.shown { EYE_OFF } else { EYE }),
+                            f.eye,
+                            14. * s,
+                            false,
+                            Align::Center,
+                            k.soft,
+                            true,
+                        )?;
+                    }
+                    for v in &row.buttons {
+                        button(v)?;
+                    }
+                    if let Some((r, text)) = row.error {
+                        self.drawer_text(text, r, 11.5 * s, false, Align::Leading, &alarm, false)?;
+                    }
+                }
+                if let Some((r, text)) = page.note {
+                    self.drawer_text(text, r, 11.5 * s, false, Align::Leading, k.muted, false)?;
+                }
+                Ok(())
+            })();
+            self.d2d.PopAxisAlignedClip();
+            result?;
+            if let Some([a, b]) = page.scroll_thumb {
+                let h = body[3] - body[1];
+                let x = body[2] + 5. * s;
+                let thumb = [x, body[1] + a * h, x + 3. * s, body[1] + b * h];
+                self.d2d
+                    .FillRoundedRectangle(&rounded(thumb, 1.5 * s), k.soft);
+            }
         }
         Ok(())
     }

@@ -50,9 +50,11 @@ pub enum Category {
     Social,
     Pinned,
     Favorites,
+    /// Recently opened apps (AWL_110.md), when turned on in Config.
+    Recent,
 }
 impl Category {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Home,
         Self::Media,
         Self::Music,
@@ -60,9 +62,14 @@ impl Category {
         Self::Social,
         Self::Favorites,
         Self::Pinned,
+        Self::Recent,
     ];
     pub fn index(self) -> usize {
         self as usize
+    }
+    /// Favorites, Pinned and Recent: their own lists, not shown in Home.
+    pub fn quick_access(self) -> bool {
+        matches!(self, Self::Pinned | Self::Favorites | Self::Recent)
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +101,7 @@ pub struct Groups {
     pub clock_disabled: bool,
     pub status_enabled: bool,
     pub selected: Option<Category>,
-    pub first: [usize; 7],
+    pub first: [usize; 8],
     pub hovered: Option<Hit>,
     pub power_open: bool,
     pub power_hold: bool,
@@ -207,7 +214,8 @@ impl Groups {
     /// shown highlighted. Failed launches leave the category open.
     pub fn app_selected(&mut self, hit: Hit, accepted: bool) -> bool {
         if accepted
-            && let Hit::CategoryApp(c @ (Category::Favorites | Category::Pinned), _) = hit
+            && let Hit::CategoryApp(c, _) = hit
+            && c.quick_access()
             && self.selected == Some(c)
         {
             self.selected = Some(Category::Home);
@@ -301,18 +309,6 @@ impl Groups {
             .collect();
         let top = spacing.top;
         let collapsed = |n: usize| top + start_padding + header * n as f32 + gap * n as f32;
-        let selected_total = self.selected.map_or(0, |selected| {
-            categories
-                .iter()
-                .filter(|c| {
-                    if selected == Category::Home {
-                        !matches!(**c, Category::Pinned | Category::Favorites)
-                    } else {
-                        **c == selected
-                    }
-                })
-                .count()
-        });
         // Preserve usable paging space on compact monitors.
         let system_gap = if height < 360. {
             8.
@@ -338,6 +334,22 @@ impl Groups {
             visible
                 .retain(|c| matches!(c, Category::Home | Category::Favorites | Category::Pinned));
         }
+        // Recent (AWL_110.md) is a tab only while there's room: in the
+        // tight fallback above it's dropped and its apps join Home.
+        let recent_tab = visible.contains(&Category::Recent);
+        let in_home = |c: Category| !c.quick_access() || (c == Category::Recent && !recent_tab);
+        let selected_total = self.selected.map_or(0, |selected| {
+            categories
+                .iter()
+                .filter(|c| {
+                    if selected == Category::Home {
+                        in_home(**c)
+                    } else {
+                        **c == selected
+                    }
+                })
+                .count()
+        });
         let available = (height - collapsed(visible.len()) - clearance).max(0.);
         let without_arrows = ((available - content_padding) / pitch).floor().max(0.) as usize;
         let capacity = if selected_total <= without_arrows {
@@ -354,7 +366,7 @@ impl Groups {
                 .enumerate()
                 .filter(|(_, category)| {
                     if c == Category::Home {
-                        !matches!(**category, Category::Pinned | Category::Favorites)
+                        in_home(**category)
                     } else {
                         **category == c
                     }
@@ -548,7 +560,13 @@ impl Groups {
             .or_else(|| layout.status.map(|rows| rows[0][1] - 3. * scale))
             .map_or(layout.power[1] - 116. * scale, |top| top - 124. * scale);
         let required = (layout.outer[3] - inline_ceiling).max(0.);
-        layout.power_fallback = self.power_detached || required > (top - 8.) * scale;
+        // The shift may not carry the dock into the logo (8 DIP clear); with
+        // an eighth tab (AWL_110.md) it could, so the power menu detaches.
+        let room = match layout.logo {
+            Some(logo) => layout.outer[1] - logo[3] - 8. * scale,
+            None => (top - 8.) * scale,
+        };
+        layout.power_fallback = self.power_detached || required > room.min((top - 8.) * scale);
         layout.dock_shift = if layout.power_open && !layout.power_fallback {
             -required
         } else {
@@ -855,7 +873,7 @@ mod selection_tests {
             g.first[c.index()] = 3;
             assert!(!g.app_selected(Hit::CategoryApp(c, 7), false));
             assert_eq!(g.selected, Some(c));
-            let expected = matches!(c, Category::Pinned | Category::Favorites);
+            let expected = c.quick_access();
             assert_eq!(g.app_selected(Hit::CategoryApp(c, 7), true), expected);
             let after = if expected {
                 Some(Category::Home)

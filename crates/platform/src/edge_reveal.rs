@@ -48,6 +48,24 @@ pub fn take_search_entries() -> u32 {
     SEARCH_ENTERED.swap(0, Ordering::Relaxed)
 }
 fn update_contacts(contacts: &mut [EdgeContact], x: i32, y: i32) -> bool {
+    update_contacts_in(contacts, x, y, crate::game_mode())
+}
+/// AWL_110.md game mode: edges, hover triggers and search contacts do nothing
+/// (any held reveal lets go), so touching a screen edge in a game shows no Awl.
+fn update_contacts_in(contacts: &mut [EdgeContact], x: i32, y: i32, game: bool) -> bool {
+    if game {
+        let mut changed = false;
+        for c in contacts.iter_mut() {
+            changed |= c.revealed != [false; 4];
+            c.revealed = [false; 4];
+        }
+        if SEARCH_AT.swap(0, Ordering::AcqRel) != 0 {
+            SEARCH_EPOCH.fetch_add(1, Ordering::Release);
+            changed = true;
+        }
+        changed |= TRIGGERED.swap(false, Ordering::Relaxed);
+        return changed;
+    }
     let mut search = 0;
     for (i, r) in SEARCH_REGIONS
         .lock()
@@ -249,6 +267,39 @@ mod tests {
         assert!(!update_contacts(&mut contacts, 80, 130));
         assert!(!contacts[0].revealed[3]);
         REGIONS.lock().unwrap().clear();
+    }
+    #[test]
+    fn g2_game_mode_edges_do_nothing() {
+        let bounds = awl_core::Rect {
+            x: 0,
+            y: 0,
+            width: 800,
+            height: 600,
+        };
+        let mut contacts = vec![EdgeContact {
+            bounds,
+            retention: [20, 20, 20, 20],
+            revealed: [false; 4],
+        }];
+        // Every edge and corner: nothing reveals, nothing reports a change.
+        for (x, y) in [
+            (400, 0),
+            (0, 300),
+            (799, 300),
+            (400, 599),
+            (0, 0),
+            (799, 599),
+        ] {
+            assert!(!update_contacts_in(&mut contacts, x, y, true));
+            assert_eq!(contacts[0].revealed, [false; 4]);
+        }
+        // A reveal held when game mode turns on lets go.
+        contacts[0].revealed = [true, false, false, false];
+        assert!(update_contacts_in(&mut contacts, 400, 300, true));
+        assert_eq!(contacts[0].revealed, [false; 4]);
+        // Off again: the top edge reveals as before.
+        assert!(update_contacts_in(&mut contacts, 400, 0, false));
+        assert!(contacts[0].revealed.iter().any(|r| *r));
     }
     #[test]
     #[ignore]

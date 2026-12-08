@@ -8,13 +8,21 @@ pub enum Slider {
     Contrast,
     Speed,
     Springiness,
+    /// AWL_120 D4: how far the regular border reaches in from the screen
+    /// edges (DIP); edges with their own config thickness keep it.
+    Outset,
 }
-pub const SLIDERS: [Slider; 4] = [
+pub const SLIDERS: [Slider; 5] = [
     Slider::Frost,
     Slider::Contrast,
     Slider::Speed,
     Slider::Springiness,
+    Slider::Outset,
 ];
+/// Border outset when neither settings nor the config file say (DIP).
+pub const OUTSET_DEFAULT: f32 = 26.;
+/// The largest outset; geometry bounds reserve room for it.
+pub const OUTSET_MAX: f32 = 48.;
 impl Slider {
     pub fn label(self) -> &'static str {
         match self {
@@ -22,6 +30,7 @@ impl Slider {
             Self::Contrast => "Element contrast",
             Self::Speed => "Animation speed",
             Self::Springiness => "Springiness",
+            Self::Outset => "Border outset",
         }
     }
     pub fn description(self) -> &'static str {
@@ -30,6 +39,7 @@ impl Slider {
             Self::Contrast => "How far pills and panels stand out from the border",
             Self::Speed => "How fast things open, move and settle",
             Self::Springiness => "How much things bounce as they settle",
+            Self::Outset => "How far the border reaches in from the screen edges",
         }
     }
     /// Smallest and largest value.
@@ -38,12 +48,14 @@ impl Slider {
             Self::Frost => (0.2, 1.),
             Self::Contrast | Self::Speed => (0.5, 2.),
             Self::Springiness => (0., 1.),
+            Self::Outset => (6., OUTSET_MAX),
         }
     }
     pub fn step(self) -> f32 {
         match self {
             Self::Frost | Self::Springiness => 0.05,
             Self::Contrast | Self::Speed => 0.1,
+            Self::Outset => 2.,
         }
     }
     /// The default; Frost's comes from the config file.
@@ -51,6 +63,7 @@ impl Slider {
         match self {
             Self::Frost => self.clamp(config_frost),
             Self::Contrast | Self::Speed | Self::Springiness => 1.,
+            Self::Outset => OUTSET_DEFAULT,
         }
     }
     pub fn clamp(self, value: f32) -> f32 {
@@ -67,6 +80,7 @@ impl Slider {
         match self {
             Self::Frost | Self::Springiness => format!("{}%", (value * 100.).round() as i32),
             Self::Contrast | Self::Speed => format!("{value:.1}×"),
+            Self::Outset => format!("{} px", value.round() as i32),
         }
     }
     /// Position on the track, 0..1.
@@ -94,14 +108,20 @@ pub struct Appearance {
     pub contrast: f32,
     pub speed: f32,
     pub springiness: f32,
+    pub outset: f32,
 }
 impl Appearance {
     pub fn defaults(config_frost: f32) -> Self {
+        Self::defaults_with(config_frost, OUTSET_DEFAULT)
+    }
+    /// Defaults with the config file's border thickness as the outset.
+    pub fn defaults_with(config_frost: f32, config_outset: f32) -> Self {
         Self {
             frost: Slider::Frost.default(config_frost),
             contrast: 1.,
             speed: 1.,
             springiness: 1.,
+            outset: Slider::Outset.snap(config_outset),
         }
     }
     pub fn get(&self, slider: Slider) -> f32 {
@@ -110,6 +130,7 @@ impl Appearance {
             Slider::Contrast => self.contrast,
             Slider::Speed => self.speed,
             Slider::Springiness => self.springiness,
+            Slider::Outset => self.outset,
         }
     }
     pub fn set(&mut self, slider: Slider, value: f32) {
@@ -119,6 +140,7 @@ impl Appearance {
             Slider::Contrast => self.contrast = value,
             Slider::Speed => self.speed = value,
             Slider::Springiness => self.springiness = value,
+            Slider::Outset => self.outset = value,
         }
     }
 }
@@ -179,5 +201,27 @@ mod tests {
         assert!((section_tint(0.6, 0.6, 0.8) - 0.8).abs() < 1e-6);
         assert!((section_tint(0.3, 0.6, 0.8) - 0.5).abs() < 1e-6);
         assert_eq!(section_tint(0.95, 0.6, 0.8), 1.);
+    }
+    /// AWL_120 D4: the border outset slider.
+    #[test]
+    fn d4_outset_slider() {
+        let o = Slider::Outset;
+        assert_eq!(o.range(), (6., 48.));
+        assert_eq!(o.step(), 2.);
+        assert_eq!(o.text(26.), "26 px");
+        assert_eq!(o.snap(27.2), 28.);
+        assert_eq!(o.snap(100.), 48.);
+        assert_eq!(o.stepped(26., true), 28.);
+        assert_eq!(Appearance::defaults(0.6).outset, 26.);
+        assert_eq!(Appearance::defaults_with(0.6, 30.).outset, 30.);
+        assert_eq!(Appearance::defaults_with(0.6, 4.).outset, 6., "clamped");
+        assert_eq!(
+            Appearance::defaults_with(0.6, 12.).outset,
+            12.,
+            "config default"
+        );
+        let mut a = Appearance::defaults(0.6);
+        a.set(o, 40.);
+        assert_eq!(a.get(o), 40.);
     }
 }

@@ -29,6 +29,12 @@ pub struct Session {
     video: Option<VideoLayer>,
     /// Open the player at the next draw (it needs the scene).
     video_pending: bool,
+    /// The window that had the foreground before capture took it to free a
+    /// game's cursor (AWL_110); handed back when recording starts or on close.
+    previous_foreground: Option<usize>,
+    /// The status window shows the recording time (AWL_133.md): keep the
+    /// recorder's once-a-second ticks on while it is open.
+    pub status_ticks: bool,
 }
 
 /// What main does after a session step.
@@ -67,6 +73,7 @@ impl Session {
             renderer.close_capture_layer(layer);
             return Err(e.to_string());
         }
+        let previous_foreground = platform::free_cursor(o.hwnd);
         let windows = platform::windows(o.monitor.bounds, &own)
             .into_iter()
             .map(|r| [r.x as f32, r.y as f32, r.right() as f32, r.bottom() as f32])
@@ -95,6 +102,8 @@ impl Session {
             region: None,
             video: None,
             video_pending: false,
+            previous_foreground,
+            status_ticks: false,
         })
     }
     pub fn recording(&self) -> bool {
@@ -124,6 +133,10 @@ impl Session {
             Kind::Leave => Pointer::Leave,
             Kind::Move | Kind::Hover => Pointer::Move,
         };
+        if self.picking() {
+            // A game may clip the cursor again: picking needs the whole screen.
+            platform::unclip_cursor();
+        }
         let out = self.model.pointer(kind, x, y);
         let mut step = Step {
             changed: out.changed,
@@ -299,6 +312,8 @@ impl Session {
             rec.has_audio()
         );
         self.model.start_recording();
+        // Recording a game: it gets its input (and cursor) back.
+        self.give_back_foreground(o);
         self.saved = Some(path);
         self.started = Some(Instant::now());
         self.recorder = Some(rec);
@@ -320,7 +335,7 @@ impl Session {
         let changed = self
             .model
             .set_clock(clock, rec.elapsed().as_secs_f64(), rec.bytes());
-        rec.set_ticks(self.model.pill.wants_ticks());
+        rec.set_ticks(self.model.pill.wants_ticks() || self.status_ticks);
         (changed, rec.error().is_some())
     }
     /// The section's visible box (pixels) to add to the overlay's region
@@ -341,6 +356,20 @@ impl Session {
             self.region = now;
             now
         })
+    }
+    /// The status window's pause button (AWL_133.md): what the pill's pause
+    /// button does.
+    pub fn toggle_pause(&mut self, log: &mut impl Write) {
+        let Some(r) = &self.recorder else {
+            return;
+        };
+        self.model.pill.paused = !self.model.pill.paused;
+        r.set_paused(self.model.pill.paused);
+        let _ = writeln!(
+            log,
+            "capture recording paused={} from=status",
+            self.model.pill.paused
+        );
     }
     /// Stop recording and show the review page with its player.
     pub fn stop_recording(&mut self, renderer: &mut Renderer, log: &mut impl Write) {
@@ -444,7 +473,12 @@ impl Session {
     }
     /// Remove the layer and player (stopping any recording) and give the
     /// overlay its own region back.
+    /// Give the foreground back (recording a game: the game needs its input).
+    pub fn give_back_foreground(&mut self, overlay: &Overlay) {
+        platform::give_back_foreground(overlay.hwnd, self.previous_foreground.take());
+    }
     pub fn close(mut self, renderer: &mut Renderer, overlay: &Overlay) {
+        self.give_back_foreground(overlay);
         if let Some(rec) = self.recorder.take() {
             let _ = rec.stop();
         }

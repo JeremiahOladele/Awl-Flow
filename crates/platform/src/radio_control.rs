@@ -170,7 +170,8 @@ pub fn arm_timeout(hwnd: usize, milliseconds: u32) {
 }
 /// Open an explicit `ms-settings:` page. Refuses anything else.
 pub fn open_settings(uri: &str) -> bool {
-    if !uri.starts_with("ms-settings:") || uri.len() > 128 {
+    let cast = uri == awl_core::panel_pages::CAST_FLYOUT_URI;
+    if !(uri.starts_with("ms-settings:") || cast) || uri.len() > 128 {
         return false;
     }
     let wide = HSTRING::from(uri);
@@ -213,6 +214,9 @@ mod tests {
         // Never launches: the guard rejects before ShellExecuteW.
         assert!(!open_settings("https://example.invalid"));
         assert!(!open_settings("file:///C:/Windows"));
+        // AWL_132 C2: only the exact Cast flyout URI is added.
+        assert!(!open_settings("ms-settings-connectabledevices:other"));
+        assert!(!open_settings("ms-settings-connectabledevices:devicediscovery2"));
         use awl_core::system_status::Radio;
         use windows::Networking::NetworkOperators::TetheringOperationalState as T;
         assert_eq!(map_tethering(Some(T::On)), Radio::On);

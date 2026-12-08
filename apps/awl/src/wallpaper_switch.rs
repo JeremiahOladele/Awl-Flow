@@ -87,6 +87,8 @@ fn matches_project(selected: &Path, target: &Path) -> bool {
 pub(super) enum Plan {
     /// Freeze the exact live frame and reveal the new wallpaper over it.
     Reveal,
+    /// A frame of the current Engine selection saved ahead (AWL_131.md).
+    Prepared,
     /// Replay the current Engine selection offscreen and freeze that.
     Replay,
     /// A still Windows wallpaper, rendered from its file.
@@ -94,9 +96,16 @@ pub(super) enum Plan {
     /// Nothing to freeze: switch without a reveal.
     PlainSwitch,
 }
-pub(super) fn plan(exact_frame: bool, engine_selection: bool, still_frame: bool) -> Plan {
+pub(super) fn plan(
+    exact_frame: bool,
+    prepared: bool,
+    engine_selection: bool,
+    still_frame: bool,
+) -> Plan {
     if exact_frame {
         Plan::Reveal
+    } else if prepared && engine_selection {
+        Plan::Prepared
     } else if engine_selection {
         Plan::Replay
     } else if still_frame {
@@ -312,6 +321,17 @@ pub fn run(
     // Preserve the exact old frame whenever possible. Replay is the owner-approved
     // fallback for Engine; a still Windows wallpaper is rendered from its file.
     let captured = Cover::capture(display.bounds);
+    // AWL_131.md: a frame of this wallpaper saved ahead (picker open, or
+    // the end of the previous switch) spares the replay.
+    let prepared = captured
+        .is_err()
+        .then(|| selection.as_deref())
+        .flatten()
+        .and_then(|sel| {
+            let file = super::wallpaper_frame::path(monitor)?;
+            super::wallpaper_frame::read(&file, sel, display.bounds)
+        })
+        .and_then(|pixels| Cover::prepared(display.bounds, pixels).ok());
     // Only a still Windows wallpaper (no Engine frame, no Engine selection)
     // is rendered from its file.
     let still = (captured.is_err() && selection.is_none()).then(|| {
@@ -320,6 +340,7 @@ pub fn run(
     let mut cover = match (
         plan(
             captured.is_ok(),
+            prepared.is_some(),
             selection.is_some(),
             matches!(still, Some(Ok(_))),
         ),
@@ -333,6 +354,13 @@ pub fn run(
                 cover.capture_method
             )?;
             cover
+        }
+        (Plan::Prepared, Err(error), _) => {
+            writeln!(
+                log,
+                "wallpaper_frame exact_unavailable={error} fallback=prepared_frame"
+            )?;
+            prepared.ok_or("prepared frame vanished")?
         }
         (Plan::Replay, Err(error), _) => {
             writeln!(
@@ -514,7 +542,79 @@ pub fn run(
         cover.capture_method,
         begun.elapsed().as_millis()
     )?;
+    if !local {
+        // AWL_131.md: the cover is gone; save a frame of the wallpaper just
+        // switched to, so the next switch needs no replay. Failure only logs.
+        drop(cover);
+        if let (Some(engine), Some(config)) = (engine.as_deref(), config.as_deref()) {
+            if let Err(error) = prepare_frame(engine, config, &monitors, monitor, log) {
+                writeln!(log, "wallpaper_prepare skipped reason={error}")?;
+            }
+        }
+    }
     Ok(())
+}
+/// Replay the wallpaper Engine shows on `monitor` offscreen and save its
+/// frame (AWL_131.md). Nothing is shown and the desktop is not changed.
+fn prepare_frame(
+    engine: &Path,
+    config: &Path,
+    monitors: &[awl_platform::Monitor],
+    monitor: usize,
+    log: &mut impl Write,
+) -> Result<(), Box<dyn Error>> {
+    let display = monitors
+        .get(monitor)
+        .ok_or("Monitor index is out of range")?;
+    let selection = super::wallpaper_theme::configured_wallpaper(config, display, monitor)
+        .ok_or("Wallpaper Engine shows no wallpaper on this monitor")?;
+    let file = super::wallpaper_frame::path(monitor).ok_or("Data folder unavailable")?;
+    if super::wallpaper_frame::read(&file, &selection, display.bounds).is_some() {
+        writeln!(log, "wallpaper_prepare already_saved monitor={monitor}")?;
+        return Ok(());
+    }
+    let left = monitors
+        .iter()
+        .map(|m| m.bounds.x)
+        .min()
+        .unwrap_or(display.bounds.x);
+    let offscreen_x = left
+        .checked_sub(display.bounds.width)
+        .and_then(|x| x.checked_sub(64))
+        .ok_or("No safe offscreen replay position")?;
+    let begun = Instant::now();
+    let pixels = super::wallpaper_replay::capture_pixels(
+        engine,
+        &selection,
+        display.bounds,
+        offscreen_x,
+        log,
+    )?;
+    super::wallpaper_frame::write(&file, &selection, display.bounds, &pixels)?;
+    writeln!(
+        log,
+        "wallpaper_prepare saved monitor={monitor} ms={}",
+        begun.elapsed().as_millis()
+    )?;
+    Ok(())
+}
+/// `--prepare-wallpaper`: save the current Engine wallpaper's frame for
+/// `monitor` ahead of a switch (started when the picker opens).
+pub fn prepare(monitor: usize, log: &mut impl Write) -> Result<(), Box<dyn Error>> {
+    let _apartment = awl_platform::Apartment::new()?;
+    let _lock = native::SwitchLock::acquire()?;
+    let engine =
+        super::wallpaper_theme::engine().ok_or("Wallpaper Engine installation not found")?;
+    if !super::wallpaper_theme::engine_running() {
+        writeln!(log, "wallpaper_prepare skipped reason=engine_not_running")?;
+        return Ok(());
+    }
+    let config = engine
+        .parent()
+        .map(|d| d.join("config.json"))
+        .ok_or("Wallpaper Engine directory unavailable")?;
+    let monitors = awl_platform::monitors()?;
+    prepare_frame(&engine, &config, &monitors, monitor, log)
 }
 
 #[cfg(test)]
@@ -522,13 +622,22 @@ mod tests {
     use super::*;
     #[test]
     fn continuity_plan_uses_the_still_wallpaper_before_a_plain_switch() {
+        // AWL_131.md A3: exact > prepared > replay > still > plain.
         for still in [true, false] {
-            assert_eq!(plan(true, true, still), Plan::Reveal);
-            assert_eq!(plan(true, false, still), Plan::Reveal);
-            assert_eq!(plan(false, true, still), Plan::Replay);
+            for prepared in [true, false] {
+                assert_eq!(plan(true, prepared, true, still), Plan::Reveal);
+                assert_eq!(plan(true, prepared, false, still), Plan::Reveal);
+            }
+            assert_eq!(plan(false, true, true, still), Plan::Prepared);
+            assert_eq!(plan(false, false, true, still), Plan::Replay);
         }
-        assert_eq!(plan(false, false, true), Plan::Still);
-        assert_eq!(plan(false, false, false), Plan::PlainSwitch);
+        assert_eq!(
+            plan(false, true, false, true),
+            Plan::Still,
+            "no Engine wallpaper: a saved frame is unused"
+        );
+        assert_eq!(plan(false, false, false, true), Plan::Still);
+        assert_eq!(plan(false, false, false, false), Plan::PlainSwitch);
     }
     #[test]
     fn paths_accept_projects_and_media_but_not_programs() {

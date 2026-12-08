@@ -46,6 +46,57 @@ impl Image {
 /// window in `lift` that is excluded from capture is included for this one
 /// grab and excluded again afterwards (Awl's own overlays, so the shot shows
 /// Awl with its frost even when "Hide Awl from recordings" is on).
+/// AWL_110 capture cursor: a game that clips or re-centres the cursor keeps
+/// doing it while it has the foreground. Take the foreground for `hwnd` (the
+/// capture's overlay; the same attach-and-focus step search uses) so the game
+/// lets go, then drop any clip. Returns the window to hand the foreground
+/// back to afterwards.
+pub fn free_cursor(hwnd: HWND) -> Option<usize> {
+    unsafe {
+        let previous = GetForegroundWindow();
+        if previous != hwnd {
+            let _ = SetForegroundWindow(hwnd);
+            let foreground = GetForegroundWindow();
+            if foreground != hwnd && !foreground.0.is_null() {
+                let theirs = GetWindowThreadProcessId(foreground, None);
+                let ours = windows::Win32::System::Threading::GetCurrentThreadId();
+                if theirs != 0 && theirs != ours {
+                    let attached =
+                        windows::Win32::System::Threading::AttachThreadInput(ours, theirs, true)
+                            .as_bool();
+                    let _ = BringWindowToTop(hwnd);
+                    let _ = SetForegroundWindow(hwnd);
+                    if attached {
+                        let _ = windows::Win32::System::Threading::AttachThreadInput(
+                            ours, theirs, false,
+                        );
+                    }
+                }
+            }
+        }
+        unclip_cursor();
+        (previous != hwnd && !previous.0.is_null()).then_some(previous.0 as usize)
+    }
+}
+/// Drop any cursor clip (ClipCursor(NULL)); cheap, no state.
+pub fn unclip_cursor() {
+    unsafe {
+        let _ = ClipCursor(None);
+    }
+}
+/// Hand the foreground back to `previous` if Awl's `hwnd` still has it.
+pub fn give_back_foreground(hwnd: HWND, previous: Option<usize>) {
+    let Some(previous) = previous else {
+        return;
+    };
+    unsafe {
+        let previous = HWND(previous as *mut _);
+        if GetForegroundWindow() == hwnd && IsWindow(Some(previous)).as_bool() {
+            let _ = SetForegroundWindow(previous);
+        }
+    }
+}
+
 pub fn grab(bounds: Rect, lift: &[HWND]) -> Result<Image> {
     if bounds.width <= 0 || bounds.height <= 0 {
         return Err(Error::new(E_INVALIDARG, "empty capture bounds"));

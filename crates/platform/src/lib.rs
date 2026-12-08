@@ -2,11 +2,21 @@
 pub mod autostart;
 pub mod capture;
 pub mod clock;
+pub mod desktop_layer;
+pub mod web_player;
+pub mod awl_web;
 pub mod dialog;
+pub mod display_mode;
 pub mod dock;
 mod dock_property;
 pub mod edge_reveal;
+pub mod file_dialog;
 pub mod http;
+pub mod image_convert;
+pub mod keep_awake;
+pub mod alarm;
+pub mod media;
+pub mod meter;
 pub mod motion;
 pub mod notification_access;
 pub mod notification_feed;
@@ -21,6 +31,7 @@ pub mod taskbar_guard;
 pub mod taskbar_pins;
 pub mod tracking;
 pub mod usage;
+pub mod wifi;
 use awl_core::{BorderField, FrameGeometry, Rect};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 type DockClick = (usize, i32, i32);
@@ -149,6 +160,10 @@ unsafe extern "system" fn window_proc(
     if message == WM_COPYDATA {
         return unsafe { wallpaper_switch::message(lparam) };
     }
+    // AWL_145: wheel turns for the Media library (search keeps its own).
+    if message == WM_MOUSEWHEEL {
+        pointer::wheel(hwnd, wparam, lparam);
+    }
     if app_search::message(hwnd, message, wparam, lparam) {
         return LRESULT(0);
     }
@@ -243,6 +258,24 @@ pub fn register_class() -> Result<()> {
 /// Requests graceful shutdown only of the exact Awl overlay class (no simulated input).
 pub fn request_shutdown() -> Result<()> {
     request_shutdown_for(None)
+}
+
+/// Another process already shows Awl Flow's overlay (AWL_101 B2: the
+/// single-instance check, which the quit hotkey used to do on the side).
+pub fn running_elsewhere() -> bool {
+    let me = std::process::id();
+    let mut previous = None;
+    loop {
+        let Ok(hwnd) = (unsafe { FindWindowExW(None, previous, CLASS, None) }) else {
+            return false;
+        };
+        let mut owner = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut owner)) };
+        if owner != me {
+            return true;
+        }
+        previous = Some(hwnd);
+    }
 }
 
 pub fn request_shutdown_for(pid: Option<u32>) -> Result<()> {
@@ -1208,6 +1241,61 @@ pub fn set_move_cursor(on: bool) {
 pub fn take_escape() -> bool {
     ESCAPE.swap(false, std::sync::atomic::Ordering::AcqRel)
 }
+/// AWL_110.md game mode: Ctrl+Alt+Shift+G hides Awl everywhere until
+/// pressed again. Process-wide, never saved (Awl starts with it off).
+const GAME_ID: i32 = 0x4147;
+static GAME_MODE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn game_mode() -> bool {
+    GAME_MODE.load(std::sync::atomic::Ordering::Relaxed)
+}
+/// Flip game mode; returns the new state.
+pub fn toggle_game_mode() -> bool {
+    flip(&GAME_MODE)
+}
+/// Turn game mode on or off from a click (AWL_133.md status window). The
+/// main loop sees the change at its next update, as with the hotkey.
+pub fn set_game_mode(on: bool) {
+    GAME_MODE.store(on, std::sync::atomic::Ordering::Release);
+}
+fn flip(flag: &std::sync::atomic::AtomicBool) -> bool {
+    !flag.fetch_xor(true, std::sync::atomic::Ordering::AcqRel)
+}
+#[cfg(test)]
+mod game_tests {
+    #[test]
+    fn g1_game_mode_starts_off_and_toggles() {
+        // The process flag starts off (no test flips it: the edge tests read it).
+        assert!(!super::game_mode());
+        let flag = std::sync::atomic::AtomicBool::new(false);
+        assert!(super::flip(&flag));
+        assert!(!super::flip(&flag));
+        assert!(super::flip(&flag));
+    }
+}
+fn game_hotkey(message: &MSG) -> bool {
+    message.message == WM_HOTKEY && message.wParam.0 == GAME_ID as usize
+}
+pub struct GameHotkey;
+impl GameHotkey {
+    pub fn new() -> Result<Self> {
+        unsafe {
+            RegisterHotKey(
+                None,
+                GAME_ID,
+                MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT,
+                u32::from(b'G'),
+            )?;
+        }
+        Ok(Self)
+    }
+}
+impl Drop for GameHotkey {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = UnregisterHotKey(None, GAME_ID);
+        }
+    }
+}
 pub struct QuitHotkey;
 impl QuitHotkey {
     pub fn new() -> Result<Self> {
@@ -1230,6 +1318,24 @@ impl Drop for QuitHotkey {
     }
 }
 
+/// AWL_145: Ctrl is held now.
+pub fn ctrl_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
+    unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) < 0 }
+}
+/// AWL_145: the primary mouse button is held now.
+pub fn primary_button_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
+    let button = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { VK_RBUTTON } else { VK_LBUTTON };
+    unsafe { GetAsyncKeyState(button.0 as i32) < 0 }
+}
+/// AWL_144: run Awl in Windows' High priority class. Programs Awl starts
+/// still begin at Normal (Windows passes on only Idle and Below normal).
+pub fn raise_priority() -> bool {
+    use windows::Win32::System::Threading::{GetCurrentProcess, HIGH_PRIORITY_CLASS, SetPriorityClass};
+    unsafe { SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS) }.is_ok()
+}
 /// A worker's result is ready (the updater, AWL_100.md): one wake per result.
 pub const UPDATE_WAKE: u32 = WM_APP + 45;
 /// The calling thread, for `wake_thread`.
@@ -1255,6 +1361,9 @@ pub fn message_loop_events(mut update: impl FnMut() -> Result<()>) -> Result<()>
         if status == 0 || (message.message == WM_HOTKEY && message.wParam.0 == QUIT_ID as usize) {
             return Ok(());
         }
+        if game_hotkey(&message) {
+            toggle_game_mode();
+        }
         unsafe {
             let _ = TranslateMessage(&message);
             DispatchMessageW(&message);
@@ -1264,6 +1373,7 @@ pub fn message_loop_events(mut update: impl FnMut() -> Result<()>) -> Result<()>
             || message.message == pointer::WAKE
             || message.message == UPDATE_WAKE
             || message.message == EXACT_REGION_READY_MESSAGE
+            || game_hotkey(&message)
         {
             update()?;
         }
@@ -1289,6 +1399,9 @@ pub fn message_loop_motion(mut update: impl FnMut() -> Result<bool>) -> Result<(
             }
             if message.message == WM_HOTKEY && message.wParam.0 == QUIT_ID as usize {
                 return Ok(());
+            }
+            if game_hotkey(&message) {
+                toggle_game_mode();
             }
             unsafe {
                 let _ = TranslateMessage(&message);
@@ -1319,6 +1432,9 @@ pub fn message_loop_motion(mut update: impl FnMut() -> Result<bool>) -> Result<(
                     || (message.message == WM_HOTKEY && message.wParam.0 == QUIT_ID as usize)
                 {
                     return Ok(());
+                }
+                if game_hotkey(&message) {
+                    toggle_game_mode();
                 }
                 unsafe {
                     let _ = TranslateMessage(&message);
@@ -1507,5 +1623,21 @@ mod escape_hotkey_tests {
             woke && result.is_err(),
             "Esc ended the loop as the quit hotkey"
         );
+    }
+}
+
+#[cfg(test)]
+mod priority_tests {
+    /// AWL_144 R1: Awl's process goes to the High class (the test process
+    /// here; Normal is restored after).
+    #[test]
+    fn r1_raise_priority() {
+        use windows::Win32::System::Threading::*;
+        assert!(super::raise_priority());
+        let class = unsafe { GetPriorityClass(GetCurrentProcess()) };
+        unsafe {
+            let _ = SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+        }
+        assert_eq!(class, HIGH_PRIORITY_CLASS.0);
     }
 }

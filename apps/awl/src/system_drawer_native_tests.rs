@@ -371,6 +371,11 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         ("runner-duck", Tab::Notifications, None, FeedState::Empty),
                         ("runner-over", Tab::Notifications, None, FeedState::Empty),
                         ("runner-dot", Tab::Notifications, None, FeedState::Ready),
+                        // AWL_146: the game picker (hovered) and Awl Snake.
+                        ("runner-pick", Tab::Notifications, None, FeedState::Empty),
+                        ("snake-ready", Tab::Notifications, None, FeedState::Empty),
+                        ("snake-running", Tab::Notifications, None, FeedState::Empty),
+                        ("snake-over", Tab::Notifications, None, FeedState::Empty),
                     ]
                 } else {
                     &[("plain", Tab::Configuration, None, FeedState::NotEnabled)]
@@ -444,13 +449,40 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                 {
                     let viewport = drawer.layout(fw, fh, &tiles).viewport;
                     let game = synthetic_game(name);
-                    v.runner = Some(awl_core::runner::view(
+                    let mut rv = awl_core::runner::view(
                         &game,
                         viewport,
                         scale as f32,
                         name == "runner-dot",
                         false,
-                    ));
+                    );
+                    if name == "runner-pick" {
+                        rv.pick_hover = Some(1);
+                    }
+                    v.runner = Some(rv);
+                }
+                if let (Some(v), true) =
+                    (renderer.system_drawer.as_mut(), name.starts_with("snake-"))
+                {
+                    let viewport = drawer.layout(fw, fh, &tiles).viewport;
+                    let mut g = awl_core::snake::Game::default();
+                    g.show(viewport);
+                    if name != "snake-ready" {
+                        g.start();
+                        g.food = [g.cols - 4, 3];
+                        // A 12-cell snake bent twice, heading up.
+                        let mut body: Vec<[i32; 2]> = (0..4).map(|k| [10, 6 + k]).collect();
+                        body.extend((0..5).map(|k| [10 - k, 10]));
+                        body.extend((1..4).map(|k| [6, 10 + k]));
+                        g.body = body.into_iter().collect();
+                        g.dir = awl_core::snake::Dir::Up;
+                        g.score = 9;
+                        g.best = 31;
+                    }
+                    if name == "snake-over" {
+                        g.screen = awl_core::snake::Screen::Over;
+                    }
+                    v.snake = Some(awl_core::snake::view(&g, viewport, scale as f32, false, false));
                 }
                 let motion = field.motion_frame(b, dpi, &allocation.strips).unwrap();
                 let snapshot = field.shader_snapshot(b, dpi).unwrap();
@@ -499,7 +531,7 @@ fn synthetic_game(name: &str) -> awl_core::runner::Game {
         h,
     };
     match name {
-        "runner-idle" => {}
+        "runner-idle" | "runner-pick" => {}
         "runner-ready" => g.show(),
         "runner-running" | "runner-dot" => {
             g.show();
@@ -661,7 +693,7 @@ fn synthetic_list(
         if app.starts_with("Generated") {
             return None; // exercises the initial-letter fallback
         }
-        let tone = app.len() as u8 * 23;
+        let tone = (app.len() as u8).wrapping_mul(23);
         let mut px = vec![0u8; 32 * 32 * 4];
         for y in 0..32 {
             for x in 0..32 {

@@ -3,7 +3,7 @@
 use super::system_drawer::Align;
 use super::*;
 use awl_core::app_search::View;
-use awl_core::wallpaper_picker::{PickerView, THUMB_H, THUMB_W, title_rect};
+use awl_core::wallpaper_picker::{PickerView, THUMB_H, THUMB_W, monitor_rect, title_rect};
 
 const PLUS: u16 = 0xE710;
 const PICTURE: u16 = 0xE91B;
@@ -47,8 +47,11 @@ impl Renderer {
                     // The selected card's own frosted plate (WALLPAPER_DELETE.md).
                     let p = 8. * s;
                     // Taller downward so it also holds the name line
-                    // (`title_rect`, 8..30 DIP under the card; owner 2026-12-03).
-                    let below = p + 26. * s * e;
+                    // (`title_rect`, 8..30 DIP under the card; owner 2026-12-03)
+                    // and the monitor label (AWL_133.md, 30..48).
+                    let applied = picker.entry(card.index).is_some()
+                        && picker.entry(card.index) == picker.applied;
+                    let below = p + (if applied { 44. } else { 26. }) * s * e;
                     self.glass(
                         [r[0] - p, r[1] - p, r[2] + p, r[3] + below],
                         (12. * (1. + 0.3 * e)) * s + p,
@@ -148,6 +151,9 @@ impl Renderer {
                     )?;
                 } else {
                     let title = match entry {
+                        None if picker.shown.is_empty() && !picker.filter.trim().is_empty() => {
+                            "No wallpaper matches · add one".to_owned()
+                        }
                         None => "Add a wallpaper".to_owned(),
                         Some(e) => self.wallpaper_titles.get(e).cloned().unwrap_or_default(),
                     };
@@ -160,38 +166,21 @@ impl Renderer {
                         &brush(0.94, (mid.emphasis - 0.5) * 2.)?,
                         false,
                     )?;
+                    // AWL_133.md: the monitor this wallpaper is on.
+                    if entry.is_some() && entry == picker.applied && !picker.monitor.is_empty() {
+                        self.drawer_text(
+                            &picker.monitor,
+                            monitor_rect(mid.rect, s),
+                            12. * s,
+                            false,
+                            Align::Center,
+                            &brush(0.94, (mid.emphasis - 0.5) * 1.2)?,
+                            false,
+                        )?;
+                    }
                 }
             }
-            let footer = [
-                b[0] + 24. * s,
-                b[3] - 34. * s,
-                b[2] - 24. * s,
-                b[3] - 12. * s,
-            ];
-            match &view.error {
-                Some(error) if picker.adding.is_none() => self.drawer_text(
-                    error,
-                    footer,
-                    12. * s,
-                    false,
-                    Align::Center,
-                    &brush(0.94, 0.9)?,
-                    false,
-                )?,
-                _ => self.drawer_text(
-                    if picker.renaming.is_some() {
-                        "Type a name · Enter to save · Esc to cancel · empty restores the default"
-                    } else {
-                        "Drag, scroll or ← → to browse · the middle one is applied · F2 renames · Delete removes"
-                    },
-                    footer,
-                    12. * s,
-                    false,
-                    Align::Center,
-                    &brush(0.94, 0.5)?,
-                    false,
-                )?,
-            }
+            self.draw_picker_field(view, picker)?;
             if let Some(add) = &picker.adding {
                 let l = add.layout;
                 let mut dim = self.effective_theme().border;
@@ -334,6 +323,164 @@ impl Renderer {
                 }
             }
             self.d2d.PopAxisAlignedClip();
+        }
+        Ok(())
+    }
+    /// The search field along the bottom (AWL_133.md): `>wallpaper` and the
+    /// name filter, a steady caret, a muted hint or the error, and the X.
+    fn draw_picker_field(&self, view: &View, picker: &PickerView) -> Result<()> {
+        let s = view.scale;
+        let f = picker.field;
+        unsafe {
+            let brush = |value: f32, alpha: f32| -> Result<ID2D1SolidColorBrush> {
+                self.d2d
+                    .CreateSolidColorBrush(&self.ui_color(value, alpha), None)
+            };
+            let fill = self.d2d.CreateSolidColorBrush(
+                &if view.focused {
+                    self.hover_color(0.48)
+                } else {
+                    self.frost_color(0.13, 0, 0.)
+                },
+                None,
+            )?;
+            self.d2d.FillRoundedRectangle(
+                &D2D1_ROUNDED_RECT {
+                    rect: D2D_RECT_F {
+                        left: f[0],
+                        top: f[1],
+                        right: f[2],
+                        bottom: f[3],
+                    },
+                    radiusX: 12. * s,
+                    radiusY: 12. * s,
+                },
+                &fill,
+            );
+            let white = brush(0.94, 1.)?;
+            let muted = brush(0.94, 0.55)?;
+            let (x, y) = (f[0] + 17. * s, (f[1] + f[3]) / 2.);
+            self.d2d.DrawEllipse(
+                &D2D1_ELLIPSE {
+                    point: Vector2 {
+                        X: x,
+                        Y: y - 1. * s,
+                    },
+                    radiusX: 4.5 * s,
+                    radiusY: 4.5 * s,
+                },
+                &muted,
+                1.3 * s,
+                None,
+            );
+            self.d2d.DrawLine(
+                Vector2 {
+                    X: x + 3. * s,
+                    Y: y + 2. * s,
+                },
+                Vector2 {
+                    X: x + 7. * s,
+                    Y: y + 6. * s,
+                },
+                &muted,
+                1.3 * s,
+                None,
+            );
+            let clip = [f[0] + 34. * s, f[1], picker.clear[0] - 4. * s, f[3]];
+            let value = format!(">wallpaper {}", picker.filter);
+            let format = self.text_factory.CreateTextFormat(
+                w!("Segoe UI"),
+                None,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                14. * s,
+                w!("en-US"),
+            )?;
+            format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+            let wide: Vec<u16> = value.encode_utf16().collect();
+            let layout = self.text_factory.CreateTextLayout(
+                &wide,
+                &format,
+                32768. * s,
+                clip[3] - clip[1],
+            )?;
+            let mut metrics = DWRITE_TEXT_METRICS::default();
+            layout.GetMetrics(&mut metrics)?;
+            let width = metrics.widthIncludingTrailingWhitespace;
+            let room = clip[2] - clip[0];
+            let scroll = (width - room + 4. * s).max(0.);
+            let rect = D2D_RECT_F {
+                left: clip[0],
+                top: clip[1],
+                right: clip[2],
+                bottom: clip[3],
+            };
+            self.d2d
+                .PushAxisAlignedClip(&rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            self.d2d.DrawTextLayout(
+                Vector2 {
+                    X: clip[0] - scroll,
+                    Y: clip[1],
+                },
+                &layout,
+                &white,
+                D2D1_DRAW_TEXT_OPTIONS_NONE,
+            );
+            let caret = (clip[0] + width - scroll + 1. * s).min(clip[2] - 1. * s);
+            let typing = view.focused && picker.renaming.is_none() && picker.adding.is_none();
+            if typing {
+                // Steady insertion mark: no blink timer.
+                self.d2d.DrawLine(
+                    Vector2 {
+                        X: caret,
+                        Y: y - 9. * s,
+                    },
+                    Vector2 {
+                        X: caret,
+                        Y: y + 9. * s,
+                    },
+                    &white,
+                    1. * s,
+                    None,
+                );
+            }
+            let note = match &view.error {
+                Some(error) if picker.adding.is_none() => Some((error.as_str(), 0.9)),
+                _ if picker.renaming.is_some() => Some((
+                    "Type a name · Enter saves · Esc cancels · empty restores the default",
+                    0.5,
+                )),
+                _ if picker.filter.is_empty() => {
+                    Some(("type to filter · ← → browse · F2 rename · Del remove", 0.5))
+                }
+                _ => None,
+            };
+            if let Some((note, alpha)) = note {
+                let left = caret + 14. * s;
+                if left < clip[2] - 20. * s {
+                    self.drawer_text(
+                        note,
+                        [left, f[1], clip[2], f[3]],
+                        12. * s,
+                        false,
+                        Align::Leading,
+                        &brush(0.94, alpha)?,
+                        false,
+                    )?;
+                }
+            }
+            self.d2d.PopAxisAlignedClip();
+            self.drawer_text(
+                &String::from_utf16_lossy(&[CLOSE]),
+                picker.clear,
+                11. * s,
+                false,
+                Align::Center,
+                &muted,
+                true,
+            )?;
         }
         Ok(())
     }

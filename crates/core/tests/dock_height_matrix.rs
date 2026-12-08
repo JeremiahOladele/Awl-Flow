@@ -168,8 +168,23 @@ fn requested_height_matrix_keeps_controls_clear_and_every_entry_reachable() {
                     let running = visit(&mut state, C::Home, h, scale, &cats);
                     let pins = visit(&mut state, C::Pinned, h, scale, &cats);
                     let favorites = visit(&mut state, C::Favorites, h, scale, &cats);
-                    let all: std::collections::BTreeSet<_> =
-                        running.into_iter().chain(pins).chain(favorites).collect();
+                    // AWL_110.md: Recent's own tab; without one (compact) its
+                    // apps are in Home, visited above.
+                    let recent = if settled(&state, h, scale, &cats)
+                        .tabs
+                        .iter()
+                        .any(|t| t.category == C::Recent)
+                    {
+                        visit(&mut state, C::Recent, h, scale, &cats)
+                    } else {
+                        Vec::new()
+                    };
+                    let all: std::collections::BTreeSet<_> = running
+                        .into_iter()
+                        .chain(pins)
+                        .chain(favorites)
+                        .chain(recent)
+                        .collect();
                     assert_eq!(
                         all,
                         (0..cats.len()).collect(),
@@ -229,8 +244,23 @@ fn status_pill_reserves_space_and_all_entries_remain_reachable() {
                     let running = visit(&mut state, C::Home, h, scale, &cats);
                     let pins = visit(&mut state, C::Pinned, h, scale, &cats);
                     let favorites = visit(&mut state, C::Favorites, h, scale, &cats);
-                    let all: std::collections::BTreeSet<_> =
-                        running.into_iter().chain(pins).chain(favorites).collect();
+                    // AWL_110.md: Recent's own tab; without one (compact) its
+                    // apps are in Home, visited above.
+                    let recent = if settled(&state, h, scale, &cats)
+                        .tabs
+                        .iter()
+                        .any(|t| t.category == C::Recent)
+                    {
+                        visit(&mut state, C::Recent, h, scale, &cats)
+                    } else {
+                        Vec::new()
+                    };
+                    let all: std::collections::BTreeSet<_> = running
+                        .into_iter()
+                        .chain(pins)
+                        .chain(favorites)
+                        .chain(recent)
+                        .collect();
                     assert_eq!(all, (0..cats.len()).collect());
                 }
             }
@@ -296,7 +326,7 @@ fn enum_universe_favorites_empty_populated_expanded_and_stack_modes() {
                             }
                             reported = Some(compact);
                             let mut all = std::collections::BTreeSet::new();
-                            for category in [C::Home, C::Favorites, C::Pinned] {
+                            for category in [C::Home, C::Favorites, C::Pinned, C::Recent] {
                                 all.extend(visit(&mut state, category, h, scale, &cats));
                             }
                             assert_eq!(all, (0..cats.len()).collect());

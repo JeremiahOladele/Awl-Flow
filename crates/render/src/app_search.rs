@@ -427,8 +427,46 @@ impl Renderer {
                             "Start Awl yourself"
                         },
                     ),
+                    // AWL_110.md.
+                    (
+                        settings.recent_row,
+                        settings.recent_switch,
+                        settings.recent_on,
+                        "Show recent apps",
+                        if settings.recent_on {
+                            "The dock lists the last 7 apps you opened"
+                        } else {
+                            "No Recent category in the dock"
+                        },
+                    ),
+                    // AWL_138.
+                    (
+                        settings.island_row,
+                        settings.island_switch,
+                        settings.island_on,
+                        "Island always on",
+                        if settings.island_on {
+                            "The island stays up; drag it anywhere"
+                        } else {
+                            "Shows for music and notifications"
+                        },
+                    ),
+                    (
+                        settings.island_top_row,
+                        settings.island_top_switch,
+                        settings.island_top_on,
+                        "Island over fullscreen apps",
+                        if settings.island_top_on {
+                            "Stays on top of fullscreen windows"
+                        } else {
+                            "Hides with Awl in fullscreen apps"
+                        },
+                    ),
                 ];
                 for (k, (row, track, on, title, description)) in switches.into_iter().enumerate() {
+                    if !settings.visible(k) {
+                        continue;
+                    }
                     self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
                     if settings.focus == k {
                         self.glass(row, 9. * s, 1., s)?;
@@ -485,6 +523,9 @@ impl Renderer {
                     .d2d
                     .CreateSolidColorBrush(&self.ui_color(0.94, 0.18), None)?;
                 for (n, r) in settings.sliders.iter().enumerate() {
+                    if !settings.visible(n + awl_core::app_search::FIRST_SLIDER_ROW) {
+                        continue;
+                    }
                     let row = r.row;
                     self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
                     if settings.focus == n + awl_core::app_search::FIRST_SLIDER_ROW {
@@ -559,11 +600,97 @@ impl Renderer {
                         DWRITE_MEASURING_MODE_NATURAL,
                     );
                 }
+                // AWL_120 D5: Weather location — the saved place, or the
+                // text being typed (with a caret) while editing.
+                if settings.visible(awl_core::app_search::WEATHER_ROW) {
+                    let row = settings.weather_row;
+                    self.d2d.FillRoundedRectangle(&rounded(row, 9.), &fill);
+                    if settings.focus == awl_core::app_search::WEATHER_ROW {
+                        self.glass(row, 9. * s, 1., s)?;
+                    }
+                    let label = [row[0] + 16. * s, row[1], row[2] - 16. * s, row[3]];
+                    text(
+                        "Weather location",
+                        [label[0], row[1] + 1. * s, label[2], row[1] + 22. * s],
+                        15.,
+                        &white,
+                    )?;
+                    let line = if settings.weather_editing {
+                        format!("{}|  — Enter saves, Esc cancels", settings.weather_text)
+                    } else if settings.weather_text.is_empty() {
+                        "Not set — select this row and type a city".to_string()
+                    } else {
+                        settings.weather_text.clone()
+                    };
+                    let available = ((label[2] - label[0]) / s).max(1.);
+                    let line = self.fit_search_label(&line, available, 12.)?;
+                    text(
+                        &line,
+                        [label[0], row[1] + 21. * s, label[2], row[3]],
+                        12.,
+                        if settings.weather_editing {
+                            &white
+                        } else {
+                            &muted
+                        },
+                    )?;
+                }
+                // AWL_110.md: a thin indicator beside the rows when some
+                // are scrolled out of view.
+                if settings.scrolls() {
+                    let rows: Vec<[f32; 4]> = [
+                        settings.row,
+                        settings.capture_row,
+                        settings.autostart_row,
+                        settings.recent_row,
+                        settings.island_row,
+                        settings.island_top_row,
+                    ]
+                    .into_iter()
+                    .chain(settings.sliders.iter().map(|r| r.row))
+                    .chain([settings.weather_row])
+                    .filter(|r| !r[1].is_nan())
+                    .collect();
+                    if let (Some(top), Some(bottom), Some(right)) = (
+                        rows.iter().map(|r| r[1]).reduce(f32::min),
+                        rows.iter().map(|r| r[3]).reduce(f32::max),
+                        rows.iter().map(|r| r[2]).reduce(f32::max),
+                    ) {
+                        let total = awl_core::app_search::SETTINGS_ROWS as f32;
+                        let span = bottom - top;
+                        let x = right + 4. * s;
+                        let bar = |from: f32, to: f32| D2D1_ROUNDED_RECT {
+                            rect: D2D_RECT_F {
+                                left: x,
+                                top: top + span * from,
+                                right: x + 3. * s,
+                                bottom: top + span * to,
+                            },
+                            radiusX: 1.5 * s,
+                            radiusY: 1.5 * s,
+                        };
+                        self.d2d.FillRoundedRectangle(&bar(0., 1.), &rail);
+                        self.d2d.FillRoundedRectangle(
+                            &bar(
+                                settings.first as f32 / total,
+                                (settings.first + settings.shown) as f32 / total,
+                            ),
+                            &muted,
+                        );
+                    }
+                }
             }
             if let Some(calc) = &view.calculator {
                 self.draw_calculator(calc, s, &white, &muted, &hover)?;
             }
-            if view.rows.is_empty() && view.settings.is_none() && view.calculator.is_none() {
+            if let Some(tool) = &view.tool {
+                self.draw_tool(tool, s, &white, &muted, &hover)?;
+            }
+            if view.rows.is_empty()
+                && view.settings.is_none()
+                && view.calculator.is_none()
+                && view.tool.is_none()
+            {
                 text(
                     if view.commands {
                         "No matching commands"
@@ -621,7 +748,11 @@ impl Renderer {
             )?;
             self.d2d
                 .FillRoundedRectangle(&rounded(view.input, 12.), &input);
-            if !view.commands && view.settings.is_none() && view.calculator.is_none() {
+            if !view.commands
+                && view.settings.is_none()
+                && view.calculator.is_none()
+                && view.tool.is_none()
+            {
                 self.draw_search_action(
                     view.hidden_button(),
                     false,
@@ -666,6 +797,8 @@ impl Renderer {
                 "Backspace to go back"
             } else if view.calculator.is_some() && view.query.is_empty() {
                 "Type a sum, like (2+3)×4² — Backspace to go back"
+            } else if let Some(tool) = view.tool.as_ref().filter(|_| view.query.is_empty()) {
+                &tool.hint
             } else if view.query.is_empty() {
                 awl_core::app_search::PLACEHOLDER
             } else {
@@ -736,6 +869,297 @@ impl Renderer {
                 );
             }
             self.d2d.PopAxisAlignedClip();
+        }
+        Ok(())
+    }
+    /// Compressor and Converter (AWL_130.md): title, tabs, rows, the
+    /// result display and the button.
+    unsafe fn draw_tool(
+        &self,
+        tool: &awl_core::tools::ToolView,
+        s: f32,
+        white: &ID2D1SolidColorBrush,
+        muted: &ID2D1SolidColorBrush,
+        accent: &ID2D1SolidColorBrush,
+    ) -> Result<()> {
+        use super::system_drawer::Align;
+        use awl_core::tools::{Focus, RowKind, TABS, ToolHit};
+        let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {
+            rect: D2D_RECT_F {
+                left: r[0],
+                top: r[1],
+                right: r[2],
+                bottom: r[3],
+            },
+            radiusX: radius * s,
+            radiusY: radius * s,
+        };
+        let fit = |text: &str, r: [f32; 4], size: f32| -> Result<String> {
+            self.fit_search_label(text, ((r[2] - r[0]) / s).max(1.), size)
+        };
+        unsafe {
+            let plain = self
+                .d2d
+                .CreateSolidColorBrush(&self.ui_color(0.94, 0.06), None)?;
+            let op = self
+                .d2d
+                .CreateSolidColorBrush(&self.ui_color(0.94, 0.12), None)?;
+            let lit = self
+                .d2d
+                .CreateSolidColorBrush(&self.ui_color(0.94, 0.22), None)?;
+            let warn = self.d2d.CreateSolidColorBrush(
+                &D2D1_COLOR_F {
+                    r: 0.98,
+                    g: 0.72,
+                    b: 0.45,
+                    a: 1.,
+                },
+                None,
+            )?;
+            let hovered = |h: ToolHit| match (tool.hovered, h) {
+                (Some(ToolHit::Track(a, _)), ToolHit::Track(b, _)) => a == b,
+                (Some(a), b) => a == b,
+                _ => false,
+            };
+            self.drawer_text(
+                tool.tool.title(),
+                tool.title,
+                15. * s,
+                true,
+                Align::Leading,
+                white,
+                false,
+            )?;
+            for (t, r) in tool.tabs.iter().enumerate() {
+                let on = TABS[t] == tool.tool.tab;
+                let fill = if on {
+                    white
+                } else if hovered(ToolHit::Tab(t)) {
+                    &lit
+                } else {
+                    &op
+                };
+                self.d2d.FillRoundedRectangle(&rounded(*r, 10.), fill);
+                if on && tool.focus == Focus::Tabs {
+                    self.glass(*r, 10. * s, 1., s)?;
+                }
+                self.drawer_text(
+                    TABS[t].name(),
+                    *r,
+                    13.5 * s,
+                    on,
+                    Align::Center,
+                    if on { accent } else { white },
+                    false,
+                )?;
+            }
+            for (n, row) in tool.rows.iter().enumerate() {
+                let r = row.rect;
+                let file_hover = row.kind == RowKind::File && hovered(ToolHit::Row(n));
+                self.d2d
+                    .FillRoundedRectangle(&rounded(r, 9.), if file_hover { &lit } else { &plain });
+                if tool.focus == Focus::Row(n) || tool.searching == Some(n) {
+                    self.glass(r, 9. * s, 1., s)?;
+                }
+                let label = [
+                    r[0] + 16. * s,
+                    r[1],
+                    row.value_rect[0].min(r[2]) - 8. * s,
+                    r[3],
+                ];
+                self.drawer_text(
+                    &row.label,
+                    label,
+                    14. * s,
+                    false,
+                    Align::Leading,
+                    white,
+                    false,
+                )?;
+                match row.kind {
+                    RowKind::Choice => {
+                        for (h, a, glyph) in [
+                            (ToolHit::Prev(n), row.prev, 0xE76Bu16),
+                            (ToolHit::Next(n), row.next, 0xE76C),
+                        ] {
+                            if hovered(h) {
+                                self.d2d.FillRoundedRectangle(&rounded(a, 8.), &lit);
+                            }
+                            let g = String::from_utf16_lossy(&[glyph]);
+                            self.drawer_text(&g, a, 11. * s, false, Align::Center, muted, true)?;
+                        }
+                        let v = fit(&row.value, row.value_rect, 13.5)?;
+                        self.drawer_text(
+                            &v,
+                            row.value_rect,
+                            13.5 * s,
+                            true,
+                            Align::Center,
+                            white,
+                            false,
+                        )?;
+                    }
+                    RowKind::Slider => {
+                        let t = row.track;
+                        let radius = (t[3] - t[1]) / 2.;
+                        self.d2d.FillRoundedRectangle(
+                            &D2D1_ROUNDED_RECT {
+                                rect: D2D_RECT_F {
+                                    left: t[0],
+                                    top: t[1],
+                                    right: t[2],
+                                    bottom: t[3],
+                                },
+                                radiusX: radius,
+                                radiusY: radius,
+                            },
+                            &lit,
+                        );
+                        let x = t[0] + (t[2] - t[0]) * row.fraction.clamp(0., 1.);
+                        self.d2d.FillRoundedRectangle(
+                            &D2D1_ROUNDED_RECT {
+                                rect: D2D_RECT_F {
+                                    left: t[0],
+                                    top: t[1],
+                                    right: x.max(t[0] + 2. * radius),
+                                    bottom: t[3],
+                                },
+                                radiusX: radius,
+                                radiusY: radius,
+                            },
+                            white,
+                        );
+                        let knob = if hovered(ToolHit::Track(n, 0.)) {
+                            9.
+                        } else {
+                            8.
+                        } * s;
+                        self.d2d.FillEllipse(
+                            &D2D1_ELLIPSE {
+                                point: Vector2 {
+                                    X: x,
+                                    Y: (t[1] + t[3]) / 2.,
+                                },
+                                radiusX: knob,
+                                radiusY: knob,
+                            },
+                            white,
+                        );
+                        self.drawer_text(
+                            &row.value,
+                            row.value_rect,
+                            13. * s,
+                            false,
+                            Align::Trailing,
+                            white,
+                            false,
+                        )?;
+                    }
+                    RowKind::File => {
+                        let v = fit(&row.value, row.value_rect, 13.)?;
+                        self.drawer_text(
+                            &v,
+                            row.value_rect,
+                            13. * s,
+                            false,
+                            Align::Trailing,
+                            muted,
+                            false,
+                        )?;
+                    }
+                }
+            }
+            let d = tool.display;
+            self.d2d.FillRoundedRectangle(&rounded(d, 12.), &plain);
+            let inner = [d[0] + 14. * s, d[1], d[2] - 14. * s, d[3]];
+            let split = d[1] + (d[3] - d[1]) * 0.58;
+            // AWL_131.md: type to find lists matches in the display.
+            for (k, (label, r)) in tool.matches.iter().enumerate() {
+                let on = k == tool.match_selected;
+                if on {
+                    self.d2d.FillRoundedRectangle(&rounded(*r, 8.), &lit);
+                } else if hovered(ToolHit::Match(k)) {
+                    self.d2d.FillRoundedRectangle(&rounded(*r, 8.), &op);
+                }
+                let text_rect = [r[0] + 10. * s, r[1], r[2] - 10. * s, r[3]];
+                let label = fit(label, text_rect, 13.5)?;
+                self.drawer_text(
+                    &label,
+                    text_rect,
+                    13.5 * s,
+                    on,
+                    Align::Leading,
+                    white,
+                    false,
+                )?;
+            }
+            let headline = fit(&tool.headline, inner, 19.)?;
+            self.drawer_text(
+                &headline,
+                [inner[0], d[1] + 2. * s, inner[2], split],
+                19. * s,
+                true,
+                Align::Leading,
+                white,
+                false,
+            )?;
+            let detail = fit(&tool.detail, inner, 12.5)?;
+            let detail_rect = if tool.searching.is_some() {
+                inner
+            } else {
+                [inner[0], split - 2. * s, inner[2], d[3] - 4. * s]
+            };
+            self.drawer_text(
+                &detail,
+                detail_rect,
+                12.5 * s,
+                false,
+                Align::Leading,
+                if tool.warning { &warn } else { muted },
+                false,
+            )?;
+            if let Some(b) = tool.button {
+                let busy = tool.progress.is_some();
+                let fill = if busy {
+                    &op
+                } else if hovered(ToolHit::Button) {
+                    &lit
+                } else {
+                    white
+                };
+                self.d2d.FillRoundedRectangle(&rounded(b, 11.), fill);
+                if let Some(p) = tool.progress {
+                    let right = b[0] + (b[2] - b[0]) * p.clamp(0., 1.);
+                    self.d2d.PushAxisAlignedClip(
+                        &D2D_RECT_F {
+                            left: b[0],
+                            top: b[1],
+                            right,
+                            bottom: b[3],
+                        },
+                        D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    );
+                    self.d2d.FillRoundedRectangle(&rounded(b, 11.), &lit);
+                    self.d2d.PopAxisAlignedClip();
+                }
+                if tool.focus == Focus::Button {
+                    self.glass(b, 11. * s, 1., s)?;
+                }
+                let ink = if busy || hovered(ToolHit::Button) {
+                    white
+                } else {
+                    accent
+                };
+                self.drawer_text(
+                    &tool.button_text,
+                    b,
+                    14. * s,
+                    true,
+                    Align::Center,
+                    ink,
+                    false,
+                )?;
+            }
         }
         Ok(())
     }

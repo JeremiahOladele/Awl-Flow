@@ -492,7 +492,8 @@ impl Command {
     /// Not built yet: the row shows "Coming soon" and running it says so
     /// (AWL_070.md H6).
     pub fn coming_soon(self) -> bool {
-        matches!(self, Self::Compressor | Self::Converter | Self::QuickBrowse)
+        // Compressor and Converter are built (AWL_130.md).
+        matches!(self, Self::QuickBrowse)
     }
 }
 /// The command filter when `query` is in command mode, else None.
@@ -685,8 +686,12 @@ pub fn dimensions(w: f32, h: f32) -> [f32; 2] {
 }
 /// Seconds for the section to widen to the screen edges (wallpaper picker).
 pub const WIDE_SECONDS: f64 = 0.22;
+/// The wallpaper picker keeps this far from each screen side so its ends do
+/// not merge into the side borders (AWL_133.md; border 26 + blend 40 + room).
+pub const PICKER_SIDE_MARGIN: f64 = 80.;
 /// The section's span along the bottom edge. `wide` 0 is the centred search
-/// width; 1 touches both screen edges (WALLPAPER_PICKER.md).
+/// width; 1 is the picker's width, `PICKER_SIDE_MARGIN` from both screen
+/// sides (AWL_133.md; it touched both edges before), never narrower than search.
 pub fn span(w: f64, h: f64, wide: f32) -> (f64, f64) {
     let [width, _] = dimensions(w as f32, h as f32);
     let from = (w - width as f64) / 2.;
@@ -695,11 +700,14 @@ pub fn span(w: f64, h: f64, wide: f32) -> (f64, f64) {
     if t <= 0. {
         return (from, to);
     }
-    (from * (1. - t), to + (w - to) * t)
+    let wide_from = from.min(PICKER_SIDE_MARGIN);
+    let wide_to = to.max(w - PICKER_SIDE_MARGIN);
+    (from + (wide_from - from) * t, to + (wide_to - to) * t)
 }
 /// The picker panel is one third of the screen height (owner, 2026-12-02),
-/// at least this many DIP and never taller than search.
-pub const PICKER_MIN: f32 = 180.;
+/// at least this many DIP and never taller than search. 220 since AWL_133.md
+/// (was 180): the search field under the cards needs the room.
+pub const PICKER_MIN: f32 = 220.;
 pub fn picker_height(w: f32, h: f32) -> f32 {
     (h / 3.).max(PICKER_MIN).min(dimensions(w, h)[1])
 }
@@ -798,6 +806,8 @@ pub struct View {
     /// The Calculator (AWL_070.md) replaces rows while set; the input holds
     /// the sum.
     pub calculator: Option<CalculatorView>,
+    /// Compressor or Converter (AWL_130.md) replaces rows while set.
+    pub tool: Option<crate::tools::ToolView>,
 }
 /// The Calculator: the display above the keypad (pixels). The texts are
 /// filled in by the app.
@@ -820,6 +830,11 @@ impl CalculatorView {
             .find(|(_, r)| contains(*r, x, y))
             .map(|(k, _)| *k)
     }
+}
+/// How many Config rows fit a panel `height` DIP tall (at least one).
+pub fn settings_capacity(height: f32) -> usize {
+    (((height - 100. - SETTINGS_TITLE) / SETTINGS_PITCH + 0.01).floor() as usize)
+        .clamp(1, SETTINGS_ROWS)
 }
 /// Calculator layout (DIP): the display band and the keypad's row pitch and
 /// key gap.
@@ -844,10 +859,39 @@ pub struct SettingsView {
     pub autostart_row: [f32; 4],
     pub autostart_switch: [f32; 4],
     pub autostart_on: bool,
+    /// "Show recent apps" (AWL_110.md): its row and switch.
+    pub recent_row: [f32; 4],
+    pub recent_switch: [f32; 4],
+    pub recent_on: bool,
+    /// AWL_138: "Island always on" and "Island over fullscreen apps".
+    pub island_row: [f32; 4],
+    pub island_switch: [f32; 4],
+    pub island_on: bool,
+    pub island_top_row: [f32; 4],
+    pub island_top_switch: [f32; 4],
+    pub island_top_on: bool,
     pub sliders: Vec<SliderRow>,
+    /// "Weather location" (AWL_120 D5): its row, the saved place (or the
+    /// text being typed while `weather_editing`).
+    pub weather_row: [f32; 4],
+    pub weather_text: String,
+    pub weather_editing: bool,
     /// Highlighted row: 0 = the recording switch, 1 = the Print Screen
-    /// switch, 2 = auto start, 3.. = `sliders[n - 3]`.
+    /// switch, 2 = auto start, 3 = recent apps, 4.. = `sliders[n - 4]`.
     pub focus: usize,
+    /// Scrolling (AWL_110.md): rows `first..first + shown` are on screen;
+    /// the others have NaN rectangles (never hit, never drawn).
+    pub first: usize,
+    pub shown: usize,
+}
+impl SettingsView {
+    pub fn visible(&self, row: usize) -> bool {
+        (self.first..self.first + self.shown).contains(&row)
+    }
+    /// Whether rows are hidden above or below (the scroll indicator).
+    pub fn scrolls(&self) -> bool {
+        self.shown < SETTINGS_ROWS
+    }
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct SliderRow {
@@ -859,11 +903,18 @@ pub struct SliderRow {
     pub fraction: f32,
     pub text: String,
 }
-/// Rows in the Config view: three switches and the four sliders.
-pub const SETTINGS_ROWS: usize = 3 + crate::appearance::SLIDERS.len();
-/// The focus index of the auto-start switch and of the first slider row.
+/// Rows in the Config view: four switches and the four sliders.
+pub const SETTINGS_ROWS: usize = WEATHER_ROW + 1;
+/// The weather location row comes after the sliders (AWL_120 D5).
+pub const WEATHER_ROW: usize = FIRST_SLIDER_ROW + crate::appearance::SLIDERS.len();
+/// The focus index of the auto-start switch, the recent-apps switch and
+/// the first slider row.
 pub const AUTOSTART_ROW: usize = 2;
-pub const FIRST_SLIDER_ROW: usize = 3;
+pub const RECENT_ROW: usize = 3;
+/// AWL_138: the island's two switches.
+pub const ISLAND_ROW: usize = 4;
+pub const ISLAND_TOP_ROW: usize = 5;
+pub const FIRST_SLIDER_ROW: usize = 6;
 /// Config row pitch and height, and the title band (AWL_CAPTURE_SCREENSHOTS.md:
 /// seven rows fit the panel's 440 DIP limit).
 pub const SETTINGS_PITCH: f32 = 44.;
@@ -880,7 +931,7 @@ impl View {
         ]
     }
     pub fn action(&self, x: f32, y: f32) -> Option<Action> {
-        if self.settings.is_some() || self.calculator.is_some() {
+        if self.settings.is_some() || self.calculator.is_some() || self.tool.is_some() {
             return None;
         }
         if !self.commands && contains(self.hidden_button(), x, y) {
@@ -919,6 +970,8 @@ pub struct State {
     pub query: String,
     pub selected: usize,
     first: std::cell::Cell<usize>,
+    /// The first Config row shown (AWL_110.md).
+    settings_first: std::cell::Cell<usize>,
     wheel_remainder: i32,
     pub hovered: Option<usize>,
     pub error: Option<String>,
@@ -930,6 +983,8 @@ pub struct State {
     /// Calculator mode (AWL_070.md) and its sum.
     pub calculator: bool,
     pub calc: crate::calculator::Calc,
+    /// Compressor or Converter mode (AWL_130.md).
+    pub tool: Option<crate::tools::Tool>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -939,6 +994,7 @@ impl Default for State {
             query: String::new(),
             selected: 0,
             first: std::cell::Cell::new(0),
+            settings_first: std::cell::Cell::new(0),
             wheel_remainder: 0,
             hovered: None,
             error: None,
@@ -947,12 +1003,14 @@ impl Default for State {
             settings: false,
             calculator: false,
             calc: Default::default(),
+            tool: None,
         }
     }
 }
 impl State {
     pub fn reset_scroll(&mut self) {
         self.first.set(0);
+        self.settings_first.set(0);
         self.wheel_remainder = 0;
     }
     pub fn scroll(&mut self, delta: i16, count: usize, capacity: usize) {
@@ -979,10 +1037,31 @@ impl State {
         self.picker = false;
         self.settings = false;
         self.calculator = false;
+        self.tool = None;
         self.wide = Ease::spring(0., WIDE_SECONDS);
         self.growth.target(1.);
     }
     /// Enter or leave the Config view.
+    /// Config scrolling (AWL_110.md): one row per wheel notch; `view`
+    /// clamps it to the rows that fit.
+    pub fn settings_scroll(&mut self, delta: i16) {
+        self.wheel_remainder += delta as i32;
+        let steps = self.wheel_remainder / 120;
+        self.wheel_remainder %= 120;
+        let first =
+            (self.settings_first.get() as i64 - steps as i64).clamp(0, SETTINGS_ROWS as i64 - 1);
+        self.settings_first.set(first as usize);
+    }
+    /// Scroll so Config row `row` is shown, given how many rows fit.
+    pub fn settings_reveal(&mut self, row: usize, shown: usize) {
+        let shown = shown.max(1);
+        let first = self.settings_first.get();
+        if row < first {
+            self.settings_first.set(row);
+        } else if row >= first + shown {
+            self.settings_first.set(row + 1 - shown);
+        }
+    }
     pub fn set_settings(&mut self, on: bool) {
         self.settings = on;
         self.error = None;
@@ -993,6 +1072,13 @@ impl State {
     pub fn set_calculator(&mut self, on: bool) {
         self.calculator = on;
         self.calc = Default::default();
+        self.error = None;
+        self.hovered = None;
+        self.reset_scroll();
+    }
+    /// Enter or leave a tool (AWL_130.md); the Converter opens on Units.
+    pub fn set_tool(&mut self, kind: Option<crate::tools::ToolKind>) {
+        self.tool = kind.map(crate::tools::Tool::new);
         self.error = None;
         self.hovered = None;
         self.reset_scroll();
@@ -1049,6 +1135,8 @@ impl State {
             (100. + SETTINGS_TITLE + SETTINGS_ROWS as f32 * SETTINGS_PITCH).min(max_height)
         } else if self.calculator {
             (100. + CALC_DISPLAY + 5. * CALC_PITCH).min(max_height)
+        } else if let Some(tool) = self.tool {
+            crate::tools::tool_height(tool, max_height)
         } else if self.query.trim().is_empty() || loading {
             max_height
         } else {
@@ -1117,21 +1205,31 @@ impl State {
             loading,
             error: self.error.clone(),
             catalog_revision: 0,
-            commands: command_filter(&self.query).is_some() && !self.settings && !self.calculator,
+            commands: command_filter(&self.query).is_some()
+                && !self.settings
+                && !self.calculator
+                && self.tool.is_none(),
             wide: self.wide.value,
             picker: None,
             settings: self.settings.then(|| {
-                // Row k (0, 1 = switches, 2.. = sliders) from the top; the
-                // last one sits just above the input.
-                let bottom =
-                    |k: usize| input[1] - 12. - (SETTINGS_ROWS - 1 - k) as f32 * SETTINGS_PITCH;
+                // AWL_110.md: as many rows as fit (at least one), from
+                // `first`; the last shown row sits just above the input.
+                let shown = settings_capacity(height);
+                let first = self.settings_first.get().min(SETTINGS_ROWS - shown);
+                self.settings_first.set(first);
+                let last = first + shown - 1;
+                let bottom = |k: usize| input[1] - 12. - (last - k) as f32 * SETTINGS_PITCH;
                 let row_at = |k: usize| {
-                    [
-                        left + 12.,
-                        bottom(k) - SETTINGS_ROW_HEIGHT,
-                        left + width - 12.,
-                        bottom(k),
-                    ]
+                    if (first..=last).contains(&k) {
+                        [
+                            left + 12.,
+                            bottom(k) - SETTINGS_ROW_HEIGHT,
+                            left + width - 12.,
+                            bottom(k),
+                        ]
+                    } else {
+                        [f32::NAN; 4]
+                    }
                 };
                 let switch_in = |r: [f32; 4]| {
                     let middle = (r[1] + r[3]) / 2.;
@@ -1142,14 +1240,19 @@ impl State {
                         middle + 12.,
                     ]
                 };
-                let first = row_at(0);
+                let top_row = row_at(first);
+                let row0 = row_at(0);
                 let second = row_at(1);
                 let third = row_at(AUTOSTART_ROW);
+                let fourth = row_at(RECENT_ROW);
+                let island = row_at(ISLAND_ROW);
+                let island_top = row_at(ISLAND_TOP_ROW);
                 let sliders = crate::appearance::SLIDERS
                     .iter()
                     .enumerate()
                     .map(|(n, &slider)| {
                         let r = row_at(n + FIRST_SLIDER_ROW);
+                        let r = if r[0].is_nan() { [f32::NAN; 4] } else { r };
                         let mid = (r[1] + r[3]) / 2.;
                         let track_right = r[2] - 76.;
                         SliderRow {
@@ -1166,12 +1269,12 @@ impl State {
                     // The title band just above the first row.
                     title: rect([
                         left + 24.,
-                        first[1] - SETTINGS_TITLE - 2.,
+                        top_row[1] - SETTINGS_TITLE - 2.,
                         left + width - 24.,
-                        first[1] - 2.,
+                        top_row[1] - 2.,
                     ]),
-                    row: rect(first),
-                    switch: rect(switch_in(first)),
+                    row: rect(row0),
+                    switch: rect(switch_in(row0)),
                     on: false,
                     capture_row: rect(second),
                     capture_switch: rect(switch_in(second)),
@@ -1179,8 +1282,22 @@ impl State {
                     autostart_row: rect(third),
                     autostart_switch: rect(switch_in(third)),
                     autostart_on: false,
+                    recent_row: rect(fourth),
+                    recent_switch: rect(switch_in(fourth)),
+                    recent_on: false,
+                    island_row: rect(island),
+                    island_switch: rect(switch_in(island)),
+                    island_on: false,
+                    island_top_row: rect(island_top),
+                    island_top_switch: rect(switch_in(island_top)),
+                    island_top_on: false,
                     sliders,
+                    weather_row: rect(row_at(WEATHER_ROW)),
+                    weather_text: String::new(),
+                    weather_editing: false,
                     focus: 0,
+                    first,
+                    shown,
                 }
             }),
             calculator: self.calculator.then(|| {
@@ -1218,7 +1335,68 @@ impl State {
                     pressed: None,
                 }
             }),
+            tool: self.tool.map(|tool| {
+                crate::tools::ToolView::layout(
+                    tool,
+                    left,
+                    left + width,
+                    top + 10.,
+                    input[1] - 12.,
+                    scale,
+                )
+            }),
         })
+    }
+}
+#[cfg(test)]
+mod tool_layout_tests {
+    use super::*;
+    use crate::tools::{TABS, Tool, ToolHit, ToolKind};
+    /// AWL_130 T2: every tool target inside the section and above the
+    /// input, no overlaps, centres hit themselves; rows and app actions off.
+    #[test]
+    fn t2_tool_layout_in_section() {
+        for (w, h) in [(1366., 768.), (1920., 1080.)] {
+            for scale in [1f32, 1.25, 1.5, 2.] {
+                for kind in [ToolKind::Compressor, ToolKind::Converter] {
+                    for tab in TABS {
+                        let mut state = State::default();
+                        state.show();
+                        state.growth.advance(1.);
+                        state.set_tool(Some(kind));
+                        state.tool.as_mut().unwrap().tab = tab;
+                        let (dw, dh) = (w / scale, h / scale);
+                        let view = state.view(dw, dh, scale, &[], false).unwrap();
+                        assert!(!view.commands && view.rows.is_empty());
+                        let tool = view.tool.as_ref().unwrap();
+                        assert_eq!(tool.tool, Tool { kind, tab });
+                        let b = view.bounds;
+                        let mut all = tool.targets();
+                        all.push((ToolHit::Button, tool.display));
+                        for (hit, r) in &all {
+                            assert!(
+                                r[0] >= b[0]
+                                    && r[2] <= b[2]
+                                    && r[1] >= b[1] - 0.01
+                                    && r[3] <= view.input[1] + 0.01,
+                                "{kind:?} {tab:?} {scale} {w}: {hit:?} {r:?} outside {b:?}"
+                            );
+                            assert!(r[3] <= view.input[1]);
+                        }
+                        for (hit, r) in tool.targets() {
+                            let c = [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.];
+                            assert_eq!(view.action(c[0], c[1]), None, "no app action");
+                            match hit {
+                                ToolHit::Track(n, _) => assert!(
+                                    matches!(tool.hit(c[0], c[1]), Some(ToolHit::Track(m, _)) if m == n)
+                                ),
+                                _ => assert_eq!(tool.hit(c[0], c[1]), Some(hit)),
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 #[cfg(test)]
@@ -1581,7 +1759,18 @@ mod tests {
         for (w, h) in [(640., 300.), (800., 600.), (1920., 1080.), (3840., 2160.)] {
             let old = section(w, h);
             assert_eq!(span(w, h, 0.), (old.from, old.to));
-            assert_eq!(span(w, h, 1.), (0., w));
+            // AWL_133.md S1 (replaces the old [0, w], owner decision).
+            let (wf, wt) = span(w, h, 1.);
+            assert_eq!(
+                (wf, wt),
+                (
+                    old.from.min(PICKER_SIDE_MARGIN),
+                    old.to.max(w - PICKER_SIDE_MARGIN)
+                )
+            );
+            if w >= 680. {
+                assert!(wf >= 66. && w - wt >= 66., "gap to the side borders at {w}");
+            }
             let mut last = span(w, h, 0.);
             for step in 1..=20 {
                 let next = span(w, h, step as f32 / 20.);
@@ -1605,7 +1794,8 @@ mod tests {
             state.set_picker(true);
             while state.wide.advance(1. / 60.) {}
             let wide = state.view(w as f32, h as f32, 1., &[], false).unwrap();
-            assert_eq!([wide.bounds[0], wide.bounds[2]], [0., w as f32]);
+            let (wf, wt) = span(w, h, 1.);
+            assert_eq!([wide.bounds[0], wide.bounds[2]], [wf as f32, wt as f32]);
             assert_eq!(
                 wide.bounds[3] - wide.bounds[1],
                 picker_height(w as f32, h as f32)
@@ -1974,38 +2164,116 @@ mod config_rows_tests {
         a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
     }
     /// CONFIG_SLIDERS.md gate C5, with the Print Screen row added
-    /// (AWL_CAPTURE_SCREENSHOTS.md K3: seven rows).
+    /// (AWL_CAPTURE_SCREENSHOTS.md K3) and, AWL_110 R4, the recent-apps
+    /// row: eight rows, scrolling inside the 440 DIP limit.
     #[test]
-    fn config_view_seven_rows_fit_without_overlap() {
-        for scale in [1f32, 1.25, 1.5, 2.] {
-            let mut state = State::default();
-            state.show();
-            state.growth.advance(1.);
-            state.text(">config");
-            state.set_settings(true);
-            let view = state.view(800., 600., scale, &[], false).unwrap();
-            let s = view.settings.clone().unwrap();
-            assert_eq!(s.sliders.len(), SETTINGS_ROWS - FIRST_SLIDER_ROW);
-            let [_, max_height] = dimensions(800., 600.);
-            assert!(view.bounds[3] - view.bounds[1] <= max_height * scale + 0.5);
-            // 0.7.0 (AWL_070.md H7): the auto-start row makes eight.
-            let mut rows = vec![s.title, s.row, s.capture_row, s.autostart_row];
-            rows.extend(s.sliders.iter().map(|r| r.row));
-            assert_eq!(rows.len(), 1 + SETTINGS_ROWS, "the title and seven rows");
-            assert_eq!(SETTINGS_ROWS, 7);
-            assert!(inside(s.autostart_switch, s.autostart_row));
-            for (i, r) in rows.iter().enumerate() {
-                assert!(inside(*r, view.bounds), "scale {scale} row {i}");
-                assert!(r[3] <= view.input[1], "above the input");
-                for other in &rows[i + 1..] {
-                    assert!(!overlap(*r, *other), "scale {scale} rows overlap");
+    fn r4_config_rows_scroll_fit_without_overlap() {
+        // 1.2.0 (AWL_120 D4, D5): Border outset slider and Weather location.
+        // 1.8.0 (AWL_138): two island switches.
+        assert_eq!(SETTINGS_ROWS, 12);
+        for (w, h) in [(800f32, 600f32), (1920., 1080.), (800., 400.)] {
+            for scale in [1f32, 1.25, 1.5, 2.] {
+                let mut state = State::default();
+                state.show();
+                state.growth.advance(1.);
+                state.text(">config");
+                state.set_settings(true);
+                let [_, max_height] = dimensions(w, h);
+                assert!(max_height <= 440.);
+                let mut seen = [false; SETTINGS_ROWS];
+                for step in 0..=SETTINGS_ROWS {
+                    let view = state.view(w, h, scale, &[], false).unwrap();
+                    let s = view.settings.clone().unwrap();
+                    assert!(view.bounds[3] - view.bounds[1] <= max_height * scale + 0.5);
+                    assert!(s.shown >= 1 && s.first + s.shown <= SETTINGS_ROWS);
+                    assert_eq!(s.sliders.len(), WEATHER_ROW - FIRST_SLIDER_ROW);
+                    let mut rows = vec![
+                        s.row,
+                        s.capture_row,
+                        s.autostart_row,
+                        s.recent_row,
+                        s.island_row,
+                        s.island_top_row,
+                    ];
+                    rows.extend(s.sliders.iter().map(|r| r.row));
+                    rows.push(s.weather_row);
+                    assert_eq!(rows.len(), SETTINGS_ROWS);
+                    let shown: Vec<_> = (0..SETTINGS_ROWS).filter(|k| s.visible(*k)).collect();
+                    assert_eq!(shown.len(), s.shown);
+                    for (k, r) in rows.iter().enumerate() {
+                        if s.visible(k) {
+                            seen[k] = true;
+                            assert!(inside(*r, view.bounds), "{w}x{h}@{scale} row {k}");
+                            assert!(r[3] <= view.input[1], "above the input");
+                            assert!(!overlap(*r, s.title), "title clear of row {k}");
+                        } else {
+                            // Hidden rows can't be hit anywhere.
+                            let c = [
+                                (view.bounds[0] + view.bounds[2]) / 2.,
+                                (view.bounds[1] + view.bounds[3]) / 2.,
+                            ];
+                            assert!(!contains(*r, c[0], c[1]) && !contains(*r, r[0], r[1]));
+                        }
+                    }
+                    for (i, a) in shown.iter().enumerate() {
+                        for b in &shown[i + 1..] {
+                            assert!(!overlap(rows[*a], rows[*b]), "{w}x{h}@{scale} rows overlap");
+                        }
+                    }
+                    assert!(inside(s.title, view.bounds));
+                    if s.visible(0) {
+                        assert!(inside(s.switch, s.row));
+                    }
+                    if s.visible(RECENT_ROW) {
+                        assert!(inside(s.recent_switch, s.recent_row));
+                    }
+                    for (n, r) in s.sliders.iter().enumerate() {
+                        if s.visible(n + FIRST_SLIDER_ROW) {
+                            assert!(inside(r.track, r.row) && inside(r.value, r.row));
+                            assert!(r.track[2] <= r.value[0], "value text right of the track");
+                        }
+                    }
+                    if step == 0 {
+                        // 800x600 and larger: seven of the eight fit.
+                        if h >= 600. {
+                            assert_eq!(s.shown, 7, "{w}x{h}@{scale}");
+                            assert!(s.scrolls());
+                        }
+                    }
+                    // One notch down per step.
+                    state.settings_scroll(-120);
                 }
-            }
-            assert!(inside(s.switch, s.row));
-            assert!(inside(s.capture_switch, s.capture_row));
-            for r in &s.sliders {
-                assert!(inside(r.track, r.row) && inside(r.value, r.row));
-                assert!(r.track[2] <= r.value[0], "value text right of the track");
+                // Scrolling reaches the last row.
+                assert!(seen.iter().all(|s| *s), "{w}x{h}@{scale} {seen:?}");
+                // Keyboard focus on any row brings it into view.
+                for row in (0..SETTINGS_ROWS).chain((0..SETTINGS_ROWS).rev()) {
+                    let shown = state
+                        .view(w, h, scale, &[], false)
+                        .unwrap()
+                        .settings
+                        .unwrap()
+                        .shown;
+                    state.settings_reveal(row, shown);
+                    let s = state
+                        .view(w, h, scale, &[], false)
+                        .unwrap()
+                        .settings
+                        .unwrap();
+                    assert!(s.visible(row), "{w}x{h}@{scale} focus {row}");
+                }
+                // Scrolling up past the top stops at the first row.
+                for _ in 0..20 {
+                    state.settings_scroll(120);
+                }
+                assert_eq!(
+                    state
+                        .view(w, h, scale, &[], false)
+                        .unwrap()
+                        .settings
+                        .unwrap()
+                        .first,
+                    0
+                );
             }
         }
     }

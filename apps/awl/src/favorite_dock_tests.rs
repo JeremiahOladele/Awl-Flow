@@ -442,12 +442,19 @@ fn expansion_fits_rows_then_pages_or_opens_sideways_without_overlap() {
                                 break;
                             }
                         }
+                        // AWL_110.md: without room for a Recent tab its
+                        // apps are listed in Home.
+                        let recent_tab = home_layout(&c, &groups, b, dpi, &cats)
+                            .unwrap()
+                            .tabs
+                            .iter()
+                            .any(|t| t.category == Category::Recent);
                         let expected = cats
                             .iter()
                             .enumerate()
                             .filter(|(_, c)| {
                                 if category == Category::Home {
-                                    !matches!(**c, Category::Pinned | Category::Favorites)
+                                    !c.quick_access() || (**c == Category::Recent && !recent_tab)
                                 } else {
                                     **c == category
                                 }

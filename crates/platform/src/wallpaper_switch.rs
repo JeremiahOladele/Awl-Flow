@@ -206,6 +206,23 @@ impl Cover {
         let source = wallpaper::source_window(bounds, true)?;
         wallpaper::desktop_host(source)
             .ok_or_else(|| Error::new(E_FAIL, "Current wallpaper desktop host disappeared"))?;
+        let pixels = Self::replay_pixels(bounds, replay)?;
+        let mut cover = Self::from_pixels(bounds, pixels)?;
+        cover.capture_method = "wallpaper-engine-replay";
+        Ok(cover)
+    }
+    /// A cover from a frame prepared earlier (AWL_131.md) by
+    /// `replay_pixels`, while the same wallpaper is still shown.
+    pub fn prepared(bounds: Rect, pixels: Vec<u8>) -> Result<Self> {
+        let source = wallpaper::source_window(bounds, true)?;
+        wallpaper::desktop_host(source)
+            .ok_or_else(|| Error::new(E_FAIL, "Current wallpaper desktop host disappeared"))?;
+        let mut cover = Self::from_pixels(bounds, pixels)?;
+        cover.capture_method = "wallpaper-engine-prepared";
+        Ok(cover)
+    }
+    /// The replay window's current frame (no cover window is made).
+    pub fn replay_pixels(bounds: Rect, replay: &mut ReplayWindow) -> Result<Vec<u8>> {
         replay.validate()?;
         let frame = replay.bounds()?;
         if frame.width != bounds.width || frame.height != bounds.height {
@@ -235,9 +252,7 @@ impl Cover {
         if replay.owner.is_none() {
             replay.owner = Some(ReplayOwner::bind(replay.hwnd)?);
         }
-        let mut cover = Self::from_pixels(bounds, pixels)?;
-        cover.capture_method = "wallpaper-engine-replay";
-        Ok(cover)
+        Ok(pixels)
     }
     /// A cover over a still Windows wallpaper (`pixels` rendered from its file).
     pub fn still(bounds: Rect, pixels: Vec<u8>) -> Result<Self> {

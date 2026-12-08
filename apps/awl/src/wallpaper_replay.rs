@@ -102,6 +102,31 @@ pub fn capture(
     offscreen_x: i32,
     log: &mut impl Write,
 ) -> Result<Cover, Box<dyn Error>> {
+    replay(engine, current, display, offscreen_x, log, |window| {
+        Ok(Cover::from_replay(display, window)?)
+    })
+}
+/// The replayed frame's pixels only, with no cover window (AWL_131.md:
+/// prepared ahead of a switch).
+pub fn capture_pixels(
+    engine: &Path,
+    current: &Path,
+    display: awl_core::Rect,
+    offscreen_x: i32,
+    log: &mut impl Write,
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    replay(engine, current, display, offscreen_x, log, |window| {
+        Ok(Cover::replay_pixels(display, window)?)
+    })
+}
+fn replay<T>(
+    engine: &Path,
+    current: &Path,
+    display: awl_core::Rect,
+    offscreen_x: i32,
+    log: &mut impl Write,
+    mut grab: impl FnMut(&mut ReplayWindow) -> Result<T, Box<dyn Error>>,
+) -> Result<T, Box<dyn Error>> {
     if !current.is_file() || !super::wallpaper_switch::supported(current) {
         return Err("Current wallpaper project is unavailable for replay".into());
     }
@@ -163,7 +188,7 @@ pub fn capture(
     loop {
         // Wait a short initial render interval rather than freezing the loading frame.
         if started.elapsed() >= Duration::from_millis(250) {
-            match Cover::from_replay(display, &mut window) {
+            match grab(&mut window) {
                 Ok(cover) => {
                     replay.close()?;
                     writeln!(

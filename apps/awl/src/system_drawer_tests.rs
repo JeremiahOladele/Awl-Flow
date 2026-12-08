@@ -14,6 +14,16 @@ struct Fake {
     clears: usize,
     watches: usize,
     removed: Vec<u32>,
+    // AWL_132 pages (fake: nothing reaches a radio, network or display).
+    scans: usize,
+    connects: Vec<ConnectRequest>,
+    connect_result: Option<Result<Option<String>, ()>>,
+    disconnects: usize,
+    forgets: Vec<String>,
+    deadlines: usize,
+    display: Option<(Topology, u32)>,
+    display_reads: usize,
+    applies: Vec<Topology>,
 }
 impl Devices for Fake {
     fn level(&mut self, monitor: usize, lane: usize, value: u8) {
@@ -41,6 +51,32 @@ impl Devices for Fake {
     fn watch_notifications(&mut self) -> bool {
         self.watches += 1;
         true
+    }
+    fn wifi_scan(&mut self) {
+        self.scans += 1;
+    }
+    fn wifi_connect(&mut self, request: ConnectRequest) -> Result<Option<String>, ()> {
+        let created = request.profile.is_none().then(|| request.ssid.clone());
+        self.connects.push(request);
+        self.connect_result
+            .clone()
+            .unwrap_or(Ok(created.map(|s| String::from_utf8_lossy(&s).into_owned())))
+    }
+    fn wifi_disconnect(&mut self) {
+        self.disconnects += 1;
+    }
+    fn wifi_forget(&mut self, profile: &str) {
+        self.forgets.push(profile.to_owned());
+    }
+    fn wifi_deadline(&mut self) {
+        self.deadlines += 1;
+    }
+    fn display_mode(&mut self) -> Option<(Topology, u32)> {
+        self.display_reads += 1;
+        self.display
+    }
+    fn display_apply(&mut self, t: Topology) {
+        self.applies.push(t);
     }
 }
 
@@ -260,7 +296,9 @@ fn tiles_release_off_target_dismissal_and_capture_change() {
     r.click(cast);
     assert_eq!(
         r.fake.radio,
-        [Effect::OpenSettings("ms-settings:connecteddevices")]
+        [Effect::OpenSettings(
+            awl_core::panel_pages::CAST_FLYOUT_URI
+        )]
     );
     r.settle();
     assert!(!r.m.drawer.open);
@@ -989,7 +1027,12 @@ fn g5_runner_only_without_notifications_dot_and_leaving() {
         assert_eq!(v.screen, Screen::Idle);
         let vp = r.m.runner_viewport(&r.shared, W, H);
         let mid = [(vp[0] + vp[2]) / 2., (vp[1] + vp[3]) / 2.];
+        // AWL_146: the idle scene's Runner button opens it.
+        let p = awl_core::runner::picks(vp);
+        let runner_pick = [(p[0][0] + p[0][2]) / 2., (p[0][1] + p[0][3]) / 2.];
         r.click(mid);
+        assert_eq!(r.m.runner.screen, Screen::Idle, "AWL_146: not a game button");
+        r.click(runner_pick);
         assert_eq!(r.m.runner.screen, Screen::Ready);
         r.click(mid);
         assert_eq!(r.m.runner.screen, Screen::Running, "a click starts");
@@ -1010,10 +1053,480 @@ fn g5_runner_only_without_notifications_dot_and_leaving() {
         // Closing the drawer (or another tab) leaves an open game.
         r.shared
             .notifications_loaded(Ok((Vec::new(), Default::default())), &mut r.fake);
-        r.click(mid);
+        r.click(runner_pick);
         assert!(r.m.runner.open());
         assert!(!r.m.runner_keep(), "open drawer, Notifications tab: stays");
         r.m.drawer.settle(false);
         assert!(r.m.runner_keep() && !r.m.runner.open());
     }
+}
+
+/// AWL_146 S5: the idle scene's Snake button opens Awl Snake; its board
+/// starts it; X closes it; closing the drawer leaves it; the list hides
+/// while it is open.
+#[test]
+fn s5_snake_from_the_picker() {
+    use awl_core::snake::Screen;
+    let mut r = Rig::new(1.5, None);
+    r.fake.access = Some(NotificationAccess::Allowed);
+    r.open();
+    let tab = r.layout().tabs[0];
+    r.click([(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.]);
+    r.shared
+        .notifications_loaded(Ok((Vec::new(), Default::default())), &mut r.fake);
+    let vp = r.m.runner_viewport(&r.shared, W, H);
+    let p = awl_core::runner::picks(vp);
+    let snake_pick = [(p[1][0] + p[1][2]) / 2., (p[1][1] + p[1][3]) / 2.];
+    r.click(snake_pick);
+    assert_eq!(r.m.snake.screen, Screen::Ready);
+    assert!(!r.m.runner.open());
+    assert!(r.m.runner_view(&r.shared, W, H, 1.5).is_none(), "the snake replaces the scene");
+    let v = r.m.snake_view(&r.shared, W, H, 1.5).unwrap();
+    assert_eq!(v.segments.len(), awl_core::snake::START_LEN);
+    r.click([(vp[0] + vp[2]) / 2., (vp[1] + vp[3]) / 2.]);
+    assert_eq!(r.m.snake.screen, Screen::Running, "a click on the board starts");
+    r.shared.notifications_loaded(
+        Ok((vec![synthetic(3, "Gamma", 300)], Default::default())),
+        &mut r.fake,
+    );
+    assert!(r.m.snake_view(&r.shared, W, H, 1.5).unwrap().dot);
+    assert!(r.m.list_layout(&r.shared, W, H).is_none());
+    let c = awl_core::snake::close_rect(vp);
+    r.click([c[0] + 4., c[1] + 4.]);
+    assert!(!r.m.snake.open());
+    assert!(r.m.list_layout(&r.shared, W, H).is_some());
+    r.shared
+        .notifications_loaded(Ok((Vec::new(), Default::default())), &mut r.fake);
+    r.click(snake_pick);
+    assert!(r.m.snake.open());
+    r.m.drawer.settle(false);
+    assert!(r.m.runner_keep() && !r.m.snake.open());
+}
+
+// ---------------------------------------------------------------- AWL_132
+
+use crate::app_search::DrawerKey;
+use awl_core::panel_pages::{
+    Auth, Button, FAILED_PASSWORD, LOCATION_URI, ListError, ListState, Network, ONE_DISPLAY,
+    WIFI_URI,
+};
+use awl_platform::wifi::Outcome;
+
+fn net(ssid: &str, signal: u8, auth: Auth, saved: bool, connected: bool) -> Network {
+    Network {
+        ssid: ssid.as_bytes().to_vec(),
+        signal,
+        auth,
+        profile: saved.then(|| ssid.to_owned()),
+        connected,
+    }
+}
+fn networks() -> Vec<Network> {
+    vec![
+        net("Home", 80, Auth::Wpa2Psk, true, true),
+        net("Cafe", 70, Auth::Wpa3Sae, false, false),
+        net("Free", 60, Auth::Open, false, false),
+        net("Saved", 50, Auth::Wpa2Psk, true, false),
+        net("Corp", 40, Auth::Enterprise, false, false),
+    ]
+}
+impl Rig {
+    fn page_layout(&self) -> PageLayout {
+        self.m.page_layout(&self.shared, W, H).expect("a page shows")
+    }
+    fn at(&self, r: [f64; 4]) -> [f64; 2] {
+        [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2. - self.m.page_scroll]
+    }
+    fn row(&self, name: &str) -> [f64; 2] {
+        let i = self
+            .shared
+            .wifi
+            .networks
+            .iter()
+            .position(|n| n.name() == name)
+            .unwrap();
+        self.at(self.page_layout().rows[i].head)
+    }
+    fn button(&self, b: Button) -> [f64; 2] {
+        let l = self.page_layout();
+        let r = l
+            .rows
+            .iter()
+            .flat_map(|r| r.buttons.iter())
+            .find(|(x, _)| *x == b)
+            .unwrap_or_else(|| panic!("{b:?} shown"))
+            .1;
+        self.at(r)
+    }
+    fn key(&mut self, key: DrawerKey) -> bool {
+        self.shared.wifi_key(key, &mut self.fake)
+    }
+    fn type_text(&mut self, text: &str) {
+        for u in text.encode_utf16() {
+            self.key(DrawerKey::Char(u));
+        }
+    }
+    fn wifi_page(&mut self) {
+        self.open();
+        let p = self.slot(0);
+        self.click(p);
+        assert_eq!(self.m.page, Some(Page::Wifi));
+        self.shared
+            .wifi_outcome(Outcome::Listed(Ok(networks())), &mut self.fake);
+    }
+}
+
+/// P1: tiles open pages once; Back, the other tab and closing leave them;
+/// Settings tiles are unchanged.
+#[test]
+fn p1_pages_open_once_and_leave() {
+    for scale in [1., 1.5] {
+        let mut r = Rig::new(scale, None);
+        r.open();
+        let wifi = r.slot(0);
+        r.click(wifi);
+        assert_eq!(r.m.page, Some(Page::Wifi));
+        assert_eq!(r.fake.scans, 1, "one scan request");
+        assert!(r.fake.radio.is_empty(), "the tile no longer toggles");
+        assert!(r.m.drawer.open);
+        let back = r.at(r.page_layout().back);
+        r.click(back);
+        assert_eq!(r.m.page, None);
+        r.fake.display = Some((Topology::Extend, 2));
+        let project = r.tile(Setting::DisplayLayout);
+        r.click(project);
+        assert_eq!(r.m.page, Some(Page::Project));
+        assert_eq!(r.fake.display_reads, 1, "one read");
+        assert_eq!(r.fake.applies, [], "opening never switches");
+        // The Notifications tab leaves the page.
+        let tab = r.layout().tabs[0];
+        r.click([(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.]);
+        assert_eq!(r.m.page, None);
+        // Closing the drawer leaves it too (main reconciles every update).
+        let tab = r.layout().tabs[1];
+        r.click([(tab[0] + tab[2]) / 2., (tab[1] + tab[3]) / 2.]);
+        let wifi = r.slot(0);
+        r.click(wifi);
+        r.shared
+            .wifi_outcome(Outcome::Listed(Ok(networks())), &mut r.fake);
+        let cafe = r.row("Cafe");
+        r.click(cafe);
+        assert!(r.m.wants_typing(&r.shared));
+        assert!(r.m.outside_press(W, H, 10., 10., None));
+        assert!(r.m.reconcile(&mut r.shared, &mut r.fake));
+        assert_eq!(r.m.page, None);
+        assert!(!r.shared.wifi.typing && r.shared.wifi.password.is_none());
+        r.settle();
+        // Cast and Airplane still open their Settings pages.
+        for (s, uri) in [
+            (Setting::Cast, awl_core::panel_pages::CAST_FLYOUT_URI),
+            (Setting::Airplane, "ms-settings:network-airplanemode"),
+        ] {
+            r.open();
+            r.fake.radio.clear();
+            let p = r.tile(s);
+            r.click(p);
+            assert_eq!(r.fake.radio, [Effect::OpenSettings(uri)]);
+            r.settle();
+        }
+    }
+}
+
+/// P2 (app side): list states reach the page; Location settings opens the page.
+#[test]
+fn p2_list_states_and_location_button() {
+    let mut r = Rig::new(1.25, None);
+    r.wifi_page();
+    assert_eq!(r.shared.wifi.list, ListState::Ready);
+    assert_eq!(r.page_layout().rows.len(), 5);
+    r.shared.wifi_outcome(
+        Outcome::Listed(Err(ListError::LocationDenied)),
+        &mut r.fake,
+    );
+    let v = r.m.page_view(&r.shared, W, H, 1.25).unwrap();
+    assert_eq!(
+        v.message.unwrap().1,
+        "Windows needs location access to list networks"
+    );
+    let b = r.at(r.page_layout().state_button.unwrap());
+    r.click(b);
+    assert_eq!(r.fake.radio, [Effect::OpenSettings(LOCATION_URI)]);
+    r.settle();
+    assert!(!r.m.drawer.open);
+}
+
+/// P3: every connect flow against the fake backend.
+#[test]
+fn p3_connect_flows() {
+    let mut r = Rig::new(1., None);
+    r.wifi_page();
+    // Saved network: profile connect, no password, deadline armed.
+    let p = r.row("Saved");
+    r.click(p);
+    assert!(!r.m.wants_typing(&r.shared));
+    let c = r.button(Button::Connect);
+    r.click(c);
+    assert_eq!(r.fake.connects.len(), 1);
+    assert_eq!(r.fake.connects[0].profile.as_deref(), Some("Saved"));
+    assert!(r.fake.connects[0].password.is_none());
+    assert_eq!(r.fake.deadlines, 1);
+    assert_eq!(r.shared.wifi.detail(&r.shared.wifi.networks[3]), "Connecting…");
+    let scans = r.fake.scans;
+    r.shared.wifi_outcome(
+        Outcome::Finished {
+            ssid: b"Saved".to_vec(),
+            ok: true,
+        },
+        &mut r.fake,
+    );
+    assert!(!r.shared.wifi.busy());
+    assert_eq!(r.fake.scans, scans + 1, "a rescan follows");
+    assert!(r.fake.forgets.is_empty());
+    r.shared
+        .wifi_outcome(Outcome::Listed(Ok(networks())), &mut r.fake);
+    // Open unsaved network: new profile, no password.
+    let p = r.row("Free");
+    r.click(p);
+    let c = r.button(Button::Connect);
+    r.click(c);
+    let last = r.fake.connects.last().unwrap();
+    assert!(last.profile.is_none() && last.password.is_none() && last.auth == Auth::Open);
+    r.shared.wifi_outcome(
+        Outcome::Finished {
+            ssid: b"Free".to_vec(),
+            ok: true,
+        },
+        &mut r.fake,
+    );
+    // Secured unsaved network: the field takes the keyboard.
+    let p = r.row("Cafe");
+    r.click(p);
+    assert!(r.m.wants_typing(&r.shared));
+    assert_eq!(r.shared.wifi.buttons(), [Button::Cancel, Button::Connect]);
+    r.type_text("secret1");
+    let n = r.fake.connects.len();
+    let c = r.button(Button::Connect);
+    r.click(c);
+    r.key(DrawerKey::Key(0x0d, false));
+    assert_eq!(r.fake.connects.len(), n, "7 characters: disabled");
+    r.type_text("2x");
+    r.key(DrawerKey::Key(0x08, false));
+    let eye = r.at(r.page_layout().rows[1].eye.unwrap());
+    r.click(eye);
+    assert!(r.shared.wifi.show);
+    let v = r.m.page_view(&r.shared, W, H, 1.).unwrap();
+    assert_eq!(v.rows[1].field.as_ref().unwrap().text, "secret12");
+    r.click(eye);
+    let v = r.m.page_view(&r.shared, W, H, 1.).unwrap();
+    assert_eq!(v.rows[1].field.as_ref().unwrap().text, "••••••••");
+    r.key(DrawerKey::Key(0x0d, false));
+    let last = r.fake.connects.last().unwrap();
+    assert_eq!(last.password.as_ref().unwrap().as_str(), "secret12");
+    assert!(last.profile.is_none());
+    assert!(!r.m.wants_typing(&r.shared), "typing ends while connecting");
+    // Wrong password: error, empty field again, only the new profile forgotten.
+    r.shared.wifi_outcome(
+        Outcome::Finished {
+            ssid: b"Cafe".to_vec(),
+            ok: false,
+        },
+        &mut r.fake,
+    );
+    assert_eq!(r.fake.forgets, ["Cafe"]);
+    assert_eq!(r.shared.wifi.error(), Some(FAILED_PASSWORD));
+    assert!(r.shared.wifi.password.as_ref().unwrap().is_empty());
+    assert!(r.m.wants_typing(&r.shared));
+    // The deadline gives the same failure.
+    r.type_text("another-pass");
+    r.key(DrawerKey::Key(0x0d, false));
+    assert!(r.shared.wifi.busy());
+    assert!(!r.shared.expire_wifi(std::time::Instant::now(), &mut r.fake));
+    assert!(r.shared.expire_wifi(
+        std::time::Instant::now() + CONNECT_TIMEOUT + std::time::Duration::from_secs(1),
+        &mut r.fake
+    ));
+    assert_eq!(r.fake.forgets, ["Cafe", "Cafe"]);
+    assert!(!r.shared.wifi.busy());
+    // Esc cancels the field.
+    r.key(DrawerKey::Key(0x1b, false));
+    assert!(r.shared.wifi.selected.is_none() && r.shared.wifi.password.is_none());
+    // A refused start fails at once (no profile to forget).
+    r.fake.connect_result = Some(Err(()));
+    let p = r.row("Saved");
+    r.click(p);
+    let c = r.button(Button::Connect);
+    r.click(c);
+    assert!(!r.shared.wifi.busy());
+    assert_eq!(r.fake.forgets.len(), 2);
+    r.fake.connect_result = None;
+    // Disconnect on the connected row (a fresh list: Home connected).
+    r.shared
+        .wifi_outcome(Outcome::Listed(Ok(networks())), &mut r.fake);
+    let p = r.row("Home");
+    r.click(p);
+    let d = r.button(Button::Disconnect);
+    r.click(d);
+    assert_eq!(r.fake.disconnects, 1);
+    // A refresh keeps the selected SSID even when it moves.
+    let p = r.row("Cafe");
+    r.click(p);
+    let mut moved = networks();
+    moved[1].signal = 10;
+    r.shared
+        .wifi_outcome(Outcome::Listed(Ok(moved)), &mut r.fake);
+    assert_eq!(r.shared.wifi.selected.as_deref(), Some(&b"Cafe"[..]));
+    assert_eq!(r.shared.wifi.selected_index(), Some(4));
+    // Enterprise: Open settings, the drawer closes.
+    r.key(DrawerKey::Key(0x1b, false));
+    let p = r.row("Corp");
+    r.click(p);
+    let o = r.button(Button::Settings);
+    r.click(o);
+    assert_eq!(r.fake.radio, [Effect::OpenSettings(WIFI_URI)]);
+    r.settle();
+    assert!(!r.m.drawer.open);
+}
+
+/// P4: the password never shows in Debug output; leaving clears it.
+#[test]
+fn p4_secrecy() {
+    let mut r = Rig::new(1., None);
+    r.wifi_page();
+    let p = r.row("Cafe");
+    r.click(p);
+    r.type_text("topsecret99");
+    assert!(!format!("{:?}", r.shared.wifi).contains("topsecret99"));
+    r.key(DrawerKey::Key(0x0d, false));
+    assert!(!format!("{:?}", r.fake.connects).contains("topsecret99"));
+    r.shared.wifi_outcome(
+        Outcome::Finished {
+            ssid: b"Cafe".to_vec(),
+            ok: false,
+        },
+        &mut r.fake,
+    );
+    r.type_text("abc");
+    let back = r.at(r.page_layout().back);
+    r.click(back);
+    assert!(r.shared.wifi.password.is_none() && !r.shared.wifi.typing);
+}
+
+/// P5: keys reach the field only while it is focused; routing hands drawer
+/// typing over only with search closed.
+#[test]
+fn p5_keyboard_routing() {
+    use awl_platform::app_search::Event;
+    let route = |owner, open, e: &Event| crate::app_search::drawer_route(owner, open, e, |_, _| true);
+    assert_eq!(route(Some(7), false, &Event::Char(7, 97)), Some(DrawerKey::Char(97)));
+    assert_eq!(
+        route(Some(7), false, &Event::Key(7, 0x0d, false)),
+        Some(DrawerKey::Key(0x0d, false))
+    );
+    assert_eq!(route(Some(7), true, &Event::Char(7, 97)), None, "search owns it");
+    assert_eq!(route(None, false, &Event::Char(7, 97)), None);
+    assert_eq!(route(Some(7), false, &Event::Char(8, 97)), None, "other overlay");
+    assert_eq!(route(Some(7), false, &Event::FocusLost(7, 1)), Some(DrawerKey::Lost));
+    assert_eq!(
+        crate::app_search::drawer_route(Some(7), false, &Event::FocusLost(7, 1), |_, _| false),
+        Some(DrawerKey::Ignored)
+    );
+    assert_eq!(route(Some(7), false, &Event::Toggle), None);
+    // The field ignores keys once Windows moved focus away; a click takes it back.
+    let mut r = Rig::new(1., None);
+    r.wifi_page();
+    let p = r.row("Cafe");
+    r.click(p);
+    r.type_text("ab");
+    r.key(DrawerKey::Lost);
+    assert!(!r.m.wants_typing(&r.shared));
+    r.type_text("cd");
+    assert_eq!(r.shared.wifi.password.as_ref().unwrap().len(), 2);
+    let f = r.at(r.page_layout().rows[1].field.unwrap());
+    r.click(f);
+    assert!(r.m.wants_typing(&r.shared));
+    r.type_text("cd");
+    assert_eq!(r.shared.wifi.password.as_ref().unwrap().len(), 4);
+    // Surrogate pairs arrive as two units and make one character.
+    r.type_text("😀");
+    assert_eq!(r.shared.wifi.password.as_ref().unwrap().len(), 5);
+}
+
+/// P6: Project page against the fake: one apply, busy, results, one display.
+#[test]
+fn p6_project_page() {
+    let mut r = Rig::new(1., None);
+    r.open();
+    r.fake.display = Some((Topology::Extend, 2));
+    let p = r.tile(Setting::DisplayLayout);
+    r.click(p);
+    let mode = |r: &Rig, t: Topology| {
+        let l = r.page_layout();
+        r.at(l.modes.iter().find(|(m, _)| *m == t).unwrap().1)
+    };
+    let cur = mode(&r, Topology::Extend);
+    r.click(cur);
+    assert_eq!(r.fake.applies, [], "the current row does nothing");
+    let dup = mode(&r, Topology::Clone);
+    r.click(dup);
+    assert_eq!(r.fake.applies, [Topology::Clone]);
+    let v = r.m.page_view(&r.shared, W, H, 1.).unwrap();
+    assert_eq!(v.rows[1].detail, "Switching…");
+    let other = mode(&r, Topology::Internal);
+    r.click(other);
+    assert_eq!(r.fake.applies, [Topology::Clone], "ignored while switching");
+    r.fake.display = Some((Topology::Clone, 2));
+    r.shared.project_applied(true, &mut r.fake);
+    assert_eq!(r.fake.display_reads, 2);
+    assert!(r.shared.project.lit(Topology::Clone));
+    assert_eq!(
+        r.shared.value(Setting::DisplayLayout, &Snapshot::default(), [None; 2]),
+        Value::Page("Duplicate")
+    );
+    // One display: other rows disabled, with the note.
+    r.fake.display = Some((Topology::Internal, 1));
+    let back = r.at(r.page_layout().back);
+    r.click(back);
+    let p = r.tile(Setting::DisplayLayout);
+    r.click(p);
+    let ext = mode(&r, Topology::Extend);
+    r.click(ext);
+    assert_eq!(r.fake.applies, [Topology::Clone]);
+    let v = r.m.page_view(&r.shared, W, H, 1.).unwrap();
+    assert_eq!(v.note.unwrap().1, ONE_DISPLAY);
+    assert!(v.rows.iter().filter(|r| !r.lit).all(|r| !r.enabled));
+}
+
+/// P8: the pages add no motion: once the drawer settles nothing animates.
+#[test]
+fn p8_pages_idle() {
+    let mut r = Rig::new(1., None);
+    r.wifi_page();
+    let p = r.row("Cafe");
+    r.click(p);
+    r.type_text("password1");
+    r.settle();
+    assert!(!r.m.drawer.active());
+    assert_eq!(r.fake.deadlines, 0, "no timer before Connect");
+}
+
+
+/// AWL_132 C1: Cast opens Windows' Cast flyout from the grid and from a tray slot.
+#[test]
+fn c1_cast_opens_the_cast_flyout() {
+    let flyout = Effect::OpenSettings(awl_core::panel_pages::CAST_FLYOUT_URI);
+    let mut r = Rig::new(1., None);
+    r.open();
+    let p = r.tile(Setting::Cast);
+    r.click(p);
+    assert_eq!(r.fake.radio, [flyout]);
+    r.settle();
+    assert!(!r.m.drawer.open);
+    r.shared.slots.assign(2, Setting::Cast);
+    r.fake.radio.clear();
+    r.open();
+    let p = r.slot(2);
+    r.click(p);
+    assert_eq!(r.fake.radio, [flyout]);
+    r.settle();
+    assert!(!r.m.drawer.open);
 }

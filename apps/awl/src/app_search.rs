@@ -41,6 +41,10 @@ pub struct Search {
     row_motion: Vec<RowMotion>,
     mode_motion: Vec<awl_core::ui_motion::Ease>,
     high: Option<u16>,
+    /// AWL_132: the drawer's Wi-Fi password field holds the keyboard on this
+    /// overlay (hwnd). Its keys go to `drawer_keys`, never to search.
+    pub drawer_typing: Option<usize>,
+    pub drawer_keys: Vec<DrawerKey>,
     matches_cache: Vec<std::cell::RefCell<Option<(String, u64, Vec<usize>)>>>,
     /// Per monitor: was the last frame in command mode (resets row motion).
     command_mode: Vec<bool>,
@@ -69,6 +73,15 @@ pub struct Search {
     /// Print Screen opens Awl Capture (AWL_CAPTURE_SCREENSHOTS.md).
     print_screen: bool,
     print_screen_change: Option<bool>,
+    /// "Show recent apps" (AWL_110.md) and a flip not yet applied by main.
+    recent_on: bool,
+    /// AWL_138: an island switch flipped (main re-reads the settings).
+    island_change: bool,
+    recent_change: Option<bool>,
+    /// AWL_120 D5: the place being typed on the Weather location row
+    /// (None = not editing) and a saved change for main.
+    weather_edit: Option<String>,
+    weather_change: Option<String>,
     /// Print Screen was pressed (hook event) since main last asked.
     capture_request: bool,
     /// Appearance sliders (CONFIG_SLIDERS.md): current values, the change
@@ -90,6 +103,10 @@ pub struct Search {
     /// Calculator (AWL_070.md): the key under the pointer and the pressed key.
     calc_hover: Vec<Option<awl_core::calculator::Key>>,
     calc_pressed: Vec<Option<awl_core::calculator::Key>>,
+    /// Compressor and Converter (AWL_130.md): per-monitor tool state and the
+    /// shared currency rates.
+    pub(crate) tools: Vec<super::tools::Tools>,
+    pub(crate) rates: super::tools::RatesCache,
 }
 /// Backend for builds without the shell (tests): never touches the desktop.
 struct Unavailable;
@@ -354,6 +371,36 @@ mod tests {
             Ok(())
         }
     }
+    /// AWL_131.md A4: records which monitors were asked to prepare.
+    struct Preparer(std::rc::Rc<std::cell::RefCell<Vec<usize>>>);
+    impl Backend for Preparer {
+        fn engine(&mut self, _: &std::path::Path, _: usize) -> Result<(), String> {
+            Ok(())
+        }
+        fn local(&mut self, _: &std::path::Path, _: usize) -> Result<(), String> {
+            Ok(())
+        }
+        fn prepare(&mut self, m: usize) {
+            self.0.borrow_mut().push(m);
+        }
+    }
+    #[test]
+    fn a4_opening_the_picker_prepares_that_monitor_once() {
+        let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let mut search = Search::new(2, false).unwrap();
+        search.backend = Box::new(Preparer(asked.clone()));
+        search.states[1].show();
+        search.states[1].text(">wall");
+        search.action(1, Action::Command(3), &[]);
+        assert!(search.states[1].picker);
+        assert_eq!(*asked.borrow(), vec![1]);
+        // Other commands ask nothing.
+        search.states[0].show();
+        search.states[0].text(">calc");
+        let calc = search.matches(0)[0];
+        search.action(0, Action::Command(calc), &[]);
+        assert_eq!(*asked.borrow(), vec![1]);
+    }
     /// Let the row come to rest, checking nothing applies while it moves.
     fn settle(search: &mut Search) -> bool {
         while search.pickers[0].advance(1. / 60.) {
@@ -591,6 +638,115 @@ mod tests {
         assert_eq!(calls.borrow().len(), 2);
         assert!(search.states[0].open && search.states[0].error.is_none());
     }
+    /// AWL_133.md gate S3: the name filter, under a recording fake.
+    #[test]
+    fn s3_name_filter_keeps_or_applies_once_and_maps_entries() {
+        use super::super::wallpaper_library::{self as lib, Source, tests as fx};
+        use std::{cell::RefCell, rc::Rc};
+        let dir = fx::fixture("filter");
+        let files: Vec<_> = ["beach", "waveA", "waveB", "forest"]
+            .iter()
+            .map(|n| {
+                let p = dir.join(format!("{n}.png"));
+                std::fs::write(&p, b"generated").unwrap();
+                p
+            })
+            .collect();
+        let store = dir.join("wallpapers.json");
+        lib::save_list(
+            &store,
+            &lib::List {
+                entries: files.iter().cloned().map(Source::Local).collect(),
+                names: vec![None; 4],
+                current: Some(1),
+            },
+        )
+        .unwrap();
+        let calls: Calls = Rc::new(RefCell::new(Vec::new()));
+        let mut search = Search::new(1, false).unwrap();
+        search.library = Library::new(Some(store.clone()), Vec::new(), false);
+        search.backend = Box::new(Recorder(calls.clone()));
+        search.states[0].show();
+        search.states[0].text(">wall");
+        search.action(0, Action::Command(3), &[]);
+        assert!(search.pickers[0].filter.is_empty(), "starts empty");
+        assert_eq!(search.pickers[0].selected, 1);
+        assert!(!settle(&mut search));
+        // Case-insensitive: the applied waveA still shows, nothing applies.
+        search.picker_text(0, "WAVE");
+        assert_eq!(search.shown(0), vec![1, 2]);
+        assert_eq!(search.cards(0), 3);
+        assert_eq!(search.pickers[0].selected, 0);
+        assert!(!settle(&mut search));
+        assert!(calls.borrow().is_empty());
+        // Two terms: only waveB shows; it is applied exactly once.
+        search.picker_text(0, " b");
+        assert_eq!(search.shown(0), vec![2]);
+        assert!(settle(&mut search));
+        assert_eq!(*calls.borrow(), vec![("local".into(), files[2].clone(), 0)]);
+        assert!(!settle(&mut search));
+        // Ctrl+Backspace clears: all show, the row stays on waveB.
+        search.picker_key(0, 0x08, true, &[]);
+        assert!(search.pickers[0].filter.is_empty() && search.states[0].picker);
+        assert_eq!(search.pickers[0].selected, 2);
+        assert!(!settle(&mut search));
+        // Delete under a filter removes the right library entry.
+        search.picker_text(0, "wave");
+        assert_eq!(search.pickers[0].selected, 1);
+        search.picker_key(0, 0x2e, false, &[]);
+        assert_eq!(
+            lib::load_list(&store).unwrap().entries,
+            vec![
+                Source::Local(files[0].clone()),
+                Source::Local(files[1].clone()),
+                Source::Local(files[3].clone())
+            ]
+        );
+        assert_eq!(search.shown(0), vec![1]);
+        assert_eq!(search.pickers[0].selected, 0);
+        assert!(settle(&mut search));
+        assert_eq!(calls.borrow().len(), 2);
+        assert_eq!(calls.borrow()[1].1, files[1]);
+        // Rename under a filter: the right entry; no match any more clears
+        // the filter and the row stays on it, with no apply.
+        search.picker_key(0, 0x71, false, &[]);
+        assert_eq!(search.pickers[0].renaming.as_deref(), Some("waveA"));
+        search.picker_key(0, 0x08, true, &[]);
+        search.picker_text(0, "Surf");
+        search.picker_key(0, 0x0d, false, &[]);
+        assert_eq!(search.library.titles[1], "Surf");
+        assert!(search.pickers[0].filter.is_empty());
+        assert_eq!(search.pickers[0].selected, 1);
+        assert!(!settle(&mut search));
+        assert_eq!(calls.borrow().len(), 2);
+        // No match: only "+", nothing applies.
+        search.picker_text(0, "zzz");
+        assert!(search.shown(0).is_empty());
+        assert_eq!(search.cards(0), 1);
+        assert!(!settle(&mut search));
+        // X clears the filter, then goes back to the command list.
+        search.clear_filter(0);
+        assert!(search.pickers[0].filter.is_empty() && search.states[0].picker);
+        assert_eq!(search.pickers[0].selected, 1);
+        search.clear_filter(0);
+        assert!(!search.states[0].picker);
+        // Backspace edits the filter; on an empty filter it goes back.
+        search.action(0, Action::Command(3), &[]);
+        search.picker_text(0, "ab");
+        search.picker_key(0, 0x08, false, &[]);
+        assert_eq!(search.pickers[0].filter, "a");
+        search.picker_key(0, 0x08, false, &[]);
+        assert!(search.pickers[0].filter.is_empty() && search.states[0].picker);
+        search.picker_key(0, 0x08, false, &[]);
+        assert!(!search.states[0].picker);
+        // Adding a wallpaper clears the filter so it shows.
+        search.action(0, Action::Command(3), &[]);
+        search.picker_text(0, "zzz");
+        search.added(0, Ok(2));
+        assert!(search.pickers[0].filter.is_empty());
+        assert_eq!(search.pickers[0].selected, 2);
+        assert_eq!(calls.borrow().len(), 2, "only the two applies above");
+    }
     #[test]
     fn picker_stays_open_when_its_own_switch_moves_focus_to_the_desktop_or_engine() {
         let mut search = Search::new(1, false).unwrap();
@@ -703,6 +859,11 @@ impl Search {
             recording_change: None,
             print_screen: true,
             print_screen_change: None,
+            recent_on: false,
+            island_change: false,
+            recent_change: None,
+            weather_edit: None,
+            weather_change: None,
             capture_request: false,
             appearance: awl_core::appearance::Appearance::defaults(1.),
             appearance_change: None,
@@ -717,6 +878,8 @@ impl Search {
             update_monitor: None,
             calc_hover: vec![None; count],
             calc_pressed: vec![None; count],
+            tools: (0..count).map(|_| super::tools::Tools::new(0)).collect(),
+            rates: Default::default(),
             edge_dwell: Default::default(),
             edge_clock: std::time::Instant::now(),
             edge_timer: None,
@@ -757,6 +920,8 @@ impl Search {
             revision: None,
             pressed: vec![None; count],
             high: None,
+            drawer_typing: None,
+            drawer_keys: Vec::new(),
             matches_cache: (0..count).map(|_| std::cell::RefCell::new(None)).collect(),
             command_mode: vec![false; count],
             ran: None,
@@ -894,6 +1059,10 @@ impl Search {
     pub fn close(&mut self) {
         for s in &mut self.states {
             s.close();
+        }
+        // AWL_130.md: closing search cancels a running tool job.
+        for t in &mut self.tools {
+            t.cancel();
         }
         self.pressed.fill(None);
         self.high = None;
@@ -1048,8 +1217,18 @@ impl Search {
     }
     /// The effective appearance: saved values over the defaults (`config_frost`
     /// is the config file's border tint). Main applies it at startup.
+    #[cfg(test)]
     pub fn appearance_default(&mut self, config_frost: f32) -> awl_core::appearance::Appearance {
-        let mut a = awl_core::appearance::Appearance::defaults(config_frost);
+        self.appearance_default_with(config_frost, awl_core::appearance::OUTSET_DEFAULT)
+    }
+    /// As `appearance_default`, with the config file's border thickness as
+    /// the outset default (AWL_120 D4).
+    pub fn appearance_default_with(
+        &mut self,
+        config_frost: f32,
+        config_outset: f32,
+    ) -> awl_core::appearance::Appearance {
+        let mut a = awl_core::appearance::Appearance::defaults_with(config_frost, config_outset);
         for slider in awl_core::appearance::SLIDERS {
             if let Some(v) = self.settings.slider(slider) {
                 a.set(slider, v);
@@ -1057,6 +1236,26 @@ impl Search {
         }
         self.appearance = a;
         a
+    }
+    /// The saved weather place (AWL_120 D5); None = not set.
+    pub fn weather_place(&self) -> Option<String> {
+        self.settings.weather_location.clone()
+    }
+    /// A new place saved in Config, once ("" = cleared).
+    pub fn take_weather_change(&mut self) -> Option<String> {
+        self.weather_change.take()
+    }
+    /// Enter on the Weather location row: save the typed place (empty clears).
+    fn save_weather_place(&mut self, i: usize) {
+        let Some(edit) = self.weather_edit.take() else {
+            // Not editing yet: Enter starts editing.
+            self.weather_edit = Some(String::new());
+            return;
+        };
+        let place = edit.trim().to_string();
+        self.settings.weather_location = (!place.is_empty()).then(|| place.clone());
+        self.weather_change = Some(place);
+        self.save_settings(i);
     }
     /// An appearance change not yet applied by main (once per release or key).
     pub fn take_appearance_change(&mut self) -> Option<awl_core::appearance::Appearance> {
@@ -1099,6 +1298,14 @@ impl Search {
         let on_switch = app_search::contains(view.row, x, y);
         let on_capture = app_search::contains(view.capture_row, x, y);
         let on_autostart = app_search::contains(view.autostart_row, x, y);
+        let on_recent = app_search::contains(view.recent_row, x, y);
+        let on_island = app_search::contains(view.island_row, x, y);
+        let on_island_top = app_search::contains(view.island_top_row, x, y);
+        if kind == Kind::Down && app_search::contains(view.weather_row, x, y) {
+            self.settings_focus[i] = app_search::WEATHER_ROW;
+            self.weather_edit.get_or_insert_with(String::new);
+            return;
+        }
         let first = app_search::FIRST_SLIDER_ROW;
         let switch_at = if on_switch {
             Some(0)
@@ -1106,6 +1313,12 @@ impl Search {
             Some(1)
         } else if on_autostart {
             Some(app_search::AUTOSTART_ROW)
+        } else if on_recent {
+            Some(app_search::RECENT_ROW)
+        } else if on_island {
+            Some(app_search::ISLAND_ROW)
+        } else if on_island_top {
+            Some(app_search::ISLAND_TOP_ROW)
         } else {
             None
         };
@@ -1173,6 +1386,49 @@ impl Search {
         self.print_screen = self.settings.print_screen_capture.unwrap_or(true);
         self.print_screen
     }
+    /// The Recent category (AWL_110.md): the saved choice, off when unset.
+    pub fn recent_default(&mut self) -> bool {
+        self.recent_on = self.settings.recent_apps.unwrap_or(false);
+        self.recent_on
+    }
+    /// A flip of the Recent switch not yet applied by main.
+    pub fn take_recent_change(&mut self) -> Option<bool> {
+        self.recent_change.take()
+    }
+    /// AWL_138: the island's switches (always on, over fullscreen apps).
+    fn toggle_island(&mut self, i: usize, top: bool) {
+        let slot = if top {
+            &mut self.settings.island_above_fullscreen
+        } else {
+            &mut self.settings.island_always_on
+        };
+        *slot = Some(!slot.unwrap_or(false));
+        self.island_change = true;
+        self.save_settings(i);
+    }
+    /// Whether an island switch flipped since the last call.
+    pub fn take_island_change(&mut self) -> bool {
+        std::mem::take(&mut self.island_change)
+    }
+    /// The saved settings (read-only).
+    pub fn saved(&self) -> &super::settings::Settings {
+        &self.settings
+    }
+    /// Change settings the app owns outside Config (desktop lyrics, the
+    /// island's place) and save them. Returns whether the save worked.
+    pub fn change_settings(&mut self, f: impl FnOnce(&mut super::settings::Settings)) -> bool {
+        f(&mut self.settings);
+        match self.settings_path.as_ref() {
+            Some(p) => self.settings.save(p).is_ok(),
+            None => true,
+        }
+    }
+    fn toggle_recent(&mut self, i: usize) {
+        self.recent_on = !self.recent_on;
+        self.settings.recent_apps = Some(self.recent_on);
+        self.recent_change = Some(self.recent_on);
+        self.save_settings(i);
+    }
     /// A flip of the Print Screen switch not yet applied by main.
     pub fn take_print_screen_change(&mut self) -> Option<bool> {
         self.print_screen_change.take()
@@ -1231,7 +1487,8 @@ impl Search {
                     match row {
                         0 => self.toggle_recordings(i),
                         1 => self.toggle_print_screen(i),
-                        _ => self.toggle_autostart(i),
+                        app_search::AUTOSTART_ROW => self.toggle_autostart(i),
+                        _ => self.toggle_recent(i),
                     }
                 }
             }
@@ -1315,9 +1572,19 @@ impl Search {
     }
     fn type_text(&mut self, i: usize, text: &str) {
         if self.states[i].settings {
-            // The Config view takes no typing.
+            // The Config view takes typing only on the Weather location row.
+            if self.settings_focus[i] == app_search::WEATHER_ROW {
+                let edit = self.weather_edit.get_or_insert_with(String::new);
+                for c in text.chars().filter(|c| !c.is_control()) {
+                    if edit.chars().count() < 64 {
+                        edit.push(c);
+                    }
+                }
+            }
         } else if self.states[i].calculator {
             self.states[i].calc.type_text(text);
+        } else if let Some(tool) = self.states[i].tool {
+            self.tools[i].type_text(tool, text);
         } else if self.states[i].picker {
             self.picker_text(i, text);
         } else {
@@ -1326,15 +1593,57 @@ impl Search {
     }
     fn settings_key(&mut self, i: usize, key: u16) {
         let focus = self.settings_focus[i];
+        if focus == app_search::WEATHER_ROW {
+            match key {
+                0x08 if self.weather_edit.as_ref().is_some_and(|e| !e.is_empty()) => {
+                    if let Some(e) = &mut self.weather_edit {
+                        e.pop();
+                    }
+                    return;
+                }
+                0x0d => {
+                    self.save_weather_place(i);
+                    return;
+                }
+                0x1b if self.weather_edit.is_some() => {
+                    self.weather_edit = None;
+                    return;
+                }
+                // Up/Down leave the row (below); other keys are typing.
+                0x26 | 0x28 | 0x08 | 0x1b => {}
+                _ => return,
+            }
+        }
+        if matches!(key, 0x26 | 0x28) {
+            // Moving away drops an unsaved place.
+            self.weather_edit = None;
+        }
         match key {
             0x1b => self.close(),
             0x08 => self.states[i].set_settings(false),
             0x0d | 0x20 if focus == 0 => self.toggle_recordings(i),
             0x0d | 0x20 if focus == 1 => self.toggle_print_screen(i),
             0x0d | 0x20 if focus == app_search::AUTOSTART_ROW => self.toggle_autostart(i),
-            0x26 => self.settings_focus[i] = focus.saturating_sub(1),
-            0x28 => self.settings_focus[i] = (focus + 1).min(app_search::SETTINGS_ROWS - 1),
-            0x25 | 0x27 if focus >= app_search::FIRST_SLIDER_ROW => {
+            0x0d | 0x20 if focus == app_search::RECENT_ROW => self.toggle_recent(i),
+            0x0d | 0x20 if focus == app_search::ISLAND_ROW => self.toggle_island(i, false),
+            0x0d | 0x20 if focus == app_search::ISLAND_TOP_ROW => self.toggle_island(i, true),
+            0x26 | 0x28 => {
+                let focus = if key == 0x26 {
+                    focus.saturating_sub(1)
+                } else {
+                    (focus + 1).min(app_search::SETTINGS_ROWS - 1)
+                };
+                self.settings_focus[i] = focus;
+                // AWL_110.md: the focused row scrolls into view.
+                let shown = self.views[i]
+                    .as_ref()
+                    .and_then(|v| v.settings.as_ref())
+                    .map_or(1, |s| s.shown);
+                self.states[i].settings_reveal(focus, shown);
+            }
+            0x25 | 0x27
+                if (app_search::FIRST_SLIDER_ROW..app_search::WEATHER_ROW).contains(&focus) =>
+            {
                 let n = focus - app_search::FIRST_SLIDER_ROW;
                 let slider = awl_core::appearance::SLIDERS[n];
                 let value = slider.stepped(self.appearance.get(slider), key == 0x27);
@@ -1363,6 +1672,204 @@ impl Search {
     pub fn take_quit(&mut self) -> bool {
         std::mem::take(&mut self.quit)
     }
+    /// The overlay thread to wake from tool workers (AWL_130.md).
+    pub fn set_wake(&mut self, wake: u32) {
+        for t in &mut self.tools {
+            t.wake = wake;
+        }
+    }
+    /// Leave the open tool for the command list; a running job stops.
+    fn leave_tool(&mut self, i: usize) {
+        self.tools[i].cancel();
+        self.tools[i].pressed = None;
+        self.tools[i].dragging = false;
+        self.states[i].set_tool(None);
+    }
+    fn set_tool_tab(&mut self, i: usize, tab: usize) {
+        let Some(tool) = &mut self.states[i].tool else {
+            return;
+        };
+        let tab = awl_core::tools::TABS[tab.min(awl_core::tools::TABS.len() - 1)];
+        if tool.tab != tab {
+            tool.tab = tab;
+            self.tools[i].focus = 0;
+            self.tools[i].outcome = None;
+        }
+        if tab == awl_core::tools::Tab::Currency {
+            self.rates.wanted(self.tools[i].wake);
+        }
+    }
+    /// The open dialog for the tool's File row.
+    fn tool_choose(&mut self, i: usize, overlays: &[Overlay]) {
+        use awl_core::tools::ToolKind;
+        let (Some(tool), Some(overlay)) = (self.states[i].tool, overlays.get(i)) else {
+            return;
+        };
+        if self.tools[i].busy() {
+            return;
+        }
+        let (title, filters): (&str, &[(&str, &str)]) = match tool.kind {
+            ToolKind::Compressor => ("Choose a file to compress", &[]),
+            ToolKind::Converter => (
+                "Choose an image to convert",
+                &[("Images", awl_core::tools::IMAGE_PATTERN)],
+            ),
+        };
+        // The dialog takes the keyboard: end this search session first so
+        // its focus loss is stale, and drop clicks made inside the dialog.
+        input::end();
+        let chosen = awl_platform::file_dialog::choose(overlay.hwnd, title, filters);
+        input::begin(overlay.hwnd);
+        let _ = awl_platform::edge_reveal::take_presses();
+        match chosen {
+            Ok(Some(path)) => match tool.kind {
+                ToolKind::Compressor => self.tools[i].set_file(path),
+                ToolKind::Converter => self.tools[i].set_image(path),
+            },
+            Ok(None) => {}
+            Err(_) => self.tools[i].outcome = Some(Err("The file dialog couldn't open".into())),
+        }
+    }
+    /// The tool's button: compress (or cancel), or convert.
+    fn tool_button(&mut self, i: usize, overlays: &[Overlay]) {
+        use awl_core::tools::ToolKind;
+        let Some(tool) = self.states[i].tool else {
+            return;
+        };
+        let t = &mut self.tools[i];
+        match tool.kind {
+            ToolKind::Compressor if t.busy() => {
+                t.cancel();
+                t.outcome = Some(Err("Cancelled; nothing was saved".into()));
+            }
+            ToolKind::Compressor if t.file.is_none() => self.tool_choose(i, overlays),
+            ToolKind::Compressor => {
+                t.start_compress();
+            }
+            _ if t.image.is_none() => self.tool_choose(i, overlays),
+            _ => {
+                t.start_convert();
+            }
+        }
+    }
+    fn tool_act(&mut self, i: usize, hit: awl_core::tools::ToolHit, overlays: &[Overlay]) {
+        use awl_core::tools::ToolHit;
+        let Some(tool) = self.states[i].tool else {
+            return;
+        };
+        match hit {
+            ToolHit::Tab(t) => self.set_tool_tab(i, t),
+            ToolHit::Prev(n) => self.tools[i].step(tool, n, -1, &self.rates),
+            ToolHit::Next(n) => self.tools[i].step(tool, n, 1, &self.rates),
+            ToolHit::Row(n) if super::tools::is_file_row(tool, n) => self.tool_choose(i, overlays),
+            ToolHit::Button => self.tool_button(i, overlays),
+            ToolHit::Match(k) => self.tools[i].choose_match(tool, k, &self.rates),
+            _ => {}
+        }
+    }
+    /// Keys in a tool (AWL_130.md): Esc closes, Backspace deletes typed
+    /// text or leaves, Up/Down/Tab move the focus, Left/Right change the
+    /// focused value, Enter acts.
+    fn tool_key(&mut self, i: usize, key: u16, overlays: &[Overlay]) {
+        use awl_core::tools::Focus;
+        let Some(tool) = self.states[i].tool else {
+            return;
+        };
+        // AWL_131.md: while a row is being searched, keys go to it.
+        if self.tools[i].search.is_some() {
+            self.tools[i].search_key(tool, key, &self.rates);
+            return;
+        }
+        let focus = self.tools[i].focus_item(tool);
+        match key {
+            0x1b => self.close(),
+            0x08 => {
+                if !self.tools[i].backspace(tool) {
+                    self.leave_tool(i);
+                }
+            }
+            0x26 => self.tools[i].move_focus(tool, -1),
+            0x28 | 0x09 => self.tools[i].move_focus(tool, 1),
+            0x25 | 0x27 => {
+                let delta = if key == 0x25 { -1 } else { 1 };
+                match focus {
+                    Focus::Tabs => {
+                        let at = awl_core::tools::TABS
+                            .iter()
+                            .position(|t| *t == tool.tab)
+                            .unwrap_or(0);
+                        self.set_tool_tab(i, (at as i32 + delta).max(0) as usize);
+                    }
+                    Focus::Row(n) => self.tools[i].step(tool, n, delta, &self.rates),
+                    Focus::Button => {}
+                }
+            }
+            0x0d => match focus {
+                Focus::Row(n) if super::tools::is_file_row(tool, n) => {
+                    self.tool_choose(i, overlays)
+                }
+                Focus::Button => self.tool_button(i, overlays),
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    /// Pointer events on a tool: targets act on release over the target
+    /// they were pressed on; the strength slider drags.
+    fn tool_pointer(&mut self, i: usize, kind: Kind, x: f32, y: f32, overlays: &[Overlay]) {
+        use awl_core::tools::ToolHit;
+        let Some(view) = self.views[i].as_ref().and_then(|v| v.tool.clone()) else {
+            return;
+        };
+        let tool = view.tool;
+        let hit = view.hit(x, y);
+        let t = &mut self.tools[i];
+        match kind {
+            Kind::Down => {
+                t.pressed = hit;
+                // A press anywhere but the list ends type-to-find.
+                if !matches!(hit, Some(ToolHit::Match(_))) {
+                    t.search = None;
+                }
+                if let Some(row) = view.row_at(x, y) {
+                    t.focus_row(tool, row);
+                    // AWL_131.md: a double-click on a Choice row's value
+                    // (not its arrows) turns it into a search field.
+                    if hit.is_none() {
+                        let interval = awl_platform::pointer::click_interval_seconds();
+                        t.row_click(tool, row, &self.rates, interval);
+                    }
+                }
+                if let Some(ToolHit::Track(n, f)) = hit {
+                    t.dragging = true;
+                    t.drag_level(n, awl_core::tools::level_at(f));
+                }
+            }
+            Kind::Move | Kind::Hover => {
+                t.hovered = hit;
+                if t.dragging {
+                    if let Some(ToolHit::Track(n, _)) = t.pressed {
+                        t.drag_level(n, awl_core::tools::level_at(view.fraction(n, x)));
+                    }
+                }
+            }
+            Kind::Up => {
+                let pressed = t.pressed.take();
+                if std::mem::take(&mut t.dragging) {
+                    t.start_estimate();
+                } else if let Some(p) = pressed.filter(|p| super::tools::same_target(*p, hit)) {
+                    self.tool_act(i, p, overlays);
+                }
+            }
+            Kind::Cancel => {
+                t.pressed = None;
+                if std::mem::take(&mut t.dragging) {
+                    t.start_estimate();
+                }
+            }
+            Kind::Leave => t.hovered = None,
+        }
+    }
     fn run_command(&mut self, i: usize, command: Command) {
         self.ran = Some(command);
         if command == Command::Quit {
@@ -1382,6 +1889,17 @@ impl Search {
             self.states[i].error = Some(format!("{} is coming soon", command.name()));
             return;
         }
+        if command == Command::Compressor || command == Command::Converter {
+            let kind = if command == Command::Compressor {
+                awl_core::tools::ToolKind::Compressor
+            } else {
+                awl_core::tools::ToolKind::Converter
+            };
+            self.tools[i].reset();
+            self.states[i].set_tool(Some(kind));
+            self.pressed[i] = None;
+            return;
+        }
         if command == Command::Calculator {
             self.states[i].set_calculator(true);
             self.calc_pressed[i] = None;
@@ -1398,6 +1916,9 @@ impl Search {
             self.settings_pressed[i] = None;
         }
         if command == Command::Wallpaper {
+            // AWL_131.md: save the current wallpaper's frame while the
+            // picker is browsed, so the first switch needs no replay.
+            self.backend.prepare(i);
             self.states[i].set_picker(true);
             self.pickers[i] = Picker::default();
             self.add_pressed[i] = None;
@@ -1409,17 +1930,60 @@ impl Search {
                 .or(self.library.current)
                 .filter(|e| *e < count);
             self.applied[i] = current;
-            if let Some(entry) = current {
-                let card = self.pickers[i].card(entry);
+            if let Some(card) = current.and_then(|e| self.card_of(i, e)) {
                 let cards = self.cards(i);
                 self.pickers[i].snap(card, cards);
             }
         }
     }
-    /// Cards in the row: the wallpapers, "+" at the end, and a second "+"
-    /// first once the row is wider than the screen.
+    /// Library entries shown as cards under this monitor's name filter
+    /// (AWL_133.md), in list order.
+    fn shown(&self, i: usize) -> Vec<usize> {
+        picker::matches(&self.library.titles[..], &self.pickers[i].filter)
+    }
+    /// Cards in the row: the shown wallpapers, "+" at the end, and a second
+    /// "+" first once the row is wider than the screen.
     fn cards(&self, i: usize) -> usize {
-        self.library.count() + 1 + self.pickers[i].leading() as usize
+        self.shown(i).len() + 1 + self.pickers[i].leading() as usize
+    }
+    /// The card showing library entry `entry`, if the filter shows it.
+    fn card_of(&self, i: usize, entry: usize) -> Option<usize> {
+        let slot = self.shown(i).iter().position(|e| *e == entry)?;
+        Some(self.pickers[i].card(slot))
+    }
+    /// The library entry for picker slot `slot` (a position among the shown).
+    fn slot_entry(&self, i: usize, slot: usize) -> Option<usize> {
+        self.shown(i).get(slot).copied()
+    }
+    /// Map the core picker's slot-based activation to library entries.
+    fn library_activate(&self, i: usize, activate: Activate) -> Option<Activate> {
+        Some(match activate {
+            Activate::Add => Activate::Add,
+            Activate::Apply(slot) => Activate::Apply(self.slot_entry(i, slot)?),
+            Activate::Delete(slot) => Activate::Delete(self.slot_entry(i, slot)?),
+            Activate::Rename(slot) => Activate::Rename(self.slot_entry(i, slot)?),
+        })
+    }
+    /// The filter changed: stay on the wallpaper applied here if it still
+    /// shows (nothing is applied again), else go to the first match.
+    fn refilter(&mut self, i: usize) {
+        let shown = self.shown(i);
+        let leading = self.pickers[i].leading() as usize;
+        let slot = self.applied[i]
+            .and_then(|e| shown.iter().position(|x| *x == e))
+            .unwrap_or(0);
+        self.pickers[i].snap(slot + leading, shown.len() + 1 + leading);
+        self.states[i].error = None;
+    }
+    /// The clear (X) button: clear the filter, or with none go back to the
+    /// command list (AWL_133.md).
+    fn clear_filter(&mut self, i: usize) {
+        if self.pickers[i].filter.is_empty() {
+            self.states[i].set_picker(false);
+        } else {
+            self.pickers[i].filter.clear();
+            self.refilter(i);
+        }
     }
     /// Apply the wallpaper the row has come to rest on, once
     /// (WALLPAPER_PICKER.md "switch on selection"). Returns true on a change.
@@ -1427,7 +1991,10 @@ impl Search {
         if self.pickers[i].renaming.is_some() || self.pickers[i].adding.is_some() {
             return false;
         }
-        let Some(entry) = self.pickers[i].settled(self.cards(i)) else {
+        let Some(entry) = self.pickers[i]
+            .settled(self.cards(i))
+            .and_then(|slot| self.slot_entry(i, slot))
+        else {
             return false;
         };
         if self.applied[i] == Some(entry) {
@@ -1477,11 +2044,24 @@ impl Search {
             return;
         };
         let cards = self.cards(i);
-        let Some(entry) = self.pickers[i].entry(self.pickers[i].selected, cards) else {
+        let Some(entry) = self.pickers[i]
+            .entry(self.pickers[i].selected, cards)
+            .and_then(|slot| self.slot_entry(i, slot))
+        else {
             return;
         };
         if let Err(e) = self.library.rename(entry, &name) {
             self.states[i].error = Some(e);
+            return;
+        }
+        // AWL_133.md: a new name that no longer matches the filter clears it,
+        // so the row stays on the renamed wallpaper (nothing else applies).
+        if self.card_of(i, entry).is_none() {
+            self.pickers[i].filter.clear();
+            if let Some(card) = self.card_of(i, entry) {
+                let cards = self.cards(i);
+                self.pickers[i].snap(card, cards);
+            }
         }
     }
     /// The section's span for the border field this frame.
@@ -1508,6 +2088,7 @@ impl Search {
     /// Delete key on the middle card: remove it from the list, then select
     /// its right (else left) neighbour; the settle applies it as usual.
     fn delete_wallpaper(&mut self, i: usize, entry: usize) {
+        let slot = self.shown(i).iter().position(|e| *e == entry);
         if let Err(e) = self.library.remove(entry) {
             self.states[i].error = Some(e);
             return;
@@ -1521,8 +2102,8 @@ impl Search {
         };
         self.applied.iter_mut().for_each(shift);
         self.failed.iter_mut().for_each(shift);
-        let remaining = self.library.count();
-        self.pickers[i].removed(entry, remaining);
+        let remaining = self.shown(i).len();
+        self.pickers[i].removed(slot.unwrap_or(0), remaining);
         for j in 0..self.pickers.len() {
             let cards = self.cards(j);
             if j != i && self.pickers[j].selected >= cards {
@@ -1535,6 +2116,8 @@ impl Search {
         match result {
             Ok(index) => {
                 self.pickers[i].adding = None;
+                // AWL_133.md: the new wallpaper must show.
+                self.pickers[i].filter.clear();
                 let card = self.pickers[i].card(index);
                 let count = self.cards(i);
                 self.pickers[i].select(card, count);
@@ -1588,6 +2171,18 @@ impl Search {
                 }
             }
             sheet.error = None;
+            return;
+        }
+        // AWL_133.md: typing filters the wallpapers by name.
+        let before = self.pickers[i].filter.clone();
+        let filter = &mut self.pickers[i].filter;
+        for c in text.chars().filter(|c| !c.is_control()) {
+            if filter.chars().count() < picker::FILTER_LIMIT {
+                filter.push(c);
+            }
+        }
+        if self.pickers[i].filter != before {
+            self.refilter(i);
         }
     }
     fn picker_key(&mut self, i: usize, key: u16, ctrl: bool, overlays: &[Overlay]) {
@@ -1637,10 +2232,21 @@ impl Search {
         }
         match key {
             0x1b => self.close(),
-            0x08 => self.states[i].set_picker(false),
+            0x08 if self.pickers[i].filter.is_empty() => self.states[i].set_picker(false),
+            0x08 => {
+                if ctrl {
+                    self.pickers[i].filter.clear();
+                } else {
+                    self.pickers[i].filter.pop();
+                }
+                self.refilter(i);
+            }
             _ => {
                 let count = self.cards(i);
-                if let Some(activate) = self.pickers[i].key(key, count) {
+                if let Some(activate) = self.pickers[i]
+                    .key(key, count)
+                    .and_then(|a| self.library_activate(i, a))
+                {
                     self.activate(i, activate);
                 }
             }
@@ -1700,11 +2306,19 @@ impl Search {
                 if let Some(o) = overlays.get(i) {
                     input::begin(o.hwnd);
                 }
+                let clear = picker::clear_rect(picker::field_rect(bounds, scale), scale);
+                if app_search::contains(clear, x, y) {
+                    self.clear_filter(i);
+                    return;
+                }
                 self.pickers[i].press(x);
             }
             Kind::Move => self.pickers[i].drag_to(x, count, scale),
             Kind::Up => {
-                if let Some(activate) = self.pickers[i].release(x, y, bounds, count, scale) {
+                if let Some(activate) = self.pickers[i]
+                    .release(x, y, bounds, count, scale)
+                    .and_then(|a| self.library_activate(i, a))
+                {
                     self.activate(i, activate);
                 }
             }
@@ -1733,6 +2347,13 @@ impl Search {
     }
     pub fn poll(&mut self, overlays: &[Overlay], _entries: u32) -> bool {
         let mut changed = false;
+        // AWL_130.md: tool workers' results (each woke the loop once).
+        for (i, t) in self.tools.iter_mut().enumerate() {
+            changed |= t.poll() && self.states[i].tool.is_some();
+        }
+        if self.rates.take() {
+            changed |= self.states.iter().any(|s| s.open && s.tool.is_some());
+        }
         if self.library.poll() {
             changed |= self.states.iter().any(|s| s.open && s.picker);
         }
@@ -1783,10 +2404,27 @@ impl Search {
             }
         }
         for event in input::take() {
+            // AWL_132: while the drawer's password field types and search is
+            // closed, its keys belong to the drawer.
+            if let Some(key) = drawer_route(
+                self.drawer_typing,
+                self.any_open(),
+                &event,
+                input::settled_focus_loss,
+            ) {
+                if key != DrawerKey::Ignored {
+                    self.drawer_keys.push(key);
+                }
+                changed = true;
+                continue;
+            }
             match event {
                 Event::Capture => {
                     self.capture_request = true;
                     changed = true;
+                }
+                Event::Toggle if awl_platform::game_mode() => {
+                    // AWL_110 game mode: the search key doesn't open search.
                 }
                 Event::Toggle => {
                     if self.any_open() {
@@ -1838,6 +2476,12 @@ impl Search {
                                     self.pickers[i].wheel(delta, count);
                                     changed = true;
                                 }
+                            } else if self.states[i].settings
+                                && app_search::contains(view.bounds, x as f32, y as f32)
+                            {
+                                self.states[i].settings_scroll(delta);
+                                self.settings_pressed[i] = None;
+                                changed = true;
                             } else if app_search::contains(view.bounds, x as f32, y as f32) {
                                 let count = self.matches(i).len();
                                 self.states[i].scroll(delta, count, view.rows.len().max(1));
@@ -1892,6 +2536,11 @@ impl Search {
                         }
                         if self.states[i].calculator {
                             self.calculator_key(i, key);
+                            changed = true;
+                            continue;
+                        }
+                        if self.states[i].tool.is_some() {
+                            self.tool_key(i, key, overlays);
                             changed = true;
                             continue;
                         }
@@ -2018,6 +2667,19 @@ impl Search {
             return true;
         }
         if self.states[i].open
+            && self.states[i].tool.is_some()
+            && (inside || self.tools[i].dragging || self.tools[i].pressed.is_some())
+        {
+            if matches!(event.kind, Kind::Down)
+                && input::begin(overlays[i].hwnd)
+                && self.states[i].error.as_deref() == Some("Click search to type")
+            {
+                self.states[i].error = None;
+            }
+            self.tool_pointer(i, event.kind, x, y, overlays);
+            return true;
+        }
+        if self.states[i].open
             && self.states[i].calculator
             && (inside || self.calc_pressed[i].is_some())
         {
@@ -2106,6 +2768,7 @@ impl Search {
             && !picking
             && !self.states[i].settings
             && !self.states[i].calculator
+            && self.states[i].tool.is_none()
         {
             self.matches(i)
         } else {
@@ -2163,10 +2826,26 @@ impl Search {
                 calc.hovered = self.calc_hover[i];
                 calc.pressed = self.calc_pressed[i];
             }
+            if let Some(tool) = &mut v.tool {
+                v.query = match &self.tools[i].search {
+                    Some(f) => f.text.clone(),
+                    None => self.tools[i].text.clone(),
+                };
+                tool.hint = self.tools[i].fill(tool, &self.rates);
+            }
             if let Some(settings) = &mut v.settings {
                 settings.on = self.hide_recordings;
                 settings.capture_on = self.print_screen;
                 settings.autostart_on = self.autostart_on;
+                settings.recent_on = self.recent_on;
+                settings.island_on = self.settings.island_always_on.unwrap_or(false);
+                settings.island_top_on = self.settings.island_above_fullscreen.unwrap_or(false);
+                settings.weather_editing = self.weather_edit.is_some();
+                settings.weather_text = self
+                    .weather_edit
+                    .clone()
+                    .or_else(|| self.settings.weather_location.clone())
+                    .unwrap_or_default();
                 settings.focus = self.settings_focus[i];
                 for r in &mut settings.sliders {
                     let v = self.appearance.get(r.slider);
@@ -2183,14 +2862,22 @@ impl Search {
                 // Decided on the full-width panel, so it does not flip while
                 // the section widens.
                 let full = app_search::picker_panel(w, h, scale, 1.);
-                self.pickers[i].set_leading(picker::needs_both(self.library.count(), full, scale));
+                let shown = self.shown(i);
+                self.pickers[i].set_leading(picker::needs_both(shown.len(), full, scale));
                 active |= self.pickers[i].active();
                 if self.auto_apply(i) {
                     v.error = self.states[i].error.clone();
                 }
                 let panel = app_search::picker_panel(w, h, scale, self.states[i].wide.value);
                 self.pickers[i].set_fit(picker::fit(panel, scale));
-                v.picker = Some(self.pickers[i].view(panel, self.cards(i), scale));
+                let monitor = picker::monitor_label(i, b.x == 0 && b.y == 0);
+                v.picker = Some(self.pickers[i].view_filtered(
+                    panel,
+                    &shown,
+                    self.applied[i],
+                    &monitor,
+                    scale,
+                ));
             }
         } else {
             self.row_motion[i] = RowMotion::default();
@@ -2243,12 +2930,23 @@ mod appearance_controller_tests {
         // Up/Down move the highlight and clamp.
         search.settings_key(0, 0x26);
         assert_eq!(search.settings_focus[0], 0);
-        for _ in 0..10 {
+        for _ in 0..app_search::SETTINGS_ROWS {
             search.settings_key(0, 0x28);
         }
         // 0.4.0: the Print Screen switch row is focus 1; 0.7.0: auto start
-        // is focus 2, so the last slider is SLIDERS.len() + 2.
-        assert_eq!(search.settings_focus[0], SLIDERS.len() + 2);
+        // is focus 2; 1.1.0: recent apps is focus 3, so the last slider is
+        // SLIDERS.len() + 3.
+        // 1.2.0: Border outset is the last slider and Weather location
+        // the last row.
+        // 1.8.0: two island switches come before the sliders.
+        assert_eq!(search.settings_focus[0], SLIDERS.len() + 6);
+        assert_eq!(search.settings_focus[0], app_search::WEATHER_ROW);
+        // Left/Right on the weather row change no slider.
+        search.settings_key(0, 0x27);
+        assert_eq!(search.take_appearance_change(), None);
+        // Two up is Springiness.
+        search.settings_key(0, 0x26);
+        search.settings_key(0, 0x26);
         // Enter/Space only flip the switch on the switch row.
         search.settings_key(0, 0x0d);
         assert_eq!(search.take_recording_change(), None);
@@ -2309,16 +3007,17 @@ mod appearance_controller_tests {
             None,
             "the drag never flips the switch"
         );
-        // Hover highlights the row under the pointer.
-        let speed = &settings.sliders[2];
+        // Hover highlights the row under the pointer (1.8.0: a row still
+        // in view at 800x600, now that two island rows sit above the sliders).
+        let row = settings.island_row;
         search.settings_event(
             0,
             Kind::Hover,
-            speed.row[0] + 4.,
-            (speed.row[1] + speed.row[3]) / 2.,
+            row[0] + 4.,
+            (row[1] + row[3]) / 2.,
             &settings,
         );
-        assert_eq!(search.settings_focus[0], app_search::FIRST_SLIDER_ROW + 2);
+        assert_eq!(search.settings_focus[0], app_search::ISLAND_ROW);
         // Backspace and Esc as before.
         search.settings_key(0, 0x08);
         assert!(!search.states[0].settings && search.states[0].open);
@@ -2351,6 +3050,66 @@ mod appearance_controller_tests {
         search.settings_key(0, 0x27);
         assert_eq!(search.take_appearance_change(), None);
         assert_eq!(search.take_print_screen_change(), None);
+    }
+
+    /// AWL_110 R5: the Recent switch is off by default, flips with
+    /// Enter/Space on its row, is saved and is reported once.
+    /// AWL_120 D5: typing a place on the Weather location row saves it.
+    #[test]
+    fn d5_config_weather_place_types_and_saves() {
+        let mut search = Search::new(1, false).unwrap();
+        search.states[0].show();
+        search.states[0].text(">conf");
+        search.action(0, Action::Command(5), &[]);
+        assert!(search.states[0].settings);
+        for _ in 0..20 {
+            search.settings_key(0, 0x28);
+        }
+        assert_eq!(search.settings_focus[0], app_search::WEATHER_ROW);
+        // Typing: keydowns of letters and space don't clear the text.
+        search.settings_key(0, 0x4c);
+        search.type_text(0, "Lago");
+        search.settings_key(0, 0x20);
+        search.type_text(0, " x");
+        search.settings_key(0, 0x08);
+        search.settings_key(0, 0x08);
+        search.type_text(0, "s");
+        assert_eq!(search.weather_edit.as_deref(), Some("Lagos"));
+        assert!(search.states[0].settings, "Backspace edits, not leaves");
+        search.settings_key(0, 0x0d);
+        assert_eq!(search.take_weather_change().as_deref(), Some("Lagos"));
+        assert_eq!(search.take_weather_change(), None, "once");
+        assert_eq!(search.weather_place().as_deref(), Some("Lagos"));
+        // Enter again starts editing; Enter on an empty place clears it.
+        search.settings_key(0, 0x0d);
+        search.settings_key(0, 0x0d);
+        assert_eq!(search.take_weather_change().as_deref(), Some(""));
+        assert_eq!(search.weather_place(), None);
+    }
+    #[test]
+    fn r5_config_recent_switch_flips_and_reports_once() {
+        let mut search = Search::new(1, false).unwrap();
+        assert!(!search.recent_default());
+        search.states[0].show();
+        search.states[0].text(">conf");
+        search.action(0, Action::Command(5), &[]);
+        assert!(search.states[0].settings);
+        for _ in 0..app_search::RECENT_ROW {
+            search.settings_key(0, 0x28);
+        }
+        assert_eq!(search.settings_focus[0], app_search::RECENT_ROW);
+        search.settings_key(0, 0x0d);
+        assert_eq!(search.take_recent_change(), Some(true));
+        assert_eq!(search.take_recent_change(), None, "reported once");
+        assert_eq!(search.settings.recent_apps, Some(true));
+        assert_eq!(
+            search.take_print_screen_change(),
+            None,
+            "other switches untouched"
+        );
+        search.settings_key(0, 0x20);
+        assert_eq!(search.take_recent_change(), Some(false));
+        assert_eq!(search.settings.recent_apps, Some(false));
     }
 }
 
@@ -2439,8 +3198,8 @@ mod release_070_tests {
             .collect();
         assert_eq!(
             soon,
-            ["Compressor", "Converter", "Quick Browse"],
-            "AWL_100.md: Update Awl works now"
+            ["Quick Browse"],
+            "AWL_100.md: Update Awl works now; AWL_130.md: Compressor and Converter too"
         );
         for name in soon {
             let mut s = search();
@@ -2449,6 +3208,252 @@ mod release_070_tests {
             assert!(!s.states[0].settings && !s.states[0].calculator && !s.states[0].picker);
             assert_eq!(s.states[0].error, Some(format!("{name} is coming soon")));
         }
+    }
+    /// Poll the tool workers until `done` (test files only; no network).
+    fn settle(s: &mut Search, done: impl Fn(&Search) -> bool) {
+        let start = std::time::Instant::now();
+        while !done(s) {
+            assert!(start.elapsed().as_secs() < 60, "worker never finished");
+            s.tools[0].poll();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    fn click(s: &mut Search, r: [f32; 4]) {
+        let (x, y) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+        s.tool_pointer(0, Kind::Down, x, y, &[]);
+        s.tool_pointer(0, Kind::Up, x, y, &[]);
+    }
+    fn texts(s: &mut Search) -> awl_core::tools::ToolView {
+        let mut t = view(s).tool.unwrap();
+        s.tools[0].fill(&mut t, &s.rates);
+        t
+    }
+    /// AWL_130.md T1: both tools open from the command menu; Backspace on
+    /// empty text goes back to the commands; Esc closes. Units typing and
+    /// clicks; Currency with saved rates (no network).
+    #[test]
+    fn t1_tools_open_type_click_and_leave() {
+        use awl_core::tools::{Tab, ToolKind};
+        let mut s = search();
+        for name in ["Compressor", "Converter"] {
+            run(&mut s, name);
+            assert!(s.states[0].open && s.states[0].error.is_none());
+            assert!(s.states[0].tool.is_some(), "{name} opens");
+            let v = view(&mut s);
+            assert!(v.tool.is_some() && v.rows.is_empty() && !v.commands);
+            s.tool_key(0, 0x08, &[]);
+            assert!(
+                s.states[0].tool.is_none() && s.states[0].open,
+                "Backspace goes back"
+            );
+            assert!(view(&mut s).commands, "the command list is back");
+        }
+        run(&mut s, "Converter");
+        assert_eq!(s.states[0].tool.unwrap().kind, ToolKind::Converter);
+        assert_eq!(s.states[0].tool.unwrap().tab, Tab::Units);
+        s.type_text(0, "5 km to mi");
+        assert_eq!(texts(&mut s).headline, "5 km = 3.10686 mi");
+        s.type_text(0, "x");
+        assert!(texts(&mut s).warning);
+        s.tool_key(0, 0x08, &[]);
+        assert!(s.states[0].tool.is_some(), "Backspace deleted a character");
+        // Arrows: the To unit steps.
+        let t = texts(&mut s);
+        click(&mut s, t.rows[2].next);
+        assert_eq!(texts(&mut s).headline, "5 km = 2.69978 nmi");
+        // Currency with rates already present: no fetch starts.
+        s.rates.set(awl_core::tools::Rates::new(
+            "2026-12-07".into(),
+            vec![("USD".into(), 1.0865), ("GBP".into(), 0.8367)],
+        ));
+        let t = texts(&mut s);
+        click(&mut s, t.tabs[1]);
+        assert_eq!(s.states[0].tool.unwrap().tab, Tab::Currency);
+        assert!(!s.rates.wanted(0), "fresh rates: no fetch");
+        while s.tools[0].backspace(s.states[0].tool.unwrap()) {}
+        s.type_text(0, "100");
+        let t = texts(&mut s);
+        assert_eq!(t.headline, "100.00 USD = 92.04 EUR");
+        assert_eq!(t.detail, "Rates of 2026-12-07 · Rates by ExchangeRate-API");
+        click(&mut s, t.rows[1].next);
+        assert_eq!(texts(&mut s).headline, "100.00 USD = 77.01 GBP");
+        // Keyboard: focus on the tab row, Right goes to Images.
+        s.tools[0].focus = 0;
+        s.tool_key(0, 0x27, &[]);
+        assert_eq!(s.states[0].tool.unwrap().tab, Tab::Images);
+        assert_eq!(texts(&mut s).button_text, "Choose an image");
+        s.tool_key(0, 0x1b, &[]);
+        assert!(!s.states[0].open, "Esc closes");
+    }
+    /// The view with the tool's texts and matches, also stored for clicks.
+    fn filled(s: &mut Search) -> awl_core::tools::ToolView {
+        let mut v = view(s);
+        let hint = {
+            let tool = v.tool.as_mut().unwrap();
+            s.tools[0].fill(tool, &s.rates)
+        };
+        let tool = v.tool.clone().unwrap();
+        assert!(!hint.is_empty());
+        s.views[0] = Some(v);
+        tool
+    }
+    fn press(s: &mut Search, r: [f32; 4]) {
+        let (x, y) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+        s.tool_pointer(0, Kind::Down, x, y, &[]);
+        s.tool_pointer(0, Kind::Up, x, y, &[]);
+    }
+    /// AWL_131.md A1: double-click a Choice row to type and pick.
+    #[test]
+    fn a1_type_to_find_in_tool_rows() {
+        use awl_core::tools::{Category, unit_choices};
+        let mut s = search();
+        run(&mut s, "Converter");
+        s.type_text(0, "2");
+        let t = filled(&mut s);
+        let from = t.rows[1].value_rect;
+        press(&mut s, from);
+        assert!(s.tools[0].search.is_none(), "one click does not search");
+        press(&mut s, from);
+        assert_eq!(
+            s.tools[0].search.as_ref().map(|f| f.row),
+            Some(1),
+            "double-click searches"
+        );
+        s.type_text(0, "mi");
+        assert_eq!(s.tools[0].text, "2", "the amount is untouched");
+        let t = filled(&mut s);
+        assert_eq!(t.searching, Some(1));
+        assert_eq!(t.matches[0].0, "Miles (mi)");
+        for (_, r) in &t.matches {
+            assert!(
+                r[0] >= t.display[0]
+                    && r[2] <= t.display[2]
+                    && r[1] >= t.display[1]
+                    && r[3] <= t.display[3]
+            );
+        }
+        s.tool_key(0, 0x0d, &[]);
+        assert!(s.tools[0].search.is_none());
+        let lengths = unit_choices(Category::Length);
+        assert_eq!(lengths[s.tools[0].unit_from].0, "Miles (mi)");
+        assert!(filled(&mut s).headline.starts_with("2 mi = "));
+        // Down + Enter chooses the second match.
+        let to = filled(&mut s).rows[2].value_rect;
+        press(&mut s, to);
+        press(&mut s, to);
+        s.type_text(0, "me");
+        let second = s.tools[0].matches(s.states[0].tool.unwrap(), &s.rates)[1];
+        s.tool_key(0, 0x28, &[]);
+        s.tool_key(0, 0x0d, &[]);
+        assert_eq!(s.tools[0].unit_to, second);
+        // A click on a match chooses it.
+        press(&mut s, to);
+        press(&mut s, to);
+        s.type_text(0, "yard");
+        let t = filled(&mut s);
+        press(&mut s, t.matches[0].1);
+        assert_eq!(lengths[s.tools[0].unit_to].0, "Yards (yd)");
+        assert!(s.tools[0].search.is_none());
+        // Esc cancels (search stays open); Backspace on empty cancels too.
+        let before = s.tools[0].unit_to;
+        press(&mut s, to);
+        press(&mut s, to);
+        s.type_text(0, "k");
+        s.tool_key(0, 0x1b, &[]);
+        assert!(s.tools[0].search.is_none() && s.states[0].open);
+        assert_eq!(s.tools[0].unit_to, before);
+        press(&mut s, to);
+        press(&mut s, to);
+        s.type_text(0, "k");
+        s.tool_key(0, 0x08, &[]);
+        assert!(s.tools[0].search.is_some());
+        s.tool_key(0, 0x08, &[]);
+        assert!(s.tools[0].search.is_none());
+        assert!(s.states[0].tool.is_some(), "still in the Converter");
+        assert_eq!(s.tools[0].unit_to, before);
+        // Category search; formats on the Images tab.
+        let cat = filled(&mut s).rows[0].value_rect;
+        press(&mut s, cat);
+        press(&mut s, cat);
+        s.type_text(0, "temp");
+        s.tool_key(0, 0x0d, &[]);
+        assert_eq!(s.tools[0].category(), Category::Temperature);
+        s.states[0].tool.as_mut().unwrap().tab = awl_core::tools::Tab::Images;
+        let fmt = filled(&mut s).rows[1].value_rect;
+        press(&mut s, fmt);
+        press(&mut s, fmt);
+        s.type_text(0, "tif");
+        s.tool_key(0, 0x0d, &[]);
+        assert_eq!(
+            awl_core::tools::IMAGE_FORMATS[s.tools[0].format].name(),
+            "TIFF"
+        );
+    }
+    /// AWL_130.md T5/T6/T8 through the controller: a test file, the
+    /// estimate, the slider, Compress, and the worker's message count.
+    #[test]
+    fn t5_compressor_end_to_end() {
+        use super::super::tools::{Estimate, tests as files};
+        let dir = files::scratch("ctl");
+        let src = dir.join("report.csv");
+        let data = files::text(6 * 1024 * 1024);
+        std::fs::write(&src, &data).unwrap();
+        let mut s = search();
+        run(&mut s, "Compressor");
+        assert_eq!(texts(&mut s).button_text, "Choose a file");
+        s.tools[0].set_file(src.clone());
+        settle(&mut s, |s| {
+            matches!(s.tools[0].estimate, Estimate::Ready(_))
+        });
+        let t = texts(&mut s);
+        assert!(t.headline.starts_with("6.0 MB → about "), "{}", t.headline);
+        assert!(t.detail.contains("estimated from a sample"));
+        // Drag the slider to the far left: level 1; release re-estimates.
+        let track = t.rows[1].track;
+        let y = (track[1] + track[3]) / 2.;
+        s.tool_pointer(0, Kind::Down, track[0] + 1., y, &[]);
+        assert_eq!(s.tools[0].level, 1);
+        s.tool_pointer(0, Kind::Move, track[2] + 50., y, &[]);
+        assert_eq!(s.tools[0].level, 9);
+        s.tool_pointer(0, Kind::Up, track[2] + 50., y, &[]);
+        assert_eq!(s.tools[0].estimate, Estimate::Working);
+        settle(&mut s, |s| {
+            matches!(s.tools[0].estimate, Estimate::Ready(_))
+        });
+        let Estimate::Ready(estimate) = s.tools[0].estimate else {
+            unreachable!()
+        };
+        let before = s.tools[0].received;
+        let t = texts(&mut s);
+        click(&mut s, t.button.unwrap());
+        assert!(s.tools[0].busy());
+        settle(&mut s, |s| s.tools[0].outcome.is_some());
+        let Some(Ok((path, bytes))) = s.tools[0].outcome.clone() else {
+            panic!("{:?}", s.tools[0].outcome)
+        };
+        assert_eq!(path, dir.join("report.csv.zip"));
+        let error = (estimate as f64 - bytes as f64).abs() / bytes as f64;
+        assert!(error <= 0.15, "estimate {estimate} real {bytes}");
+        assert!(
+            s.tools[0].received - before <= 102,
+            "T8: {} messages",
+            s.tools[0].received - before
+        );
+        assert!(texts(&mut s).headline.starts_with("Saved report.csv.zip"));
+        assert_eq!(std::fs::read(&src).unwrap(), data, "source unchanged");
+        // Closing search during a job cancels it and leaves no output.
+        let t = texts(&mut s);
+        click(&mut s, t.button.unwrap());
+        assert!(s.tools[0].busy());
+        s.close();
+        assert!(!s.tools[0].busy());
+        let partial = dir.join("report.csv (2).zip");
+        let start = std::time::Instant::now();
+        while partial.exists() && start.elapsed().as_secs() < 30 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!partial.exists(), "a cancelled job removes its output");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
     /// AWL_100.md U4: Update Awl with a fake updater (no network).
     #[test]
@@ -2576,4 +3581,37 @@ mod release_070_tests {
             Some("Couldn't change auto start")
         );
     }
+}
+
+/// Which events belong to the drawer's password field: only those of the
+/// overlay it types on, and only while search is closed.
+pub fn drawer_route(
+    owner: Option<usize>,
+    search_open: bool,
+    event: &Event,
+    settled_loss: impl Fn(usize, usize) -> bool,
+) -> Option<DrawerKey> {
+    let owner = owner.filter(|_| !search_open)?;
+    match event {
+        Event::Char(h, v) if *h == owner => Some(DrawerKey::Char(*v)),
+        Event::Key(h, k, ctrl) if *h == owner => Some(DrawerKey::Key(*k, *ctrl)),
+        Event::FocusLost(h, session) if *h == owner => Some(if settled_loss(*h, *session) {
+            DrawerKey::Lost
+        } else {
+            DrawerKey::Ignored
+        }),
+        Event::Focused(h, ..) | Event::Scroll(h, ..) if *h == owner => Some(DrawerKey::Ignored),
+        _ => None,
+    }
+}
+
+/// A key for the drawer's Wi-Fi password field (AWL_132.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrawerKey {
+    /// One UTF-16 unit (a surrogate pair arrives as two).
+    Char(u16),
+    Key(u16, bool),
+    /// Windows moved the keyboard to another window.
+    Lost,
+    Ignored,
 }

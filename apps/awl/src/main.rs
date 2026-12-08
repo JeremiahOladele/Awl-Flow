@@ -19,6 +19,7 @@ mod hover_review_tests;
 #[cfg(test)]
 mod pinned_power_tests;
 mod power_section;
+mod recent;
 mod search_descriptions;
 mod search_preferences;
 mod settings;
@@ -26,14 +27,19 @@ mod shell_geometry;
 mod system_drawer;
 #[cfg(test)]
 mod system_drawer_native_tests;
+mod tools;
 mod updater;
 mod wallpaper_blur;
 #[cfg(test)]
 mod wallpaper_blur_tests;
+mod wallpaper_frame;
 mod wallpaper_library;
 mod wallpaper_replay;
 mod wallpaper_switch;
 mod wallpaper_theme;
+mod weather;
+mod lyrics;
+mod spotify;
 
 use awl_config::Config;
 use awl_core::{BorderField, ContourCache, FrameGeometry, Rect, WindowBite, WindowSpec};
@@ -95,6 +101,15 @@ fn runner_sound(sound: awl_core::runner::Sound) -> &'static [u8] {
     }
 }
 
+/// AWL_146: Awl Snake's eat blip, synthesized once.
+fn snake_sound(sound: awl_core::snake::Sound) -> &'static [u8] {
+    use awl_core::snake::{Sound, wav};
+    static EAT: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    match sound {
+        Sound::Eat => EAT.get_or_init(|| wav(Sound::Eat)),
+    }
+}
+
 struct Options {
     config: Option<PathBuf>,
     log: PathBuf,
@@ -109,6 +124,8 @@ struct Options {
     window_fixture: Option<PathBuf>,
     opaque_fixture: Option<PathBuf>,
     switch_wallpaper: Option<PathBuf>,
+    /// AWL_131.md: save the current wallpaper's frame ahead of a switch.
+    prepare_wallpaper: bool,
     /// The switch target is a still image for the Windows wallpaper.
     local: bool,
     monitor: usize,
@@ -135,6 +152,7 @@ fn options() -> Result<Options, Box<dyn Error>> {
         window_fixture: None,
         opaque_fixture: None,
         switch_wallpaper: None,
+        prepare_wallpaper: false,
         local: false,
         autostart: false,
         monitor: 0,
@@ -149,6 +167,7 @@ fn options() -> Result<Options, Box<dyn Error>> {
                 )
             }
             "--local" => result.local = true,
+            "--prepare-wallpaper" => result.prepare_wallpaper = true,
             "--monitor" => {
                 result.monitor = args.next().ok_or("--monitor needs an index")?.parse()?
             }
@@ -193,7 +212,31 @@ fn options() -> Result<Options, Box<dyn Error>> {
             .log
             .set_file_name(format!("wallpaper-switch-{}.log", std::process::id()));
     }
+    if result.prepare_wallpaper && !log_explicit {
+        // One file, replaced each time: prepares run every picker open.
+        result.log.set_file_name("wallpaper-prepare.log");
+    }
     Ok(result)
+}
+
+/// The saved Recent list when the category is on; turning it off deletes
+/// the file (AWL_110 R5).
+fn recent_list(on: bool) -> recent::Recent {
+    let Some(path) = recent::Recent::path() else {
+        return Default::default();
+    };
+    if on {
+        recent::Recent::load(&path)
+    } else {
+        let _ = recent::Recent::remove(&path);
+        Default::default()
+    }
+}
+
+/// AWL_110 G3: a monitor's overlay hides in game mode or for a fullscreen
+/// app, but never while a capture is open on it.
+fn yields(game: bool, fullscreen: bool, capture_here: bool) -> bool {
+    !capture_here && (game || fullscreen)
 }
 
 /// An installed copy (AWL_100.md) keeps `config` next to the exe.
@@ -227,7 +270,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     if let Some(path) = &options.switch_wallpaper {
         return wallpaper_switch::run(path, options.monitor, options.local, log);
     }
-    let config = Config::load(options.config.as_deref())?;
+    if options.prepare_wallpaper {
+        return wallpaper_switch::prepare(options.monitor, log);
+    }
+    let mut config = Config::load(options.config.as_deref())?;
     writeln!(
         log,
         "{} v{} pid={} config={:?} settings={config:?}",
@@ -392,7 +438,30 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         "awl_platform::register_class()",
         awl_platform::register_class(),
     )?;
-    let _hotkey = startup("QuitHotkey::new()", QuitHotkey::new())?;
+    if awl_platform::running_elsewhere() {
+        writeln!(log, "already_running=true")?;
+        return Ok(());
+    }
+    // Ctrl+Alt+Shift+Q may belong to another app: Awl Flow still starts
+    // (AWL_101 B2); quit stays in search (>Quit Awl).
+    let _hotkey = match QuitHotkey::new() {
+        Ok(hotkey) => Some(hotkey),
+        Err(error) => {
+            writeln!(log, "quit_hotkey=unavailable error={error}")?;
+            None
+        }
+    };
+    // AWL_110.md game mode: Ctrl+Alt+Shift+G; optional like the quit hotkey.
+    let _game_hotkey = match awl_platform::GameHotkey::new() {
+        Ok(hotkey) => {
+            writeln!(log, "game_hotkey=ctrl+alt+shift+g")?;
+            Some(hotkey)
+        }
+        Err(error) => {
+            writeln!(log, "game_hotkey=unavailable error={error}")?;
+            None
+        }
+    };
     let monitors = startup("awl_platform::monitors()", awl_platform::monitors())?;
     writeln!(
         log,
@@ -483,7 +552,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         + spec.smoothing
         + spec.corner_radius
         + config.frame.end_fillet
-        + config.frame.border_thickness
+        // The outset slider can grow the border up to OUTSET_MAX (AWL_120 D4).
+        + config
+            .frame
+            .border_thickness
+            .max(f64::from(awl_core::appearance::OUTSET_MAX))
         + config.frame.inner_corner_radius / 4.
         + 3.;
     let mut scenes = Vec::new();
@@ -581,6 +654,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         }
         // AWL_100.md: Update Awl, and the sign-in prompt on an auto start.
         app_search.updates = Box::new(updater::GitHub::new(awl_platform::current_thread()));
+        // AWL_130.md: Compressor/Converter workers wake this thread.
+        app_search.set_wake(awl_platform::current_thread());
         let _ = writeln!(log, "updates autostart={}", options.autostart);
         if options.autostart {
             let pid = std::process::id();
@@ -606,12 +681,26 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         "recording_hidden={hide_recordings} frost_snapshot={frost_snapshot}"
     );
     // Owner appearance (CONFIG_SLIDERS.md): saved values over the defaults.
-    let appearance = app_search.appearance_default(config.theme.wallpaper_blur.tint_opacity);
+    let appearance = app_search.appearance_default_with(
+        config.theme.wallpaper_blur.tint_opacity,
+        config
+            .frame
+            .border_top_thickness
+            .unwrap_or(config.frame.border_thickness) as f32,
+    );
+    set_outset(&mut config, appearance.outset);
     apply_appearance(&mut renderer, &appearance, &config);
     // Awl Capture (AWL_CAPTURE_SCREENSHOTS.md): Print Screen opens it when on.
     let print_screen = app_search.print_screen_default() && config.home_dock;
     awl_platform::app_search::set_print_screen(print_screen);
     writeln!(log, "print_screen_capture={print_screen}")?;
+    // Recent apps (AWL_110.md): off unless turned on in Config.
+    let recent_apps = app_search.recent_default();
+    if let Some(dock) = dock.as_mut() {
+        let list = recent_list(recent_apps);
+        dock.set_recent(recent_apps, list);
+    }
+    writeln!(log, "recent_apps={recent_apps}")?;
     let mut capture: Option<capture::Session> = None;
     awl_platform::edge_reveal::set_search_regions(if config.home_dock {
         overlays
@@ -654,7 +743,109 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         .then(|| awl_platform::performance::Worker::new().ok())
         .flatten();
     let mut perf_escape = vec![false; overlays.len()];
-    let perf_border = config
+    // AWL_133.md: the bottom-right status window per monitor, and the one
+    // keep-awake request (this thread's; dropped, it is turned off).
+    let mut status_panels: Vec<awl_core::status_window::Panel> =
+        (0..overlays.len()).map(|_| Default::default()).collect();
+    let mut status_views: Vec<Option<awl_core::status_window::View>> = vec![None; overlays.len()];
+    let mut keep_awake = awl_platform::keep_awake::Windows::default();
+    // AWL_121: rebuild the field while the panel resizes and once after.
+    let mut perf_was_reshaping = vec![false; overlays.len()];
+    // AWL_120 D5: the Dashboard's weather (fetched when it shows and is
+    // stale) and now playing (session events wake the loop).
+    let mut weathers =
+        weather::Weathers::new(awl_platform::current_thread(), app_search.weather_place());
+    let media_watcher = config
+        .home_dock
+        .then(|| awl_platform::media::Watcher::new(awl_platform::current_thread()))
+        .and_then(|w| match w {
+            Ok(w) => Some(w),
+            Err(error) => {
+                let _ = writeln!(log, "media_sessions=unavailable error={error}");
+                None
+            }
+        });
+    let mut media_now: Option<awl_core::dashboard::Media> = None;
+    // AWL_135: the Media tab's lyrics (LRCLIB, per song, only while the tab
+    // shows) and its one-shot redraw alarm (only while it shows and plays).
+    let mut lyrics_cache = lyrics::LyricsCache::new(awl_platform::current_thread());
+    // AWL_140: Spotify (signed in once; the sealed token is loaded here),
+    // the panel whose library last asked it something, the monitor whose
+    // library field holds the keyboard, and the Media tab's last state
+    // (opening it asks Windows for the volume).
+    // AWL_143: Awl Web, the web player (its thread is idle until a page
+    // is opened; no browser runs before that).
+    let awl_web = std::env::var_os("LOCALAPPDATA")
+        .map(|p| awl_core::product::data_path(std::path::Path::new(&p), "web"))
+        .and_then(|profile| match awl_platform::awl_web::AwlWeb::start(profile, awl_platform::current_thread()) {
+            Ok(w) => Some(w),
+            Err(e) => {
+                let _ = writeln!(log, "awl_web=unavailable error={e}");
+                None
+            }
+        });
+    let awl_web_handle = awl_web.as_ref().map(|w| w.handle());
+    let mut awl_web_status = awl_platform::awl_web::Status::Idle;
+    let mut spotify = spotify::Spotify::new(
+        awl_platform::current_thread(),
+        spotify::token_path(),
+        awl_web_handle.clone(),
+    );
+    let mut spotify_panel = 0usize;
+    let mut media_typing: Option<usize> = None;
+    let mut media_tab_was_open = vec![false; overlays.len()];
+    for p in &mut perf_panels {
+        p.library.client_id = spotify.client_id();
+        if spotify.signed_in() {
+            p.library.account = awl_core::music_library::Account::SignedIn;
+        }
+    }
+    let _ = writeln!(log, "spotify signed_in={}", spotify.signed_in());
+    // AWL_144: Spotify ready at start: the Web Player loads hidden in Awl
+    // Web and idles until a song is requested.
+    if let Some(w) = &awl_web_handle
+        && spotify::preload_wanted(spotify.signed_in(), &w.status())
+    {
+        spotify::preload(w);
+        let _ = writeln!(log, "awl_web preload=spotify");
+    }
+    let media_alarm = awl_platform::alarm::Alarm::new(awl_platform::current_thread());
+    let mut media_alarm_at: Option<u64> = None;
+    // AWL_136: the output peak meter, held only while the Media tab plays.
+    let mut media_meter: Option<awl_platform::meter::Meter> = None;
+    // AWL_138: the island (on the main monitor) and lyrics on the desktop.
+    let island_monitor = overlays
+        .iter()
+        .position(|o| o.monitor.bounds.x == 0 && o.monitor.bounds.y == 0)
+        .unwrap_or(0);
+    let mut island = awl_core::island::Island::default();
+    {
+        let saved = app_search.saved();
+        island.always_on = saved.island_always_on.unwrap_or(false);
+        island.above_fullscreen = saved.island_above_fullscreen.unwrap_or(false);
+        island.place = saved.island_place;
+    }
+    let mut island_rect: Option<[f64; 4]> = None;
+    let mut island_view: Option<awl_core::island::View> = None;
+    let mut desktop_lyrics_on = app_search.saved().desktop_lyrics.unwrap_or(false);
+    let mut desktop_drum = awl_core::desktop_lyrics::Drum::default();
+    let mut desktop_lines: Option<Vec<(u64, String)>> = None;
+    let mut desktop_dirty = false;
+    let mut desktop_layer: Option<awl_platform::desktop_layer::DesktopLayer> = None;
+    let mut desktop_failed = false;
+    // AWL_139: where the desktop lyrics sit, a drag of them (start screen y,
+    // start place), the last wheel seek (target, tick) and Awl's own loop.
+    let mut desktop_at = app_search
+        .saved()
+        .desktop_lyrics_at
+        .unwrap_or(awl_core::desktop_lyrics::DEFAULT_AT);
+    let mut desktop_drag: Option<(i32, f64)> = None;
+    let mut wheel_seek: Option<(u64, u64)> = None;
+    let mut awl_loop = false;
+    let mut loop_fired: Option<u64> = None;
+    // Notification ids already seen (None until the first load).
+    let mut seen_notifications: Option<std::collections::HashSet<u32>> = None;
+    let mut perf_border = config
         .frame
         .border_top_thickness
         .unwrap_or(config.frame.border_thickness);
@@ -708,6 +899,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut live_installed = vec![0u64; overlays.len()];
     let exact_regions = awl_platform::ExactRegionWorker::new(overlays[0].hwnd);
     let mut last_tick: std::time::Instant;
+    let mut game_seen = false;
     for overlay in &overlays {
         let scale = overlay.dpi as f64 / 96.;
         let b = overlay.frame_bounds();
@@ -751,6 +943,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 b.height as f64 / scale,
             );
             awl_core::capture::reserve(&mut nominal);
+            awl_core::status_window::reserve(
+                &mut nominal,
+                b.width as f64 / scale,
+                b.height as f64 / scale,
+            );
+            awl_core::island::reserve(&mut nominal, awl_core::island::H / 2.);
         }
         let mut reserve = nominal.clone();
         // The wallpaper picker widens search to both screen edges.
@@ -788,6 +986,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || s.id == awl_core::app_search::ID
                     || s.id == awl_core::performance::ID
                     || s.id == awl_core::capture::SECTION_ID
+                    || s.id == awl_core::status_window::ID
+                    || s.id == awl_core::island::ID
                 {
                     return 0.;
                 }
@@ -967,6 +1167,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             let mut dragged_release = vec![false; overlays.len()];
             let mut home_changed = false;
             let mut search_activity = app_search.poll(&overlays, 0);
+            let game = awl_platform::game_mode();
+            if game != game_seen {
+                // AWL_110 game mode: everything hides (search too) or comes back.
+                game_seen = game;
+                if game {
+                    app_search.close();
+                    for p in &mut status_panels {
+                        p.outside();
+                    }
+                }
+                search_activity = true;
+                home_changed = true;
+                let _ = writeln!(log, "game_mode={game}");
+            }
             let mut capture_activity = false;
             let mut capture_close = false;
             let mut capture_stop = false;
@@ -980,6 +1194,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
             }
             if let Some(session) = &mut capture {
+                // AWL_133.md: an open status window shows the time too.
+                session.status_ticks = status_panels.iter().any(|p| p.visible());
                 // Recording: the pill's time and size; a writing error stops.
                 let (changed, failed) = session.tick();
                 capture_activity |= changed;
@@ -1194,6 +1410,89 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     quick_activity = true;
                 }
                 quick_activity |= drawer_shared.expire(std::time::Instant::now());
+                // AWL_132 pages: Wi-Fi and display-mode results, the connect
+                // deadline, radio changes and the password field's keys.
+                let wifi_page = drawer_monitors
+                    .iter()
+                    .any(|m| m.page == Some(awl_core::panel_pages::Page::Wifi));
+                if status_changed && wifi_page {
+                    drawer_shared.wifi_radio(&mut devices);
+                }
+                for outcome in awl_platform::wifi::take() {
+                    drawer_shared.wifi_outcome(outcome, &mut devices);
+                    quick_activity = true;
+                }
+                quick_activity |=
+                    drawer_shared.expire_wifi(std::time::Instant::now(), &mut devices);
+                if let Some(ok) = awl_platform::display_mode::take() {
+                    drawer_shared.project_applied(ok, &mut devices);
+                    quick_activity = true;
+                }
+                let was_media_typing = media_typing.is_some();
+                for key in std::mem::take(&mut app_search.drawer_keys) {
+                    // AWL_140: the Media library's field types here.
+                    if let Some(j) = media_typing {
+                        use app_search::DrawerKey;
+                        let panel = &mut perf_panels[j];
+                        match key {
+                            DrawerKey::Char(v) => panel.library.char(v),
+                            DrawerKey::Key(k, ctrl) => {
+                                let effect = panel.library.key(k, ctrl);
+                                if effect != awl_core::music_library::Effect::None {
+                                    panel.effects.push(effect);
+                                }
+                            }
+                            DrawerKey::Lost => panel.library.focus_lost(),
+                            DrawerKey::Ignored => {}
+                        }
+                        quick_activity = true;
+                        continue;
+                    }
+                    if drawer_shared.wifi_key(key, &mut devices) {
+                        for m in drawer_monitors.iter_mut().filter(|m| m.page.is_some()) {
+                            m.drawer.settle(false);
+                        }
+                    }
+                    quick_activity = true;
+                }
+                for m in drawer_monitors.iter_mut() {
+                    quick_activity |= m.reconcile(&mut drawer_shared, &mut devices);
+                }
+                // Native keyboard focus follows the password field (and,
+                // AWL_140, the Media library's search / Client ID field).
+                let media_want = perf_panels
+                    .iter()
+                    .position(|p| p.typing())
+                    .filter(|_| !app_search.any_open());
+                let media_changed = media_want != media_typing;
+                media_typing = media_want;
+                let want = media_want
+                    .or_else(|| {
+                        drawer_monitors
+                            .iter()
+                            .position(|m| m.wants_typing(&drawer_shared))
+                            .filter(|_| !app_search.any_open())
+                    })
+                    .and_then(|i| overlays.get(i))
+                    .map(|o| o.hwnd);
+                if media_changed {
+                    let _ = writeln!(devices.log, "media typing={}", media_want.is_some());
+                }
+                let have = app_search.drawer_typing;
+                if want.map(|h| h.0 as usize) != have {
+                    if let Some(h) = have
+                        && !app_search.any_open()
+                        && awl_platform::app_search::active_id() == h
+                    {
+                        awl_platform::app_search::end();
+                    }
+                    app_search.drawer_typing = None;
+                    if let Some(h) = want {
+                        awl_platform::app_search::begin(h);
+                        app_search.drawer_typing = Some(h.0 as usize);
+                    }
+                    let _ = writeln!(devices.log, "wifi typing={}", want.is_some());
+                }
                 if let Some(access) = awl_platform::notification_access::take() {
                     let _ = writeln!(devices.log, "notification_access outcome={access:?}");
                     drawer_shared.notification_outcome(access, &mut devices);
@@ -1202,7 +1501,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 // Performance panel: Esc closes, sampling only while visible.
                 // Awl Capture takes Esc first while it is open.
                 if awl_platform::take_escape() {
-                    if capture.as_ref().is_some_and(|c| !c.recording()) {
+                    if was_media_typing {
+                        // AWL_140: Esc in the library's field only leaves it.
+                        for p in &mut perf_panels {
+                            p.library.focus_lost();
+                        }
+                        quick_activity = true;
+                    } else if capture.as_ref().is_some_and(|c| !c.recording()) {
                         capture_close = true;
                         capture_activity = true;
                     } else {
@@ -1222,6 +1527,337 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         perf_escape[j] = want;
                         awl_platform::escape_hotkey(overlays[j].hwnd, want);
                     }
+                }
+                if let Some(place) = app_search.take_weather_change() {
+                    weathers.set_place(&place);
+                    let _ = writeln!(devices.log, "weather place_set={}", !place.is_empty());
+                    quick_activity = true;
+                }
+                if let Some(outcome) = weathers.take() {
+                    let _ = writeln!(devices.log, "weather {outcome}");
+                    quick_activity = true;
+                }
+                if let Some(m) = media_watcher.as_ref().and_then(|w| w.take()) {
+                    media_now = m;
+                    quick_activity = true;
+                }
+                // AWL_140: the library's effects, Spotify's answers, and the
+                // volume asked of Windows when the Media tab opens.
+                for j in 0..perf_panels.len() {
+                    let open = perf_panels[j].media_open();
+                    if open && !media_tab_was_open[j] {
+                        quick_workers[j].refresh();
+                    }
+                    media_tab_was_open[j] = open;
+                    for effect in perf_panels[j].take_effects() {
+                        use awl_core::music_library::{Account, Effect, LoopMode, Provider};
+                        let spotify_ready = spotify.signed_in()
+                            && perf_panels[j].library.provider == Provider::Spotify;
+                        match effect {
+                            Effect::None => {}
+                            Effect::Search(q) => {
+                                spotify_panel = j;
+                                spotify.search(q);
+                                let _ = writeln!(devices.log, "spotify search");
+                            }
+                            Effect::OpenYouTube(q) => {
+                                let url = awl_core::music_library::ytmusic_search_url(&q);
+                                // AWL_143: in Awl Web, else the browser.
+                                let in_awl = awl_web_handle.as_ref().filter(|w| {
+                                    !matches!(w.status(), awl_platform::awl_web::Status::Failed(_))
+                                });
+                                let opened = match in_awl {
+                                    Some(w) => {
+                                        use awl_platform::awl_web::Command;
+                                        w.send(Command::Navigate(url.clone()));
+                                        w.send(Command::Show);
+                                        Ok(())
+                                    }
+                                    None => awl_platform::http::open_url(&url),
+                                };
+                                let _ = writeln!(devices.log, "ytmusic search_opened={}", opened.is_ok());
+                                if let Err(e) = opened {
+                                    perf_panels[j].library.note = Some(e);
+                                }
+                            }
+                            Effect::SignIn(id) => {
+                                spotify_panel = j;
+                                spotify.sign_in(id);
+                                let _ = writeln!(devices.log, "spotify sign_in=started");
+                            }
+                            Effect::SignOut => {
+                                spotify.sign_out();
+                                for p in &mut perf_panels {
+                                    p.library.account = Account::SignedOut;
+                                }
+                                let _ = writeln!(devices.log, "spotify signed_out");
+                            }
+                            Effect::PlayTracks { uris, offset } => {
+                                spotify_panel = j;
+                                let _ = writeln!(devices.log, "spotify play tracks={} offset={offset}", uris.len());
+                                spotify.play(uris, offset);
+                            }
+                            Effect::Control(k) => {
+                                if spotify_ready {
+                                    spotify_panel = j;
+                                    spotify.control(k);
+                                } else if let Some(m) = &media_watcher {
+                                    m.control(i32::from(k));
+                                }
+                            }
+                            Effect::Repeat(mode) => {
+                                if spotify_ready {
+                                    spotify_panel = j;
+                                    spotify.repeat(mode);
+                                } else {
+                                    // No Spotify: loop this song in the app,
+                                    // or with Awl's own loop.
+                                    let want = mode == LoopMode::Track;
+                                    match media_now.as_ref().and_then(|m| m.repeat) {
+                                        Some(r) => {
+                                            if (r == 1) != want
+                                                && let Some(m) = &media_watcher
+                                            {
+                                                m.press(awl_core::media_tab::Press::Repeat);
+                                            }
+                                        }
+                                        None => {
+                                            awl_loop = want;
+                                            loop_fired = None;
+                                        }
+                                    }
+                                }
+                                let _ = writeln!(devices.log, "library loop={mode:?}");
+                            }
+                            Effect::ShowWeb(provider) => {
+                                use awl_platform::awl_web::Command;
+                                let url = match provider {
+                                    Provider::Spotify => awl_platform::web_player::PLAYER_URL,
+                                    Provider::YouTubeMusic => "https://music.youtube.com/",
+                                };
+                                match &awl_web_handle {
+                                    Some(w) if !matches!(w.status(), awl_platform::awl_web::Status::Failed(_)) => {
+                                        w.send(Command::Open(url.into()));
+                                        w.send(Command::Show);
+                                    }
+                                    _ => {
+                                        let _ = awl_platform::http::open_url(url);
+                                    }
+                                }
+                                let _ = writeln!(devices.log, "awl_web show");
+                            }
+                            Effect::Paste => {
+                                if let Some(text) =
+                                    awl_platform::wallpaper_set::clipboard_text(overlays[j].hwnd, 4096)
+                                {
+                                    perf_panels[j].library.paste(&text);
+                                }
+                            }
+                        }
+                        quick_activity = true;
+                    }
+                }
+                // AWL_143: Awl Web's state, logged when it changes.
+                if let Some(w) = &awl_web_handle {
+                    let now = w.status();
+                    if now != awl_web_status {
+                        let shown = match &now {
+                            awl_platform::awl_web::Status::Failed(e) => format!("failed error={e}"),
+                            s => format!("{s:?}").to_lowercase(),
+                        };
+                        let _ = writeln!(devices.log, "awl_web status={shown}");
+                        awl_web_status = now;
+                    }
+                }
+                for reply in spotify.take() {
+                    use spotify::Reply;
+                    match reply {
+                        Reply::SignedIn(result) => {
+                            let _ = writeln!(devices.log, "spotify sign_in ok={}", result.is_ok());
+                            let id = spotify.client_id();
+                            if let Some(w) = &awl_web_handle
+                                && spotify::preload_wanted(result.is_ok(), &w.status())
+                            {
+                                spotify::preload(w);
+                                let _ = writeln!(devices.log, "awl_web preload=spotify");
+                            }
+                            for p in &mut perf_panels {
+                                p.library.signed_in(result.clone());
+                                if result.is_ok() {
+                                    p.library.client_id = id.clone();
+                                }
+                            }
+                        }
+                        Reply::Found(generation, result) => {
+                            let _ = writeln!(devices.log, "spotify search ok={}", result.is_ok());
+                            if spotify.current(generation)
+                                && let Some(p) = perf_panels.get_mut(spotify_panel)
+                            {
+                                p.library.found(result);
+                            }
+                        }
+                        Reply::Failed(e) => {
+                            let _ = writeln!(devices.log, "spotify request=failed");
+                            if let Some(p) = perf_panels.get_mut(spotify_panel) {
+                                p.library.note = Some(e);
+                            }
+                        }
+                        // AWL_141: a player is starting; then it plays.
+                        Reply::Note(n) => {
+                            let _ = writeln!(devices.log, "spotify starting_player");
+                            if let Some(p) = perf_panels.get_mut(spotify_panel) {
+                                p.library.note = Some(n);
+                            }
+                        }
+                        Reply::Played => {
+                            let _ = writeln!(devices.log, "spotify played");
+                            if let Some(p) = perf_panels.get_mut(spotify_panel) {
+                                p.library.note = None;
+                            }
+                        }
+                        // AWL_145: album pictures beside the results.
+                        Reply::Arts(arts) => {
+                            for p in &mut perf_panels {
+                                for (uri, art) in &arts {
+                                    p.library.set_art(uri, art);
+                                }
+                            }
+                        }
+                    }
+                    quick_activity = true;
+                }
+                // AWL_141: Spotify mode shows the Spotify app's session.
+                if let Some(w) = &media_watcher {
+                    w.prefer_spotify(
+                        spotify.signed_in()
+                            && perf_panels.iter().any(|p| {
+                                p.library.provider == awl_core::music_library::Provider::Spotify
+                            }),
+                    );
+                }
+                if lyrics_cache.take() {
+                    let _ = writeln!(devices.log, "lyrics answer");
+                    quick_activity = true;
+                }
+                {
+                    let tick = awl_platform::media::now().tick_ms;
+                    if media_alarm_at.is_some_and(|at| tick >= at) {
+                        quick_activity = true;
+                    }
+                    // AWL_138: the island follows the music and the clock.
+                    island.blocked = perf_panels.get(island_monitor).is_some_and(|p| p.open);
+                    if island.update(media_now.as_ref(), tick) {
+                        quick_activity = true;
+                    }
+                    // AWL_138: lyrics on the desktop (timed lyrics only).
+                    let desk = if desktop_lyrics_on {
+                        lyrics_cache.lyrics(media_now.as_ref(), true)
+                    } else {
+                        awl_core::media_tab::Lyrics::Unknown
+                    };
+                    let lines = awl_core::desktop_lyrics::showing(
+                        desktop_lyrics_on,
+                        media_now.as_ref(),
+                        &desk,
+                    )
+                    .map(<[_]>::to_vec);
+                    if lines != desktop_lines {
+                        desktop_lines = lines;
+                        desktop_dirty = true;
+                    }
+                    let current = match (media_now.as_ref(), desktop_lines.as_ref()) {
+                        (Some(m), Some(l)) => awl_core::desktop_lyrics::current(m, l, tick),
+                        _ => None,
+                    };
+                    if desktop_drum.follow(current) {
+                        desktop_dirty = true;
+                        quick_activity = true;
+                    }
+                    // AWL_139: drag the desktop lyrics up/down; the wheel seeks.
+                    for e in awl_platform::desktop_layer::take_events() {
+                        use awl_platform::desktop_layer::LayerEvent;
+                        match e {
+                            LayerEvent::Down(y) => desktop_drag = Some((y, desktop_at)),
+                            LayerEvent::Drag(y) => {
+                                if let Some((y0, at0)) = desktop_drag {
+                                    let h_px = f64::from(overlays[island_monitor].monitor.bounds.height);
+                                    desktop_at = awl_core::desktop_lyrics::dragged(
+                                        at0,
+                                        f64::from(y - y0),
+                                        h_px,
+                                    );
+                                    desktop_dirty = true;
+                                    quick_activity = true;
+                                }
+                            }
+                            LayerEvent::Up => {
+                                if desktop_drag.take().is_some() {
+                                    let at = desktop_at;
+                                    if !app_search.change_settings(|s| s.desktop_lyrics_at = Some(at)) {
+                                        let _ = writeln!(devices.log, "desktop_lyrics_at_save=failed");
+                                    }
+                                }
+                            }
+                            LayerEvent::Wheel(notches) => {
+                                if let (Some(m), Some(w)) = (
+                                    media_now.as_ref().filter(|m| m.can_seek && m.duration_ms > 0),
+                                    media_watcher.as_ref(),
+                                ) {
+                                    // Quick notches build on the last target, since
+                                    // the app's new position arrives later.
+                                    let from = match wheel_seek {
+                                        Some((target, at)) if tick.saturating_sub(at) < 1_500 => target,
+                                        _ => awl_core::media_tab::position_ms(m, tick),
+                                    };
+                                    let to = awl_core::desktop_lyrics::wheel_target(from, notches, m.duration_ms);
+                                    w.seek_ms(to);
+                                    wheel_seek = Some((to, tick));
+                                }
+                            }
+                        }
+                    }
+                    // AWL_139: Awl's own loop seeks back just before the end.
+                    let loop_next = media_now
+                        .as_ref()
+                        .and_then(|m| awl_core::media_tab::loop_due(m, awl_loop, tick));
+                    if let (Some(due), Some(w)) = (loop_next, media_watcher.as_ref()) {
+                        if tick >= due && loop_fired.is_none_or(|t| tick.saturating_sub(t) > 2_000) {
+                            w.seek_ms(0);
+                            loop_fired = Some(tick);
+                            let _ = writeln!(devices.log, "media loop");
+                        }
+                    }
+                    let loop_next = loop_next.filter(|due| *due > tick);
+                    let desk_next = awl_core::desktop_lyrics::next_tick(
+                        media_now.as_ref(),
+                        desktop_lines.as_deref(),
+                        false,
+                        tick,
+                    );
+                    let next = perf_panels
+                        .iter()
+                        .filter_map(|p| {
+                            awl_core::media_tab::next_tick(
+                                media_now.as_ref(),
+                                &p.lyrics,
+                                p.media_open(),
+                                tick,
+                            )
+                        })
+                        .chain(island.next_change(tick))
+                        .chain(desk_next)
+                        .chain(loop_next)
+                        .min();
+                    if next != media_alarm_at {
+                        media_alarm_at = next;
+                        media_alarm.set(
+                            next.map(|at| std::time::Duration::from_millis(at.saturating_sub(tick))),
+                        );
+                    }
+                }
+                if perf_panels.iter().any(|p| p.dashboard_open()) && weathers.wanted() {
+                    let _ = writeln!(devices.log, "weather fetch");
+                    quick_activity = true;
                 }
                 if let Some(worker) = &perf_worker {
                     let visible = perf_panels.iter().any(|p| p.visible());
@@ -1244,6 +1880,32 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
                 // Counts and outcomes only; contents are never logged.
                 if let Some(result) = awl_platform::notification_feed::take_loaded() {
+                    // AWL_138: a new notification shows on the island
+                    // (the first load only learns what is already there).
+                    if let Ok(l) = &result {
+                        let ids: std::collections::HashSet<u32> =
+                            l.entries.iter().map(|e| e.id).collect();
+                        if let Some(seen) = seen_notifications.as_mut() {
+                            if let Some(e) = l.entries.iter().find(|e| !seen.contains(&e.id)) {
+                                let logo = l
+                                    .logos
+                                    .get(&e.app)
+                                    .or_else(|| drawer_shared.logos.get(&e.app))
+                                    .cloned();
+                                island.notify(
+                                    awl_core::island::Notice {
+                                        app: e.app.chars().take(48).collect(),
+                                        logo,
+                                    },
+                                    awl_platform::media::now().tick_ms,
+                                );
+                                let _ = writeln!(devices.log, "island notification");
+                            }
+                            seen.extend(ids);
+                        } else {
+                            seen_notifications = Some(ids);
+                        }
+                    }
                     let _ = match &result {
                         Ok(l) => writeln!(
                             devices.log,
@@ -1277,6 +1939,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         .as_ref()
                         .map(|v| v.bounds.map(|c| f64::from(c) / s));
                     quick_activity |= perf_panels[i].outside(
+                        f64::from(point[0] - b.x) / s,
+                        f64::from(point[1] - b.y) / s,
+                        b.width as f64 / s,
+                        b.height as f64 / s,
+                    );
+                    quick_activity |= status_panels[i].outside_press(
                         f64::from(point[0] - b.x) / s,
                         f64::from(point[1] - b.y) / s,
                         b.width as f64 / s,
@@ -1415,6 +2083,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
                 for i in 0..overlays.len() {
                     if let Some(levels) = quick_workers[i].take() {
+                        // AWL_140: the Media tab's volume slider.
+                        if !perf_panels[i].volume_drag {
+                            perf_panels[i].volume = levels.values[0];
+                        }
                         for lane in 0..2 {
                             if quick_panels[i].held != Some(lane) {
                                 quick_panels[i].values[lane] = levels.values[lane];
@@ -1425,6 +2097,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         }
                         quick_activity = true;
                     }
+                }
+            }
+            // AWL_145: the wheel scrolls the Media library's results and queue.
+            for (hwnd, x, y, notches) in awl_platform::pointer::take_wheels() {
+                if app_search.any_open() {
+                    continue;
+                }
+                if let Some(i) = overlays.iter().position(|o| o.hwnd.0 as usize == hwnd) {
+                    let scale = f64::from(overlays[i].dpi) / 96.;
+                    let b = overlays[i].frame_bounds();
+                    let (w, h) = (b.width as f64 / scale, b.height as f64 / scale);
+                    quick_activity |= perf_panels[i].library_wheel(
+                        f64::from(x) / scale,
+                        f64::from(y) / scale,
+                        f64::from(notches),
+                        w,
+                        h,
+                    );
                 }
             }
             let pointer_events = awl_platform::pointer::take();
@@ -1478,6 +2168,60 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         continue;
                     }
                 }
+                // AWL_138: the island: its buttons, and dragging it.
+                if i == island_monitor && (island.visible() || island.dragging()) {
+                    use awl_core::island::{Button, Pointer as P, Step};
+                    let kind = match event.kind {
+                        Kind::Down => P::Down,
+                        Kind::Move | Kind::Hover => P::Move,
+                        Kind::Up => P::Up,
+                        Kind::Leave | Kind::Cancel => P::Leave,
+                    };
+                    let fb = overlays[i].frame_bounds();
+                    let (w, h) = (fb.width as f64 / scale, fb.height as f64 / scale);
+                    let was = island.dragging();
+                    // AWL_145: hold Ctrl while dragging to snap to the grid.
+                    island.snap = was && awl_platform::ctrl_down();
+                    let step = island.pointer(kind, point[0], point[1], w, h);
+                    match (was, island.dragging()) {
+                        (false, true) => {
+                            awl_platform::pointer::capture(event.hwnd, false);
+                        }
+                        (true, false) => awl_platform::pointer::release(event.hwnd),
+                        _ => {}
+                    }
+                    match step {
+                        Step::Pass => {}
+                        Step::Taken => {
+                            quick_activity = true;
+                            continue;
+                        }
+                        Step::Press(b) => {
+                            if let Some(m) = &media_watcher {
+                                m.control(match b {
+                                    Button::Previous => -1,
+                                    Button::PlayPause => 0,
+                                    Button::Next => 1,
+                                });
+                            }
+                            quick_activity = true;
+                            continue;
+                        }
+                        Step::OpenMedia => {
+                            // AWL_140: the art opens the Media tab here.
+                            perf_panels[i].open_media(w);
+                            quick_activity = true;
+                            continue;
+                        }
+                        Step::Moved(place) => {
+                            if !app_search.change_settings(|s| s.island_place = Some(place)) {
+                                let _ = writeln!(log, "island_place_save=failed");
+                            }
+                            quick_activity = true;
+                            continue;
+                        }
+                    }
+                }
                 if opening.active() && matches!(event.kind, Kind::Down | Kind::Up) {
                     continue;
                 }
@@ -1493,10 +2237,99 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let panel = &mut perf_panels[i];
                     match event.kind {
                         Kind::Down => {
-                            if panel.press(point[0], point[1], w, h, perf_border).is_some() {
+                            use awl_core::{dashboard::Press, performance::Hit};
+                            if let Some(hit) = panel.press(point[0], point[1], w, h, perf_border) {
+                                // AWL_140: the volume follows the pointer.
+                                if let Hit::Media(awl_core::media_tab::Press::Volume(_)) = hit {
+                                    awl_platform::pointer::capture(event.hwnd, false);
+                                    if let Some(v) = panel.volume {
+                                        quick_workers[i].set(0, v);
+                                    }
+                                }
+                                // AWL_140: library effects run on the next pass.
+                                if matches!(hit, Hit::Library(_)) || !panel.effects.is_empty() {
+                                    awl_platform::wake_thread(awl_platform::current_thread());
+                                }
+                                if let (Hit::Media(p), Some(m)) = (hit, &media_watcher) {
+                                    use awl_core::media_tab::Press as M;
+                                    let app_repeat =
+                                        media_now.as_ref().is_some_and(|m| m.repeat.is_some());
+                                    match p {
+                                        // AWL_139: a timeline drag; seeks on release.
+                                        M::Seek(_) => {
+                                            awl_platform::pointer::capture(event.hwnd, false);
+                                        }
+                                        // No repeat in the app: Awl loops it.
+                                        M::Repeat if !app_repeat => {
+                                            awl_loop = !awl_loop;
+                                            loop_fired = None;
+                                            let _ = writeln!(log, "media awl_loop={awl_loop}");
+                                        }
+                                        _ => m.press(p),
+                                    }
+                                }
+                                // AWL_138: lyrics on the desktop on/off (saved).
+                                if hit == Hit::Media(awl_core::media_tab::Press::DesktopLyrics) {
+                                    desktop_lyrics_on = !desktop_lyrics_on;
+                                    let on = desktop_lyrics_on;
+                                    if !app_search.change_settings(|s| s.desktop_lyrics = Some(on)) {
+                                        let _ = writeln!(log, "desktop_lyrics_save=failed");
+                                    }
+                                    desktop_failed = false;
+                                    let _ = writeln!(log, "desktop_lyrics={on}");
+                                }
+                                if let (Hit::Dashboard(p), Some(m)) = (hit, &media_watcher) {
+                                    match p {
+                                        Press::MediaPrevious => m.control(-1),
+                                        Press::MediaPlayPause => m.control(0),
+                                        Press::MediaNext => m.control(1),
+                                        _ => {}
+                                    }
+                                }
                                 quick_activity = true;
                                 continue;
                             }
+                        }
+                        // AWL_140: dragging the volume. AWL_145: also when
+                        // the capture did not take (a quick or touchpad
+                        // press), so its moves arrive as hovers.
+                        Kind::Move | Kind::Hover
+                            if panel.volume_drag
+                                && (event.kind == Kind::Move || awl_platform::primary_button_down()) =>
+                        {
+                            if let Some(v) = panel.volume_to(point[0], w, h) {
+                                quick_workers[i].set(0, v);
+                                quick_activity = true;
+                            }
+                            continue;
+                        }
+                        Kind::Up | Kind::Cancel | Kind::Hover if panel.volume_drag => {
+                            if let Some(v) = panel.volume_to(point[0], w, h) {
+                                quick_workers[i].set(0, v);
+                            }
+                            panel.volume_end();
+                            awl_platform::pointer::release(event.hwnd);
+                            quick_activity = true;
+                            continue;
+                        }
+                        // AWL_139: dragging the Media tab's timeline.
+                        Kind::Move | Kind::Hover
+                            if panel.scrubbing()
+                                && (event.kind == Kind::Move || awl_platform::primary_button_down()) =>
+                        {
+                            quick_activity |= panel.scrub_to(point[0], w, h);
+                            continue;
+                        }
+                        Kind::Up | Kind::Cancel | Kind::Hover if panel.scrubbing() => {
+                            panel.scrub_to(point[0], w, h);
+                            if let (Some(f), Some(m)) = (panel.scrub_end(), &media_watcher) {
+                                if matches!(event.kind, Kind::Up | Kind::Hover) {
+                                    m.press(awl_core::media_tab::Press::Seek(f));
+                                }
+                            }
+                            awl_platform::pointer::release(event.hwnd);
+                            quick_activity = true;
+                            continue;
                         }
                         Kind::Hover | Kind::Leave => {
                             quick_activity |= panel.hover(point[0], point[1], w, h);
@@ -1506,6 +2339,74 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 continue;
                             }
                         }
+                    }
+                }
+                if config.home_dock {
+                    // AWL_133.md: the status window is dragged up out of the
+                    // bottom border near the bottom-right corner.
+                    let b = overlays[i].frame_bounds();
+                    let (w, h) = (b.width as f64 / scale, b.height as f64 / scale);
+                    let border = config
+                        .frame
+                        .border_bottom_thickness
+                        .unwrap_or(config.frame.border_thickness);
+                    let panel = &mut status_panels[i];
+                    match event.kind {
+                        Kind::Down => {
+                            if panel.press(point[0], point[1], w, h, border) {
+                                awl_platform::pointer::capture(event.hwnd, true);
+                                quick_activity = true;
+                                continue;
+                            }
+                        }
+                        Kind::Move if panel.holding() => {
+                            quick_activity |= panel.drag(point[1], w, h);
+                            continue;
+                        }
+                        Kind::Up if panel.holding() => {
+                            let was_awake = panel.keep_awake;
+                            let action = panel.release(point[0], point[1], w, h, &mut keep_awake);
+                            awl_platform::pointer::release(event.hwnd);
+                            quick_activity = true;
+                            if panel.keep_awake != was_awake || panel.power_error {
+                                let _ = writeln!(
+                                    log,
+                                    "status keep_awake={} error={}",
+                                    panel.keep_awake, panel.power_error
+                                );
+                            }
+                            if let Some(action) = action {
+                                let _ = writeln!(log, "status action={action:?}");
+                                use awl_core::status_window::Action;
+                                match action {
+                                    Action::SetGaming(on) => {
+                                        awl_platform::set_game_mode(on);
+                                        // Hide now, not at the next input.
+                                        awl_platform::wake_thread(awl_platform::current_thread());
+                                    }
+                                    Action::PauseRecording => {
+                                        if let Some(c) = capture.as_mut().filter(|c| c.recording())
+                                        {
+                                            c.toggle_pause(&mut *log);
+                                            capture_activity = true;
+                                        }
+                                    }
+                                    Action::StopRecording => capture_stop = true,
+                                }
+                            }
+                            continue;
+                        }
+                        Kind::Cancel if panel.holding() => {
+                            panel.cancel();
+                            awl_platform::pointer::release(event.hwnd);
+                            quick_activity = true;
+                            continue;
+                        }
+                        Kind::Hover => {
+                            quick_activity |= panel.set_hover(Some((point[0], point[1])), w, h);
+                        }
+                        Kind::Leave => quick_activity |= panel.set_hover(None, w, h),
+                        _ => {}
                     }
                 }
                 if config.home_dock {
@@ -2134,6 +3035,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     power_focus[i] = None;
                 }
             }
+            if app_search.take_island_change() {
+                let saved = app_search.saved();
+                island.always_on = saved.island_always_on.unwrap_or(false);
+                island.above_fullscreen = saved.island_above_fullscreen.unwrap_or(false);
+                let _ = writeln!(
+                    log,
+                    "island always_on={} above_fullscreen={}",
+                    island.always_on, island.above_fullscreen
+                );
+                quick_activity = true;
+            }
+            if let Some(on) = app_search.take_recent_change() {
+                if let Some(dock) = dock.as_mut() {
+                    dock.set_recent(on, recent_list(on));
+                    home_changed = true;
+                }
+                let _ = writeln!(log, "recent_apps={on}");
+            }
             if let Some(favorites) = app_search.take_dock_favorites() {
                 if let Some(dock) = dock.as_mut() {
                     dock.set_favorites(favorites);
@@ -2146,7 +3065,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || perf_panels.iter().any(|p| p.open)
                     || home_states.iter().any(|s| s.power_open)
                     || backgrounds.iter().any(|s| s.open)
-                    || app_search.any_open(),
+                    || app_search.any_open()
+                    || awl_core::status_window::wants_presses(&status_panels),
             );
             // Observe dwell before the early idle return. The deadline wakes once
             // through a native timer; it does not keep the render loop running.
@@ -2412,6 +3332,64 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             }
             let mut theme_paint_changed = vec![false; overlays.len()];
             motion_active = opening.active() || shape_reveals.iter().any(Option::is_some);
+            // AWL_138: the island's motion and the desktop lyrics' drum.
+            motion_active |= island.advance(dt) | island.moving();
+            let rolled = desktop_drum.advance(dt);
+            motion_active |= rolled | desktop_drum.rolling();
+            match desktop_lines.as_ref() {
+                Some(lines) if (desktop_dirty || rolled) && !desktop_failed => {
+                    desktop_dirty = false;
+                    let o = &overlays[island_monitor];
+                    let ds = f64::from(o.dpi) / 96.;
+                    let mb = o.monitor.bounds;
+                    let (dw, dh) = (mb.width as f64 / ds, mb.height as f64 / ds);
+                    let v = awl_core::desktop_lyrics::view(
+                        lines,
+                        f64::from(desktop_drum.roll.value),
+                        dw,
+                        dh,
+                        ds,
+                    );
+                    let band = awl_core::desktop_lyrics::band(dw, dh, desktop_at);
+                    let bounds = awl_core::Rect {
+                        x: mb.x,
+                        y: mb.y + (band[1] * ds).round() as i32,
+                        width: v.width as i32,
+                        height: v.height as i32,
+                    };
+                    // A move (the drag) keeps the window; a new size remakes it.
+                    if let Some(l) = desktop_layer.as_mut().filter(|l| {
+                        (l.bounds.width, l.bounds.height) == (bounds.width, bounds.height)
+                    }) {
+                        l.bounds = bounds;
+                    }
+                    if desktop_layer.as_ref().is_none_or(|l| l.bounds != bounds) {
+                        desktop_layer = None;
+                        match awl_platform::desktop_layer::DesktopLayer::new(bounds) {
+                            Ok(l) => desktop_layer = Some(l),
+                            Err(e) => {
+                                desktop_failed = true;
+                                let _ = writeln!(log, "desktop_lyrics layer_failed error={e}");
+                            }
+                        }
+                    }
+                    if let Some(layer) = desktop_layer.as_mut() {
+                        let shown = renderer
+                            .paint_desktop_lyrics(&v)
+                            .and_then(|pixels| layer.present(&pixels));
+                        if let Err(e) = shown {
+                            desktop_failed = true;
+                            let _ = writeln!(log, "desktop_lyrics paint_failed error={e}");
+                        }
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    if let Some(layer) = desktop_layer.as_mut() {
+                        layer.hide();
+                    }
+                }
+            }
             for (i, theme) in theme_motions.iter_mut().enumerate() {
                 let moving = theme.active();
                 theme.advance(dt);
@@ -2443,6 +3421,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let _ = writeln!(log, "{note}");
             }
             let apps_changed = dock.as_mut().is_some_and(|dock| dock.refresh(&tracker));
+            if let Some(list) = dock.as_mut().and_then(|d| d.take_recent_change())
+                && let Some(path) = recent::Recent::path()
+                && list.save(&path).is_err()
+            {
+                let _ = writeln!(log, "recent_apps_save=failed");
+            }
             let dock_changed = apps_changed || home_changed;
             if dock_changed {
                 renderer.dock_icons = dock.as_ref().unwrap().icons();
@@ -2521,7 +3505,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let _ = writeln!(log, "quit_command failed error={error}");
                 }
             }
+            let mut outset_changed = false;
             if let Some(a) = app_search.take_appearance_change() {
+                // AWL_120 D4: a new outset rebuilds every monitor's border.
+                if set_outset(&mut config, a.outset) {
+                    outset_changed = true;
+                    perf_border = f64::from(a.outset);
+                    let _ = writeln!(log, "border_outset={}", a.outset);
+                }
                 // Live: border and sections redraw with the new frost,
                 // elements with the new contrast; motion uses the new speed
                 // and springiness from now on.
@@ -2595,6 +3586,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 motion_active |= quick_panels[i].advance(dt);
                 perf_panels[i].set_power(perf_power(&status_values));
                 motion_active |= perf_panels[i].advance(dt);
+                status_panels[i].set_recording(capture.as_ref().filter(|c| c.recording()).map(
+                    |c| awl_core::status_window::Recording {
+                        elapsed: c.model.pill.elapsed,
+                        paused: c.model.pill.paused,
+                    },
+                ));
+                motion_active |= status_panels[i].advance(dt);
                 {
                     let levels = quick_panels[i].values;
                     let shared = &drawer_shared;
@@ -2628,8 +3626,27 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             awl_platform::sound::play(runner_sound(sound));
                         }
                     }
+                    // AWL_146: Awl Snake: its keys, steps and eat blip.
+                    if m.snake.open() {
+                        use awl_core::snake::Key;
+                        for key in awl_platform::app_search::take_snake_keys() {
+                            match key {
+                                Key::Turn(d) => m.snake.turn(d),
+                                Key::Start => m.snake.start(),
+                            }
+                            motion_active = true;
+                        }
+                        m.snake.advance(dt);
+                        motion_active |= m.snake.running();
+                        if let Some(sound) = m.snake.take_sound() {
+                            awl_platform::sound::play(snake_sound(sound));
+                        }
+                    }
                     awl_platform::app_search::set_game_keys(
                         drawer_monitors.iter().any(|m| m.runner.open()),
+                    );
+                    awl_platform::app_search::set_snake_keys(
+                        drawer_monitors.iter().any(|m| m.snake.open()),
                     );
                 }
                 let b = overlays[i].frame_bounds();
@@ -2667,9 +3684,39 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             drawer_monitors[i].list_view(&drawer_shared, dw, dh, panel_scale, now);
                         v.runner =
                             drawer_monitors[i].runner_view(&drawer_shared, dw, dh, panel_scale);
+                        v.snake =
+                            drawer_monitors[i].snake_view(&drawer_shared, dw, dh, panel_scale);
+                        v.page = drawer_monitors[i].page_view(&drawer_shared, dw, dh, panel_scale);
                     }
                     view
                 };
+                perf_panels[i].desktop_lyrics = desktop_lyrics_on;
+                perf_panels[i].awl_loop = awl_loop;
+                if perf_panels[i].visible() {
+                    perf_panels[i].data = awl_core::dashboard::Data {
+                        now: awl_platform::media::now(),
+                        weather: weathers.state.clone(),
+                        media: media_now.clone(),
+                    };
+                    perf_panels[i].lyrics = lyrics_cache
+                        .lyrics(media_now.as_ref(), perf_panels[i].media_open());
+                    let playing = media_now.as_ref().is_some_and(|m| m.playing);
+                    if perf_panels[i].media_open() && playing {
+                        if media_meter.is_none() {
+                            media_meter = awl_platform::meter::Meter::new();
+                        }
+                        let peak = media_meter.as_ref().and_then(|m| m.peak());
+                        if peak.is_none() {
+                            media_meter = None;
+                        }
+                        let tick = perf_panels[i].data.now.tick_ms;
+                        perf_panels[i].pulse.update(peak.unwrap_or(0.), tick);
+                    } else if !perf_panels.iter().any(|p| p.media_open()) {
+                        // Released when no Media tab shows; a reopen picks
+                        // up a changed default device.
+                        media_meter = None;
+                    }
+                }
                 let new_perf = perf_panels[i].view(
                     b.width as f64 / f64::from(panel_scale),
                     b.height as f64 / f64::from(panel_scale),
@@ -2681,6 +3728,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || perf_views[i] != new_perf;
                 perf_views[i] = new_perf;
                 renderer.performance = perf_views[i].clone();
+                let new_status = status_panels[i].view(
+                    b.width as f64 / f64::from(panel_scale),
+                    b.height as f64 / f64::from(panel_scale),
+                    panel_scale,
+                );
+                quick_changed |= status_views[i] != new_status;
+                status_views[i] = new_status;
+                renderer.status_window = status_views[i].clone();
                 // Awl Capture's section: it rides under the open topdash
                 // when their spans meet, frame by frame.
                 let (new_capture, capture_rect) = match capture.as_mut().filter(|c| c.monitor == i)
@@ -2692,7 +3747,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         );
                         let topdash = perf_panels[i].depth(awl_core::performance::depth(dh));
                         let ride = if session.model.rides(
-                            awl_core::performance::span(dw),
+                            perf_panels[i].current_span(dw),
                             config.frame.merge_blend_radius,
                         ) {
                             topdash
@@ -2710,6 +3765,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 if capture_rects[i] != capture_rect {
                     capture_rects[i] = capture_rect;
                     pointer_changed[i] = true;
+                }
+                // AWL_138: the island, on the main monitor only.
+                if i == island_monitor {
+                    let (dw, dh) = (
+                        b.width as f64 / f64::from(panel_scale),
+                        b.height as f64 / f64::from(panel_scale),
+                    );
+                    let new_island = island.view(dw, dh, f64::from(panel_scale));
+                    quick_changed |= island_view != new_island;
+                    island_view = new_island;
+                    renderer.island = island_view.clone();
+                    let rect = island.rect(dw, dh);
+                    if island_rect != rect {
+                        island_rect = rect;
+                        pointer_changed[i] = true;
+                    }
+                } else {
+                    renderer.island = None;
                 }
 
                 quick_views[i] = new_quick;
@@ -2748,9 +3821,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let mut edge_values = if shape_reveals[i].is_some() {
                     [1.; 4]
                 } else {
-                    edge_reveals[i].values()
+                    // AWL_131.md: the spring's overshoot exposes nothing more
+                    // (the rail is fully uncovered at 1), so geometry gets ≤ 1.
+                    edge_reveals[i].values().map(|v| v.min(1.))
                 };
-                if app_search.visible(i) {
+                // 1.6.2: the bottom edge stays out while the status window
+                // shows, so it eases shut instead of hiding with the edge.
+                if app_search.visible(i) || status_panels[i].visible() {
                     edge_values[2] = 1.;
                 }
                 if edge_changed_now {
@@ -2846,10 +3923,29 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         }
                     }
                 }
-                let fullscreen = tracker.fullscreen(overlays[i].monitor.bounds)
-                    && !app_search.visible(i)
-                    && !edge_reveals[i].visible()
-                    && shape_reveals[i].is_none();
+                // AWL_138: over a fullscreen app the island alone stays up
+                // when "Island over fullscreen apps" is on: everything else
+                // is cut away as if a window covered it.
+                let island_over = i == island_monitor
+                    && !game
+                    && awl_core::island::over_fullscreen(&island)
+                    && tracker.fullscreen(overlays[i].monitor.bounds);
+                let fullscreen = yields(
+                    game,
+                    tracker.fullscreen(overlays[i].monitor.bounds)
+                        && !app_search.visible(i)
+                        && !edge_reveals[i].visible()
+                        && shape_reveals[i].is_none(),
+                    capture.as_ref().is_some_and(|c| c.monitor == i),
+                ) && !island_over;
+                if island_over {
+                    opaque.push(awl_core::Rect {
+                        x: 0,
+                        y: 0,
+                        width: b.width,
+                        height: b.height,
+                    });
+                }
                 if let Some(worker) = blur_worker.as_ref().filter(|_| frost_snapshot) {
                     let key = shell_geometry::frost_key(&tracker, overlays[i].monitor.bounds);
                     if let Some(c) = frost_plans[i].observe(key, !fullscreen) {
@@ -2920,12 +4016,19 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     drawer_monitors[i].drawer.progress(),
                 );
                 if config.home_dock {
-                    awl_core::performance::reserve(
+                    // AWL_121: the panel's width follows the open tab.
+                    awl_core::performance::reserve_span(
+                        &mut nominal,
+                        perf_panels[i].current_span(b.width as f64 / scale),
+                        b.height as f64 / scale,
+                    );
+                    awl_core::capture::reserve(&mut nominal);
+                    awl_core::status_window::reserve(
                         &mut nominal,
                         b.width as f64 / scale,
                         b.height as f64 / scale,
                     );
-                    awl_core::capture::reserve(&mut nominal);
+                    awl_core::island::reserve(&mut nominal, island.radius());
                 }
                 if let Some(section) = nominal
                     .iter_mut()
@@ -2999,8 +4102,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         section_moving |= old_depths[section_index] != *depth;
                         continue;
                     }
-                    if section.id == awl_core::capture::SECTION_ID {
-                        // Shaped by Awl Capture as a placed section below.
+                    if section.id == awl_core::status_window::ID {
+                        *depth = status_panels[i]
+                            .depth(b.width as f64 / scale, b.height as f64 / scale)
+                            .min(section.depth);
+                        section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
+                    if section.id == awl_core::capture::SECTION_ID
+                        || section.id == awl_core::island::ID
+                    {
+                        // Shaped by Awl Capture (or the island) as a placed
+                        // section below.
                         *depth = 0.;
                         continue;
                     }
@@ -3122,14 +4235,30 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     overlays[i].dpi,
                     capture_rects[i].map(|r| [r[0], 0., r[2], r[3]]),
                 );
+                if i == island_monitor {
+                    shell_geometry::protect_detail(
+                        &config,
+                        &tracker,
+                        &mut windows,
+                        &mut opaque,
+                        overlays[i].dpi,
+                        island_rect,
+                    );
+                }
                 motion_active |= section_moving;
+                let reshaping = perf_panels[i].reshaping() || perf_was_reshaping[i];
+                perf_was_reshaping[i] = perf_panels[i].reshaping();
                 let content_only = (dock_changed || ui_changed)
+                    && !outset_changed
+                    && !reshaping
                     && !pointer_changed[i]
                     && !section_moving
                     && old_depths == section_depths[i]
                     && signatures[i] == (windows.clone(), opaque.clone(), fullscreen)
                     && !region_conservative[i];
                 if !pointer_changed[i]
+                    && !outset_changed
+                    && !reshaping
                     && !dock_changed
                     && !ui_changed
                     && signatures[i] == (windows.clone(), opaque.clone(), fullscreen)
@@ -3176,6 +4305,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let capture_index = nominal
                     .iter()
                     .position(|s| s.id == awl_core::capture::SECTION_ID);
+                let island_index = nominal.iter().position(|s| s.id == awl_core::island::ID);
+                let island_here = island_rect.filter(|_| i == island_monitor);
                 let field = BorderField::new(
                     b.width as f64 / scale,
                     b.height as f64 / scale,
@@ -3188,6 +4319,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 .and_then(|f| drags[i].apply(f))
                 .and_then(|f| match (capture_index, capture_rects[i]) {
                     // Awl Capture's bar, report or review page.
+                    (Some(index), Some(r)) => f.with_free_section(
+                        index,
+                        [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.],
+                        [r[2] - r[0], r[3] - r[1]],
+                    ),
+                    _ => Ok(f),
+                })
+                .and_then(|f| match (island_index, island_here) {
                     (Some(index), Some(r)) => f.with_free_section(
                         index,
                         [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.],
@@ -3316,7 +4455,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 // superset. Reuse the CPU contour path on geometry updates;
                 // rendering keeps its fixed composition surfaces.
                 let live_ui_input = config.home_dock;
+                // AWL_123: a tab swap reshapes the panel like opening it does.
                 let geometry_moving = section_moving
+                    || perf_panels[i].reshaping()
                     || tracker.move_size_active()
                     || drag_active
                     || opening.active()
@@ -4041,7 +5182,29 @@ fn windows_error(message: String) -> awl_platform::NativeError {
 fn main() {
     // Never include potentially sensitive text in a panic report. Release the
     // transient hook even for the release profile's aborting panic path.
-    std::panic::set_hook(Box::new(|_| awl_platform::app_search::emergency_unhook()));
+    // AWL_101 B2: leave the panic's source location (never its message) in
+    // the log, so a crash at start isn't silent.
+    std::panic::set_hook(Box::new(|info| {
+        awl_platform::app_search::emergency_unhook();
+        if let (Some(dir), Some(at)) = (std::env::var_os("LOCALAPPDATA"), info.location()) {
+            let path = PathBuf::from(dir)
+                .join(awl_core::product::DATA_DIR)
+                .join("logs/crash.log");
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(path)
+            {
+                let _ = writeln!(
+                    file,
+                    "v{} PANIC at {}:{}",
+                    env!("CARGO_PKG_VERSION"),
+                    at.file(),
+                    at.line()
+                );
+            }
+        }
+    }));
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).is_some_and(|s| s == "--restore-taskbar") {
         let code = if awl_platform::taskbar_guard::restore_all().is_ok() {
@@ -4095,9 +5258,26 @@ fn main() {
             std::process::exit(2);
         }
     };
+    // A normal start (not a test or export run) tells the user when it fails.
+    let interactive = options.export.is_none()
+        && options.switch_wallpaper.is_none()
+        && !options.prepare_wallpaper;
+    let log_path = options.log.clone();
+    // AWL_144: Awl runs at High priority (a normal start only).
+    if interactive {
+        let _ = writeln!(log, "priority=high ok={}", awl_platform::raise_priority());
+    }
     if let Err(error) = run(options, &mut log) {
         let _ = writeln!(log, "FAILED {error}");
         let _ = log.flush();
+        if interactive {
+            awl_platform::dialog::tell(
+                "Awl Flow",
+                "Awl Flow couldn't start",
+                &format!("{error}\n\nDetails are in {}", log_path.display()),
+                true,
+            );
+        }
         std::process::exit(1);
     }
 }
@@ -4113,6 +5293,48 @@ fn exclude_from_capture(overlay: &Overlay, exclude: bool, log: &mut File) {
         Err(e) => {
             let _ = writeln!(log, "frost_snapshot exclude_from_capture_error={e}");
         }
+    }
+}
+
+#[cfg(test)]
+mod outset_tests {
+    /// AWL_120 D4: the outset moves top/right/bottom; the left (dock) stays.
+    #[test]
+    fn d4_outset_moves_the_regular_border_only() {
+        let mut c = awl_config::Config::load(None).unwrap();
+        c.frame.border_left_thickness = Some(46.8);
+        c.frame.border_top_thickness = Some(12.);
+        c.frame.border_right_thickness = Some(12.);
+        c.frame.border_bottom_thickness = Some(12.);
+        assert!(!super::set_outset(&mut c, 12.), "same value: no rebuild");
+        assert!(super::set_outset(&mut c, 30.));
+        assert_eq!(c.frame.border_left_thickness, Some(46.8));
+        assert_eq!(
+            (
+                c.frame.border_top_thickness,
+                c.frame.border_right_thickness,
+                c.frame.border_bottom_thickness
+            ),
+            (Some(30.), Some(30.), Some(30.))
+        );
+        assert!(c.border_spec(1600., 900.).is_ok(), "valid geometry");
+    }
+}
+
+#[cfg(test)]
+mod game_mode_tests {
+    #[test]
+    fn g3_hide_rule() {
+        // Game mode hides whatever the foreground app is.
+        assert!(super::yields(true, false, false));
+        assert!(super::yields(true, true, false));
+        // The fullscreen yield is unchanged when game mode is off.
+        assert!(super::yields(false, true, false));
+        assert!(!super::yields(false, false, false));
+        // A capture on the monitor always shows.
+        assert!(!super::yields(true, true, true));
+        assert!(!super::yields(true, false, true));
+        assert!(!super::yields(false, true, true));
     }
 }
 
@@ -4146,10 +5368,10 @@ mod identity_manifest_tests {
         );
         assert_eq!(attr(package, "Application", "Executable"), "Awl-Flow.exe");
         // AWL_100.md U6: publisher CN=Awl-Flow (the unsigned-package OID is
-        // refused in an exe manifest), version 1.0.0.0; common controls 6
+        // refused in an exe manifest), version 1.15.0.0; common controls 6
         // for the update task dialog.
         assert_eq!(attr(package, "Identity", "Publisher"), "CN=Awl-Flow");
-        assert_eq!(attr(package, "Identity", "Version"), "1.0.0.0");
+        assert_eq!(attr(package, "Identity", "Version"), "1.15.0.0");
         assert!(embedded.contains("Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\""));
         let capabilities: Vec<&str> = package
             .match_indices("Capability Name=\"")
@@ -4179,6 +5401,21 @@ fn perf_power(s: &awl_core::system_status::Snapshot) -> awl_core::performance::P
         (Battery::Discharging, Some(c)) => Power::OnBattery(c),
         (Battery::PluggedIn | Battery::Idle, Some(c)) => Power::PluggedIn(c),
     }
+}
+
+/// AWL_120 D4: the border outset sets the regular border (top, right and
+/// bottom; the left edge is the dock column and keeps its config width).
+/// True when it changed.
+fn set_outset(config: &mut awl_config::Config, outset: f32) -> bool {
+    let v = Some(f64::from(outset));
+    let f = &mut config.frame;
+    let changed = f.border_top_thickness != v
+        || f.border_right_thickness != v
+        || f.border_bottom_thickness != v;
+    f.border_top_thickness = v;
+    f.border_right_thickness = v;
+    f.border_bottom_thickness = v;
+    changed
 }
 
 /// Apply the owner's appearance (CONFIG_SLIDERS.md) to the renderer and the

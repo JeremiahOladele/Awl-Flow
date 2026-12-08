@@ -8,6 +8,8 @@ enum Target {
     Pin(usize),
     Taskbar(usize),
     Favorite(usize),
+    /// Recently opened app n (AWL_110.md).
+    Recent(usize),
 }
 
 pub struct RunningDock {
@@ -27,6 +29,14 @@ pub struct RunningDock {
     pins: Vec<DockPin>,
     taskbar: Vec<awl_platform::taskbar_pins::Pin>,
     pin_watcher: Option<awl_platform::taskbar_pins::Watcher>,
+    /// Recently opened apps (AWL_110.md): the list, whether it's shown,
+    /// the apps in the current requests, the new-window recorder and an
+    /// unsaved change.
+    recent: crate::recent::Recent,
+    recent_on: bool,
+    recent_built: Vec<DockPin>,
+    recorder: crate::recent::Recorder,
+    recent_changed: bool,
 }
 
 impl RunningDock {
@@ -52,6 +62,11 @@ impl RunningDock {
             pins,
             taskbar: Vec::new(),
             pin_watcher: None,
+            recent: Default::default(),
+            recent_on: false,
+            recent_built: Vec::new(),
+            recorder: Default::default(),
+            recent_changed: false,
         }
     }
 
@@ -68,6 +83,11 @@ impl RunningDock {
             .filter(|w| dock::running(w))
             .collect();
         windows.sort_unstable_by_key(|w| w.order);
+        let recent = if self.recent_on {
+            self.recent.apps.clone()
+        } else {
+            Vec::new()
+        };
         let requests: Vec<_> = self
             .pins
             .iter()
@@ -106,8 +126,17 @@ impl RunningDock {
                 size: self.size,
                 theme: self.theme,
             }))
+            .chain(recent.iter().map(|app| dock::Request {
+                window: 0,
+                minimized: false,
+                pid: 0,
+                born: 0,
+                pinned_path: Some(pin_path(app)),
+                size: self.size,
+                theme: self.theme,
+            }))
             .collect();
-        let changed = pins_changed || requests != self.requests;
+        let changed = pins_changed || requests != self.requests || recent != self.recent_built;
         let active_changed = foreground != self.foreground
             && requests
                 .iter()
@@ -131,6 +160,7 @@ impl RunningDock {
             self.revision = self.worker.submit(requests.clone());
             self.requests = requests;
             self.icons = icons;
+            self.recent_built = recent;
         }
         let mut icon_changed = false;
         if let Some((revision, icons)) = self.worker.take()
@@ -150,11 +180,67 @@ impl RunningDock {
         if changed || icon_changed || favorite_changed {
             self.layout_revision = self.layout_revision.wrapping_add(1);
         }
+        if self.recent_on && self.record_opened() {
+            // The new app needs its own icon request: rebuild once (the
+            // recorder doesn't report the same process twice).
+            self.refresh(tracker);
+            return true;
+        }
         changed
             || active_changed
             || icon_changed
             || favorite_changed
             || (foreground_changed && self.favorite_windows.iter().any(Option::is_some))
+    }
+
+    /// Windows of processes that appeared since the last look, by their
+    /// resolved identity (AWL_110 R2). True when the list changed.
+    fn record_opened(&mut self) -> bool {
+        let end = self.running_end();
+        let windows = (self.pins.len()..end).map(|i| {
+            let r = &self.requests[i];
+            (
+                (r.pid, r.born),
+                self.icons.get(i).and_then(|icon| icon.path.as_deref()),
+            )
+        });
+        let opened = self.recorder.observe(windows);
+        let mut changed = false;
+        for app in opened {
+            changed |= self.recent.push(app);
+        }
+        self.recent_changed |= changed;
+        changed
+    }
+    /// Show (or hide) the Recent category with this list (AWL_110.md).
+    pub fn set_recent(&mut self, on: bool, list: crate::recent::Recent) {
+        if on != self.recent_on {
+            self.recorder = Default::default();
+        }
+        self.recent_on = on;
+        self.recent = list;
+        self.recent_changed = false;
+        self.layout_revision = self.layout_revision.wrapping_add(1);
+    }
+    /// The list after new apps were recorded, once (main saves it).
+    pub fn take_recent_change(&mut self) -> Option<crate::recent::Recent> {
+        std::mem::take(&mut self.recent_changed).then(|| self.recent.clone())
+    }
+    /// Where the running windows end and the taskbar pins begin.
+    fn running_end(&self) -> usize {
+        self.requests
+            .len()
+            .saturating_sub(self.taskbar.len() + self.recent_built.len())
+    }
+    /// A running window (request index) of a pinned or recent app.
+    fn pin_window(&self, pin: &DockPin) -> Option<usize> {
+        let end = self.running_end();
+        (self.pins.len()..end).find(|i| {
+            self.icons[*i].path.as_deref().is_some_and(|p| match pin {
+                DockPin::Exe(exe) => dock::same_exe(p, exe),
+                DockPin::Packaged(aumid) => p.eq_ignore_ascii_case(&dock::packaged_path(aumid)),
+            })
+        })
     }
 
     pub fn set_favorites(&mut self, apps: Vec<awl_platform::app_catalog::App>) {
@@ -203,8 +289,13 @@ impl RunningDock {
         if let Target::Favorite(i) = target {
             return Some(self.favorites[i].name.clone());
         }
+        let recent_path = match target {
+            Target::Recent(r) => Some(pin_path(&self.recent_built[r])),
+            _ => None,
+        };
         let path = match target {
             Target::Taskbar(pin) => Some(self.taskbar[pin].shortcut.as_str()),
+            Target::Recent(_) => recent_path.as_deref(),
             _ => self.icons[index].path.as_deref(),
         };
         let name = path.and_then(awl_platform::dock::display_name).or_else(|| {
@@ -230,7 +321,7 @@ impl RunningDock {
     // A pin takes the first matching window's slot in pin order. Additional
     // windows for the same executable remain independently clickable.
     fn entries(&self) -> impl Iterator<Item = (usize, Target)> + '_ {
-        let running_end = self.requests.len().saturating_sub(self.taskbar.len());
+        let running_end = self.running_end();
         let matches = self
             .pins
             .iter()
@@ -277,12 +368,24 @@ impl RunningDock {
             )
             .take(dock::LIMIT)
             .chain((0..self.favorites.len()).map(|i| (i, Target::Favorite(i))))
+            .chain(
+                (0..self.recent_built.len())
+                    .map(move |r| (running_end + self.taskbar.len() + r, Target::Recent(r))),
+            )
     }
 
     pub fn icons(&self) -> Vec<DockIcon> {
         self.entries()
             .map(|(index, target)| {
-                if let Target::Favorite(i) = target {
+                if let Target::Recent(r) = target {
+                    let window = self.pin_window(&self.recent_built[r]);
+                    DockIcon {
+                        pixels: self.icons[index].pixels.clone(),
+                        size: self.size,
+                        running: window.is_some(),
+                        active: window.is_some_and(|w| self.requests[w].window == self.foreground),
+                    }
+                } else if let Target::Favorite(i) = target {
                     DockIcon {
                         pixels: self.favorites[i].icon.clone(),
                         size: 32,
@@ -314,7 +417,9 @@ impl RunningDock {
     pub fn categories(&self) -> Vec<awl_core::home_dock::Category> {
         self.entries()
             .map(|(index, target)| {
-                if matches!(target, Target::Favorite(_)) {
+                if matches!(target, Target::Recent(_)) {
+                    awl_core::home_dock::Category::Recent
+                } else if matches!(target, Target::Favorite(_)) {
                     awl_core::home_dock::Category::Favorites
                 } else if matches!(target, Target::Taskbar(_)) {
                     awl_core::home_dock::Category::Pinned
@@ -360,6 +465,17 @@ impl RunningDock {
                     .filter(|w| w.identity.pid == r.pid && w.identity.process_created == r.born)
                     .and_then(|w| tracker.current_dock_window(w))
             }
+            Target::Recent(r) => {
+                let w = self.pin_window(&self.recent_built[r])?;
+                let request = &self.requests[w];
+                tracker
+                    .records
+                    .get(&request.window)
+                    .filter(|t| {
+                        t.identity.pid == request.pid && t.identity.process_created == request.born
+                    })
+                    .and_then(|t| tracker.current_dock_window(t))
+            }
             Target::Pin(_) | Target::Taskbar(_) => {
                 let identity = self.icons.get(index)?.path.as_deref()?;
                 tracker
@@ -402,14 +518,12 @@ impl RunningDock {
             Target::Taskbar(pin) => {
                 let pin = &self.taskbar[pin];
                 if let Some(identity) = &pin.identity {
-                    if let Some(index) = (self.pins.len()..self.requests.len() - self.taskbar.len())
-                        .find(|i| {
-                            self.icons[*i]
-                                .path
-                                .as_deref()
-                                .is_some_and(|p| p.eq_ignore_ascii_case(identity))
-                        })
-                    {
+                    if let Some(index) = (self.pins.len()..self.running_end()).find(|i| {
+                        self.icons[*i]
+                            .path
+                            .as_deref()
+                            .is_some_and(|p| p.eq_ignore_ascii_case(identity))
+                    }) {
                         return window(index).map(|w| dock::activate(&w));
                     }
                     if let Some(id) = identity.strip_prefix("shell:AppsFolder\\") {
@@ -441,25 +555,39 @@ impl RunningDock {
                 Some(awl_platform::taskbar_pins::launch(pin))
             }
             Target::Window(index) => window(index).map(|w| dock::activate(&w)),
-            Target::Pin(pin) => Some(match &self.pins[pin] {
-                DockPin::Exe(exe) => {
-                    // The icon worker can still be resolving the identity when
-                    // the user clicks. Consult live tracked windows before launch.
-                    if let Some(record) = tracker
-                        .records
-                        .values()
-                        .filter(|w| dock::running(w) && dock::is_exe(w, exe))
-                        .min_by_key(|w| w.order)
-                    {
-                        return tracker
-                            .current_dock_window(record)
-                            .map(|w| dock::activate(&w));
-                    }
-                    std::process::Command::new(exe).spawn().is_ok()
-                }
-                DockPin::Packaged(aumid) => dock::launch_packaged(aumid).is_ok(),
-            }),
+            Target::Recent(r) => open_pin(&self.recent_built[r], tracker),
+            Target::Pin(pin) => open_pin(&self.pins[pin], tracker),
         }
+    }
+}
+
+/// The dock identity a pin's icon is resolved from.
+fn pin_path(pin: &DockPin) -> String {
+    match pin {
+        DockPin::Exe(path) => path.clone(),
+        DockPin::Packaged(aumid) => dock::packaged_path(aumid),
+    }
+}
+
+/// Focus the pinned (or recent) app's window, or start it.
+fn open_pin(pin: &DockPin, tracker: &Tracker) -> Option<bool> {
+    match pin {
+        DockPin::Exe(exe) => {
+            // The icon worker can still be resolving the identity when
+            // the user clicks. Consult live tracked windows before launch.
+            if let Some(record) = tracker
+                .records
+                .values()
+                .filter(|w| dock::running(w) && dock::is_exe(w, exe))
+                .min_by_key(|w| w.order)
+            {
+                return tracker
+                    .current_dock_window(record)
+                    .map(|w| dock::activate(&w));
+            }
+            Some(std::process::Command::new(exe).spawn().is_ok())
+        }
+        DockPin::Packaged(aumid) => Some(dock::launch_packaged(aumid).is_ok()),
     }
 }
 
@@ -543,6 +671,65 @@ mod favorite_tests {
         d.set_favorites(vec![]);
         assert!(d.revision() != revision);
         assert_eq!(d.entries().count(), 0);
+    }
+
+    /// AWL_110 R3: Recent entries follow the list, after the other entries,
+    /// aligned across icons/categories/names, and vanish when off. Uses an
+    /// empty tracker (no real windows) and fixture paths that are never
+    /// launched.
+    #[test]
+    fn r3_recent_entries_align_and_switch_off() {
+        use awl_core::home_dock::Category;
+        let worker = dock::Icons::new().unwrap();
+        let mut d = RunningDock::new(worker, 96, [0., 0., 0., 1.], vec![]);
+        let tracker = Tracker::new();
+        let mut list = crate::recent::Recent::default();
+        list.push(DockPin::Exe(r"C:\Fixture\Older App.exe".into()));
+        list.push(DockPin::Packaged("Fixture.Package_x!App".into()));
+        d.set_recent(true, list.clone());
+        assert!(d.refresh(&tracker), "the new requests change the dock");
+        let categories = d.categories();
+        let recent: Vec<_> = categories
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| **c == Category::Recent)
+            .map(|(slot, _)| slot)
+            .collect();
+        assert_eq!(recent.len(), 2);
+        assert_eq!(d.icons().len(), categories.len());
+        assert!(d.icons()[recent[0]..].iter().all(|i| !i.running));
+        // Newest first; names come from the identities.
+        assert!(matches!(
+            d.entries().nth(recent[0]),
+            Some((_, Target::Recent(0)))
+        ));
+        assert_eq!(d.name(recent[1]).as_deref(), Some("Older App"));
+        // The groups show a Recent tab for these entries.
+        let mut groups = awl_core::home_dock::Groups::default();
+        groups.selected = Some(Category::Recent);
+        let layout = groups.layout(41., 900., 1., &categories).unwrap();
+        assert!(layout.tabs.iter().any(|t| t.category == Category::Recent));
+        assert!(
+            layout.tabs.iter().all(|t| t.category != Category::Home
+                || !t.slots.iter().any(|slot| recent.contains(slot)))
+        );
+        let tab = layout
+            .tabs
+            .iter()
+            .find(|t| t.category == Category::Recent)
+            .unwrap();
+        assert_eq!(
+            tab.slots, recent,
+            "the selected Recent tab lists them in order"
+        );
+        // Nothing recorded from an empty desktop.
+        assert!(d.take_recent_change().is_none());
+        // Off: no Recent entries, no tab.
+        d.set_recent(false, list);
+        assert!(d.refresh(&tracker));
+        assert!(!d.categories().contains(&Category::Recent));
+        let layout = groups.layout(41., 900., 1., &d.categories()).unwrap();
+        assert!(layout.tabs.iter().all(|t| t.category != Category::Recent));
     }
 }
 

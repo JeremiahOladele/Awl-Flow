@@ -931,6 +931,23 @@ impl Renderer {
                 }
             }
             if let Some(p) = &v.pill {
+                // AWL_120 D2: an inner pill (darker fill, thin light outline).
+                let i = p.layout.inner;
+                let round = ((i[3] - i[1]) / 2.).min(16. * s);
+                let fill = self
+                    .d2d
+                    .CreateSolidColorBrush(&rgba(0., 0., 0., 0.28), None)?;
+                let edge = self
+                    .d2d
+                    .CreateSolidColorBrush(&rgba(1., 1., 1., 0.16), None)?;
+                self.d2d.FillRoundedRectangle(&rounded(i, round), &fill);
+                let h = 0.5 * s;
+                self.d2d.DrawRoundedRectangle(
+                    &rounded([i[0] + h, i[1] + h, i[2] - h, i[3] - h], round - h),
+                    &edge,
+                    s,
+                    None,
+                );
                 let dot = if p.paused {
                     rgba(0.96, 0.69, 0.2, 1.)
                 } else {

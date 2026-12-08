@@ -1,7 +1,9 @@
 //! Geometry shared by right-edge input, field and drawing.
 use crate::{Edge, Section, ui_motion::Ease};
 pub const ID: &str = "__awl_quick_controls";
-pub const WIDTH: f32 = 74.;
+/// Strip width (AWL_120 D3, owner 2026-12-07: 74 → 60, the border wraps the
+/// tracks tighter; tracks stay 26 wide with 17 DIP either side).
+pub const WIDTH: f32 = 60.;
 /// Shared visible section and physical edge activation span.
 pub fn half_height(h: f64) -> f64 {
     160f64.min((h / 2. - 8.).max(1.))
@@ -354,5 +356,26 @@ mod tests {
         p.observe(0., 0., 800., 600., false);
         p.growth.advance(1.);
         assert_eq!(p.growth.value, 0.);
+    }
+    /// AWL_120 D3 (owner chose 60 over the frozen 54): the strip hugs its
+    /// 26-wide tracks.
+    #[test]
+    fn d3_strip_wraps_the_tracks_tightly() {
+        assert_eq!(WIDTH, 60.);
+        let mut p = Panel::default();
+        p.values = [Some(40), Some(60)];
+        p.growth.value = 1.;
+        for scale in [1., 1.25, 1.5, 2.] {
+            for offset in [0., 438.] {
+                p.offset = offset;
+                let v = p.view(1600., 900., scale).unwrap();
+                for t in v.tracks {
+                    assert!((t[2] - t[0] - 26. * scale).abs() < 1e-3, "track width kept");
+                    assert!(t[0] >= v.bounds[0] && t[2] <= v.bounds[2]);
+                    assert!(t[0] - v.bounds[0] <= 17. * scale + 1e-3);
+                    assert!(v.bounds[2] - t[2] <= 17. * scale + 1e-3);
+                }
+            }
+        }
     }
 }

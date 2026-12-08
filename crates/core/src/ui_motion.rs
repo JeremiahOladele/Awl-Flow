@@ -145,7 +145,7 @@ impl Ease {
 }
 #[derive(Default)]
 pub struct DockMotion {
-    tabs: [Option<TabMotion>; 7],
+    tabs: [Option<TabMotion>; 8],
     power: Option<Ease>,
     initialized: bool,
     hover_rect: Option<[Ease; 4]>,
@@ -232,7 +232,12 @@ impl DockMotion {
                         .filter(|(_, slot)| {
                             target.categories.get(**slot).is_some_and(|c| {
                                 (category == Category::Home
-                                    && !matches!(c, Category::Pinned | Category::Favorites))
+                                    && (!c.quick_access()
+                                        || (*c == Category::Recent
+                                            && !target
+                                                .tabs
+                                                .iter()
+                                                .any(|t| t.category == Category::Recent))))
                                     || *c == category
                             })
                         })

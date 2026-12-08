@@ -30,6 +30,9 @@ pub enum Source {
 pub trait Backend {
     fn engine(&mut self, project: &Path, monitor: usize) -> Result<(), String>;
     fn local(&mut self, image: &Path, monitor: usize) -> Result<(), String>;
+    /// AWL_131.md: the picker opened; save the current wallpaper's frame
+    /// ahead of a switch. Nothing by default.
+    fn prepare(&mut self, _monitor: usize) {}
 }
 
 /// The saved list: wallpapers, their custom names, and the last one applied.
@@ -537,6 +540,9 @@ impl<J> Drop for Queue<J> {
 }
 
 enum Job {
+    /// `--prepare-wallpaper`: save the current Engine frame (AWL_131.md);
+    /// waits for it, so a later switch in the queue finds the frame.
+    Prepare(usize),
     /// Through the `--switch-wallpaper` helper; waits for it to finish.
     Switch(PathBuf, usize),
     /// Through the helper with `--local` (dim overlay and shape reveal);
@@ -552,6 +558,16 @@ enum Job {
 fn run_job(job: Job) {
     use std::os::windows::process::CommandExt;
     match job {
+        Job::Prepare(monitor) => {
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe)
+                    .arg("--prepare-wallpaper")
+                    .arg("--monitor")
+                    .arg(monitor.to_string())
+                    .creation_flags(0x08000000)
+                    .status();
+            }
+        }
         Job::Switch(project, monitor) => {
             if let Ok(mut child) = super::wallpaper_switch::request(&project, monitor, false) {
                 let _ = child.wait();
@@ -614,6 +630,11 @@ impl Desktop {
     }
 }
 impl Backend for Desktop {
+    fn prepare(&mut self, monitor: usize) {
+        if super::wallpaper_theme::engine_running() {
+            self.submit(Job::Prepare(monitor));
+        }
+    }
     fn engine(&mut self, project: &Path, monitor: usize) -> Result<(), String> {
         use std::os::windows::process::CommandExt;
         if super::wallpaper_theme::engine_running() {

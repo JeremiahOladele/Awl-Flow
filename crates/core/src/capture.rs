@@ -577,12 +577,17 @@ pub fn review_in(
 #[derive(Clone, Debug, PartialEq)]
 pub struct PillLayout {
     pub bounds: Area,
+    /// AWL_120 D2: the inner pill (fill + thin outline) inside the section,
+    /// `PILL_INSET` DIP in from its bounds; it holds everything else.
+    pub inner: Area,
     pub dot: Area,
     pub title: Area,
     pub detail: Area,
     /// Pause and Stop, only when expanded.
     pub buttons: Vec<(Button, Area)>,
 }
+/// DIP the inner pill sits inside the pill's section.
+pub const PILL_INSET: f32 = 4.;
 /// The largest the pill gets, in DIP (one row).
 pub const PILL_SIZE: [f32; 2] = [300., 56.];
 /// DIP a pill press must move before it drags the pill.
@@ -596,6 +601,14 @@ pub const CORNER_OVER: f64 = 40.;
 /// owner): hanging from the line `top` DIP down, its right end on the
 /// inner edge of a right border of `right` DIP, staying in the right half
 /// (narrow screens: Pause and Stop on a second row).
+fn inset(a: Area) -> Area {
+    [
+        a[0] + PILL_INSET,
+        a[1] + PILL_INSET,
+        a[2] - PILL_INSET,
+        a[3] - PILL_INSET,
+    ]
+}
 pub fn pill(w: f32, scale: f32, right: f32, top: f32, expanded: bool) -> PillLayout {
     let s = scale;
     let wd = w / s;
@@ -605,6 +618,7 @@ pub fn pill(w: f32, scale: f32, right: f32, top: f32, expanded: bool) -> PillLay
         let x0 = x1 - 48.;
         return PillLayout {
             bounds: px([x0, top, x1, top + 40.]),
+            inner: px(inset([x0, top, x1, top + 40.])),
             dot: px([x0 + 17., top + 13., x0 + 31., top + 27.]),
             title: px([x0, top, x0, top]),
             detail: px([x0, top, x0, top]),
@@ -622,6 +636,7 @@ pub fn pill(w: f32, scale: f32, right: f32, top: f32, expanded: bool) -> PillLay
     };
     PillLayout {
         bounds: px([x0, top, x1, top + height]),
+        inner: px(inset([x0, top, x1, top + height])),
         dot: px([x0 + 16., top + 21., x0 + 30., top + 35.]),
         title: px([x0 + 42., top + 8., text_r, top + 29.]),
         detail: px([x0 + 42., top + 29., text_r, top + 48.]),
@@ -1024,7 +1039,13 @@ impl Capture {
             a[2] += d[0];
             a[3] += d[1];
         };
-        for a in [&mut p.bounds, &mut p.dot, &mut p.title, &mut p.detail] {
+        for a in [
+            &mut p.bounds,
+            &mut p.inner,
+            &mut p.dot,
+            &mut p.title,
+            &mut p.detail,
+        ] {
             shift(a);
         }
         for (_, a) in &mut p.buttons {
@@ -2896,5 +2917,31 @@ mod tests {
         }
         c.target = Target::Region;
         assert_eq!(c.cursor(), Cursor::Move);
+    }
+    /// AWL_120 D2: the inner pill sits inside the section and holds the rest.
+    #[test]
+    fn d2_recording_pill_has_an_inner_pill() {
+        let inside = |a: Area, b: Area| {
+            a[0] >= b[0] - 1e-3 && a[1] >= b[1] - 1e-3 && a[2] <= b[2] + 1e-3 && a[3] <= b[3] + 1e-3
+        };
+        for scale in [1., 1.25, 1.5, 2.] {
+            for w in [800., 1366., 1920., 3840.] {
+                for expanded in [true, false] {
+                    let p = pill(w * scale, scale, 26., 26., expanded);
+                    let b = p.bounds;
+                    let i = p.inner;
+                    let inset = PILL_INSET * scale - 1e-3;
+                    assert!(i[0] - b[0] >= inset && i[1] - b[1] >= inset);
+                    assert!(b[2] - i[2] >= inset && b[3] - i[3] >= inset);
+                    assert!(inside(p.dot, i), "dot {w} {scale}");
+                    if expanded {
+                        assert!(inside(p.title, i) && inside(p.detail, i));
+                    }
+                    for (_, r) in &p.buttons {
+                        assert!(inside(*r, i), "button {w} {scale} {r:?} {i:?}");
+                    }
+                }
+            }
+        }
     }
 }

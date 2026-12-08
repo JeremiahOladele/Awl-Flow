@@ -366,13 +366,21 @@ pub struct View {
     pub detail: [f32; 4],
     /// A notification came in while playing.
     pub dot: bool,
+    /// AWL_146: the idle scene's game buttons (Runner, Snake) and the one
+    /// under the pointer (set by the app).
+    pub picks: [[f32; 4]; 2],
+    pub pick_hover: Option<u8>,
 }
+/// AWL_146: the games the idle scene offers, in button order.
+pub const GAMES: [&str; 2] = ["Runner", "Snake"];
 
 /// What a click on the drawer's viewport `vp` (DIP) means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
-    /// The idle scene: open the game screen.
+    /// The idle scene's Runner button: open the game screen.
     Open,
+    /// AWL_146: the idle scene's Snake button.
+    Snake,
     Close,
     /// The game screen elsewhere: start, jump or play again.
     Jump,
@@ -390,13 +398,34 @@ pub fn ground(vp: [f64; 4], screen: Screen) -> f64 {
         vp[3] - 40.
     }
 }
+/// AWL_146: the idle scene's two game buttons (DIP), under its text.
+pub fn picks(vp: [f64; 4]) -> [[f64; 4]; 2] {
+    let g = ground(vp, Screen::Idle);
+    let (w, gap) = (96., 10.);
+    let cx = (vp[0] + vp[2]) / 2.;
+    let top = g + 78.;
+    [
+        [cx - gap / 2. - w, top, cx - gap / 2., top + 32.],
+        [cx + gap / 2., top, cx + gap / 2. + w, top + 32.],
+    ]
+}
 pub fn hit(game: &Game, vp: [f64; 4], x: f64, y: f64) -> Option<Hit> {
     let inside = |r: [f64; 4]| x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
     if !inside(vp) {
         return None;
     }
     Some(match game.screen {
-        Screen::Idle => Hit::Open,
+        // AWL_146: pick a game; elsewhere on the scene is not a press.
+        Screen::Idle => {
+            let p = picks(vp);
+            if inside(p[0]) {
+                Hit::Open
+            } else if inside(p[1]) {
+                Hit::Snake
+            } else {
+                return None;
+            }
+        }
         _ if inside(close_rect(vp)) => Hit::Close,
         _ => Hit::Jump,
     })
@@ -472,6 +501,8 @@ pub fn view(game: &Game, vp: [f64; 4], scale: f32, dot: bool, close_hover: bool)
         title: px(title),
         detail: px(detail),
         dot,
+        picks: picks(vp).map(px),
+        pick_hover: None,
     }
 }
 
@@ -480,12 +511,16 @@ pub const SAMPLE_RATE: u32 = 22_050;
 /// The game's sounds as 16-bit mono WAV bytes, synthesized (original; no
 /// files): a short rising blip for a jump, a two-note chime for a new level.
 pub fn wav(sound: Sound) -> Vec<u8> {
-    let rate = f64::from(SAMPLE_RATE);
     // (start Hz, end Hz, seconds) per note.
-    let notes: &[(f64, f64, f64)] = match sound {
+    tones(match sound {
         Sound::Jump => &[(420., 860., 0.09)],
         Sound::Level => &[(660., 660., 0.08), (990., 990., 0.13)],
-    };
+    })
+}
+/// Notes (start Hz, end Hz, seconds) as 16-bit mono WAV bytes (AWL_146:
+/// shared with Awl Snake).
+pub fn tones(notes: &[(f64, f64, f64)]) -> Vec<u8> {
+    let rate = f64::from(SAMPLE_RATE);
     let mut samples: Vec<i16> = Vec::new();
     for &(f0, f1, len) in notes {
         let n = (len * rate) as usize;
@@ -810,8 +845,13 @@ mod tests {
     fn g5_clicks_open_close_and_jump() {
         let vp = [1000., 100., 1300., 700.];
         let mut g = Game::new(1);
-        assert_eq!(hit(&g, vp, 1150., 400.), Some(Hit::Open));
+        // AWL_146 (owner): the idle scene picks a game; elsewhere is not a press.
+        let p = picks(vp);
+        assert_eq!(hit(&g, vp, p[0][0] + 4., p[0][1] + 4.), Some(Hit::Open));
+        assert_eq!(hit(&g, vp, p[1][2] - 4., p[1][3] - 4.), Some(Hit::Snake));
+        assert_eq!(hit(&g, vp, 1150., 400.), None);
         assert_eq!(hit(&g, vp, 900., 400.), None);
+        assert!(p[0][2] <= p[1][0] && p[1][3] <= vp[3], "apart, inside the viewport");
         g.show();
         let c = close_rect(vp);
         assert_eq!(hit(&g, vp, c[0] + 4., c[1] + 4.), Some(Hit::Close));

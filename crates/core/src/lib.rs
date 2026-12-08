@@ -4,15 +4,24 @@ pub mod appearance;
 pub mod auto_hide;
 pub mod calculator;
 pub mod capture;
+pub mod dashboard;
+pub mod desktop_lyrics;
+pub mod island;
+pub mod music_library;
+pub mod media_tab;
 pub mod drag;
 pub mod hold;
 pub mod home_dock;
 pub mod notification_list;
+pub mod panel_pages;
 pub mod performance;
 pub mod product;
 pub mod runner;
+pub mod snake;
+pub mod status_window;
 pub mod system_panel;
 pub mod system_status;
+pub mod tools;
 pub mod ui_motion;
 pub mod usage;
 use std::collections::{HashMap, HashSet};
@@ -581,7 +590,8 @@ impl BorderField {
                 (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
         }
         if (self.sections[index].id == performance::ID
-            || self.sections[index].id == capture::SECTION_ID)
+            || self.sections[index].id == capture::SECTION_ID
+            || self.sections[index].id == island::ID)
             && self.free_sections[index].is_none()
         {
             // The closed topdash and the closed capture section retract
@@ -592,8 +602,20 @@ impl BorderField {
             bounds[1] -=
                 (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
         }
-        if self.sections[index].id == app_search::ID && self.free_sections[index].is_none() {
-            let progress = self.sections[index].depth / self.section_nominal[index].max(1.);
+        // The closed status window (AWL_133.md) retracts below the screen
+        // like search, so there is no bump at rest.
+        if (self.sections[index].id == app_search::ID
+            || self.sections[index].id == status_window::ID)
+            && self.free_sections[index].is_none()
+        {
+            // The status window is fully open at its depth without the
+            // recording card too (1.6.1: its top was drawn cut off).
+            let progress = if self.sections[index].id == status_window::ID {
+                let open = self.section_nominal[index].min(status_window::content(false));
+                (self.sections[index].depth / open.max(1.)).min(1.)
+            } else {
+                self.sections[index].depth / self.section_nominal[index].max(1.)
+            };
             bounds[1] +=
                 (self.section_merge + self.sections[index].corner_radius + 1.) * (1. - progress);
         }

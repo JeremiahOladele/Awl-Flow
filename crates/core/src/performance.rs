@@ -14,6 +14,8 @@ pub const OPEN_SECONDS: f64 = 0.26;
 pub const FILL_SECONDS: f64 = 1.6;
 /// Largest battery wave height while the fill moves (DIP).
 pub const WAVE_MAX: f32 = 6.;
+/// Wave phase per unit of fill motion (AWL_120: half the old 18, slower waves).
+pub const WAVE_PHASE: f32 = 9.;
 /// Indices into `Panel::fills`.
 const CPU: usize = 0;
 const GPU: usize = 1;
@@ -30,11 +32,26 @@ pub const HISTORY: usize = 40;
 /// Content height under the tab row top (tab + gap + rows).
 pub const CONTENT_H: f64 = TAB_H + 8. + ROW1_H + GAP + ROW2_H;
 
-/// The panel span along the top edge: centred, at most `WIDTH_MAX`.
+/// The panel span along the top edge: centred, at most `WIDTH_MAX` (the
+/// Performance tab, the widest; the trigger strip and region use it).
 pub fn span(w: f64) -> (f64, f64) {
-    let width = WIDTH_MAX.min((w - 2. * SIDE_MARGIN).max(200.));
+    span_of(w, crate::dashboard::Tab::Performance)
+}
+/// The Dashboard is narrower (owner, 2026-12-08).
+pub const DASHBOARD_WIDTH_MAX: f64 = 720.;
+/// Each tab's own span: centred, at most its width.
+pub fn span_of(w: f64, tab: crate::dashboard::Tab) -> (f64, f64) {
+    let max = match tab {
+        crate::dashboard::Tab::Dashboard => DASHBOARD_WIDTH_MAX,
+        crate::dashboard::Tab::Media => crate::media_tab::MEDIA_WIDTH_MAX,
+        crate::dashboard::Tab::Performance => WIDTH_MAX,
+    };
+    let width = max.min((w - 2. * SIDE_MARGIN).max(200.));
     ((w - width) / 2., (w + width) / 2.)
 }
+/// Swapping tabs: the panel resizes and the contents slide over this, on
+/// the spring curve at the owner's springiness (AWL_122).
+pub const SWAP_SECONDS: f64 = 0.24;
 pub fn depth(h: f64) -> f64 {
     DEPTH.min((h * 0.7).max(1.))
 }
@@ -54,6 +71,15 @@ pub fn section(w: f64, h: f64) -> Section {
 pub fn reserve(sections: &mut Vec<Section>, w: f64, h: f64) {
     if !sections.iter().any(|s| s.id == ID) {
         sections.insert(0, section(w, h));
+    }
+}
+/// As `reserve`, with the panel's current span (it resizes between tabs).
+pub fn reserve_span(sections: &mut Vec<Section>, span: (f64, f64), h: f64) {
+    if !sections.iter().any(|s| s.id == ID) {
+        let mut s = section(span.0 + span.1, h);
+        s.from = span.0;
+        s.to = span.1;
+        sections.insert(0, s);
     }
 }
 /// The top-border strip a click opens the panel from (DIP).
@@ -155,7 +181,13 @@ fn share(used: u64, total: u64) -> f32 {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
     pub panel: [f64; 4],
+    /// The Performance tab; `dashboard_tab` and `media_tab` sit left of
+    /// it, in that order (AWL_120 D5, AWL_135).
     pub tab: [f64; 4],
+    pub dashboard_tab: [f64; 4],
+    pub media_tab: [f64; 4],
+    pub dashboard: crate::dashboard::Layout,
+    pub media: crate::media_tab::Layout,
     pub cpu: Usage,
     pub gpu: Usage,
     pub battery: Battery,
@@ -228,10 +260,14 @@ pub fn layout(span: (f64, f64), depth: f64) -> Layout {
     let top = bottom - CONTENT_H;
     let panel = [from, top - PAD, to, depth];
     let (l, r) = (from + PAD, to - PAD);
-    let tab_w = 150f64.min(r - l);
+    let tab_w = 150f64.min((r - l) / 3. - 8.);
     let cx = (l + r) / 2.;
-    let tab = [cx - tab_w / 2., top, cx + tab_w / 2., top + TAB_H];
+    let media_tab = [cx - tab_w / 2., top, cx + tab_w / 2., top + TAB_H];
+    let dashboard_tab = [media_tab[0] - 8. - tab_w, top, media_tab[0] - 8., top + TAB_H];
+    let tab = [media_tab[2] + 8., top, media_tab[2] + 8. + tab_w, top + TAB_H];
     let row1 = top + TAB_H + 8.;
+    let dashboard = crate::dashboard::layout([l, row1, r, bottom], row1 + ROW1_H, GAP);
+    let media = crate::media_tab::layout([l, row1, r, bottom]);
     let row2 = row1 + ROW1_H + GAP;
     let left_w = r - l - BATTERY_W - GAP;
     let half = (left_w - GAP) / 2.;
@@ -243,7 +279,8 @@ pub fn layout(span: (f64, f64), depth: f64) -> Layout {
         card: bcard,
         icon: [bx + 12., row1 + 12., bx + 36., row1 + 36.],
         title: [bx + 12., row1 + 38., r - 10., row1 + 58.],
-        fill: [bx, row1 + 64., r, bcard[3]],
+        // The whole card (AWL_120 D1): 100% fills to the top edge.
+        fill: [bx, row1, r, bcard[3]],
         state: [bx + 10., bcard[3] - 66., r - 10., bcard[3] - 46.],
         value: [bx + 8., bcard[3] - 46., r - 8., bcard[3] - 8.],
     };
@@ -300,6 +337,10 @@ pub fn layout(span: (f64, f64), depth: f64) -> Layout {
     Layout {
         panel,
         tab,
+        dashboard_tab,
+        media_tab,
+        dashboard,
+        media,
         cpu,
         gpu,
         battery,
@@ -309,9 +350,27 @@ pub fn layout(span: (f64, f64), depth: f64) -> Layout {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+impl Layout {
+    pub fn tab_rect(&self, tab: crate::dashboard::Tab) -> [f64; 4] {
+        match tab {
+            crate::dashboard::Tab::Dashboard => self.dashboard_tab,
+            crate::dashboard::Tab::Media => self.media_tab,
+            crate::dashboard::Tab::Performance => self.tab,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Hit {
     DrivePill,
+    /// A Media tab control (AWL_135); the app sends it to the session.
+    Media(crate::media_tab::Press),
+    /// A tab was chosen (the panel redraws).
+    Tab,
+    /// A Dashboard control; month changes are already applied.
+    Dashboard(crate::dashboard::Press),
+    /// AWL_140: a library press; its effect waits in `take_effects`.
+    Library(crate::music_library::Hit),
     /// Anywhere else on the panel (consumed, no action).
     Panel,
 }
@@ -330,6 +389,41 @@ pub struct Panel {
     /// The network graph's open progress.
     pub reveal: Ease,
     pub power: Power,
+    /// AWL_120: the open tab (Dashboard first; kept while Awl runs), the
+    /// calendar's month offset, the platform's data and the hovered media
+    /// button.
+    pub tab: crate::dashboard::Tab,
+    pub month: i32,
+    pub data: crate::dashboard::Data,
+    pub media_hover: Option<usize>,
+    /// The resize from `span_from` to the open tab's span and the slide
+    /// from `from_tab` (both 0..1; 1 = settled).
+    pub morph: Ease,
+    pub span_from: Option<(f64, f64)>,
+    /// AWL_135: the Media tab's lyrics (set by the app) and hovered button.
+    pub lyrics: crate::media_tab::Lyrics,
+    pub media_tab_hover: Option<usize>,
+    /// AWL_136: smoothed output loudness for the visualizer dots.
+    pub pulse: crate::media_tab::Pulse,
+    /// AWL_137: the source picker is open, and its hovered row.
+    pub source_menu: bool,
+    pub source_hover: Option<usize>,
+    /// AWL_138: lyrics on the desktop are on (set by the app).
+    pub desktop_lyrics: bool,
+    /// AWL_139: dragging the timeline (fraction 0..1), and Awl's own loop
+    /// (set by the app).
+    pub scrub: Option<f64>,
+    pub awl_loop: bool,
+    /// AWL_140: the output volume (0..100, set by the app; None until
+    /// Windows answered), dragging its slider, the library, the effects
+    /// the app must carry out, and the picker's hovered provider.
+    pub volume: Option<u8>,
+    pub volume_drag: bool,
+    pub library: crate::music_library::Library,
+    pub effects: Vec<crate::music_library::Effect>,
+    pub provider_hover: Option<usize>,
+    pub slide: Ease,
+    pub from_tab: crate::dashboard::Tab,
 }
 fn fill() -> Ease {
     Ease::bell(0., FILL_SECONDS)
@@ -346,6 +440,27 @@ impl Default for Panel {
             fills: [fill(); 5],
             reveal: fill(),
             power: Power::None,
+            tab: Default::default(),
+            month: 0,
+            data: Default::default(),
+            media_hover: None,
+            morph: Ease::spring(1., SWAP_SECONDS),
+            span_from: None,
+            lyrics: Default::default(),
+            media_tab_hover: None,
+            pulse: Default::default(),
+            source_menu: false,
+            source_hover: None,
+            desktop_lyrics: false,
+            scrub: None,
+            awl_loop: false,
+            volume: None,
+            volume_drag: false,
+            library: Default::default(),
+            effects: Vec::new(),
+            provider_hover: None,
+            slide: Ease::spring(1., SWAP_SECONDS),
+            from_tab: Default::default(),
         }
     }
 }
@@ -367,11 +482,20 @@ impl Panel {
             self.fills = [fill(); 5];
             self.reveal = fill();
             self.reveal.target(1.);
+            self.month = 0;
         }
         self.open = open;
         self.growth.target(if open { 1. } else { 0. });
         if !open {
             self.pill_hover = false;
+            self.media_hover = None;
+            self.media_tab_hover = None;
+            self.source_menu = false;
+            self.source_hover = None;
+            self.provider_hover = None;
+            self.volume_drag = false;
+            self.library.focus_lost();
+            self.library.hover = None;
         }
         self.retarget();
     }
@@ -422,11 +546,72 @@ impl Panel {
             active |= f.advance(dt);
         }
         active |= self.reveal.advance(dt);
+        active |= self.morph.advance(dt);
+        active |= self.slide.advance(dt);
         active
     }
     /// Field depth for this frame (nominal × growth).
     pub fn depth(&self, nominal: f64) -> f64 {
         nominal * f64::from(self.growth.value.max(0.))
+    }
+    /// The panel's span now: between the tabs' spans while it resizes.
+    pub fn current_span(&self, w: f64) -> (f64, f64) {
+        let b = span_of(w, self.tab);
+        let Some(a) = self.span_from.filter(|_| self.morph.active()) else {
+            return b;
+        };
+        // The spring may overshoot a little past the new width.
+        let t = f64::from(self.morph.value.clamp(-0.2, 1.2));
+        (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+    }
+    /// The panel is changing width (the field must rebuild each frame).
+    pub fn reshaping(&self) -> bool {
+        self.morph.active()
+    }
+    /// Layout now: the panel at its current span, each tab's content at
+    /// its own span (they share the centre and the tab row).
+    pub fn layout_now(&self, w: f64, h: f64) -> Layout {
+        use crate::dashboard::Tab;
+        let d = self.depth(depth(h));
+        let mut l = layout(span_of(w, Tab::Performance), d);
+        l.dashboard = layout(span_of(w, Tab::Dashboard), d).dashboard;
+        l.media = layout(span_of(w, Tab::Media), d).media;
+        let (from, to) = self.current_span(w);
+        l.panel[0] = from;
+        l.panel[2] = to;
+        l
+    }
+    /// AWL_140: the island's art was clicked: open on the Media tab (a
+    /// closed panel opens straight onto it; an open one slides to it).
+    pub fn open_media(&mut self, w: f64) {
+        use crate::dashboard::Tab;
+        if self.open {
+            self.choose(Tab::Media, w);
+        } else {
+            self.tab = Tab::Media;
+            self.from_tab = Tab::Media;
+            self.span_from = None;
+            self.retarget();
+            self.set_open(true);
+        }
+    }
+    /// Show `tab`: the panel resizes to it and the contents slide.
+    fn choose(&mut self, tab: crate::dashboard::Tab, w: f64) {
+        if tab == self.tab {
+            return;
+        }
+        self.span_from = Some(self.current_span(w));
+        self.morph = Ease::spring(0., SWAP_SECONDS);
+        self.morph.target(1.);
+        self.from_tab = self.tab;
+        self.tab = tab;
+        self.slide = Ease::spring(0., SWAP_SECONDS);
+        self.slide.target(1.);
+        // The new tab replays its entry animation, as when the panel opens.
+        self.fills = [fill(); 5];
+        self.reveal = fill();
+        self.reveal.target(1.);
+        self.retarget();
     }
     /// A press at DIP `(x, y)`: opens from the trigger strip when closed.
     /// Returns whether the press belongs to the panel.
@@ -439,8 +624,78 @@ impl Panel {
             }
             return None;
         }
-        let l = layout(span(w), self.depth(depth(h)));
-        if inside(l.storage.pill) {
+        let l = self.layout_now(w, h);
+        use crate::dashboard::{Press, Tab};
+        for tab in Tab::ALL {
+            if inside(l.tab_rect(tab)) {
+                self.choose(tab, w);
+                self.pill_hover = false;
+                self.media_hover = None;
+                self.media_tab_hover = None;
+                self.source_menu = false;
+                self.source_hover = None;
+                return Some(Hit::Tab);
+            }
+        }
+        if self.tab == Tab::Media {
+            use crate::media_tab::Press as M;
+            let open = self.source_menu;
+            // AWL_140: the library takes presses, except on the source
+            // pill and the open picker.
+            if self.library.open && !open && !inside(l.media.source) {
+                let ll = crate::music_library::layout(&l.media);
+                match crate::music_library::hit(&ll, &self.library, x, y) {
+                    Some(h) => {
+                        let effect = self.library.press(h);
+                        if effect != crate::music_library::Effect::None {
+                            self.effects.push(effect);
+                        }
+                        self.library.hover = None;
+                        return Some(Hit::Library(h));
+                    }
+                    None => self.library.focus = None,
+                }
+            } else if let Some(p) =
+                crate::media_tab::press(&l.media, self.data.media.as_ref(), open, x, y)
+                    .filter(|p| !self.library.open || matches!(p, M::SourceMenu | M::CloseMenu | M::Source(_) | M::Provider(_)))
+            {
+                self.source_menu = p == M::SourceMenu && !open;
+                self.source_hover = None;
+                self.provider_hover = None;
+                match p {
+                    // AWL_139: a press on the bar starts a drag; the seek
+                    // is sent when it is let go.
+                    M::Seek(f) => self.scrub = Some(f),
+                    // AWL_140: the volume follows the pointer until let go.
+                    M::Volume(f) => {
+                        self.volume_drag = true;
+                        self.volume = Some((f * 100.).round() as u8);
+                    }
+                    M::Library => {
+                        let p = self.library.provider;
+                        self.library.show(p);
+                    }
+                    M::Provider(p) => self.library.show(p),
+                    _ => {}
+                }
+                return Some(Hit::Media(p));
+            }
+            // A press elsewhere (off the panel too) closes the picker.
+            if std::mem::take(&mut self.source_menu) {
+                self.source_hover = None;
+                self.provider_hover = None;
+                return Some(Hit::Media(M::CloseMenu));
+            }
+        } else if self.tab == Tab::Dashboard {
+            if let Some(p) = crate::dashboard::press(&l.dashboard, x, y) {
+                match p {
+                    Press::PreviousMonth => self.month = (self.month - 1).max(-1200),
+                    Press::NextMonth => self.month = (self.month + 1).min(1200),
+                    _ => {}
+                }
+                return Some(Hit::Dashboard(p));
+            }
+        } else if inside(l.storage.pill) {
             self.next_drive();
             return Some(Hit::DrivePill);
         }
@@ -449,22 +704,128 @@ impl Panel {
     }
     /// Whether DIP `(x, y)` is on the open panel (its events belong to it).
     pub fn press_inside(&self, x: f64, y: f64, w: f64, h: f64) -> bool {
-        let l = layout(span(w), self.depth(depth(h)));
+        let l = self.layout_now(w, h);
         self.open && x >= l.panel[0] && x < l.panel[2] && y >= 0. && y < l.panel[3]
     }
     /// Hover at DIP `(x, y)`; returns whether the pill hover changed.
+    /// AWL_145: a wheel turn over the Media library scrolls its results
+    /// or queue. Whether anything moved.
+    pub fn library_wheel(&mut self, x: f64, y: f64, notches: f64, w: f64, h: f64) -> bool {
+        if !self.media_open() || !self.library.open {
+            return false;
+        }
+        let l = crate::music_library::layout(&self.layout_now(w, h).media);
+        self.library.wheel(&l, x, y, notches)
+    }
     pub fn hover(&mut self, x: f64, y: f64, w: f64, h: f64) -> bool {
-        let l = layout(span(w), self.depth(depth(h)));
-        let p = l.storage.pill;
-        let on = self.open && x >= p[0] && x < p[2] && y >= p[1] && y < p[3];
-        std::mem::replace(&mut self.pill_hover, on) != on
+        let l = self.layout_now(w, h);
+        let inside = |p: [f64; 4]| self.open && x >= p[0] && x < p[2] && y >= p[1] && y < p[3];
+        let dashboard = self.tab == crate::dashboard::Tab::Dashboard;
+        let on = !dashboard && inside(l.storage.pill);
+        let media = if dashboard && self.data.media.is_some() {
+            l.dashboard.buttons.iter().position(|b| inside(*b))
+        } else {
+            None
+        };
+        let changed = std::mem::replace(&mut self.media_hover, media) != media;
+        let media_now = self.data.media.as_ref().filter(|_| self.tab == crate::dashboard::Tab::Media);
+        let picker = self.source_menu && self.open;
+        let on_media = self.open && self.tab == crate::dashboard::Tab::Media;
+        let library = on_media && self.library.open && !picker;
+        let tab_media = match media_now {
+            Some(_) if !picker && !library => l.media.buttons.iter().position(|b| inside(*b)),
+            _ => None,
+        };
+        // AWL_140: the minimise button lights with or without music.
+        let tab_media = tab_media.or_else(|| {
+            (on_media && !picker && !library && inside(l.media.minimise))
+                .then_some(crate::media_tab::HOVER_MINIMISE)
+        });
+        let row = match media_now {
+            Some(m) if picker => crate::media_tab::menu_row_at(&l.media, m, x, y),
+            _ => None,
+        };
+        let provider = match media_now {
+            Some(m) if picker => crate::media_tab::provider_at(&l.media, m, x, y)
+                .map(|p| p as usize),
+            _ => None,
+        };
+        let lib_hover = if library {
+            let ll = crate::music_library::layout(&l.media);
+            crate::music_library::hit(&ll, &self.library, x, y)
+                .filter(|h| !matches!(h, crate::music_library::Hit::Search | crate::music_library::Hit::ClientId))
+        } else {
+            None
+        };
+        let changed = changed
+            | (std::mem::replace(&mut self.library.hover, lib_hover) != lib_hover)
+            | (std::mem::replace(&mut self.provider_hover, provider) != provider);
+        let changed = changed | (std::mem::replace(&mut self.source_hover, row) != row);
+        let changed = changed
+            | (std::mem::replace(&mut self.media_tab_hover, tab_media) != tab_media);
+        (std::mem::replace(&mut self.pill_hover, on) != on) | changed
+    }
+    /// AWL_139: the timeline is being dragged.
+    pub fn scrubbing(&self) -> bool {
+        self.scrub.is_some()
+    }
+    /// Drag the timeline to DIP `x`; returns whether the place changed.
+    pub fn scrub_to(&mut self, x: f64, w: f64, h: f64) -> bool {
+        if self.scrub.is_none() {
+            return false;
+        }
+        let f = crate::media_tab::bar_fraction(&self.layout_now(w, h).media, x);
+        std::mem::replace(&mut self.scrub, Some(f)) != Some(f)
+    }
+    /// AWL_140: drag the volume to DIP `x`: the new level when it changed.
+    pub fn volume_to(&mut self, x: f64, w: f64, h: f64) -> Option<u8> {
+        if !self.volume_drag {
+            return None;
+        }
+        let f = crate::media_tab::volume_fraction(&self.layout_now(w, h).media, x);
+        let v = Some((f * 100.).round() as u8);
+        (std::mem::replace(&mut self.volume, v) != v).then_some(v.unwrap())
+    }
+    /// Let go of the volume slider.
+    pub fn volume_end(&mut self) -> bool {
+        std::mem::take(&mut self.volume_drag)
+    }
+    /// The library's effects since the last call.
+    pub fn take_effects(&mut self) -> Vec<crate::music_library::Effect> {
+        std::mem::take(&mut self.effects)
+    }
+    /// Whether the library's text field holds the keyboard.
+    pub fn typing(&self) -> bool {
+        self.media_open() && self.library.typing()
+    }
+    /// Let go of the timeline: the fraction to seek to.
+    pub fn scrub_end(&mut self) -> Option<f64> {
+        self.scrub.take()
+    }
+    /// Whether the Media tab is showing (lyrics are wanted for its song).
+    pub fn media_open(&self) -> bool {
+        self.open && self.tab == crate::dashboard::Tab::Media
+    }
+    /// When the Media tab next needs a redraw (tick clock, ms), if ever.
+    pub fn media_tick(&self) -> Option<u64> {
+        // AWL_140: the library has no moving parts (no visualizer).
+        crate::media_tab::next_tick(
+            self.data.media.as_ref(),
+            &self.lyrics,
+            self.media_open() && !self.library.open,
+            self.data.now.tick_ms,
+        )
+    }
+    /// Whether the Dashboard is showing and wants a weather reading.
+    pub fn dashboard_open(&self) -> bool {
+        self.open && self.tab == crate::dashboard::Tab::Dashboard
     }
     /// A press outside the panel (global hook): closes it.
     pub fn outside(&mut self, x: f64, y: f64, w: f64, h: f64) -> bool {
         if !self.open {
             return false;
         }
-        let l = layout(span(w), self.depth(depth(h)));
+        let l = self.layout_now(w, h);
         let inside = x >= l.panel[0] && x < l.panel[2] && y >= 0. && y < l.panel[3];
         if !inside {
             self.set_open(false);
@@ -499,7 +860,7 @@ impl Panel {
         if !self.visible() {
             return None;
         }
-        let l = layout(span(w), self.depth(depth(h)));
+        let l = self.layout_now(w, h);
         let s = f64::from(scale);
         let px = |r: [f64; 4]| r.map(|v| (v * s) as f32);
         let stats = self.stats.clone().unwrap_or_default();
@@ -540,10 +901,101 @@ impl Panel {
         };
         let drive = stats.drives.get(self.drive);
         let peak = self.history.iter().copied().fold(1., f64::max);
+        // Swapping tabs: the old content slides out as the new slides in
+        // (AWL_121); settled, only the open tab's content is drawn.
+        use crate::dashboard::Tab;
+        let p = self.slide.value.clamp(-0.2, 1.2);
+        let sliding = self.slide.active() && self.from_tab != self.tab;
+        let width = ((l.panel[2] - l.panel[0]) * s) as f32;
+        // The new tab comes in from the side it sits on (AWL_135).
+        let dir = if self.tab.index() > self.from_tab.index() {
+            1.
+        } else {
+            -1.
+        };
+        let dx = |tab: Tab| -> Option<f32> {
+            if tab == self.tab {
+                Some(if sliding { (1. - p) * width * dir } else { 0. })
+            } else if sliding && tab == self.from_tab {
+                Some(-p * width * dir)
+            } else {
+                None
+            }
+        };
+        let (perf_dx, dash_dx, media_dx) =
+            (dx(Tab::Performance), dx(Tab::Dashboard), dx(Tab::Media));
+        let q = f64::from(p.clamp(0., 1.));
+        let underline = if sliding {
+            let (a, b) = (l.tab_rect(self.from_tab), l.tab_rect(self.tab));
+            std::array::from_fn(|i| a[i] + (b[i] - a[i]) * q)
+        } else {
+            l.tab_rect(self.tab)
+        };
+        let active = if sliding && q < 0.5 {
+            self.from_tab
+        } else {
+            self.tab
+        };
+        let media = media_dx.is_some().then(|| {
+            let (mut v, buttons) = crate::media_tab::view(
+                &l.media,
+                self.data.media.as_ref(),
+                &self.lyrics,
+                self.data.now.tick_ms,
+                self.media_tab_hover,
+                self.pulse.level,
+                self.source_menu.then_some(self.source_hover),
+                s,
+            );
+            v.desktop_on = self.desktop_lyrics;
+            v.volume = self.volume.map(|v| f32::from(v) / 100.);
+            v.provider_hover = self.provider_hover;
+            if self.library.open {
+                let ll = crate::music_library::layout(&l.media);
+                v.library = Some(crate::music_library::view(
+                    &ll,
+                    &self.library,
+                    self.data.media.as_ref(),
+                    s,
+                ));
+            }
+            if let Some(m) = self.data.media.as_ref() {
+                v.looping = crate::media_tab::looping(m, self.awl_loop);
+                // While the timeline is dragged it shows the dragged place.
+                if let (Some(f), true) = (self.scrub, m.duration_ms > 0) {
+                    v.progress = f as f32;
+                    v.elapsed = crate::media_tab::time_text((f * m.duration_ms as f64).round() as u64);
+                }
+            }
+            (v, buttons)
+        });
+        let dashboard = dash_dx.is_some().then(|| {
+            crate::dashboard::view(
+                &l.dashboard,
+                &self.data,
+                self.month,
+                [
+                    stats.cpu.map(|_| self.shown(CPU)),
+                    stats.memory.map(|_| self.shown(MEMORY)),
+                    drive.map(|_| self.shown(STORAGE)),
+                ],
+                self.media_hover,
+                s,
+            )
+        });
         Some(View {
             scale,
             panel: px(l.panel),
             tab: px(l.tab),
+            dashboard_tab: px(l.dashboard_tab),
+            media_tab: px(l.media_tab),
+            dashboard,
+            media,
+            perf_dx,
+            dash_dx,
+            media_dx,
+            underline: px(underline),
+            active,
             cpu: usage_view(&l.cpu, "CPU", &stats.cpu_name, CPU, stats.cpu, None),
             gpu: usage_view(
                 &l.gpu,
@@ -579,7 +1031,7 @@ impl Panel {
                 },
                 charging: matches!(power, Power::Charging(_)),
                 wave: self.wave() * scale,
-                phase: self.fills[BATTERY].value * 18.,
+                phase: self.fills[BATTERY].value * WAVE_PHASE,
             },
             storage: StorageView {
                 card: px(l.storage.card),
@@ -660,6 +1112,20 @@ pub struct View {
     pub scale: f32,
     pub panel: [f32; 4],
     pub tab: [f32; 4],
+    pub dashboard_tab: [f32; 4],
+    pub media_tab: [f32; 4],
+    /// Some while the Dashboard is drawn (open, or sliding in or out).
+    pub dashboard: Option<crate::dashboard::View>,
+    /// Some while the Media tab is drawn: its view and its five buttons.
+    pub media: Option<(crate::media_tab::View, [[f32; 4]; 5])>,
+    /// Horizontal offsets (pixels) of the Performance cards, the
+    /// Dashboard and the Media tab while they slide; None = not drawn.
+    pub perf_dx: Option<f32>,
+    pub dash_dx: Option<f32>,
+    pub media_dx: Option<f32>,
+    /// The tab underline's rect (glides between tabs) and the bright tab.
+    pub underline: [f32; 4],
+    pub active: crate::dashboard::Tab,
     pub cpu: UsageView,
     pub gpu: UsageView,
     pub battery: BatteryView,
@@ -888,6 +1354,13 @@ mod tests {
             ..Default::default()
         });
         let l = layout(span(w), p.depth(nominal));
+        // 1.2.0 (AWL_120): the panel opens on Dashboard; the drive pill is
+        // on the Performance tab.
+        let t = l.tab;
+        assert_eq!(
+            p.press((t[0] + t[2]) / 2., (t[1] + t[3]) / 2., w, h, 12.),
+            Some(Hit::Tab)
+        );
         let c = l.storage.pill;
         let (x, y) = ((c[0] + c[2]) / 2., (c[1] + c[3]) / 2.);
         assert!(p.hover(x, y, w, h) && p.pill_hover);
@@ -1045,5 +1518,336 @@ mod fill_tests {
         while p.advance(DT) {}
         assert!((p.shown(BATTERY) - 0.9).abs() < 1e-6);
         assert_eq!(p.wave(), 0.);
+    }
+    /// AWL_120 D1: 100% fills to the card's top; slower wave phase.
+    #[test]
+    fn d1_full_battery_reaches_the_card_top_with_slower_waves() {
+        let (w, h) = (1600., 900.);
+        let mut p = Panel::default();
+        p.push(sample(20.));
+        p.set_power(Power::PluggedIn(100));
+        p.set_open(true);
+        let l = layout(span(w), depth(h));
+        assert_eq!(l.battery.fill[1], l.battery.card[1], "fill spans the card");
+        assert_eq!(l.battery.fill[3], l.battery.card[3]);
+        p.advance(DT);
+        let moving = p.view(w, h, 1., Power::PluggedIn(100)).unwrap().battery;
+        assert!(
+            (moving.phase - p.fills[BATTERY].value * 9.).abs() < 1e-6,
+            "half the old phase rate (18)"
+        );
+        while p.advance(DT) {}
+        let b = p.view(w, h, 1., Power::PluggedIn(100)).unwrap().battery;
+        assert_eq!(b.charge, 1.);
+        assert_eq!(b.wave, 0., "flat at rest");
+        let surface = b.fill[3] - (b.fill[3] - b.fill[1]) * b.charge;
+        assert_eq!(surface, b.card[1], "surface at the card's top edge");
+    }
+    /// AWL_120 D5: two tabs, Dashboard first and kept; month arrows; the
+    /// Dashboard view replaces the cards while its tab is open.
+    #[test]
+    fn d5_dashboard_tab_opens_first_switches_and_fits() {
+        use crate::dashboard::{Press, Tab};
+        for (w, h) in [(1366., 768.), (1920., 1080.)] {
+            let mut p = Panel::default();
+            let (from, to) = span(w);
+            assert_eq!(p.press((from + to) / 2., 3., w, h, 12.), Some(Hit::Panel));
+            while p.advance(DT) {}
+            assert_eq!(p.tab, Tab::Dashboard, "opens on Dashboard");
+            assert!(p.dashboard_open());
+            let l = p.layout_now(w, h);
+            let inside = |a: [f64; 4], b: [f64; 4]| {
+                a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3]
+            };
+            assert!(l.dashboard_tab[2] <= l.media_tab[0], "side by side");
+            assert!(l.media_tab[2] <= l.tab[0], "side by side");
+            assert!(inside(l.tab, l.panel) && inside(l.dashboard_tab, l.panel));
+            for scale in [1f32, 1.5, 2.] {
+                let v = p.view(w, h, scale, Power::None).unwrap();
+                let d = v.dashboard.expect("dashboard view");
+                let panel = v.panel;
+                for r in [
+                    d.weather, d.uptime.0, d.clock, d.calendar, d.gauges, d.media,
+                ] {
+                    assert!(
+                        r[0] >= panel[0] && r[2] <= panel[2] && r[3] <= panel[3] + 1e-3,
+                        "{w} {scale} card in the panel"
+                    );
+                    assert!(r[1] >= v.tab[3] - 1e-3, "below the tabs");
+                }
+            }
+            let mid = |r: [f64; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+            let (x, y) = mid(l.dashboard.next);
+            assert_eq!(
+                p.press(x, y, w, h, 12.),
+                Some(Hit::Dashboard(Press::NextMonth))
+            );
+            assert_eq!(p.month, 1);
+            let (x, y) = mid(l.tab);
+            assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Tab));
+            assert_eq!(p.tab, Tab::Performance);
+            // AWL_121: the panel widens and both contents slide, then settle.
+            let narrow = p.current_span(w);
+            assert_eq!(narrow, span_of(w, Tab::Dashboard));
+            assert!(p.advance(DT) && p.reshaping());
+            let v = p.view(w, h, 1., Power::None).unwrap();
+            let (pd, dd) = (v.perf_dx.unwrap(), v.dash_dx.unwrap());
+            assert!(pd > 0. && dd < 0., "new from the right, old to the left");
+            // AWL_122 F3: the tab replays its entry animation.
+            assert!(
+                p.fills.iter().all(|f| f.value < 0.5),
+                "fills restart near empty"
+            );
+            assert!(
+                p.reveal.value < 0.5 && p.reveal.active(),
+                "graph draws in again"
+            );
+            // F2: springy (a small overshoot at springiness 1), settles in time.
+            let span = |s: (f64, f64)| s.1 - s.0;
+            let (narrow_w, wide_w) = (span(narrow), span(span_of(w, Tab::Performance)));
+            let mut widest = 0f64;
+            let mut elapsed = DT;
+            // The swap itself (resize + slide); the replayed fills run on.
+            while p.advance(DT) && (p.morph.active() || p.slide.active()) {
+                elapsed += DT;
+                p.view(w, h, 1., Power::None).unwrap();
+                widest = widest.max(span(p.current_span(w)));
+            }
+            while p.advance(DT) {}
+            assert!(elapsed <= SWAP_SECONDS + 2. * DT, "settles in {elapsed}");
+            assert!(widest > wide_w, "springs past the new width");
+            assert!(
+                widest - wide_w <= 0.1 * (wide_w - narrow_w) + 1e-9,
+                "small overshoot"
+            );
+            assert_eq!(p.current_span(w), span_of(w, Tab::Performance));
+            let v = p.view(w, h, 1., Power::None).unwrap();
+            assert!(v.dashboard.is_none() && v.media.is_none() && v.perf_dx == Some(0.));
+            assert_eq!(v.underline, v.tab);
+            assert_eq!(v.active, Tab::Performance);
+            // F3 the other way: back on the Dashboard the rings rise again.
+            while p.advance(DT) {}
+            let l = p.layout_now(w, h);
+            let (x, y) = mid(l.dashboard_tab);
+            assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Tab));
+            assert!(p.reveal.value == 0. && p.reveal.active());
+            assert!(p.fills.iter().all(|f| f.value == 0.));
+            let (x, y) = mid(p.layout_now(w, h).tab);
+            assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Tab));
+            while p.advance(DT) {}
+            // Closed and opened again: the tab is kept, the month resets.
+            p.set_open(false);
+            p.set_open(true);
+            assert_eq!(p.tab, Tab::Performance);
+            assert_eq!(p.month, 0);
+        }
+    }
+    /// AWL_135 M4: three tabs in order; each press switches, settles at its
+    /// span, and slides in from its side.
+    #[test]
+    fn m4_three_tabs() {
+        use crate::dashboard::Tab;
+        for (w, h) in [(1366., 768.), (1920., 1080.)] {
+            let mut p = Panel::default();
+            p.set_open(true);
+            while p.advance(DT) {}
+            let l = p.layout_now(w, h);
+            let rects = Tab::ALL.map(|t| l.tab_rect(t));
+            for i in 0..3 {
+                assert!(rects[i][2] > rects[i][0]);
+                if i > 0 {
+                    assert!(rects[i - 1][2] <= rects[i][0], "in order, apart");
+                }
+            }
+            let mid = |r: [f64; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+            for (next, from_right) in [
+                (Tab::Media, true),
+                (Tab::Performance, true),
+                (Tab::Dashboard, false),
+                (Tab::Media, true),
+                (Tab::Dashboard, false),
+            ] {
+                let (x, y) = mid(p.layout_now(w, h).tab_rect(next));
+                assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Tab));
+                assert_eq!(p.tab, next);
+                p.advance(DT);
+                let v = p.view(w, h, 1., Power::None).unwrap();
+                let dx = match next {
+                    Tab::Dashboard => v.dash_dx,
+                    Tab::Media => v.media_dx,
+                    Tab::Performance => v.perf_dx,
+                }
+                .unwrap();
+                assert_eq!(dx > 0., from_right, "{next:?} comes from its side");
+                while p.advance(DT) {}
+                assert_eq!(p.current_span(w), span_of(w, next));
+                let v = p.view(w, h, 1., Power::None).unwrap();
+                assert_eq!(v.active, next);
+                assert_eq!(v.media.is_some(), next == Tab::Media);
+                assert_eq!(v.dashboard.is_some(), next == Tab::Dashboard);
+                assert_eq!(p.media_open(), next == Tab::Media);
+            }
+            let (from, to) = span_of(w, Tab::Media);
+            assert!(to - from <= crate::media_tab::MEDIA_WIDTH_MAX);
+            // Nothing playing: no tick.
+            assert_eq!(p.media_tick(), None);
+        }
+    }
+    /// AWL_137 P2: the panel opens and closes the source picker; a press
+    /// anywhere else closes it, and so does leaving the tab.
+    #[test]
+    fn p2_picker_state() {
+        use crate::dashboard::{Media, Source, Tab};
+        let (w, h) = (1920., 1080.);
+        let mut p = Panel::default();
+        p.set_open(true);
+        while p.advance(DT) {}
+        let (x, y) = {
+            let r = p.layout_now(w, h).tab_rect(Tab::Media);
+            ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.)
+        };
+        p.press(x, y, w, h, 12.);
+        while p.advance(DT) {}
+        p.data.media = Some(Media {
+            title: "t".into(),
+            sources: vec![Source::default(), Source::default()],
+            ..Default::default()
+        });
+        let l = p.layout_now(w, h).media;
+        let mid = |r: [f64; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+        use crate::media_tab::Press as M;
+        let (sx, sy) = mid(l.source);
+        assert_eq!(p.press(sx, sy, w, h, 12.), Some(Hit::Media(M::SourceMenu)));
+        assert!(p.source_menu);
+        let rows = crate::media_tab::menu_rows(&l, p.data.media.as_ref().unwrap());
+        let (rx, ry) = mid(rows[2]);
+        assert!(p.hover(rx, ry, w, h));
+        assert_eq!(p.source_hover, Some(2));
+        assert_eq!(p.view(w, h, 1., Power::None).unwrap().media.unwrap().0.menu.len(), 3);
+        assert_eq!(p.press(rx, ry, w, h, 12.), Some(Hit::Media(M::Source(Some(1)))));
+        assert!(!p.source_menu, "choosing closes");
+        p.press(sx, sy, w, h, 12.);
+        assert_eq!(p.press(5., h - 5., w, h, 12.), Some(Hit::Media(M::CloseMenu)), "off the panel");
+        assert!(!p.source_menu);
+        p.press(sx, sy, w, h, 12.);
+        assert!(p.source_menu);
+        let r = p.layout_now(w, h).tab_rect(Tab::Dashboard);
+        p.press((r[0] + r[2]) / 2., (r[1] + r[3]) / 2., w, h, 12.);
+        assert!(!p.source_menu, "leaving the tab closes it");
+    }
+    /// AWL_140 I8: the island's art opens the panel on Media.
+    #[test]
+    fn i8_open_media() {
+        use crate::dashboard::Tab;
+        let w = 1920.;
+        let mut p = Panel::default();
+        assert_ne!(p.tab, Tab::Media);
+        p.open_media(w);
+        assert!(p.open && p.tab == Tab::Media && p.media_open());
+        while p.advance(DT) {}
+        p.set_open(false);
+        while p.advance(DT) {}
+        p.tab = Tab::Performance;
+        p.set_open(true);
+        while p.advance(DT) {}
+        p.open_media(w);
+        assert!(p.open && p.tab == Tab::Media, "an open panel slides to Media");
+    }
+    /// AWL_140 V2: the volume slider drags and lets go; minimise opens the
+    /// library, whose presses give effects; the picker's provider row opens
+    /// it too; the source pill still opens the picker in the library.
+    #[test]
+    fn v2_volume_and_library() {
+        use crate::dashboard::{Media, Tab};
+        use crate::media_tab::Press as M;
+        use crate::music_library as lib;
+        let (w, h) = (1920., 1080.);
+        let mut p = Panel::default();
+        p.open_media(w);
+        while p.advance(DT) {}
+        let l = p.layout_now(w, h).media;
+        let vy = (l.volume[1] + l.volume[3]) / 2.;
+        assert_eq!(p.press(l.volume[0], vy, w, h, 12.), Some(Hit::Media(M::Volume(0.))));
+        assert!(p.volume_drag && p.volume == Some(0));
+        assert_eq!(p.volume_to(l.volume[2] + 50., w, h), Some(100));
+        assert_eq!(p.volume_to(l.volume[2] + 60., w, h), None, "no change");
+        assert!(p.volume_end() && !p.volume_drag);
+        assert_eq!(p.volume_to(l.volume[0], w, h), None, "not dragging");
+        let v = p.view(w, h, 1., Power::None).unwrap().media.unwrap().0;
+        assert_eq!(v.volume, Some(1.));
+        // Minimise: the library.
+        let mid = |r: [f64; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+        let (x, y) = mid(l.minimise);
+        p.hover(x, y, w, h);
+        assert_eq!(p.media_tab_hover, Some(crate::media_tab::HOVER_MINIMISE));
+        assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Media(M::Library)));
+        assert!(p.library.open && p.typing(), "signed out: the Client ID field types");
+        assert!(p.view(w, h, 1., Power::None).unwrap().media.unwrap().0.library.is_some());
+        let ll = lib::layout(&l);
+        let (x, y) = mid(ll.chips[1]);
+        assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Library(lib::Hit::Provider(lib::Provider::YouTubeMusic))));
+        p.library.query = "lofi".into();
+        assert_eq!(p.library.key(0x0d, false), lib::Effect::OpenYouTube("lofi".into()));
+        let (x, y) = mid(ll.controls[1]);
+        p.hover(x, y, w, h);
+        assert_eq!(p.library.hover, Some(lib::Hit::PlayPause));
+        p.press(x, y, w, h, 12.);
+        assert_eq!(p.take_effects(), vec![lib::Effect::Control(0)]);
+        assert!(p.take_effects().is_empty());
+        // The volume rect is the library's in library mode.
+        assert!(!matches!(p.press(l.volume[0], vy, w, h, 12.), Some(Hit::Media(M::Volume(_)))));
+        // The source pill still opens the picker; its provider row opens
+        // the library with Spotify.
+        p.data.media = Some(Media {
+            title: "t".into(),
+            ..Default::default()
+        });
+        let (x, y) = mid(l.source);
+        assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Media(M::SourceMenu)));
+        let m = p.data.media.clone().unwrap();
+        let (x, y) = mid(crate::media_tab::provider_row(&l, &m)[0]);
+        p.hover(x, y, w, h);
+        assert_eq!(p.provider_hover, Some(0));
+        assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Media(M::Provider(lib::Provider::Spotify))));
+        assert!(p.library.open && p.library.provider == lib::Provider::Spotify && !p.source_menu);
+        let (x, y) = mid(ll.restore);
+        assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Library(lib::Hit::Restore)));
+        assert!(!p.library.open && !p.typing());
+        p.set_open(false);
+        assert_eq!(p.tab, Tab::Media);
+    }
+    /// AWL_139 T2: pressing the timeline starts a drag that follows the
+    /// pointer (also past the bar's ends) and shows the dragged time; the
+    /// seek happens on release.
+    #[test]
+    fn t2_scrub() {
+        use crate::dashboard::{Media, Tab};
+        let (w, h) = (1920., 1080.);
+        let mut p = Panel::default();
+        p.set_open(true);
+        while p.advance(DT) {}
+        let r = p.layout_now(w, h).tab_rect(Tab::Media);
+        p.press((r[0] + r[2]) / 2., (r[1] + r[3]) / 2., w, h, 12.);
+        while p.advance(DT) {}
+        p.data.media = Some(Media {
+            title: "t".into(),
+            duration_ms: 200_000,
+            can_seek: true,
+            ..Default::default()
+        });
+        let bar = p.layout_now(w, h).media.bar;
+        let y = (bar[1] + bar[3]) / 2.;
+        use crate::media_tab::Press as M;
+        assert_eq!(p.press(bar[0], y, w, h, 12.), Some(Hit::Media(M::Seek(0.))));
+        assert!(p.scrubbing());
+        assert!(p.scrub_to((bar[0] + bar[2]) / 2., w, h));
+        let v = p.view(w, h, 1., Power::None).unwrap().media.unwrap().0;
+        assert!((v.progress - 0.5).abs() < 1e-6);
+        assert_eq!(v.elapsed, "1:40");
+        assert!(p.scrub_to(bar[2] + 300., w, h));
+        assert!(!p.scrub_to(bar[2] + 400., w, h), "already at the end");
+        assert_eq!(p.scrub_end(), Some(1.));
+        assert!(!p.scrubbing() && p.scrub_end().is_none());
+        assert!(!p.scrub_to(bar[0], w, h), "no drag, no change");
     }
 }

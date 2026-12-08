@@ -65,6 +65,20 @@ pub fn take_game_keys() -> (u32, bool) {
         GAME_DUCK.load(Ordering::Acquire),
     )
 }
+/// AWL_146: Awl Snake has the plain arrows and Space while set; its key
+/// presses (in order) since the last take.
+static SNAKE: AtomicBool = AtomicBool::new(false);
+static SNAKE_KEYS: std::sync::Mutex<Vec<awl_core::snake::Key>> = std::sync::Mutex::new(Vec::new());
+pub fn set_snake_keys(on: bool) {
+    if SNAKE.swap(on, Ordering::AcqRel) && !on {
+        if let Ok(mut k) = SNAKE_KEYS.lock() {
+            k.clear();
+        }
+    }
+}
+pub fn take_snake_keys() -> Vec<awl_core::snake::Key> {
+    SNAKE_KEYS.lock().map(|mut k| std::mem::take(&mut *k)).unwrap_or_default()
+}
 const FOCUS_REQUEST: u32 = WM_APP + 63;
 const EDGE_DEADLINE: usize = 0x4159;
 /// Dedicated one-shot search deadline, separate from hover/status dwell.
@@ -105,6 +119,10 @@ pub fn take() -> Vec<Event> {
 }
 pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed) != 0
+}
+/// The overlay (hwnd as usize) holding native typing, 0 when none.
+pub fn active_id() -> usize {
+    ACTIVE.load(Ordering::Relaxed)
 }
 pub fn active_window(hwnd: HWND) -> bool {
     ACTIVE.load(Ordering::Relaxed) == hwnd.0 as usize && !hwnd.0.is_null()
@@ -353,6 +371,31 @@ fn control_wake() {
     crate::wallpaper::wake(OWNER.load(Ordering::Relaxed));
 }
 unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 && SNAKE.load(Ordering::Acquire) {
+        let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
+        let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+        let modified = unsafe {
+            [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN]
+                .iter()
+                .any(|k| GetAsyncKeyState(k.0 as i32) < 0)
+        };
+        if let Some(key) = awl_core::snake::key_route(
+            event.vkCode as u16,
+            true,
+            event.flags.contains(LLKHF_INJECTED),
+            modified,
+        ) {
+            if down {
+                if let Ok(mut k) = SNAKE_KEYS.try_lock() {
+                    if k.len() < 16 {
+                        k.push(key);
+                    }
+                }
+                control_wake();
+            }
+            return LRESULT(1);
+        }
+    }
     if code == HC_ACTION as i32 && GAME.load(Ordering::Acquire) {
         let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
         let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);

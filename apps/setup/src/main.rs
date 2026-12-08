@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 
 mod files;
+mod identity;
 
 use files::Mode;
 use std::path::{Path, PathBuf};
@@ -177,14 +178,21 @@ fn close_running(root: &Path) -> Result<(), String> {
     }
 }
 
+/// The package version: this setup's version with revision 0 (the
+/// AppxManifest carries the same; files.rs u6 checks it).
+fn package_version() -> (u16, u16, u16, u16) {
+    let mut parts = VERSION.split('.').map(|p| p.parse().unwrap_or(0));
+    let mut next = || parts.next().unwrap_or(0);
+    (next(), next(), next(), 0)
+}
+
 /// Register the package identity (notification access): a loose package
 /// with external location, which Windows accepts only with Developer Mode
 /// on (no code-signing certificate yet); otherwise setup goes on without it. A registration with another publisher
 /// or version is replaced; the same one is kept (keeping the user's
 /// notification consent).
 fn register_package(package: &Path, app: &Path) -> Result<(), String> {
-    use windows::Foundation::Uri;
-    use windows::Management::Deployment::{PackageManager, RegisterPackageOptions};
+    use windows::Management::Deployment::PackageManager;
     let manager = PackageManager::new().map_err(|e| e.to_string())?;
     let publisher = "CN=Awl-Flow";
     if let Ok(found) = manager.FindPackagesByUserSecurityId(&HSTRING::new()) {
@@ -196,7 +204,7 @@ fn register_package(package: &Path, app: &Path) -> Result<(), String> {
             let same = id.Publisher().map(|s| s.to_string()).as_deref() == Ok(publisher)
                 && id
                     .Version()
-                    .is_ok_and(|v| (v.Major, v.Minor, v.Build, v.Revision) == (1, 0, 0, 0))
+                    .is_ok_and(|v| (v.Major, v.Minor, v.Build, v.Revision) == package_version())
                 && p.InstalledPath()
                     .is_ok_and(|l| Path::new(&l.to_string()) == package);
             if same {
@@ -207,44 +215,12 @@ fn register_package(package: &Path, app: &Path) -> Result<(), String> {
             }
         }
     }
-    let manifest = Uri::CreateUri(&HSTRING::from(
-        package.join("AppxManifest.xml").to_string_lossy().as_ref(),
-    ))
-    .map_err(|e| e.to_string())?;
-    let external = Uri::CreateUri(&HSTRING::from(app.to_string_lossy().as_ref()))
-        .map_err(|e| e.to_string())?;
-    let options = RegisterPackageOptions::new().map_err(|e| e.to_string())?;
-    options
-        .SetExternalLocationUri(&external)
-        .map_err(|e| e.to_string())?;
-    let result = manager
-        .RegisterPackageByUriAsync(&manifest, &options)
-        .and_then(|op| op.join())
-        .map_err(|e| e.message().to_string())?;
-    match result.ExtendedErrorCode() {
-        Ok(code) if code.is_err() => Err(result
-            .ErrorText()
-            .map(|t| t.to_string())
-            .unwrap_or_else(|_| format!("{code:?}"))),
-        _ => Ok(()),
-    }
+    identity::register(&manager, package, app)
 }
 
 fn remove_package() {
-    use windows::Management::Deployment::PackageManager;
-    let Ok(manager) = PackageManager::new() else {
-        return;
-    };
-    let Ok(found) = manager.FindPackagesByUserSecurityId(&HSTRING::new()) else {
-        return;
-    };
-    for p in found {
-        let Ok(id) = p.Id() else { continue };
-        if id.Name().map(|n| n.to_string()).as_deref() == Ok("Awl.Flow") {
-            if let Ok(full) = id.FullName() {
-                let _ = manager.RemovePackageAsync(&full).and_then(|op| op.join());
-            }
-        }
+    if let Ok(manager) = windows::Management::Deployment::PackageManager::new() {
+        identity::remove(&manager, "Awl.Flow");
     }
 }
 

@@ -1,0 +1,16 @@
+{
+  "id": "quick-notes",
+  "name": "Quick Notes",
+  "version": "1.0.0",
+  "type": "core",
+  "author": "Awl Flow",
+  "description": "Short notes in the side panel, kept in the extension's own folder. Add a text file's first lines with Import",
+  "icon": "icon.png",
+  "core": {
+    "script": "main.rhai",
+    "permissions": ["files", "input"],
+    "sections": [
+      { "id": "notes", "title": "Notes", "place": "drawer" }
+    ]
+  }
+}

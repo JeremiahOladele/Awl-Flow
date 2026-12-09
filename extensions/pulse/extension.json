@@ -1,0 +1,36 @@
+{
+  "id": "pulse",
+  "name": "Pulse",
+  "version": "1.0.0",
+  "type": "core",
+  "author": "Awl Flow",
+  "description": "CPU, memory and battery at a glance: a top panel tab, a side panel page and a small border section",
+  "icon": "icon.png",
+  "core": {
+    "script": "main.rhai",
+    "permissions": [
+      "device"
+    ],
+    "sections": [
+      {
+        "id": "tab",
+        "title": "Pulse",
+        "place": "tab"
+      },
+      {
+        "id": "page",
+        "title": "Pulse",
+        "place": "drawer"
+      },
+      {
+        "id": "pill",
+        "title": "Pulse",
+        "place": "border",
+        "side": "left",
+        "at": 0.3,
+        "length": 150,
+        "depth": 120
+      }
+    ]
+  }
+}

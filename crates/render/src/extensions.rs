@@ -2,6 +2,7 @@
 //! version, Enable/Disable or Install, and Delete (which asks once more).
 use super::system_drawer::Align;
 use super::*;
+use awl_core::core_extension::{Piece, SectionView, Style, Target};
 use awl_core::extensions::{ExtView, Hit, PanelHit, PanelView, Sprite, Tab};
 
 impl Renderer {
@@ -203,6 +204,17 @@ impl Renderer {
                 let x = row.icon_rect[2] + 12. * s;
                 let right = row.switch.map_or(row.settings.map_or(row.delete[0], |b| b[0]), |b| b[0]) - 10. * s;
                 let cy = (r[1] + r[3]) / 2.;
+                // AWL_152: asking for permissions: the question, Allow, Cancel.
+                if let Some((q, allow, cancel)) = &row.ask {
+                    let right = allow[0] - 10. * s;
+                    self.drawer_text(&row.name, [x, r[1] + 7. * s, right, cy + 1. * s], 13.5 * s, true, Align::Leading, ink, false)?;
+                    self.drawer_text(q, [x, cy, right, r[3] - 6. * s], 11.5 * s, true, Align::Leading, accent, false)?;
+                    let radius = (allow[3] - allow[1]) / 2. / s;
+                    self.d2d.FillRoundedRectangle(&rounded(*allow, radius), accent);
+                    self.drawer_text("Allow", *allow, 12. * s, true, Align::Center, dark, false)?;
+                    button(*cancel, "Cancel", &PanelHit::Cancel, false, ink)?;
+                    continue;
+                }
                 self.drawer_text(&row.name, [x, r[1] + 7. * s, right, cy + 1. * s], 13.5 * s, true, Align::Leading, ink, false)?;
                 self.drawer_text(&row.detail, [x, cy, right, r[3] - 6. * s], 11.5 * s, false, Align::Leading, muted, false)?;
                 if let Some(sw) = row.switch {
@@ -217,6 +229,38 @@ impl Renderer {
             for row in &v.settings {
                 let r = row.rect;
                 self.d2d.FillRoundedRectangle(&rounded(r, 14.), card);
+                // AWL_151: the slot on now is lit.
+                if row.current {
+                    self.d2d.DrawRoundedRectangle(&rounded(r, 14.), accent, 1.5 * s, None);
+                }
+                if let Some((tr, picture)) = &row.thumb {
+                    match picture {
+                        Some(sp) => {
+                            self.d2d.PushAxisAlignedClip(
+                                &D2D_RECT_F { left: tr[0], top: tr[1], right: tr[2], bottom: tr[3] },
+                                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                            );
+                            // Cover the square, keeping the picture's shape.
+                            let (bw, bh) = (tr[2] - tr[0], tr[3] - tr[1]);
+                            let k = (bw / sp.w.max(1) as f32).max(bh / sp.h.max(1) as f32);
+                            let (w, h) = (sp.w as f32 * k, sp.h as f32 * k);
+                            let (cx, cy) = ((tr[0] + tr[2]) / 2., (tr[1] + tr[3]) / 2.);
+                            let drawn = self.sprite(sp, [cx - w / 2., cy - h / 2., cx + w / 2., cy + h / 2.]);
+                            self.d2d.PopAxisAlignedClip();
+                            drawn?;
+                        }
+                        None => {
+                            self.d2d.FillRoundedRectangle(&rounded(*tr, 6.), raised);
+                            let g = String::from_utf16_lossy(&[0xE771]);
+                            self.drawer_text(&g, *tr, 14. * s, false, Align::Center, muted, true)?;
+                        }
+                    }
+                }
+                for (k, (tr, text)) in row.texts.iter().enumerate() {
+                    let last = k + 1 == row.texts.len() && row.texts.len() > 1;
+                    let align = if last { Align::Leading } else { Align::Center };
+                    self.drawer_text(text, *tr, 13. * s, !last, align, ink, false)?;
+                }
                 let label_right = row
                     .controls
                     .first()
@@ -254,6 +298,117 @@ impl Renderer {
             }
             if let Some((nr, text)) = &v.note {
                 self.drawer_text(text, *nr, 12. * s, false, Align::Center, muted, false)?;
+            }
+        }
+        Ok(())
+    }
+    /// AWL_152: a core extension's section (top-panel tab, drawer page or
+    /// border section): its pieces, clipped to its area.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) unsafe fn paint_ext_section(
+        &self,
+        v: &SectionView,
+        ink: &ID2D1SolidColorBrush,
+        muted: &ID2D1SolidColorBrush,
+        raised: &ID2D1SolidColorBrush,
+        accent: &ID2D1SolidColorBrush,
+        dark: &ID2D1SolidColorBrush,
+    ) -> Result<()> {
+        let s = v.scale;
+        let f = |r: [f64; 4]| r.map(|x| x as f32);
+        let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {
+            rect: D2D_RECT_F { left: r[0], top: r[1], right: r[2], bottom: r[3] },
+            radiusX: radius,
+            radiusY: radius,
+        };
+        let c = v.clip;
+        unsafe {
+            self.d2d.PushAxisAlignedClip(
+                &D2D_RECT_F { left: c[0], top: c[1], right: c[2], bottom: c[3] },
+                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            );
+            let result = (|| -> Result<()> {
+                if let Some(n) = &v.note {
+                    let r = [c[0], c[1], c[2], c[1] + 28. * s];
+                    self.drawer_text(n, r, 12. * s, false, Align::Center, muted, false)?;
+                }
+                for p in &v.pieces {
+                    match p {
+                        Piece::Text { rect, text, style } => {
+                            let bold = matches!(style, Style::Title | Style::Big);
+                            let brush = if *style == Style::Small { muted } else { ink };
+                            self.drawer_text(text, f(*rect), style.size() as f32 * s, bold, Align::Leading, brush, false)?;
+                        }
+                        Piece::Button { rect, label, id } => {
+                            let r = f(*rect);
+                            let h = r[3] - r[1];
+                            self.d2d.FillRoundedRectangle(&rounded(r, h / 2.), raised);
+                            if v.hover == Some(Target::Click(id.clone())) {
+                                self.d2d.FillRoundedRectangle(&rounded(r, h / 2.), raised);
+                            }
+                            self.drawer_text(label, r, 12.5 * s, true, Align::Center, ink, false)?;
+                        }
+                        Piece::Toggle { rect, switch, label, on, id } => {
+                            let (r, sw) = (f(*rect), f(*switch));
+                            self.drawer_text(label, [r[0], r[1], sw[0] - 8. * s, r[3]], 13. * s, false, Align::Leading, ink, false)?;
+                            let lit = matches!(&v.hover, Some(Target::Toggle(i, _)) if i == id);
+                            self.switch(sw, *on, lit, raised, accent, if *on { dark } else { ink });
+                        }
+                        Piece::Bar { rect, track, value, label } => {
+                            let (r, t) = (f(*rect), f(*track));
+                            if !label.is_empty() {
+                                self.drawer_text(label, [r[0], r[1], r[2], t[1]], 11. * s, false, Align::Leading, muted, false)?;
+                            }
+                            let h = t[3] - t[1];
+                            self.d2d.FillRoundedRectangle(&rounded(t, h / 2.), raised);
+                            let w = (t[2] - t[0]) * *value as f32;
+                            if w > 0. {
+                                self.d2d.FillRoundedRectangle(&rounded([t[0], t[1], t[0] + w.max(h), t[3]], h / 2.), accent);
+                            }
+                        }
+                        Piece::Value { rect, label, value } => {
+                            let r = f(*rect);
+                            self.drawer_text(label, r, 13. * s, false, Align::Leading, muted, false)?;
+                            self.drawer_text(value, r, 13. * s, true, Align::Trailing, ink, false)?;
+                        }
+                        Piece::Input { rect, value, hint, id } => {
+                            let r = f(*rect);
+                            let focused = v.focus.as_deref() == Some(id.as_str());
+                            self.d2d.FillRoundedRectangle(&rounded(r, 8. * s), raised);
+                            if focused {
+                                self.d2d.DrawRoundedRectangle(&rounded(r, 8. * s), accent, 1.5 * s, None);
+                            }
+                            let inner = [r[0] + 10. * s, r[1], r[2] - 10. * s, r[3]];
+                            let (text, brush) = if value.is_empty() && !focused { (hint.as_str(), muted) } else { (value.as_str(), ink) };
+                            let shown = if focused { format!("{text}|") } else { text.to_owned() };
+                            self.drawer_text(&shown, inner, 13. * s, false, Align::Leading, brush, false)?;
+                        }
+                        Piece::Image { rect, file } => {
+                            if let Some(sp) = self.ext_images.get(&format!("{}/{file}", v.ext)) {
+                                self.sprite(sp, f(*rect))?;
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            })();
+            self.d2d.PopAxisAlignedClip();
+            result
+        }
+    }
+    /// AWL_152: core extensions' sections on the border.
+    pub(super) fn draw_ext_sections(&self) -> Result<()> {
+        if self.ext_sections.is_empty() {
+            return Ok(());
+        }
+        unsafe {
+            let ink = self.d2d.CreateSolidColorBrush(&self.ui_color(0.94, 0.96), None)?;
+            let muted = self.d2d.CreateSolidColorBrush(&self.ui_color(0.94, 0.62), None)?;
+            let raised = self.d2d.CreateSolidColorBrush(&self.ui_color(0.94, 0.12), None)?;
+            let dark = self.d2d.CreateSolidColorBrush(&self.ui_color(0.06, 0.96), None)?;
+            let accent = self.solid(0.55, 0.78, 1., 1.)?;
+            for v in &self.ext_sections {
+                self.paint_ext_section(v, &ink, &muted, &raised, &accent, &dark)?;
             }
         }
         Ok(())

@@ -2038,6 +2038,8 @@ pub mod theme;
 pub mod app_search;
 pub mod text_edit;
 pub mod extensions;
+pub mod schedule;
+pub mod core_extension;
 pub mod frost_snapshot;
 pub mod quick_controls;
 pub mod refresh;

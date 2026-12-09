@@ -214,8 +214,10 @@ impl Renderer {
                 .CreateSolidColorBrush(&self.frost_color(0.105, 0, 0.), None)?;
             self.d2d
                 .FillRoundedRectangle(&rounded(view.panel, 14. * s), &panel);
-            self.d2d
-                .FillRoundedRectangle(&rounded(view.tab_pill, 9. * s), &raised);
+            if view.ext_page.is_none() {
+                self.d2d
+                    .FillRoundedRectangle(&rounded(view.tab_pill, 9. * s), &raised);
+            }
             for (i, &r) in view.tabs.iter().enumerate() {
                 let tab = if i == 0 {
                     Tab::Notifications
@@ -232,6 +234,25 @@ impl Renderer {
                     if active { &ink } else { &muted },
                     false,
                 )?;
+            }
+            // AWL_152: extension pages: their row, and the page showing.
+            for (r, title, active) in &view.ext_tabs {
+                if *active {
+                    self.d2d.FillRoundedRectangle(&rounded(*r, 8. * s), &raised);
+                }
+                self.drawer_text(
+                    title,
+                    [r[0] + 6. * s, r[1], r[2] - 6. * s, r[3]],
+                    12. * s,
+                    *active,
+                    Align::Center,
+                    if *active { &ink } else { &muted },
+                    false,
+                )?;
+            }
+            if let Some(page) = &view.ext_page {
+                let dark = brush(0.06, 0.96)?;
+                return self.paint_ext_section(page, &ink, &muted, &raised, &accent, &dark);
             }
             let vp = view.viewport;
             // AWL_146: Awl Snake, and the same dot by the tab.

@@ -870,6 +870,7 @@ fn performance_panel_review_exports() {
                     .ok()
                     .and_then(|b| super::extensions::decode(&b, super::extensions::ICON_PX)),
                 settings: !m.settings.is_empty(),
+                asks: Vec::new(),
             }
         };
         let mut items = vec![
@@ -890,6 +891,7 @@ fn performance_panel_review_exports() {
             busy: false,
             icon: None,
             settings: false,
+            asks: Vec::new(),
         });
         let (w, h) = (1600u32, 900u32);
         let (wf, hf) = (f64::from(w), f64::from(h));
@@ -910,6 +912,8 @@ fn performance_panel_review_exports() {
                 panel.extensions.hover = None;
                 panel.extensions.page = Some(Page {
                     id: m.id.clone(),
+                    granted: Vec::new(),
+                    schedule: None,
                     name: m.name.clone(),
                     rows: m
                         .settings
@@ -942,6 +946,90 @@ fn performance_panel_review_exports() {
                 .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
                 .unwrap();
         }
+    }
+    // AWL_151 W5: Timed Wallpapers' schedule editor (the repo's pictures).
+    // AWL_152 C7: an extension's top panel tab, and a left border section.
+    {
+        use awl_core::core_extension::{self as ce};
+        use awl_core::extensions::{self as ext, Choice, Page, SchedulePage};
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+        let m = ext::parse_manifest(
+            &std::fs::read_to_string(repo.join("timed-wallpapers/extension.json")).unwrap(),
+        )
+        .unwrap();
+        let sched = m.schedule.clone().unwrap();
+        let choices: Vec<Choice> = sched
+            .images
+            .iter()
+            .map(|p| Choice {
+                label: p.name.clone(),
+                wallpaper: awl_core::schedule::Wallpaper::Image(p.file.clone()),
+                thumb: std::fs::read(repo.join("timed-wallpapers").join(&p.file)).ok().and_then(|b| {
+                    let (pixels, w, h) = awl_platform::media::picture(&b, 96)?;
+                    Some(awl_core::extensions::Sprite { pixels: std::sync::Arc::new(pixels), w, h })
+                }),
+            })
+            .collect();
+        let (w, h) = (1600u32, 900u32);
+        let (wf, hf) = (f64::from(w), f64::from(h));
+        let pulse = ce::SectionDef { id: "tab".into(), title: "Pulse".into(), place: ce::Place::Tab };
+        for name in ["extensions-schedule", "ext-tab", "ext-border"] {
+            let mut panel = perf::Panel::default();
+            let mut st = ce::SectionState::new("pulse", &pulse, false);
+            st.set_tree(&super::system_drawer_native_tests::pulse_tree());
+            panel.set_ext_tabs(vec![st]);
+            panel.tab = if name == "ext-tab" { awl_core::dashboard::Tab::Ext(0) } else { awl_core::dashboard::Tab::Extensions };
+            panel.from_tab = panel.tab;
+            panel.set_open(name != "ext-border");
+            for _ in 0..600 {
+                panel.advance(1. / 60.);
+            }
+            panel.extensions.page = Some(Page {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                rows: Vec::new(),
+                granted: Vec::new(),
+                schedule: Some(SchedulePage { slots: sched.slots.clone(), choices: choices.clone(), current: Some(1) }),
+            });
+            let bounds = Rect { x: 0, y: 0, width: w as i32, height: h as i32 };
+            let section = perf::section(wf, hf);
+            let depth = panel.depth(section.depth);
+            let mut sections = vec![section];
+            let mut depths = vec![depth];
+            renderer.ext_sections.clear();
+            if name == "ext-border" {
+                let def = ce::SectionDef {
+                    id: "pill".into(),
+                    title: "Pulse".into(),
+                    place: ce::Place::Border { side: awl_core::Edge::Left, at: 0.3, length: 150., depth: 120. },
+                };
+                let s = ce::border_section("pulse", &def, wf, hf).unwrap();
+                let mut st = ce::SectionState::new("pulse", &def, false);
+                st.set_tree(&serde_json::json!([
+                    { "type": "text", "text": "CPU", "style": "small" },
+                    { "type": "text", "text": "23%", "style": "title" },
+                    { "type": "bar", "value": 0.23 } ]));
+                let thick = c.frame.border_left_thickness.unwrap_or(c.frame.border_thickness);
+                renderer.ext_sections = vec![st.view(ce::border_content(&s, wf, hf, thick), 1.)];
+                depths.push(s.depth);
+                sections.push(s);
+            }
+            let field = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+                .unwrap()
+                .with_sections(sections, c.frame.merge_blend_radius)
+                .unwrap()
+                .with_section_depths(&depths)
+                .unwrap();
+            let frame = FrameGeometry::from_field(bounds, 96, &field).unwrap();
+            let snapshot = field.shader_snapshot(bounds, 96).unwrap();
+            renderer.performance = panel.view(wf, hf, 1., perf::Power::Charging(80));
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../target/performance-{w}x{h}-{name}.bgra"));
+            renderer
+                .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+                .unwrap();
+        }
+        renderer.ext_sections.clear();
     }
     println!("performance_exports=8 synthetic_only=true");
 }

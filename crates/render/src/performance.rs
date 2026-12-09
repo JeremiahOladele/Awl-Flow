@@ -224,7 +224,14 @@ impl Renderer {
                     (v.media_tab, MEDIA_TAB, "Media", v.active == Tab::Media),
                     (v.tab, GAUGE, "Performance", v.active == Tab::Performance),
                     (v.extensions_tab, 0xEA86, "Extensions", v.active == Tab::Extensions),
-                ] {
+                ]
+                .into_iter()
+                .map(|(t, i, l, o)| (t, i, l.to_owned(), o))
+                .chain(v.ext_tabs.iter().enumerate().map(|(k, (t, title))| {
+                    // AWL_152: core extensions' tabs.
+                    (*t, 0xEA86, title.clone(), v.active == Tab::Ext(k as u8))
+                })) {
+                    let label = label.as_str();
                     let brush = if open { &ink } else { &muted };
                     let text_w = 13. * s * 0.56 * label.len() as f32;
                     let x0 = (t[0] + t[2] - icon_w - 4. * s - text_w) / 2.;
@@ -269,6 +276,11 @@ impl Renderer {
                 if let (Some(e), Some(dx)) = (&v.extensions, v.ext_dx) {
                     self.d2d.SetTransform(&shift(dx));
                     self.paint_ext_panel(e, s, &ink, &muted, &card, &raised, &accent, &dark)?;
+                }
+                // AWL_152: core extensions' tabs.
+                for (sv, dx) in &v.ext_sections {
+                    self.d2d.SetTransform(&shift(*dx));
+                    self.paint_ext_section(sv, &ink, &muted, &raised, &accent, &dark)?;
                 }
                 let Some(dx) = v.perf_dx else {
                     return Ok(());

@@ -45,7 +45,7 @@ pub fn span_of(w: f64, tab: crate::dashboard::Tab) -> (f64, f64) {
         crate::dashboard::Tab::Dashboard => DASHBOARD_WIDTH_MAX,
         crate::dashboard::Tab::Media => crate::media_tab::MEDIA_WIDTH_MAX,
         crate::dashboard::Tab::Performance => WIDTH_MAX,
-        crate::dashboard::Tab::Extensions => DASHBOARD_WIDTH_MAX,
+        crate::dashboard::Tab::Extensions | crate::dashboard::Tab::Ext(_) => DASHBOARD_WIDTH_MAX,
     };
     let width = max.min((w - 2. * SIDE_MARGIN).max(200.));
     ((w - width) / 2., (w + width) / 2.)
@@ -190,6 +190,9 @@ pub struct Layout {
     /// AWL_150: the Extensions tab (right of Performance) and its area.
     pub extensions_tab: [f64; 4],
     pub extensions: [f64; 4],
+    /// AWL_152: core extensions' tabs after Extensions (their content
+    /// uses the `extensions` area).
+    pub ext_tabs: Vec<[f64; 4]>,
     pub dashboard: crate::dashboard::Layout,
     pub media: crate::media_tab::Layout,
     pub cpu: Usage,
@@ -259,19 +262,25 @@ fn usage(card: [f64; 4]) -> Usage {
 /// The layout when the section's current depth is `depth` (content rides
 /// down with it) and its span is `span`.
 pub fn layout(span: (f64, f64), depth: f64) -> Layout {
+    layout_tabs(span, depth, 0)
+}
+/// AWL_152: the layout with `extra` extension tabs after Extensions.
+pub fn layout_tabs(span: (f64, f64), depth: f64, extra: usize) -> Layout {
     let (from, to) = span;
     let bottom = depth - PAD;
     let top = bottom - CONTENT_H;
     let panel = [from, top - PAD, to, depth];
     let (l, r) = (from + PAD, to - PAD);
-    // AWL_150: four tabs, centred.
-    let tab_w = 150f64.min((r - l) / 4. - 8.);
+    // AWL_150: four tabs, centred; AWL_152: and extension tabs after.
+    let n = 4. + extra as f64;
+    let tab_w = 150f64.min((r - l) / n - 8.);
     let cx = (l + r) / 2.;
     let at = |k: f64| {
-        let x = cx - 2. * tab_w - 12. + k * (tab_w + 8.);
+        let x = cx - n / 2. * tab_w - (n - 1.) / 2. * 8. + k * (tab_w + 8.);
         [x, top, x + tab_w, top + TAB_H]
     };
     let (dashboard_tab, media_tab, tab, extensions_tab) = (at(0.), at(1.), at(2.), at(3.));
+    let ext_tabs = (0..extra).map(|k| at(4. + k as f64)).collect();
     let row1 = top + TAB_H + 8.;
     let dashboard = crate::dashboard::layout([l, row1, r, bottom], row1 + ROW1_H, GAP);
     let media = crate::media_tab::layout([l, row1, r, bottom]);
@@ -348,6 +357,7 @@ pub fn layout(span: (f64, f64), depth: f64) -> Layout {
         media_tab,
         extensions_tab,
         extensions: [l, row1, r, bottom],
+        ext_tabs,
         dashboard,
         media,
         cpu,
@@ -366,6 +376,7 @@ impl Layout {
             crate::dashboard::Tab::Media => self.media_tab,
             crate::dashboard::Tab::Performance => self.tab,
             crate::dashboard::Tab::Extensions => self.extensions_tab,
+            crate::dashboard::Tab::Ext(k) => self.ext_tabs.get(usize::from(k)).copied().unwrap_or(self.extensions_tab),
         }
     }
 }
@@ -384,6 +395,9 @@ pub enum Hit {
     /// AWL_150: an Extensions tab press; its action waits in
     /// `extensions.actions`.
     Extensions,
+    /// AWL_152: a press in an extension's tab; its act waits in the
+    /// section's `acts`.
+    ExtSection,
     /// Anywhere else on the panel (consumed, no action).
     Panel,
 }
@@ -439,6 +453,8 @@ pub struct Panel {
     pub from_tab: crate::dashboard::Tab,
     /// AWL_150: the Extensions tab (rows set by the app).
     pub extensions: crate::extensions::PanelState,
+    /// AWL_152: core extensions' tabs (set by the app).
+    pub ext_tabs: Vec<crate::core_extension::SectionState>,
 }
 fn fill() -> Ease {
     Ease::bell(0., FILL_SECONDS)
@@ -477,6 +493,7 @@ impl Default for Panel {
             slide: Ease::spring(1., SWAP_SECONDS),
             from_tab: Default::default(),
             extensions: Default::default(),
+            ext_tabs: Vec::new(),
         }
     }
 }
@@ -589,7 +606,8 @@ impl Panel {
     pub fn layout_now(&self, w: f64, h: f64) -> Layout {
         use crate::dashboard::Tab;
         let d = self.depth(depth(h));
-        let mut l = layout(span_of(w, Tab::Performance), d);
+        let extra = self.ext_tabs.len();
+        let mut l = layout_tabs(span_of(w, Tab::Performance), d, extra);
         l.dashboard = layout(span_of(w, Tab::Dashboard), d).dashboard;
         l.media = layout(span_of(w, Tab::Media), d).media;
         l.extensions = layout(span_of(w, Tab::Extensions), d).extensions;
@@ -643,7 +661,7 @@ impl Panel {
         }
         let l = self.layout_now(w, h);
         use crate::dashboard::{Press, Tab};
-        for tab in Tab::ALL {
+        for tab in self.tabs() {
             if inside(l.tab_rect(tab)) {
                 self.choose(tab, w);
                 self.pill_hover = false;
@@ -707,6 +725,12 @@ impl Panel {
             if self.extensions.press(l.extensions, x, y) {
                 return Some(Hit::Extensions);
             }
+        } else if let Tab::Ext(k) = self.tab {
+            if let Some(s) = self.ext_tabs.get_mut(usize::from(k)) {
+                if s.press(l.extensions, x, y) {
+                    return Some(Hit::ExtSection);
+                }
+            }
         } else if self.tab == Tab::Dashboard {
             if let Some(p) = crate::dashboard::press(&l.dashboard, x, y) {
                 match p {
@@ -746,6 +770,38 @@ impl Panel {
         let area = self.layout_now(w, h).extensions;
         self.extensions.wheel(area, notches)
     }
+    /// AWL_152: the tabs, left to right (extension tabs after Extensions).
+    pub fn tabs(&self) -> Vec<crate::dashboard::Tab> {
+        let mut t = crate::dashboard::Tab::ALL.to_vec();
+        t.extend((0..self.ext_tabs.len().min(crate::core_extension::MAX_TABS)).map(|k| crate::dashboard::Tab::Ext(k as u8)));
+        t
+    }
+    /// AWL_152: the extension tab showing, if one is.
+    pub fn ext_open(&mut self) -> Option<&mut crate::core_extension::SectionState> {
+        match self.tab {
+            crate::dashboard::Tab::Ext(k) if self.open => self.ext_tabs.get_mut(usize::from(k)),
+            _ => None,
+        }
+    }
+    /// AWL_152: a wheel turn over an extension tab scrolls it.
+    pub fn ext_wheel(&mut self, notches: f64, w: f64, h: f64) -> bool {
+        let area = self.layout_now(w, h).extensions;
+        self.ext_open().is_some_and(|s| s.wheel(area, notches))
+    }
+    /// AWL_152: set the extension tabs; a tab that went away shows the
+    /// Extensions tab instead.
+    pub fn set_ext_tabs(&mut self, tabs: Vec<crate::core_extension::SectionState>) {
+        use crate::dashboard::Tab;
+        self.ext_tabs = tabs;
+        self.ext_tabs.truncate(crate::core_extension::MAX_TABS);
+        for t in [&mut self.tab, &mut self.from_tab] {
+            if let Tab::Ext(k) = *t {
+                if usize::from(k) >= self.ext_tabs.len() {
+                    *t = Tab::Extensions;
+                }
+            }
+        }
+    }
     /// AWL_150: the Extensions tab is showing.
     pub fn extensions_open(&self) -> bool {
         self.open && self.tab == crate::dashboard::Tab::Extensions
@@ -757,6 +813,8 @@ impl Panel {
         } else {
             self.extensions.hover.take().is_some()
         };
+        let area = l.extensions;
+        let ext_changed = ext_changed | self.ext_open().is_some_and(|s| s.hover_at(area, x, y));
         let inside = |p: [f64; 4]| self.open && x >= p[0] && x < p[2] && y >= p[1] && y < p[3];
         let dashboard = self.tab == crate::dashboard::Tab::Dashboard;
         let on = !dashboard && inside(l.storage.pill);
@@ -1030,6 +1088,13 @@ impl Panel {
             extensions_tab: px(l.extensions_tab),
             extensions: ext_dx.is_some().then(|| self.extensions.view(l.extensions, scale)),
             ext_dx,
+            ext_tabs: self.ext_tabs.iter().zip(&l.ext_tabs).map(|(s, r)| (px(*r), s.title.clone())).collect(),
+            ext_sections: self
+                .ext_tabs
+                .iter()
+                .enumerate()
+                .filter_map(|(k, s)| Some((s.view(l.extensions, scale), dx(Tab::Ext(k as u8))?)))
+                .collect(),
             dashboard,
             media,
             perf_dx,
@@ -1168,6 +1233,10 @@ pub struct View {
     pub extensions_tab: [f32; 4],
     pub extensions: Option<crate::extensions::PanelView>,
     pub ext_dx: Option<f32>,
+    /// AWL_152: extension tab buttons (rect, title), and the extension
+    /// sections drawn now with their slide.
+    pub ext_tabs: Vec<([f32; 4], String)>,
+    pub ext_sections: Vec<(crate::core_extension::SectionView, f32)>,
     /// The tab underline's rect (glides between tabs) and the bright tab.
     pub underline: [f32; 4],
     pub active: crate::dashboard::Tab,
@@ -1725,6 +1794,7 @@ mod fill_tests {
                     Tab::Media => v.media_dx,
                     Tab::Performance => v.perf_dx,
                     Tab::Extensions => v.ext_dx,
+                    Tab::Ext(_) => unreachable!(),
                 }
                 .unwrap();
                 assert_eq!(dx > 0., from_right, "{next:?} comes from its side");

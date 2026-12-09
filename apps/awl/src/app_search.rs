@@ -1877,6 +1877,7 @@ impl Search {
     /// AWL_149: the extension manager.
     pub fn set_extensions(&mut self, mut m: super::extensions::Manager) {
         m.wake = self.quick.wake;
+        m.set_grants(self.settings.extension_grants.clone().unwrap_or_default());
         self.exts = Some(m);
     }
     /// The enabled extensions when they changed (main applies them); the
@@ -1884,9 +1885,10 @@ impl Search {
     pub fn take_extension_change(&mut self) -> Option<awl_core::extensions::Active> {
         let m = self.exts.as_mut()?;
         let change = m.take_change();
-        if let Some((ids, config)) = m.take_save() {
+        if let Some((ids, config, grants)) = m.take_save() {
             self.settings.extensions = Some(ids);
             self.settings.extension_config = Some(config);
+            self.settings.extension_grants = Some(grants);
             if let Some(Err(_)) = self.settings_path.as_ref().map(|p| self.settings.save(p)) {
                 if let Some(m) = &mut self.exts {
                     m.note = Some("Couldn't save which extensions are enabled".into());
@@ -1916,13 +1918,56 @@ impl Search {
         self.exts.as_ref().map_or(0, |m| m.revision)
     }
     /// AWL_150: the panel's rows, settings page and note.
+    /// AWL_151: `minute` is now (the schedule editor marks the slot on now).
     pub fn extension_panel(
-        &self,
+        &mut self,
+        minute: Option<u16>,
     ) -> (Vec<awl_core::extensions::Item>, Option<awl_core::extensions::Page>, Option<String>) {
-        match &self.exts {
-            Some(m) => (m.installed_items(), m.page_view(), m.panel_note.clone()),
+        let library = self.wallpaper_choices();
+        match &mut self.exts {
+            Some(m) => (m.installed_items(), m.page_view(&library, minute), m.panel_note.clone()),
             None => (Vec::new(), None, Some("Extensions aren't available".into())),
         }
+    }
+    /// AWL_151: the owner's wallpaper library as schedule choices.
+    pub fn wallpaper_choices(&self) -> Vec<super::extensions::LibraryChoice> {
+        (0..self.library.entries.len())
+            .map(|i| {
+                let thumb = self.library.thumbs.get(i).cloned().flatten().map(|px| awl_core::extensions::Sprite {
+                    pixels: px,
+                    w: awl_core::wallpaper_picker::THUMB_W,
+                    h: awl_core::wallpaper_picker::THUMB_H,
+                });
+                (self.library.display_name(i), super::timed::from_source(&self.library.entries[i]), thumb)
+            })
+            .collect()
+    }
+    /// AWL_151: put a schedule's wallpaper on every monitor, one after
+    /// another (`folder` holds the extension's own pictures).
+    pub fn apply_scheduled(
+        &mut self,
+        wallpaper: &awl_core::schedule::Wallpaper,
+        folder: &std::path::Path,
+        monitors: usize,
+    ) -> Result<(), String> {
+        let source = super::timed::to_source(wallpaper, folder);
+        let entry = self.library.entries.iter().position(|e| *e == source);
+        self.backend.begin_batch();
+        let mut result = Ok(());
+        for i in 0..monitors {
+            if let Err(e) = self.library.apply_source(&source, i, self.backend.as_mut()) {
+                result = Err(e);
+                break;
+            }
+            if let Some(a) = self.applied.get_mut(i) {
+                *a = entry;
+            }
+        }
+        self.backend.end_batch();
+        if let (Ok(()), Some(e)) = (&result, entry) {
+            self.library.set_current(e);
+        }
+        result
     }
     /// AWL_150: a press on the panel's Extensions tab. Browse more opens
     /// Search's >Extensions on Browse on monitor `i`.
@@ -1948,6 +1993,20 @@ impl Search {
             m.panel_act(hit, &mut log);
         }
         self.quick_log = log;
+    }
+    /// AWL_152: the permissions `id` was granted.
+    pub fn extension_granted(&self, id: &str) -> Vec<awl_core::core_extension::Permission> {
+        self.exts.as_ref().map(|m| m.granted(id)).unwrap_or_default()
+    }
+    /// AWL_151: the panel shows something new (the slot on now moved).
+    pub fn extension_touch(&mut self) {
+        if let Some(m) = &mut self.exts {
+            m.revision += 1;
+        }
+    }
+    /// AWL_151: the schedule occurrences applied so far.
+    pub fn schedule_applied(&self) -> Vec<String> {
+        self.settings.schedule_applied.clone().unwrap_or_default()
     }
     /// An installed extension's folder.
     pub fn extension_folder(&self, id: &str) -> Option<std::path::PathBuf> {

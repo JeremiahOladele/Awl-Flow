@@ -6,7 +6,9 @@ use awl_core::extensions::{
     self as ext, Active, Config, Entry, ExtView, Hit, INDEX, Item, MANIFEST, Manifest, Page, PanelHit,
     RAW_BASE, SettingRow, Skin, Sprite, Store, Tab,
 };
-use std::collections::HashMap;
+use awl_core::core_extension::Permission;
+use awl_core::schedule::Wallpaper;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -23,6 +25,15 @@ enum Msg {
 /// AWL_150: icons and game pictures are decoded to fit this (pixels).
 pub const ICON_PX: u32 = 64;
 pub const SPRITE_PX: u32 = 128;
+/// AWL_151: schedule thumbnails are decoded to fit this, from files up to
+/// this size (wallpaper pictures may be large).
+pub const THUMB_PX: u32 = 96;
+pub const PICTURE_BYTES: usize = 8 * 1024 * 1024;
+/// AWL_152: granted permissions, by extension id.
+pub type Grants = BTreeMap<String, Vec<Permission>>;
+/// AWL_151: a wallpaper from the owner's library, offered in the
+/// schedule editor: its name, where it is, and its thumbnail.
+pub type LibraryChoice = (String, Wallpaper, Option<Sprite>);
 /// A PNG decoded to fit `max` square; None when unreadable or too large.
 pub fn decode(bytes: &[u8], max: u32) -> Option<Sprite> {
     if bytes.len() > ext::ICON_BYTES {
@@ -77,6 +88,10 @@ pub struct Manager {
     pub page: Option<String>,
     pub panel_note: Option<String>,
     pub revision: u64,
+    /// AWL_152: what each core extension was allowed.
+    pub grants: Grants,
+    /// AWL_151: schedule thumbnails, by file path.
+    thumbs: HashMap<PathBuf, Option<Sprite>>,
 }
 pub fn https() -> Fetch {
     Arc::new(|url: &str, cap: usize| awl_platform::http::get(url, "*/*", cap))
@@ -116,7 +131,16 @@ fn install(dir: &Path, entry: &Entry, fetch: &Fetch) -> Result<Manifest, String>
         let mut total = 0usize;
         for f in &entry.files {
             ext::check_path(f)?;
-            let cap = if f.ends_with(".png") { ext::ICON_BYTES } else { ext::MAX_BYTES - total };
+            // PNGs (icons, sprites) up to 512 KB; AWL_151: JPGs (wallpapers)
+            // up to 8 MB.
+            let lower = f.to_ascii_lowercase();
+            let cap = if lower.ends_with(".png") {
+                ext::ICON_BYTES
+            } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+                PICTURE_BYTES.min(ext::MAX_BYTES - total)
+            } else {
+                ext::MAX_BYTES - total
+            };
             let bytes = fetch(&format!("{RAW_BASE}{}/{f}", entry.id), cap)
                 .map_err(|_| "Couldn't download the extension".to_string())?;
             total += bytes.len();
@@ -160,6 +184,8 @@ impl Manager {
             page: None,
             panel_note: None,
             revision: 1,
+            grants: Grants::new(),
+            thumbs: HashMap::new(),
             dir,
             store,
             index: None,
@@ -183,6 +209,79 @@ impl Manager {
     pub fn folder(&self, id: &str) -> PathBuf {
         self.dir.join(id)
     }
+    /// AWL_152: the saved grants; an enabled extension that now asks for
+    /// more than it was given is turned off until the owner allows it.
+    pub fn set_grants(&mut self, grants: Grants) {
+        self.grants = grants;
+        let waiting: Vec<String> = self
+            .store
+            .installed
+            .iter()
+            .filter(|i| i.enabled && !self.asks(&i.manifest).is_empty())
+            .map(|i| i.manifest.id.clone())
+            .collect();
+        for id in waiting {
+            self.store.disable(&id);
+            self.changed = true;
+            self.saved = true;
+        }
+    }
+    /// AWL_152: permissions `m` wants that it hasn't been given.
+    pub fn asks(&self, m: &Manifest) -> Vec<Permission> {
+        let given = self.grants.get(&m.id);
+        m.core
+            .iter()
+            .flat_map(|c| c.permissions.iter().copied())
+            .filter(|p| !given.is_some_and(|g| g.contains(p)))
+            .collect()
+    }
+    /// AWL_152: what `id` may use (granted and still asked for).
+    pub fn granted(&self, id: &str) -> Vec<Permission> {
+        let Some(i) = self.store.get(id) else { return Vec::new() };
+        let given = self.grants.get(id);
+        i.manifest
+            .core
+            .iter()
+            .flat_map(|c| c.permissions.iter().copied())
+            .filter(|p| given.is_some_and(|g| g.contains(p)))
+            .collect()
+    }
+    /// AWL_152: grant what `id` asks for, then enable it.
+    fn allow(&mut self, id: &str, log: &mut impl std::io::Write) -> Result<(), String> {
+        let m = self.store.get(id).ok_or("Not installed")?.manifest.clone();
+        let mut given = self.grants.get(id).cloned().unwrap_or_default();
+        given.extend(self.asks(&m));
+        given.sort();
+        given.dedup();
+        let _ = writeln!(log, "extension allow id={id} permissions={}", given.len());
+        self.grants.insert(id.to_owned(), given);
+        self.store.enable(id)?;
+        self.changed = true;
+        self.saved = true;
+        Ok(())
+    }
+    /// Enable `id`, unless it must ask for permissions first.
+    fn try_enable(&mut self, id: &str) -> Result<(), String> {
+        let m = &self.store.get(id).ok_or("Not installed")?.manifest;
+        if !self.asks(m).is_empty() {
+            return Err(awl_core::core_extension::ask_text(&self.asks(m)));
+        }
+        self.store.enable(id).map_err(str::to_owned)
+    }
+    /// AWL_151: a schedule picture's thumbnail (read once).
+    fn thumb(&mut self, path: PathBuf) -> Option<Sprite> {
+        self.thumbs
+            .entry(path)
+            .or_insert_with_key(|p| {
+                let bytes = std::fs::read(p).ok()?;
+                if bytes.len() > PICTURE_BYTES {
+                    return None;
+                }
+                let (pixels, w, h) = awl_platform::media::picture(&bytes, THUMB_PX)?;
+                Some(Sprite { pixels: Arc::new(pixels), w, h })
+            })
+            .clone()
+    }
     /// AWL_150: every installed extension (the panel's rows).
     pub fn installed_items(&self) -> Vec<Item> {
         self.store
@@ -198,15 +297,58 @@ impl Manager {
                 enabled: i.enabled,
                 busy: false,
                 icon: self.icons.get(&i.manifest.id).cloned(),
-                settings: !i.manifest.settings.is_empty(),
+                settings: !i.manifest.settings.is_empty()
+                    || i.manifest.schedule.as_ref().is_some_and(|s| s.editable)
+                    || i.manifest.core.as_ref().is_some_and(|c| !c.permissions.is_empty()),
+                asks: self.asks(&i.manifest),
             })
             .collect()
     }
-    /// AWL_150: the panel's settings page, if one is open.
-    pub fn page_view(&self) -> Option<Page> {
-        let id = self.page.as_ref()?;
-        let m = &self.store.get(id)?.manifest;
+    /// AWL_150: the panel's settings page, if one is open. AWL_151: a
+    /// schedule's editor offers its pictures, then `library`; `minute` is
+    /// now (for the slot on now).
+    pub fn page_view(&mut self, library: &[LibraryChoice], minute: Option<u16>) -> Option<Page> {
+        let id = self.page.clone()?;
+        let m = self.store.get(&id)?.manifest.clone();
+        let schedule = match m.schedule.as_ref().filter(|s| s.editable) {
+            None => None,
+            Some(sch) => {
+                let folder = self.folder(&id);
+                let mut choices = Vec::new();
+                for pic in &sch.images {
+                    choices.push(ext::Choice {
+                        label: pic.name.clone(),
+                        wallpaper: Wallpaper::Image(pic.file.clone()),
+                        thumb: self.thumb(folder.join(&pic.file)),
+                    });
+                }
+                // Pictures a slot uses but the list doesn't name.
+                for s in &sch.slots {
+                    if let Some(Wallpaper::Image(f)) = &s.wallpaper {
+                        if !choices.iter().any(|c| c.wallpaper == Wallpaper::Image(f.clone())) {
+                            let label = f.rsplit('/').next().unwrap_or(f).to_owned();
+                            let thumb = self.thumb(folder.join(f));
+                            choices.push(ext::Choice { label, wallpaper: Wallpaper::Image(f.clone()), thumb });
+                        }
+                    }
+                }
+                for (label, wallpaper, thumb) in library {
+                    if !choices.iter().any(|c| &c.wallpaper == wallpaper) {
+                        choices.push(ext::Choice { label: label.clone(), wallpaper: wallpaper.clone(), thumb: thumb.clone() });
+                    }
+                }
+                Some(ext::SchedulePage {
+                    current: minute.map(|now| awl_core::schedule::current(&sch.slots, now)),
+                    slots: sch.slots.clone(),
+                    choices,
+                })
+            }
+        };
+        let granted = self.granted(&id);
+        let id = &id;
         Some(Page {
+            granted,
+            schedule,
             id: id.clone(),
             name: m.name.clone(),
             rows: m
@@ -235,7 +377,7 @@ impl Manager {
                     self.changed = true;
                     let _ = writeln!(log, "extension disable id={id} from=panel");
                 } else {
-                    match self.store.enable(&id) {
+                    match self.try_enable(&id) {
                         Ok(()) => {
                             self.changed = true;
                             let _ = writeln!(log, "extension enable id={id} from=panel");
@@ -244,6 +386,19 @@ impl Manager {
                     }
                 }
             }
+            PanelHit::Allow(id) => {
+                if let Err(why) = self.allow(&id, log) {
+                    self.panel_note = Some(why);
+                }
+            }
+            PanelHit::Revoke(id) => {
+                self.grants.remove(&id);
+                self.store.disable(&id);
+                self.changed = true;
+                self.saved = true;
+                let _ = writeln!(log, "extension revoke id={id}");
+            }
+            PanelHit::Cancel => {}
             PanelHit::Settings(id) => self.page = Some(id),
             PanelHit::Back => self.page = None,
             PanelHit::Delete(id) => {
@@ -292,6 +447,7 @@ impl Manager {
                         busy: self.busy.as_deref() == Some(e.id.as_str()),
                         icon: self.browse_icons.get(&e.id).or_else(|| self.icons.get(&e.id)).cloned(),
                         settings: false,
+                        asks: Vec::new(),
                     }
                 })
                 .collect(),
@@ -384,6 +540,12 @@ impl Manager {
                         self.note = Some(format!("Disabled {}", item.name));
                         let _ = writeln!(log, "extension disable id={}", item.id);
                     }
+                    // AWL_152: the row shows what it asks for and the
+                    // button says Allow, so this press is the owner's yes.
+                    Tab::Installed if !item.asks.is_empty() => match self.allow(&item.id, log) {
+                        Ok(()) => self.note = Some(format!("Allowed and enabled {}", item.name)),
+                        Err(why) => self.note = Some(why),
+                    },
                     Tab::Installed => match self.store.enable(&item.id) {
                         Ok(()) => {
                             self.changed = true;
@@ -501,9 +663,10 @@ impl Manager {
         self.saved = true;
         Some(self.store.active())
     }
-    /// The enabled ids and setting values when they should be saved.
-    pub fn take_save(&mut self) -> Option<(Vec<String>, Config)> {
-        std::mem::take(&mut self.saved).then(|| (self.store.enabled_ids(), self.store.config.clone()))
+    /// The enabled ids, setting values and grants when they should be saved.
+    pub fn take_save(&mut self) -> Option<(Vec<String>, Config, Grants)> {
+        std::mem::take(&mut self.saved)
+            .then(|| (self.store.enabled_ids(), self.store.config.clone(), self.grants.clone()))
     }
 }
 
@@ -676,11 +839,11 @@ mod panel_tests {
         let active = m.take_change().unwrap();
         assert_eq!(active.games.len(), 1);
         m.panel_act(PanelHit::Settings("space-dash".into()), &mut log);
-        let page = m.page_view().unwrap();
+        let page = m.page_view(&[], None).unwrap();
         assert_eq!(page.rows[0].value, serde_json::json!(1.1));
         m.panel_act(PanelHit::Set("space-dash".into(), "pace".into(), serde_json::json!(1.3)), &mut log);
         assert_eq!(m.take_change().unwrap().games[0].1.pace, 1.3, "an enabled game applies at once");
-        let (ids, config) = m.take_save().unwrap();
+        let (ids, config, _) = m.take_save().unwrap();
         assert_eq!(ids, ["space-dash"]);
         assert_eq!(config["space-dash"]["pace"], serde_json::json!(1.3));
         m.panel_act(PanelHit::Set("space-dash".into(), "pace".into(), serde_json::json!(4)), &mut log);

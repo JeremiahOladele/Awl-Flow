@@ -12,12 +12,20 @@ pub enum Tab {
     Performance,
     /// AWL_150: installed extensions: switches, settings, delete.
     Extensions,
+    /// AWL_152: a core extension's section, after Extensions (0..3).
+    Ext(u8),
 }
 impl Tab {
     pub const ALL: [Tab; 4] = [Tab::Dashboard, Tab::Media, Tab::Performance, Tab::Extensions];
     /// Left-to-right position.
     pub fn index(self) -> usize {
-        self as usize
+        match self {
+            Self::Dashboard => 0,
+            Self::Media => 1,
+            Self::Performance => 2,
+            Self::Extensions => 3,
+            Self::Ext(k) => 4 + usize::from(k),
+        }
     }
 }
 

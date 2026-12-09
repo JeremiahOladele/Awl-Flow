@@ -914,6 +914,12 @@ impl Monitor {
 impl Monitor {
     /// `x`, `y` in monitor-local physical pixels; `w`, `h` in DIP.
     #[allow(clippy::too_many_arguments)]
+    /// AWL_152: a wheel turn over an extension page scrolls it.
+    pub fn ext_wheel(&mut self, shared: &Shared, notches: f64, w: f64, h: f64) -> bool {
+        let tiles = quick_tiles(&shared.slots);
+        let vp = self.drawer.layout(w, h, &tiles).viewport;
+        self.drawer.ext_page().is_some_and(|p| p.wheel(vp, notches))
+    }
     pub fn pointer(
         &mut self,
         monitor: usize,
@@ -934,6 +940,27 @@ impl Monitor {
         self.drawer.feed = shared.feed.state();
         let width = drawer_width(w);
         let tiles = quick_tiles(&shared.slots);
+        // AWL_152: an extension page takes presses and hover in its area.
+        if matches!(self.drawer.tab, Tab::Ext(_)) && self.drawer.open {
+            let vp = self.drawer.layout(w, h, &tiles).viewport;
+            let inside = p[0] >= vp[0] && p[0] < vp[2] && p[1] >= vp[1] && p[1] < vp[3];
+            match kind {
+                Kind::Down | Kind::Up if inside => {
+                    if kind == Kind::Down {
+                        if let Some(page) = self.drawer.ext_page() {
+                            page.press(vp, p[0], p[1]);
+                        }
+                    }
+                    return Response { handled: true, changed: true, ..r };
+                }
+                Kind::Move | Kind::Hover => {
+                    if let Some(page) = self.drawer.ext_page() {
+                        r.changed |= page.hover_at(vp, p[0], p[1]);
+                    }
+                }
+                _ => {}
+            }
+        }
         match kind {
             Kind::Down => {
                 // Awl Runner takes clicks on its scene or game screen.

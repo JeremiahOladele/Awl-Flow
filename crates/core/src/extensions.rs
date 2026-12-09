@@ -67,13 +67,14 @@ impl Kind {
             Self::Game => "game",
         }
     }
-    /// This Awl can enable it (AWL_149: visual and pack; AWL_150: game).
+    /// This Awl can enable it (AWL_149: visual and pack; AWL_150: game;
+    /// AWL_152: core).
     pub fn supported(self) -> bool {
-        matches!(self, Self::Visual | Self::Pack | Self::Game)
+        matches!(self, Self::Visual | Self::Pack | Self::Game | Self::Core)
     }
-    /// Only one of this type is on at a time (games: any number).
+    /// Only one of this type is on at a time (games and core: any number).
     pub fn exclusive(self) -> bool {
-        !matches!(self, Self::Game)
+        !matches!(self, Self::Game | Self::Core)
     }
     /// The Segoe Fluent Icons glyph shown when there's no icon picture.
     pub fn glyph(self) -> u16 {
@@ -217,6 +218,10 @@ pub struct Manifest {
     pub icon: Option<String>,
     pub settings: Vec<Setting>,
     pub game: Option<Game>,
+    /// AWL_151: times of day with actions (any type may have one).
+    pub schedule: Option<crate::schedule::Schedule>,
+    /// AWL_152: a core extension's script, permissions and sections.
+    pub core: Option<crate::core_extension::Core>,
     pub raw: Value,
 }
 
@@ -269,7 +274,7 @@ pub fn check_path(p: &str) -> Result<(), String> {
         }
     }
     let ext = p.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-    if !matches!(ext.as_str(), "json" | "png" | "ttf" | "otf") || !p.contains('.') {
+    if !matches!(ext.as_str(), "json" | "png" | "jpg" | "jpeg" | "ttf" | "otf" | "rhai") || !p.contains('.') {
         return Err(format!("file type not allowed {p:?}"));
     }
     Ok(())
@@ -499,6 +504,10 @@ pub fn parse_with(raw: &Value, config: &Map<String, Value>) -> Result<Manifest, 
         let value = config.get(&s.key).filter(|c| s.accepts(c)).unwrap_or(&s.default);
         put(&mut section, &s.key, s.applied(value));
     }
+    let schedule = match v.get("schedule") {
+        None | Some(Value::Null) => None,
+        Some(sch) => Some(crate::schedule::parse(sch, config.get(crate::schedule::CONFIG_KEY))?),
+    };
     let icon = file(v, "icon", &["png"])?;
     let name = text(v, "name", 40, true)?;
     Ok(Manifest {
@@ -510,6 +519,8 @@ pub fn parse_with(raw: &Value, config: &Map<String, Value>) -> Result<Manifest, 
         visual: if kind == Kind::Visual { Some(visual(&section)?) } else { None },
         pack: if kind == Kind::Pack { Some(pack(&section)?) } else { None },
         game: if kind == Kind::Game { Some(game(&section, &name)?) } else { None },
+        core: if kind == Kind::Core { Some(crate::core_extension::parse(&section)?) } else { None },
+        schedule,
         name,
         icon,
         settings,
@@ -623,6 +634,10 @@ pub struct Active {
     pub pack: Option<(String, Pack)>,
     /// AWL_150: every game that is on.
     pub games: Vec<(String, Game)>,
+    /// AWL_151: every schedule that is on.
+    pub schedules: Vec<(String, crate::schedule::Schedule)>,
+    /// AWL_152: every core extension that is on.
+    pub cores: Vec<(String, crate::core_extension::Core)>,
 }
 /// AWL_150: the owner's setting values, by extension id then key.
 pub type Config = std::collections::BTreeMap<String, Map<String, Value>>;
@@ -661,9 +676,16 @@ impl Store {
     pub fn configure(&mut self, id: &str, key: &str, value: Value) -> Result<(), String> {
         let i = self.installed.iter().position(|i| i.manifest.id == id).ok_or("Not installed")?;
         let m = &self.installed[i].manifest;
-        let setting = m.settings.iter().find(|s| s.key == key).ok_or("No such setting")?;
-        if !setting.accepts(&value) {
-            return Err(format!("{} can't be that", setting.label));
+        if key == crate::schedule::CONFIG_KEY {
+            // AWL_151: the owner's schedule; checked when parsed below.
+            if !m.schedule.as_ref().is_some_and(|s| s.editable) {
+                return Err("This schedule can't be changed".into());
+            }
+        } else {
+            let setting = m.settings.iter().find(|s| s.key == key).ok_or("No such setting")?;
+            if !setting.accepts(&value) {
+                return Err(format!("{} can't be that", setting.label));
+            }
         }
         let mut values = self.config.get(id).cloned().unwrap_or_default();
         values.insert(key.to_owned(), value);
@@ -696,10 +718,13 @@ impl Store {
         if !kind.supported() {
             return Err(LATER);
         }
+        let walls = |m: &Manifest| m.schedule.as_ref().is_some_and(|s| s.has_wallpaper());
+        let wallpaper = self.get(id).is_some_and(|i| walls(&i.manifest));
         for i in &mut self.installed {
             if i.manifest.id == id {
                 i.enabled = true;
-            } else if kind.exclusive() && i.manifest.kind == kind {
+            } else if (kind.exclusive() && i.manifest.kind == kind) || (wallpaper && walls(&i.manifest)) {
+                // AWL_151: one wallpaper schedule at a time.
                 i.enabled = false;
             }
         }
@@ -748,6 +773,12 @@ impl Store {
             if let Some(g) = &m.game {
                 a.games.push((m.id.clone(), g.clone()));
             }
+            if let Some(s) = &m.schedule {
+                a.schedules.push((m.id.clone(), s.clone()));
+            }
+            if let Some(c) = &m.core {
+                a.cores.push((m.id.clone(), c.clone()));
+            }
         }
         a
     }
@@ -775,6 +806,9 @@ pub struct Item {
     /// AWL_150: its icon picture, and whether it has settings.
     pub icon: Option<Sprite>,
     pub settings: bool,
+    /// AWL_152: permissions it wants that aren't granted yet (asked on
+    /// enable).
+    pub asks: Vec<crate::core_extension::Permission>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hit {
@@ -872,6 +906,9 @@ impl ExtView {
                         "Later"
                     } else if item.enabled {
                         "Disable"
+                    } else if !item.asks.is_empty() {
+                        // AWL_152: the row says what it asks for.
+                        "Allow"
                     } else {
                         "Enable"
                     };
@@ -892,6 +929,8 @@ impl ExtView {
             let mut description = item.description.clone();
             if tab == Tab::Installed && !item.kind.supported() {
                 description = format!("{LATER} · {description}");
+            } else if tab == Tab::Installed && !item.enabled && !item.asks.is_empty() {
+                description = format!("{} · {description}", crate::core_extension::ask_text(&item.asks));
             }
             rows.push(RowView {
                 rect: px(r),
@@ -953,11 +992,52 @@ pub struct SettingRow {
     pub value: Value,
 }
 /// AWL_150: an extension's settings page (the app fills it).
+/// AWL_151: a wallpaper a schedule slot can show, as the editor cycles.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice {
+    pub label: String,
+    pub wallpaper: crate::schedule::Wallpaper,
+    pub thumb: Option<Sprite>,
+}
+/// AWL_151: the schedule editor's data.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SchedulePage {
+    pub slots: Vec<crate::schedule::Slot>,
+    pub choices: Vec<Choice>,
+    /// The slot on now.
+    pub current: Option<usize>,
+}
 #[derive(Clone, Debug, PartialEq)]
 pub struct Page {
     pub id: String,
     pub name: String,
     pub rows: Vec<SettingRow>,
+    /// AWL_152: permissions granted (Revoke turns it off).
+    pub granted: Vec<crate::core_extension::Permission>,
+    pub schedule: Option<SchedulePage>,
+}
+impl Page {
+    /// Lines on the page: settings, granted permissions, slots, Add.
+    fn lines(&self) -> Vec<Line> {
+        let mut l: Vec<Line> = (0..self.rows.len()).map(Line::Setting).collect();
+        if !self.granted.is_empty() {
+            l.push(Line::Granted);
+        }
+        if let Some(s) = &self.schedule {
+            l.extend((0..s.slots.len()).map(Line::Slot));
+            if s.slots.len() < crate::schedule::MAX_SLOTS {
+                l.push(Line::Add);
+            }
+        }
+        l
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Line {
+    Setting(usize),
+    Granted,
+    Slot(usize),
+    Add,
 }
 /// AWL_150: what a press on the top panel's Extensions tab asks for.
 #[derive(Clone, Debug, PartialEq)]
@@ -970,6 +1050,11 @@ pub enum PanelHit {
     Back,
     Reset(String),
     Set(String, String, Value),
+    /// AWL_152: grant the permissions asked for and enable it.
+    Allow(String),
+    Cancel,
+    /// AWL_152: take the permissions back (turns it off).
+    Revoke(String),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelRow {
@@ -986,6 +1071,8 @@ pub struct PanelRow {
     pub settings: Option<[f32; 4]>,
     pub delete: [f32; 4],
     pub confirm: bool,
+    /// AWL_152: asking for permissions: the question, Allow and Cancel.
+    pub ask: Option<(String, [f32; 4], [f32; 4])>,
 }
 /// A control on a settings row: (rect, label, press, selected).
 pub type Control = ([f32; 4], String, PanelHit, bool);
@@ -998,6 +1085,12 @@ pub struct SettingView {
     pub controls: Vec<Control>,
     /// A toggle's switch and state.
     pub switch: Option<([f32; 4], bool)>,
+    /// AWL_151: more text (a slot's hour, ":" and minutes, its wallpaper).
+    pub texts: Vec<([f32; 4], String)>,
+    /// AWL_151: a slot's thumbnail square and picture.
+    pub thumb: Option<([f32; 4], Option<Sprite>)>,
+    /// AWL_151: the slot on now.
+    pub current: bool,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelView {
@@ -1026,6 +1119,7 @@ pub fn panel_view(
     area: [f64; 4],
     first: usize,
     confirm: Option<&str>,
+    asking: Option<&str>,
     note: Option<&str>,
     hover: Option<PanelHit>,
     scale: f32,
@@ -1054,19 +1148,57 @@ pub fn panel_view(
         out.title = (px([l + 40., t, r - 150., t + 30.]), format!("{} settings", page.name));
         out.action = (px(action_r), "Reset".into(), PanelHit::Reset(page.id.clone()));
         let cap = panel_capacity(area);
-        let first = first.min(page.rows.len().saturating_sub(cap));
+        let lines = page.lines();
+        let first = first.min(lines.len().saturating_sub(cap));
         let mut y = body_top;
-        for row in page.rows.iter().skip(first).take(cap) {
+        let blank = |rect: [f64; 4]| SettingView {
+            rect: px(rect),
+            label: String::new(),
+            value: None,
+            controls: Vec::new(),
+            switch: None,
+            texts: Vec::new(),
+            thumb: None,
+            current: false,
+        };
+        for line in lines.iter().skip(first).take(cap) {
             let rect = [l, y, r, y + PANEL_ROW_H];
             let cy = y + PANEL_ROW_H / 2.;
-            let set = |v: Value| PanelHit::Set(page.id.clone(), row.key.clone(), v);
-            let mut view = SettingView {
-                rect: px(rect),
-                label: row.label.clone(),
-                value: None,
-                controls: Vec::new(),
-                switch: None,
+            let row = match *line {
+                Line::Setting(k) => &page.rows[k],
+                Line::Granted => {
+                    let mut view = blank(rect);
+                    let names: Vec<&str> = page.granted.iter().map(|p| p.label()).collect();
+                    view.label = format!("Allowed: {}", names.join(", "));
+                    view.controls.push((px([r - 104., cy - 14., r - 12., cy + 14.]), "Revoke".into(), PanelHit::Revoke(page.id.clone()), false));
+                    out.settings.push(view);
+                    y += PANEL_ROW_H + 6.;
+                    continue;
+                }
+                Line::Slot(k) => {
+                    let Some(sch) = &page.schedule else { continue };
+                    out.settings.push(slot_view(page, sch, k, rect, &px));
+                    y += PANEL_ROW_H + 6.;
+                    continue;
+                }
+                Line::Add => {
+                    let Some(sch) = &page.schedule else { continue };
+                    let mut view = blank(rect);
+                    view.label = format!("{} of {} times", sch.slots.len(), crate::schedule::MAX_SLOTS);
+                    let first_choice = sch.choices.first().map(|c| c.wallpaper.clone());
+                    if let Some(next) = crate::schedule::add(&sch.slots, first_choice) {
+                        let hit = PanelHit::Set(page.id.clone(), crate::schedule::CONFIG_KEY.into(), crate::schedule::slots_json(&next));
+                        view.controls.push((px([r - 132., cy - 14., r - 12., cy + 14.]), "Add a time".into(), hit, false));
+                    }
+                    out.settings.push(view);
+                    y += PANEL_ROW_H + 6.;
+                    continue;
+                }
             };
+
+            let set = |v: Value| PanelHit::Set(page.id.clone(), row.key.clone(), v);
+            let mut view = blank(rect);
+            view.label = row.label.clone();
             match &row.kind {
                 SettingKind::Choice(options) => {
                     // Pills from the right, at most what fits beside the label.
@@ -1106,8 +1238,8 @@ pub fn panel_view(
             y += PANEL_ROW_H + 6.;
         }
         out.above = first;
-        out.below = page.rows.len() - first - out.settings.len();
-        if page.rows.is_empty() {
+        out.below = lines.len() - first - out.settings.len();
+        if lines.is_empty() {
             out.note = Some((px([l, body_top, r, body_top + 40.]), "This extension has no settings".into()));
         }
     } else {
@@ -1138,6 +1270,11 @@ pub fn panel_view(
                 settings: item.settings.then(|| px(settings)),
                 delete: px(delete),
                 confirm: confirm == Some(item.id.as_str()),
+                ask: (asking == Some(item.id.as_str()) && !item.asks.is_empty()).then(|| {
+                    let cancel = [r - 92., cy - 14., r - 12., cy + 14.];
+                    let allow = [cancel[0] - 88., cy - 14., cancel[0] - 8., cy + 14.];
+                    (crate::core_extension::ask_text(&item.asks), px(allow), px(cancel))
+                }),
             });
             y += PANEL_ROW_H + 6.;
         }
@@ -1155,6 +1292,67 @@ pub fn panel_view(
     }
     out
 }
+/// AWL_151: one schedule slot's row: thumbnail, hour −/+, minute −/+,
+/// ‹ wallpaper ›, and ✕.
+fn slot_view(
+    page: &Page,
+    sch: &SchedulePage,
+    k: usize,
+    rect: [f64; 4],
+    px: &dyn Fn([f64; 4]) -> [f32; 4],
+) -> SettingView {
+    use crate::schedule as sc;
+    let [l, t, r, b] = rect;
+    let cy = (t + b) / 2.;
+    let slot = &sch.slots[k];
+    let set = |next: Option<Vec<sc::Slot>>| {
+        next.map(|n| PanelHit::Set(page.id.clone(), sc::CONFIG_KEY.into(), sc::slots_json(&n)))
+    };
+    let choice = slot
+        .wallpaper
+        .as_ref()
+        .and_then(|w| sch.choices.iter().find(|c| &c.wallpaper == w));
+    let name = match (&slot.wallpaper, choice) {
+        (_, Some(c)) => c.label.clone(),
+        (Some(_), None) => "Missing wallpaper".into(),
+        (None, None) => slot.event.clone().unwrap_or_default(),
+    };
+    let mut view = SettingView {
+        rect: px(rect),
+        label: String::new(),
+        value: None,
+        controls: Vec::new(),
+        switch: None,
+        texts: Vec::new(),
+        thumb: Some((px([l + 10., cy - 18., l + 74., cy + 18.]), choice.and_then(|c| c.thumb.clone()))),
+        current: sch.current == Some(k),
+    };
+    let button = |x: f64, w: f64| [x, cy - 14., x + w, cy + 14.];
+    let hour = slot.at / 60;
+    let minute = slot.at % 60;
+    let mut push = |rect: [f64; 4], label: &str, hit: Option<PanelHit>| {
+        if let Some(h) = hit {
+            view.controls.push((px(rect), label.into(), h, false));
+        }
+    };
+    push(button(l + 86., 28.), "−", set(sc::step_time(&sch.slots, k, -60)));
+    push(button(l + 146., 28.), "+", set(sc::step_time(&sch.slots, k, 60)));
+    push(button(l + 186., 28.), "−", set(sc::step_time(&sch.slots, k, -15)));
+    push(button(l + 246., 28.), "+", set(sc::step_time(&sch.slots, k, 15)));
+    let choices: Vec<sc::Wallpaper> = sch.choices.iter().map(|c| c.wallpaper.clone()).collect();
+    if slot.wallpaper.is_some() && choices.len() > 1 {
+        push(button(l + 290., 28.), "‹", set(sc::cycle(&sch.slots, k, &choices, -1)));
+        push(button(r - 92., 28.), "›", set(sc::cycle(&sch.slots, k, &choices, 1)));
+    }
+    push(button(r - 44., 32.), "✕", set(sc::remove(&sch.slots, k)));
+    view.texts = vec![
+        (px([l + 114., t, l + 146., b]), format!("{hour:02}")),
+        (px([l + 174., t, l + 186., b]), ":".into()),
+        (px([l + 214., t, l + 246., b]), format!("{minute:02}")),
+        (px([l + 322., t, r - 96., b]), name),
+    ];
+    view
+}
 impl PanelView {
     pub fn targets(&self) -> Vec<(PanelHit, [f32; 4])> {
         let mut t = vec![(self.action.2.clone(), self.action.0)];
@@ -1162,6 +1360,11 @@ impl PanelView {
             t.push((PanelHit::Back, b));
         }
         for r in &self.rows {
+            if let Some((_, allow, cancel)) = &r.ask {
+                t.push((PanelHit::Allow(r.id.clone()), *allow));
+                t.push((PanelHit::Cancel, *cancel));
+                continue;
+            }
             if let Some(sw) = r.switch {
                 t.push((PanelHit::Switch(r.id.clone()), sw));
             }
@@ -1192,6 +1395,8 @@ pub struct PanelState {
     pub page: Option<Page>,
     pub first: usize,
     pub confirm: Option<String>,
+    /// AWL_152: the extension whose permissions are being asked for.
+    pub asking: Option<String>,
     pub note: Option<String>,
     pub hover: Option<PanelHit>,
     pub actions: Vec<PanelHit>,
@@ -1204,6 +1409,7 @@ impl PanelState {
             area,
             self.first,
             self.confirm.as_deref(),
+            self.asking.as_deref(),
             self.note.as_deref(),
             self.hover.clone(),
             scale,
@@ -1214,7 +1420,24 @@ impl PanelState {
     pub fn press(&mut self, area: [f64; 4], x: f64, y: f64) -> bool {
         let Some(hit) = self.view(area, 1.).hit(x as f32, y as f32) else {
             self.confirm = None;
+            self.asking = None;
             return false;
+        };
+        self.asking = match &hit {
+            // AWL_152: switching on an extension that wants permissions
+            // asks first; Allow goes to the app, Cancel just closes.
+            PanelHit::Switch(id)
+                if self.items.iter().any(|i| &i.id == id && !i.enabled && !i.asks.is_empty()) =>
+            {
+                self.confirm = None;
+                self.asking = Some(id.clone());
+                return true;
+            }
+            PanelHit::Cancel => {
+                self.asking = None;
+                return true;
+            }
+            _ => None,
         };
         match &hit {
             PanelHit::Delete(id) if self.confirm.as_deref() != Some(id.as_str()) => {
@@ -1238,7 +1461,7 @@ impl PanelState {
         std::mem::replace(&mut self.hover, h.clone()) != h
     }
     pub fn wheel(&mut self, area: [f64; 4], notches: f64) -> bool {
-        let count = self.page.as_ref().map_or(self.items.len(), |p| p.rows.len());
+        let count = self.page.as_ref().map_or(self.items.len(), |p| p.lines().len());
         let cap = panel_capacity(area);
         let max = count.saturating_sub(cap);
         let next = (self.first as i64 - notches.signum() as i64).clamp(0, max as i64) as usize;
@@ -1278,10 +1501,11 @@ mod tests {
         let p = parse_manifest(PACK).unwrap().pack.unwrap();
         assert_eq!(p.font.as_deref(), Some("Bahnschrift"));
         assert_eq!(p.icons, vec![(0xE721, "icons/search.png".to_string())]);
-        for kind in ["animation", "core"] {
-            let src = format!(r#"{{"id":"x","name":"X","version":"1.0.0","type":"{kind}"}}"#);
-            assert_eq!(parse_manifest(&src).unwrap().kind.supported(), false);
-        }
+        let src = r#"{"id":"x","name":"X","version":"1.0.0","type":"animation"}"#;
+        assert!(!parse_manifest(src).unwrap().kind.supported());
+        // AWL_152: core extensions can be enabled now.
+        let src = r#"{"id":"x","name":"X","version":"1.0.0","type":"core"}"#;
+        assert!(parse_manifest(src).unwrap().kind.supported());
         let bad = [
             with("id", r#""Bad Id""#),
             with("id", r#""../up""#),
@@ -1329,7 +1553,7 @@ mod tests {
     fn x3_rules() {
         let m = |src: &str| parse_manifest(src).unwrap();
         let other = VISUAL.replace("\"midnight\"", "\"dawn\"").replace("\"Midnight\"", "\"Dawn\"");
-        let core = r#"{"id":"timer","name":"Timer","version":"1.0.0","type":"core"}"#;
+        let core = r#"{"id":"timer","name":"Timer","version":"1.0.0","type":"animation"}"#;
         let mut s = Store::new(
             vec![m(VISUAL), m(&other), m(PACK), m(core)],
             &["midnight".into(), "bahn".into(), "timer".into(), "gone".into()],
@@ -1350,8 +1574,8 @@ mod tests {
         assert_eq!(s.installed.len(), 3);
         // The view: rows, buttons, hits.
         let items = vec![
-            Item { id: "midnight".into(), name: "Midnight".into(), kind: Kind::Visual, version: "1.0.0".into(), description: "d".into(), installed: true, enabled: true, busy: false, icon: None, settings: false },
-            Item { id: "timer".into(), name: "Timer".into(), kind: Kind::Core, version: "1.0.0".into(), description: "t".into(), installed: true, enabled: false, busy: false, icon: None, settings: false },
+            Item { id: "midnight".into(), name: "Midnight".into(), kind: Kind::Visual, version: "1.0.0".into(), description: "d".into(), installed: true, enabled: true, busy: false, icon: None, settings: false, asks: Vec::new() },
+            Item { id: "timer".into(), name: "Timer".into(), kind: Kind::Animation, version: "1.0.0".into(), description: "t".into(), installed: true, enabled: false, busy: false, icon: None, settings: false, asks: Vec::new() },
         ];
         let shown = filter(&items, "");
         let v = ExtView::layout(&shown, Tab::Installed, 0, Some("timer"), None, [0., 800., 0., 600.], 1.);
@@ -1366,7 +1590,7 @@ mod tests {
         let d = v.rows[1].delete.unwrap();
         assert_eq!(v.hit(d[0] + 1., d[1] + 1.), Some(Hit::Delete(1)));
         assert_eq!(v.hit(v.tabs[1][0] + 1., v.tabs[1][1] + 1.), Some(Hit::Tab(Tab::Browse)));
-        assert_eq!(filter(&items, "core").len(), 1, "filters by type too");
+        assert_eq!(filter(&items, "animation").len(), 1, "filters by type too");
         let b = ExtView::layout(&shown, Tab::Browse, 0, None, None, [0., 800., 0., 600.], 1.);
         assert_eq!(b.rows[0].primary.unwrap().1, "Installed ✓");
         assert!(b.rows[0].delete.is_none());
@@ -1506,16 +1730,17 @@ mod tests {
             busy: false,
             icon: None,
             settings,
+            asks: Vec::new(),
         };
         let area = [0., 0., 700., 286.];
         let mut st = PanelState {
-            items: vec![item("space-dash", Kind::Game, true), item("timer", Kind::Core, false)],
+            items: vec![item("space-dash", Kind::Game, true), item("timer", Kind::Animation, false)],
             ..Default::default()
         };
         let v = st.view(area, 1.);
         assert_eq!(v.rows.len(), 2);
         assert!(v.rows[0].settings.is_some() && v.rows[1].settings.is_none());
-        assert!(v.rows[1].switch.is_none(), "core can't be switched on yet");
+        assert!(v.rows[1].switch.is_none(), "animation can't be switched on yet");
         let c = |r: [f32; 4]| (f64::from(r[0] + r[2]) / 2., f64::from(r[1] + r[3]) / 2.);
         let (x, y) = c(v.rows[0].switch.unwrap());
         assert!(st.press(area, x, y));
@@ -1537,6 +1762,8 @@ mod tests {
         st.page = Some(Page {
             id: "space-dash".into(),
             name: "Space Dash".into(),
+            granted: Vec::new(),
+            schedule: None,
             rows: m
                 .settings
                 .iter()
@@ -1578,4 +1805,126 @@ mod tests {
         assert!(v.rows.last().unwrap().rect[3] as f64 <= area[3]);
     }
 
+
+    /// AWL_151 W3: the schedule editor's rows, presses and the store.
+    #[test]
+    fn w3_schedule_editor() {
+        use crate::schedule::{self as sc, Wallpaper};
+        let src = r#"{"id":"timed","name":"Timed Wallpapers","version":"1.0.0","type":"core",
+            "schedule":{"images":[{"file":"a.png","name":"A"},{"file":"b.png","name":"B"}],
+            "slots":[{"at":"06:00","wallpaper":{"image":"a.png"}},{"at":"22:00","wallpaper":{"image":"b.png"}}]}}"#;
+        let mut store = Store::new(vec![parse_manifest(src).unwrap()], &["timed".into()]);
+        let sch = store.get("timed").unwrap().manifest.schedule.clone().unwrap();
+        let choices = vec![
+            Choice { label: "A".into(), wallpaper: Wallpaper::Image("a.png".into()), thumb: None },
+            Choice { label: "B".into(), wallpaper: Wallpaper::Image("b.png".into()), thumb: None },
+            Choice { label: "Lake".into(), wallpaper: Wallpaper::Local(r"C:\w\lake.jpg".into()), thumb: None },
+        ];
+        let page = |slots: Vec<sc::Slot>| Page {
+            id: "timed".into(),
+            name: "Timed Wallpapers".into(),
+            rows: Vec::new(),
+            granted: Vec::new(),
+            schedule: Some(SchedulePage { slots, choices: choices.clone(), current: Some(1) }),
+        };
+        let area = [0., 0., 700., 400.];
+        let mut st = PanelState { page: Some(page(sch.slots.clone())), ..Default::default() };
+        let v = st.view(area, 1.);
+        assert_eq!(v.settings.len(), 3, "two slots and Add");
+        assert!(v.settings[1].current && !v.settings[0].current);
+        assert_eq!(v.settings[1].texts[0].1, "22");
+        assert_eq!(v.settings[1].texts[3].1, "B");
+        assert_eq!(v.settings[2].controls[0].1, "Add a time");
+        // Press each control and feed the result back through the store.
+        let press = |st: &mut PanelState, row: usize, label: &str| -> Value {
+            let v = st.view(area, 1.);
+            let c = v.settings[row].controls.iter().find(|c| c.1 == label).unwrap().0;
+            assert!(st.press(area, f64::from(c[0] + c[2]) / 2., f64::from(c[1] + c[3]) / 2.));
+            match st.actions.pop() {
+                Some(PanelHit::Set(id, key, value)) => {
+                    assert_eq!((id.as_str(), key.as_str()), ("timed", sc::CONFIG_KEY));
+                    value
+                }
+                other => panic!("{other:?}"),
+            }
+        };
+        let mut apply = |st: &mut PanelState, value: Value| {
+            store.configure("timed", sc::CONFIG_KEY, value).unwrap();
+            let slots = store.get("timed").unwrap().manifest.schedule.clone().unwrap().slots;
+            st.page = Some(page(slots.clone()));
+            slots
+        };
+        let v1 = press(&mut st, 1, "+");
+        let slots = apply(&mut st, v1);
+        assert_eq!(slots[1].at, 23 * 60);
+        let v2 = press(&mut st, 1, "+");
+        let slots = apply(&mut st, v2);
+        assert_eq!(slots[0].at, 0, "wraps to 00:00");
+        let v3 = press(&mut st, 0, "›");
+        let slots = apply(&mut st, v3);
+        assert_eq!(slots[0].wallpaper, Some(Wallpaper::Local(r"C:\w\lake.jpg".into())), "B → Lake");
+        let v4 = press(&mut st, 0, "›");
+        let slots = apply(&mut st, v4);
+        assert_eq!(slots[0].wallpaper, Some(Wallpaper::Image("a.png".into())), "wraps");
+        let v5 = press(&mut st, 0, "✕");
+        let slots = apply(&mut st, v5);
+        assert_eq!(slots.len(), 1);
+        assert!(st.view(area, 1.).settings[0].controls.iter().all(|c| c.1 != "✕"), "the last slot stays");
+        for _ in 0..11 {
+            st.first = 99;
+            let last = st.view(area, 1.).settings.len() - 1;
+            let v = press(&mut st, last, "Add a time");
+            apply(&mut st, v);
+        }
+        st.first = 0;
+        assert_eq!(store.get("timed").unwrap().manifest.schedule.as_ref().unwrap().slots.len(), 12);
+        let lines = st.page.as_ref().unwrap().lines();
+        assert!(!lines.contains(&Line::Add), "Add stops at 12");
+        // A bad owner schedule is refused and the old one stays.
+        let before = store.get("timed").unwrap().manifest.clone();
+        assert!(store.configure("timed", sc::CONFIG_KEY, serde_json::json!([{"at":"06:00","wallpaper":{"image":"../x.png"}}])).is_err());
+        assert_eq!(store.get("timed").unwrap().manifest, before);
+        store.reset("timed");
+        assert_eq!(store.get("timed").unwrap().manifest.schedule.as_ref().unwrap().slots.len(), 2);
+    }
+    /// AWL_152 C4 (panel side): enabling asks, Cancel leaves it off,
+    /// Allow goes to the app; granted permissions show with Revoke.
+    #[test]
+    fn c4_permissions_are_asked_on_enable() {
+        use crate::core_extension::Permission;
+        let item = Item {
+            id: "focus".into(), name: "Focus".into(), kind: Kind::Core, version: "1.0.0".into(),
+            description: String::new(), installed: true, enabled: false, busy: false, icon: None,
+            settings: true, asks: vec![Permission::Device, Permission::Files],
+        };
+        let area = [0., 0., 700., 300.];
+        let mut st = PanelState { items: vec![item], ..Default::default() };
+        let c = |r: [f32; 4]| (f64::from(r[0] + r[2]) / 2., f64::from(r[1] + r[3]) / 2.);
+        let (x, y) = c(st.view(area, 1.).rows[0].switch.unwrap());
+        assert!(st.press(area, x, y));
+        assert!(st.actions.is_empty(), "nothing is enabled yet");
+        let v = st.view(area, 1.);
+        let (q, allow, cancel) = v.rows[0].ask.clone().unwrap();
+        assert_eq!(q, "Allow device data and files?");
+        let (x, y) = c(cancel);
+        assert!(st.press(area, x, y));
+        assert!(st.actions.is_empty() && st.asking.is_none() && st.view(area, 1.).rows[0].ask.is_none());
+        let (x, y) = c(st.view(area, 1.).rows[0].switch.unwrap());
+        st.press(area, x, y);
+        let (x, y) = c(allow);
+        assert!(st.press(area, x, y));
+        assert_eq!(st.actions, vec![PanelHit::Allow("focus".into())]);
+        // Already granted: the switch goes straight to the app.
+        st.actions.clear();
+        st.items[0].asks.clear();
+        let (x, y) = c(st.view(area, 1.).rows[0].switch.unwrap());
+        st.press(area, x, y);
+        assert_eq!(st.actions, vec![PanelHit::Switch("focus".into())]);
+        st.page = Some(Page { id: "focus".into(), name: "Focus".into(), rows: Vec::new(), granted: vec![Permission::Device], schedule: None });
+        let v = st.view(area, 1.);
+        assert_eq!(v.settings[0].label, "Allowed: device data");
+        let (x, y) = c(v.settings[0].controls[0].0);
+        st.press(area, x, y);
+        assert_eq!(st.actions.last(), Some(&PanelHit::Revoke("focus".into())));
+    }
 }

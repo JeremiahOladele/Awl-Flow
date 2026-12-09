@@ -11,6 +11,9 @@ mod background;
 mod browse;
 mod extensions;
 mod high_scores;
+mod core_ext;
+mod scripts;
+mod timed;
 mod capture;
 mod dock;
 mod drag_summary;
@@ -569,6 +572,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut section_depths: Vec<Vec<f64>> = Vec::new();
     let mut motion_active = true;
     let mut motion_regions = Vec::new();
+    // AWL_152: each monitor's motion superset sections, to add border
+    // extension sections to when they change.
+    let mut motion_bases: Vec<Vec<awl_core::Section>> = Vec::new();
     let mut region_conservative = Vec::new();
     let mut fields = Vec::new();
     let mut dock_layouts = Vec::new();
@@ -735,6 +741,19 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     // AWL_150: every game's best score.
     drawer_shared.scores = high_scores::HighScores::load(high_scores::HighScores::default_path());
     let mut ext_revision = 0u64;
+    // AWL_151: schedules (one alarm at the next boundary; nothing while
+    // none is on). AWL_152: core extensions' scripts and sections.
+    let mut timed_runner = timed::Runner { applied: app_search.schedule_applied() };
+    let schedule_alarm = awl_platform::alarm::Alarm::new(awl_platform::current_thread());
+    let mut schedules: Vec<(String, awl_core::schedule::Schedule)> = Vec::new();
+    let mut cores = core_ext::Cores::default();
+    let mut border_states: Vec<Vec<awl_core::core_extension::SectionState>> = vec![Vec::new(); overlays.len()];
+    let mut border_views: Vec<Vec<awl_core::core_extension::SectionView>> = vec![Vec::new(); overlays.len()];
+    let mut script_typing: Option<usize> = None;
+    let mut border_defs: Vec<(String, awl_core::core_extension::SectionDef)> = Vec::new();
+    let mut border_areas: Vec<Vec<[f64; 4]>> = vec![Vec::new(); overlays.len()];
+    let mut ext_motion: Vec<Vec<awl_core::Section>> = vec![Vec::new(); overlays.len()];
+    let mut device_seen = scripts::Device::default();
     // Outcome only; slot contents are enum IDs and never logged.
     writeln!(log, "system_drawer slots_load={:?}", drawer_shared.load)?;
     // Read-only; never prompts (NOTIFICATION_ACCESS.md).
@@ -975,6 +994,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             );
             awl_core::island::reserve(&mut nominal, awl_core::island::H / 2.);
         }
+        // AWL_152: fixed slots for extensions' border sections.
+        awl_core::core_extension::reserve(&mut nominal, &[]);
         let mut reserve = nominal.clone();
         // The wallpaper picker widens search to both screen edges.
         if let Some(section) = reserve
@@ -994,7 +1015,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             b.height as f64 / scale,
             config.border_spec(b.width as f64 / scale, b.height as f64 / scale)?,
         )?
-        .with_sections(reserve, config.frame.merge_blend_radius)?;
+        .with_sections(reserve.clone(), config.frame.merge_blend_radius)?;
+        motion_bases.push(reserve);
         let superset_frame = FrameGeometry::from_field(b, overlay.dpi, &superset_field)?;
         motion_regions.push(awl_platform::Region::for_frame(&superset_frame)?);
         region_conservative.push(false);
@@ -1013,6 +1035,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     || s.id == awl_core::capture::SECTION_ID
                     || s.id == awl_core::status_window::ID
                     || s.id == awl_core::island::ID
+                    || s.id.starts_with(awl_core::core_extension::SLOT_PREFIX)
                 {
                     return 0.;
                 }
@@ -1466,6 +1489,51 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
                 let was_media_typing = media_typing.is_some();
                 for key in std::mem::take(&mut app_search.drawer_keys) {
+                    // AWL_152: a script section's input types here.
+                    if let Some(j) = script_typing {
+                        use app_search::DrawerKey;
+                        use awl_core::core_extension::{Act, KeyIn};
+                        let focused = perf_panels[j]
+                            .ext_tabs
+                            .iter_mut()
+                            .chain(drawer_monitors[j].drawer.ext_pages.iter_mut())
+                            .chain(border_states[j].iter_mut())
+                            .find(|s| s.focus.is_some());
+                        if let Some(st) = focused {
+                            let named = |k: u16| match k {
+                                0x09 => Some("Tab"),
+                                0x25 => Some("Left"),
+                                0x26 => Some("Up"),
+                                0x27 => Some("Right"),
+                                0x28 => Some("Down"),
+                                _ => None,
+                            };
+                            match key {
+                                DrawerKey::Char(v) => {
+                                    if let Some(c) = char::from_u32(u32::from(v)) {
+                                        st.key(KeyIn::Char(c));
+                                    }
+                                }
+                                DrawerKey::Key(0x08, _) => {
+                                    st.key(KeyIn::Back);
+                                }
+                                DrawerKey::Key(0x0D, _) => {
+                                    st.key(KeyIn::Enter);
+                                }
+                                DrawerKey::Key(0x1B, _) | DrawerKey::Lost => {
+                                    st.key(KeyIn::Escape);
+                                }
+                                DrawerKey::Key(k, _) => {
+                                    if let Some(n) = named(k) {
+                                        st.acts.push(Act::Key(n.into(), String::new()));
+                                    }
+                                }
+                                DrawerKey::Ignored => {}
+                            }
+                        }
+                        quick_activity = true;
+                        continue;
+                    }
                     // AWL_140: the Media library's field types here.
                     if let Some(j) = media_typing {
                         use app_search::DrawerKey;
@@ -1513,7 +1581,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     .filter(|_| !app_search.any_open());
                 let media_changed = media_want != media_typing;
                 media_typing = media_want;
+                // AWL_152: a script section's input (needs `input`).
+                script_typing = (0..overlays.len())
+                    .find(|&j| {
+                        perf_panels[j].ext_tabs.iter().any(|s| s.focus.is_some())
+                            || drawer_monitors[j].drawer.ext_pages.iter().any(|s| s.focus.is_some())
+                            || border_states[j].iter().any(|s| s.focus.is_some())
+                    })
+                    .filter(|_| !app_search.any_open() && media_want.is_none());
                 let want = media_want
+                    .or(script_typing)
                     .or_else(|| {
                         drawer_monitors
                             .iter()
@@ -1599,13 +1676,119 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let revision = app_search.extension_revision();
                 if revision != ext_revision {
                     ext_revision = revision;
-                    let (items, page, note) = app_search.extension_panel();
+                    let (items, page, note) = app_search.extension_panel(Some(timed::now().1));
                     for p in &mut perf_panels {
                         p.extensions.items = items.clone();
                         p.extensions.page = page.clone();
                         p.extensions.note = note.clone();
                     }
                     quick_activity = true;
+                }
+                // AWL_152: the scripts' new trees and stops reach every
+                // placement; presses, toggles and typing go back to them.
+                let updates = cores.poll(&mut devices.log);
+                if !updates.is_empty() {
+                    for p in &mut perf_panels {
+                        quick_activity |= core_ext::apply(&mut p.ext_tabs, &updates);
+                    }
+                    for m in &mut drawer_monitors {
+                        quick_activity |= core_ext::apply(&mut m.drawer.ext_pages, &updates);
+                    }
+                    for b in &mut border_states {
+                        quick_activity |= core_ext::apply(b, &updates);
+                    }
+                    for u in &updates {
+                        if let core_ext::Update::Pick(id) = u {
+                            // The owner picks; the script only gets that file.
+                            let title = format!("Choose a file for {}", app_search.extension_name(id));
+                            let picked = overlays
+                                .first()
+                                .and_then(|o| awl_platform::file_dialog::choose(o.hwnd, &title, &[]).ok().flatten());
+                            let _ = writeln!(devices.log, "extension pick id={id} chosen={}", picked.is_some());
+                            if let Some(path) = picked {
+                                cores.picked(id, path);
+                            }
+                        }
+                    }
+                }
+                {
+                    let mut acts = Vec::new();
+                    let mut take = |states: &mut Vec<awl_core::core_extension::SectionState>| {
+                        for st in states.iter_mut() {
+                            for a in st.acts.drain(..) {
+                                acts.push((st.ext.clone(), st.section.clone(), a));
+                            }
+                        }
+                    };
+                    for p in &mut perf_panels {
+                        take(&mut p.ext_tabs);
+                    }
+                    for m in &mut drawer_monitors {
+                        take(&mut m.drawer.ext_pages);
+                    }
+                    for b in &mut border_states {
+                        take(b);
+                    }
+                    for (ext, section, act) in acts {
+                        cores.act(&ext, &section, &act);
+                    }
+                }
+                // AWL_152: Awl's latest readings for scripts allowed device
+                // data (CPU and memory are read when a script asks).
+                if cores.wants_device() {
+                    let mut d = device_seen.clone();
+                    d.battery = status_values.charge.map(|c| {
+                        use awl_core::system_status::Battery as B;
+                        (f64::from(c), matches!(status_values.battery, B::Charging | B::PluggedIn))
+                    });
+                    d.connected = status_values.network.is_some();
+                    d.wifi = status_values.network.clone().unwrap_or_default();
+                    d.media = media_now.as_ref().map(|m| (m.title.clone(), m.artist.clone(), m.playing));
+                    d.volume = perf_panels.first().and_then(|p| p.volume).map_or(0., f64::from);
+                    if d != device_seen {
+                        if let Ok(mut shared) = cores.device.lock() {
+                            let (cpu, memory) = (shared.cpu, shared.memory);
+                            *shared = d.clone();
+                            shared.cpu = cpu;
+                            shared.memory = memory;
+                        }
+                        device_seen = d;
+                    }
+                }
+                // AWL_151: a slot that has come on is applied once; one
+                // alarm waits for the next boundary.
+                if !schedules.is_empty() || !timed_runner.applied.is_empty() {
+                    let (day, minute, exact) = timed::now();
+                    let before = timed_runner.applied.clone();
+                    for due in timed_runner.due(&schedules, day, minute) {
+                        if let (Some(w), Some(folder)) = (&due.wallpaper, app_search.extension_folder(&due.id)) {
+                            match app_search.apply_scheduled(w, &folder, overlays.len()) {
+                                Ok(()) => {
+                                    let _ = writeln!(devices.log, "schedule wallpaper id={} monitors={}", due.id, overlays.len());
+                                }
+                                Err(_) => {
+                                    let _ = writeln!(devices.log, "schedule wallpaper id={} failed", due.id);
+                                    app_search.extension_note(format!(
+                                        "{}: this time's wallpaper couldn't be shown",
+                                        app_search.extension_name(&due.id)
+                                    ));
+                                }
+                            }
+                        }
+                        if let Some(name) = &due.event {
+                            cores.schedule_event(&due.id, name);
+                        }
+                    }
+                    if timed_runner.applied != before {
+                        let applied = timed_runner.applied.clone();
+                        if !app_search.change_settings(|s| s.schedule_applied = Some(applied)) {
+                            let _ = writeln!(devices.log, "schedule_save=failed");
+                        }
+                        app_search.extension_touch();
+                    }
+                    schedule_alarm.set(timed::next_wait(&schedules, exact));
+                } else {
+                    schedule_alarm.set(None);
                 }
                 // AWL_140: the library's effects, Spotify's answers, and the
                 // volume asked of Windows when the Media tab opens.
@@ -2185,6 +2368,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         h,
                     );
                     quick_activity |= perf_panels[i].extensions_wheel(f64::from(notches), w, h);
+                    // AWL_152: extension tabs, drawer pages and border sections.
+                    if perf_panels[i].ext_open().is_some() {
+                        quick_activity |= perf_panels[i].ext_wheel(f64::from(notches), w, h);
+                    }
+                    quick_activity |=
+                        drawer_monitors[i].ext_wheel(&drawer_shared, f64::from(notches), w, h);
+                    let p = [f64::from(x) / scale, f64::from(y) / scale];
+                    for (st, a) in border_states[i].iter_mut().zip(&border_areas[i]) {
+                        if p[0] >= a[0] && p[0] < a[2] && p[1] >= a[1] && p[1] < a[3] {
+                            quick_activity |= st.wheel(*a, f64::from(notches));
+                        }
+                    }
                 }
             }
             let pointer_events = awl_platform::pointer::take();
@@ -2298,6 +2493,34 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             quick_activity = true;
                             continue;
                         }
+                    }
+                }
+                // AWL_152: extensions' border sections take presses and hover.
+                if !border_states[i].is_empty() && !app_search.any_open() {
+                    let mut inside = false;
+                    for (st, a) in border_states[i].iter_mut().zip(&border_areas[i]) {
+                        let here = point[0] >= a[0] && point[0] < a[2] && point[1] >= a[1] && point[1] < a[3];
+                        match event.kind {
+                            Kind::Down if here => {
+                                st.press(*a, point[0], point[1]);
+                                inside = true;
+                            }
+                            Kind::Down => {
+                                // A press elsewhere leaves its input.
+                                if st.focus.is_some() {
+                                    st.key(awl_core::core_extension::KeyIn::Escape);
+                                    quick_activity = true;
+                                }
+                            }
+                            Kind::Up if here => inside = true,
+                            Kind::Move | Kind::Hover => quick_activity |= st.hover_at(*a, point[0], point[1]),
+                            Kind::Leave | Kind::Cancel => quick_activity |= st.hover_at(*a, -1e6, -1e6),
+                            _ => {}
+                        }
+                    }
+                    if inside {
+                        quick_activity = true;
+                        continue;
                     }
                 }
                 if opening.active() && matches!(event.kind, Kind::Down | Kind::Up) {
@@ -3648,6 +3871,38 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 for m in &mut drawer_monitors {
                     m.runner.extras = labels.clone();
                 }
+                // AWL_151: schedules that are on.
+                schedules = active.schedules.clone();
+                // AWL_152: core extensions' scripts, and their sections in
+                // the top panel, the drawer and on the border.
+                let synced = cores.sync(
+                    &active.cores,
+                    |id| app_search.extension_granted(id),
+                    |id| app_search.extension_folder(id),
+                    awl_platform::current_thread(),
+                    &mut *log,
+                );
+                if synced {
+                    use awl_core::core_extension::{self as ce, Place};
+                    for p in &mut perf_panels {
+                        p.set_ext_tabs(cores.states(|pl| *pl == Place::Tab, ce::MAX_TABS));
+                    }
+                    for m in &mut drawer_monitors {
+                        m.drawer.set_ext_pages(cores.states(|pl| *pl == Place::Drawer, ce::MAX_PAGES));
+                    }
+                    for b in &mut border_states {
+                        *b = cores.states(|pl| matches!(pl, Place::Border { .. }), ce::MAX_SECTIONS);
+                    }
+                    border_defs = cores
+                        .sections()
+                        .into_iter()
+                        .filter(|(_, d, _)| matches!(d.place, Place::Border { .. }))
+                        .take(ce::MAX_SECTIONS)
+                        .map(|(id, d, _)| (id, d))
+                        .collect();
+                    renderer.ext_images = cores.images.clone();
+                    script_typing = None;
+                }
                 let a = awl_core::extensions::appearance(user_appearance, ext_visual.as_ref());
                 if set_outset(&mut config, a.outset) {
                     perf_border = f64::from(a.outset);
@@ -3923,6 +4178,35 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     capture_rects[i] = capture_rect;
                     pointer_changed[i] = true;
                 }
+                // AWL_152: extensions' border sections' contents.
+                {
+                    let (dw, dh) = (
+                        b.width as f64 / f64::from(panel_scale),
+                        b.height as f64 / f64::from(panel_scale),
+                    );
+                    let thick = |e: awl_core::Edge| {
+                        let f = &config.frame;
+                        match e {
+                            awl_core::Edge::Left => f.border_left_thickness,
+                            awl_core::Edge::Right => f.border_right_thickness,
+                            awl_core::Edge::Top => f.border_top_thickness,
+                            awl_core::Edge::Bottom => f.border_bottom_thickness,
+                        }
+                        .unwrap_or(f.border_thickness)
+                    };
+                    border_areas[i] = ext_border_shapes(&border_defs, dw, dh)
+                        .iter()
+                        .map(|s| awl_core::core_extension::border_content(s, dw, dh, thick(s.edge)))
+                        .collect();
+                    let views: Vec<_> = border_states[i]
+                        .iter()
+                        .zip(&border_areas[i])
+                        .map(|(st, a)| st.view(*a, panel_scale))
+                        .collect();
+                    quick_changed |= border_views[i] != views;
+                    border_views[i] = views;
+                    renderer.ext_sections = border_views[i].clone();
+                }
                 // AWL_138: the island, on the main monitor only.
                 if i == island_monitor {
                     let (dw, dh) = (
@@ -4189,6 +4473,36 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     );
                     awl_core::island::reserve(&mut nominal, island.radius());
                 }
+                // AWL_152: extensions' border sections fill their slots; the
+                // motion superset grows to hold them when they change.
+                let ext_borders = ext_border_shapes(&border_defs, b.width as f64 / scale, b.height as f64 / scale);
+                awl_core::core_extension::reserve(&mut nominal, &ext_borders);
+                if ext_motion[i] != ext_borders {
+                    let mut superset = motion_bases[i].clone();
+                    awl_core::core_extension::reserve(&mut superset, &ext_borders);
+                    let region = BorderField::new(
+                        b.width as f64 / scale,
+                        b.height as f64 / scale,
+                        config
+                            .border_spec(b.width as f64 / scale, b.height as f64 / scale)
+                            .map_err(|e| windows_error(e.to_string()))?,
+                    )
+                    .and_then(|f| f.with_sections(superset, config.frame.merge_blend_radius))
+                    .map_err(|e| windows_error(e.to_string()))
+                    .and_then(|f| {
+                        FrameGeometry::from_field(b, overlays[i].dpi, &f)
+                            .map_err(|e| windows_error(e.to_string()))
+                    })
+                    .and_then(|frame| awl_platform::Region::for_frame(&frame));
+                    match region {
+                        Ok(r) => motion_regions[i] = r,
+                        Err(_) => {
+                            let _ = writeln!(log, "extension border superset failed monitor={i}");
+                        }
+                    }
+                    ext_motion[i] = ext_borders;
+                    pointer_changed[i] = true;
+                }
                 if let Some(section) = nominal
                     .iter_mut()
                     .find(|s| s.id == awl_core::app_search::ID)
@@ -4273,6 +4587,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             .depth(b.width as f64 / scale, b.height as f64 / scale)
                             .min(section.depth);
                         section_moving |= old_depths[section_index] != *depth;
+                        continue;
+                    }
+                    if section.id.starts_with(awl_core::core_extension::SLOT_PREFIX) {
+                        *depth = section.depth;
+                        section_moving |= old_depths[section_index] != *depth;
+                        drags[i].reset(section_index);
                         continue;
                     }
                     if section.id == awl_core::capture::SECTION_ID
@@ -5594,10 +5914,10 @@ mod identity_manifest_tests {
         );
         assert_eq!(attr(package, "Application", "Executable"), "Awl-Flow.exe");
         // AWL_100.md U6: publisher CN=Awl-Flow (the unsigned-package OID is
-        // refused in an exe manifest), version 1.18.0.0; common controls 6
+        // refused in an exe manifest), version 1.19.0.0; common controls 6
         // for the update task dialog.
         assert_eq!(attr(package, "Identity", "Publisher"), "CN=Awl-Flow");
-        assert_eq!(attr(package, "Identity", "Version"), "1.18.0.0");
+        assert_eq!(attr(package, "Identity", "Version"), "1.19.0.0");
         assert!(embedded.contains("Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\""));
         let capabilities: Vec<&str> = package
             .match_indices("Capability Name=\"")
@@ -5804,4 +6124,15 @@ mod rename_tests {
         out.push_str(rest);
         out
     }
+}
+
+/// AWL_152: extensions' border sections on a `w`×`h` (DIP) monitor.
+fn ext_border_shapes(
+    defs: &[(String, awl_core::core_extension::SectionDef)],
+    w: f64,
+    h: f64,
+) -> Vec<awl_core::Section> {
+    defs.iter()
+        .filter_map(|(id, d)| awl_core::core_extension::border_section(id, d, w, h))
+        .collect()
 }

@@ -33,6 +33,10 @@ pub trait Backend {
     /// AWL_131.md: the picker opened; save the current wallpaper's frame
     /// ahead of a switch. Nothing by default.
     fn prepare(&mut self, _monitor: usize) {}
+    /// AWL_151: switches between these run one after another in a single
+    /// job (a schedule changes every monitor). Nothing by default.
+    fn begin_batch(&mut self) {}
+    fn end_batch(&mut self) {}
 }
 
 /// The saved list: wallpapers, their custom names, and the last one applied.
@@ -456,9 +460,18 @@ impl Library {
         backend: &mut dyn Backend,
     ) -> Result<(), String> {
         let source = self.entries.get(index).ok_or("No such wallpaper")?.clone();
+        self.apply_source(&source, monitor, backend)
+    }
+    /// AWL_151: apply `source` on `monitor`, in the library or not.
+    pub fn apply_source(
+        &mut self,
+        source: &Source,
+        monitor: usize,
+        backend: &mut dyn Backend,
+    ) -> Result<(), String> {
         // A Workshop item may have finished downloading since the list was built.
         self.titles = Arc::new(self.titles());
-        match &source {
+        match source {
             Source::Local(p) => {
                 if !p.is_file() {
                     return Err("This wallpaper file is missing".into());
@@ -472,8 +485,8 @@ impl Library {
                 backend.engine(p, monitor)
             }
             Source::Workshop(_) => {
-                let project = self.project(&source).ok_or(NOT_SUBSCRIBED)?;
-                if !self.decoded.contains_key(&source) {
+                let project = self.project(source).ok_or(NOT_SUBSCRIBED)?;
+                if !self.decoded.contains_key(source) {
                     self.refresh();
                 }
                 backend.engine(&project, monitor)
@@ -540,6 +553,8 @@ impl<J> Drop for Queue<J> {
 }
 
 enum Job {
+    /// AWL_151: several jobs in order (a schedule's switch on each monitor).
+    Many(Vec<Job>),
     /// `--prepare-wallpaper`: save the current Engine frame (AWL_131.md);
     /// waits for it, so a later switch in the queue finds the frame.
     Prepare(usize),
@@ -558,6 +573,11 @@ enum Job {
 fn run_job(job: Job) {
     use std::os::windows::process::CommandExt;
     match job {
+        Job::Many(jobs) => {
+            for j in jobs {
+                run_job(j);
+            }
+        }
         Job::Prepare(monitor) => {
             if let Ok(exe) = std::env::current_exe() {
                 let _ = std::process::Command::new(exe)
@@ -613,9 +633,15 @@ fn run_job(job: Job) {
 #[derive(Default)]
 pub struct Desktop {
     queue: Option<Queue<Job>>,
+    /// AWL_151: jobs gathered for one batch.
+    batch: Option<Vec<Job>>,
 }
 impl Desktop {
     fn submit(&mut self, job: Job) {
+        if let Some(b) = &mut self.batch {
+            b.push(job);
+            return;
+        }
         self.queue
             .get_or_insert_with(|| Queue::new(run_job))
             .submit(job);
@@ -630,6 +656,14 @@ impl Desktop {
     }
 }
 impl Backend for Desktop {
+    fn begin_batch(&mut self) {
+        self.batch = Some(Vec::new());
+    }
+    fn end_batch(&mut self) {
+        if let Some(jobs) = self.batch.take().filter(|j| !j.is_empty()) {
+            self.submit(Job::Many(jobs));
+        }
+    }
     fn prepare(&mut self, monitor: usize) {
         if super::wallpaper_theme::engine_running() {
             self.submit(Job::Prepare(monitor));

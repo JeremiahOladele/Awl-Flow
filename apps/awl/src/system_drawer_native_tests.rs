@@ -381,11 +381,14 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         ("runner-extra", Tab::Notifications, None, FeedState::Empty),
                         ("runner-skin", Tab::Notifications, None, FeedState::Empty),
                         ("snake-skin", Tab::Notifications, None, FeedState::Empty),
+                        // AWL_152 C7: a core extension's side panel page.
+                        ("ext-page", Tab::Ext(0), None, FeedState::Empty),
                     ]
                 } else {
                     &[("plain", Tab::Configuration, None, FeedState::NotEnabled)]
                 };
             for &(name, tab, selected, feed) in variants {
+                drawer.set_ext_pages(if name == "ext-page" { vec![pulse_page()] } else { Vec::new() });
                 drawer.tab = tab;
                 drawer.feed = feed;
                 drawer.drag = None;
@@ -743,4 +746,29 @@ fn synthetic_list(
             fall,
         )
     })
+}
+
+/// AWL_152 C7: Pulse's page with made-up readings.
+fn pulse_page() -> awl_core::core_extension::SectionState {
+    use awl_core::core_extension::{self as ce};
+    let def = ce::SectionDef { id: "page".into(), title: "Pulse".into(), place: ce::Place::Drawer };
+    let mut st = ce::SectionState::new("pulse", &def, false);
+    st.set_tree(&pulse_tree());
+    st
+}
+pub(crate) fn pulse_tree() -> serde_json::Value {
+    serde_json::json!([
+        { "type": "text", "text": "Pulse", "style": "title" },
+        { "type": "value", "label": "CPU", "value": "23%" },
+        { "type": "bar", "value": 0.23 },
+        { "type": "value", "label": "Highest", "value": "61%" },
+        { "type": "value", "label": "Memory", "value": "6.4 of 16 GB" },
+        { "type": "bar", "value": 0.4 },
+        { "type": "value", "label": "Battery", "value": "80% charging" },
+        { "type": "bar", "value": 0.8 },
+        { "type": "space", "size": 6 },
+        { "type": "row", "children": [
+            { "type": "button", "id": "pause", "label": "Pause" },
+            { "type": "button", "id": "reset", "label": "Reset highest" } ] }
+    ])
 }

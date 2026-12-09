@@ -827,6 +827,7 @@ One more generated sentence to fill the space.".into(),
             .ok()
             .and_then(|b| super::extensions::decode(&b, super::extensions::ICON_PX)),
             settings: false,
+            asks: Vec::new(),
         };
         let items = vec![
             item("midnight", "Midnight", Kind::Visual, true, true, "Deep blue glass with rounder corners"),

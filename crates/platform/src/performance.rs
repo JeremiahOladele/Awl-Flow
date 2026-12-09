@@ -256,6 +256,17 @@ fn network_totals() -> Option<(u64, u64)> {
     }
 }
 
+/// AWL_152: CPU use since `prev` (None the first time) and memory (used,
+/// total bytes), without the full sampler. For extension scripts.
+pub fn cpu_memory(prev: &mut Option<(u64, u64, u64)>) -> (Option<f32>, Option<(u64, u64)>) {
+    let now = system_times();
+    let cpu = match (*prev, now) {
+        (Some(before), Some(now)) => cpu_usage(before, now),
+        _ => None,
+    };
+    *prev = now;
+    (cpu, memory())
+}
 /// Keeps previous counters between samples.
 pub struct Sampler {
     started: bool,

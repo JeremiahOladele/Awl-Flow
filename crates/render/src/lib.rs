@@ -142,6 +142,10 @@ pub struct Renderer {
     pub status_window: Option<awl_core::status_window::View>,
     /// AWL_138: the island's contents.
     pub island: Option<awl_core::island::View>,
+    /// AWL_152: core extensions' border sections, and their pictures by
+    /// "<extension id>/<file>".
+    pub ext_sections: Vec<awl_core::core_extension::SectionView>,
+    pub ext_images: std::collections::HashMap<String, awl_core::extensions::Sprite>,
     /// The review page's preview image and its serial (repaint key).
     capture_image: Option<(u64, ID2D1Bitmap1)>,
     capture_serial: u64,
@@ -395,6 +399,8 @@ impl Renderer {
                 capture: None,
                 status_window: None,
                 island: None,
+                ext_sections: Vec::new(),
+                ext_images: Default::default(),
                 capture_image: None,
                 capture_serial: 0,
                 theme: Default::default(),
@@ -1167,6 +1173,7 @@ impl Renderer {
             }
             self.draw_capture(band)?;
             self.draw_island()?;
+            self.draw_ext_sections()?;
 
             self.d2d.EndDraw(None, None)?;
             self.d2d.SetTarget(None);
@@ -1783,7 +1790,8 @@ impl Renderer {
                     .and_then(|_| self.draw_performance())
                     .and_then(|_| self.draw_status_window())
                     .and_then(|_| self.draw_capture(*band))
-                    .and_then(|_| self.draw_island());
+                    .and_then(|_| self.draw_island())
+                    .and_then(|_| self.draw_ext_sections());
                 self.d2d.PopLayer();
                 result?;
             }

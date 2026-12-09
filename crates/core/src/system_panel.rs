@@ -339,7 +339,11 @@ pub fn drawer_rect(w: f64, h: f64, progress: f64) -> [f64; 4] {
 pub enum Tab {
     Notifications,
     Configuration,
+    /// AWL_152: a core extension's page (0..3), in a row under the tabs.
+    Ext(u8),
 }
+/// AWL_152: the extension pages' row (DIP).
+pub const EXT_ROW_H: f64 = 28.;
 pub const TABS: [Tab; 2] = [Tab::Notifications, Tab::Configuration];
 
 /// The nine panel choices (slice 3): the tray shows three, the grid the rest.
@@ -397,6 +401,8 @@ pub struct ConfigLayout {
     /// The inset inner panel all content sits in.
     pub panel: [f64; 4],
     pub tabs: [[f64; 4]; 2],
+    /// AWL_152: extension pages' tabs, a row under the two tabs.
+    pub ext_tabs: Vec<[f64; 4]>,
     pub viewport: [f64; 4],
     /// "Tray" heading row.
     pub header: [f64; 4],
@@ -421,6 +427,10 @@ pub struct ConfigLayout {
 }
 impl ConfigLayout {
     pub fn new(rect: [f64; 4], quick: &[Setting]) -> Self {
+        Self::with_pages(rect, quick, 0)
+    }
+    /// AWL_152: with `pages` extension pages in a row under the tabs.
+    pub fn with_pages(rect: [f64; 4], quick: &[Setting], pages: usize) -> Self {
         // A lighter inner panel inset in the drawer; the black frame shows
         // around it as a border (owner, 2026-12-02). Content lives inside it.
         let panel = [
@@ -435,12 +445,24 @@ impl ConfigLayout {
             let x = l + PAD + i as f64 * (half + 4.);
             [x, t + PAD, x + half, t + PAD + TAB_H]
         });
-        let footer = [l, (b - FOOTER_H).max(t + PAD + TAB_H), r, b];
+        let extra = if pages > 0 { EXT_ROW_H + 6. } else { 0. };
+        let ext_tabs = {
+            let n = pages as f64;
+            let w = (r - l - 2. * PAD - 4. * (n - 1.).max(0.)) / n.max(1.);
+            (0..pages)
+                .map(|i| {
+                    let x = l + PAD + i as f64 * (w + 4.);
+                    let y = t + PAD + TAB_H + 6.;
+                    [x, y, x + w, y + EXT_ROW_H]
+                })
+                .collect()
+        };
+        let footer = [l, (b - FOOTER_H).max(t + PAD + TAB_H + extra), r, b];
         let viewport = [
             l + PAD,
-            t + 2. * PAD + TAB_H,
+            t + 2. * PAD + TAB_H + extra,
             r - PAD,
-            footer[1].max(t + 2. * PAD + TAB_H),
+            footer[1].max(t + 2. * PAD + TAB_H + extra),
         ];
         let inner = viewport[2] - viewport[0];
         let header = [
@@ -494,6 +516,7 @@ impl ConfigLayout {
         Self {
             panel,
             tabs,
+            ext_tabs,
             viewport,
             header,
             slots,
@@ -1020,6 +1043,10 @@ pub struct DrawerView {
     pub panel: [f32; 4],
     pub tab: Tab,
     pub tabs: [[f32; 4]; 2],
+    /// AWL_152: extension pages' tabs (rect, title, active) and the page
+    /// showing.
+    pub ext_tabs: Vec<([f32; 4], String, bool)>,
+    pub ext_page: Option<crate::core_extension::SectionView>,
     /// Eased active-tab pill.
     pub tab_pill: [f32; 4],
     pub viewport: [f32; 4],
@@ -1109,7 +1136,7 @@ pub struct TileDrag {
     pub over: Option<Item>,
 }
 /// Per-monitor drawer state. Geometry is CPU f64 DIP, shared by drawing and input.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Drawer {
     pub growth: crate::ui_motion::Ease,
     pub open: bool,
@@ -1124,6 +1151,8 @@ pub struct Drawer {
     pub link_hover: [crate::ui_motion::Ease; LINKS.len()],
     /// Notification access state, kept in step with the shared feed by the app.
     pub feed: FeedState,
+    /// AWL_152: core extensions' pages (set by the app).
+    pub ext_pages: Vec<crate::core_extension::SectionState>,
 }
 impl Default for Drawer {
     fn default() -> Self {
@@ -1141,6 +1170,7 @@ impl Default for Drawer {
             all_settings_hover: crate::ui_motion::Ease::new(0., FADE_SECONDS),
             link_hover: [crate::ui_motion::Ease::new(0., FADE_SECONDS); LINKS.len()],
             feed: FeedState::NotEnabled,
+            ext_pages: Vec::new(),
         }
     }
 }
@@ -1255,7 +1285,25 @@ impl Drawer {
         self.active()
     }
     pub fn layout(&self, w: f64, h: f64, quick: &[Setting]) -> ConfigLayout {
-        ConfigLayout::new(drawer_rect(w, h, self.progress()), quick)
+        ConfigLayout::with_pages(drawer_rect(w, h, self.progress()), quick, self.ext_pages.len())
+    }
+    /// AWL_152: set the extension pages; a page that went away shows the
+    /// System tab instead.
+    pub fn set_ext_pages(&mut self, pages: Vec<crate::core_extension::SectionState>) {
+        self.ext_pages = pages;
+        self.ext_pages.truncate(crate::core_extension::MAX_PAGES);
+        if let Tab::Ext(k) = self.tab {
+            if usize::from(k) >= self.ext_pages.len() {
+                self.tab = Tab::Configuration;
+            }
+        }
+    }
+    /// AWL_152: the extension page showing, if one is.
+    pub fn ext_page(&mut self) -> Option<&mut crate::core_extension::SectionState> {
+        match self.tab {
+            Tab::Ext(k) if self.open => self.ext_pages.get_mut(usize::from(k)),
+            _ => None,
+        }
     }
     pub fn contains(&self, w: f64, h: f64, x: f64, y: f64) -> bool {
         let r = drawer_rect(w, h, self.progress());
@@ -1267,6 +1315,15 @@ impl Drawer {
             if inside(r, y) {
                 return Some(Item::Tab(TABS[i]));
             }
+        }
+        for (i, &r) in layout.ext_tabs.iter().enumerate() {
+            if inside(r, y) {
+                return Some(Item::Tab(Tab::Ext(i as u8)));
+            }
+        }
+        if matches!(self.tab, Tab::Ext(_)) {
+            // The page takes its own presses (the app routes them).
+            return None;
         }
         if self.tab == Tab::Notifications {
             return (self.feed.button().is_some() && inside(layout.feed_button, y))
@@ -1496,6 +1553,17 @@ impl Drawer {
             panel: px(layout.panel, 0.),
             tab: self.tab,
             tabs: layout.tabs.map(|r| px(r, 0.)),
+            ext_tabs: layout
+                .ext_tabs
+                .iter()
+                .zip(&self.ext_pages)
+                .enumerate()
+                .map(|(k, (r, p))| (px(*r, 0.), p.title.clone(), self.tab == Tab::Ext(k as u8)))
+                .collect(),
+            ext_page: match self.tab {
+                Tab::Ext(k) => self.ext_pages.get(usize::from(k)).map(|p| p.view(layout.viewport, scale)),
+                _ => None,
+            },
             tab_pill,
             viewport: px(vp, 0.),
             header: px(layout.header, self.scroll),

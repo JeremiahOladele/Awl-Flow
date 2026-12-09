@@ -116,6 +116,15 @@ impl Drop for ClockTimer {
         }
     }
 }
+/// AWL_151/152: the local date and time now: (year, month, day, hour,
+/// minute, second, millisecond, weekday 0 = Sunday).
+pub fn local_now() -> (u16, u16, u16, u16, u16, u16, u16, u16) {
+    let mut t = SYSTEMTIME::default();
+    unsafe {
+        GetLocalTime(&mut t);
+    }
+    (t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, t.wDayOfWeek)
+}
 pub fn take_update() -> Option<ClockUpdate> {
     LATEST.lock().unwrap_or_else(|p| p.into_inner()).take()
 }

@@ -36,6 +36,11 @@ pub struct Settings {
     /// AWL_150: extension setting values, by id then key (checked again
     /// against each extension when it loads).
     pub extension_config: Option<awl_core::extensions::Config>,
+    /// AWL_152: permissions granted, by extension id.
+    pub extension_grants: Option<std::collections::BTreeMap<String, Vec<awl_core::core_extension::Permission>>>,
+    /// AWL_151: the schedule occurrences applied last, one key per
+    /// schedule (each occurrence is applied once).
+    pub schedule_applied: Option<Vec<String>>,
 }
 use awl_core::appearance::Slider;
 /// The JSON key for each appearance slider.
@@ -163,6 +168,28 @@ impl Settings {
                     .take(64)
                     .collect()
             }),
+            extension_grants: object.get("extension_grants").and_then(|v| v.as_object()).map(|map| {
+                map.iter()
+                    .filter(|(id, _)| awl_core::extensions::valid_id(id))
+                    .filter_map(|(id, v)| {
+                        let perms = v
+                            .as_array()?
+                            .iter()
+                            .filter_map(|p| awl_core::core_extension::Permission::parse(p.as_str()?))
+                            .collect();
+                        Some((id.clone(), perms))
+                    })
+                    .take(64)
+                    .collect()
+            }),
+            schedule_applied: object.get("schedule_applied").and_then(|v| v.as_array()).map(|list| {
+                list.iter()
+                    .filter_map(|v| v.as_str())
+                    .filter(|s| s.len() <= 1200)
+                    .take(64)
+                    .map(str::to_owned)
+                    .collect()
+            }),
             ..Self::default()
         };
         for slider in awl_core::appearance::SLIDERS {
@@ -221,6 +248,16 @@ impl Settings {
         }
         if let Some(c) = self.extension_config.as_ref().filter(|c| !c.is_empty()) {
             json.insert("extension_config".into(), serde_json::json!(c));
+        }
+        if let Some(g) = self.extension_grants.as_ref().filter(|g| !g.is_empty()) {
+            let g: serde_json::Map<String, serde_json::Value> = g
+                .iter()
+                .map(|(id, perms)| (id.clone(), serde_json::json!(perms.iter().map(|p| p.key()).collect::<Vec<_>>())))
+                .collect();
+            json.insert("extension_grants".into(), serde_json::Value::Object(g));
+        }
+        if let Some(a) = self.schedule_applied.as_ref().filter(|a| !a.is_empty()) {
+            json.insert("schedule_applied".into(), serde_json::json!(a));
         }
         for slider in awl_core::appearance::SLIDERS {
             if let Some(v) = self.slider(slider) {

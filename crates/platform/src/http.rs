@@ -188,6 +188,20 @@ pub fn open_spotify_app() -> bool {
     let r = unsafe { ShellExecuteW(None, w!("open"), w!("spotify:"), None, None, SW_SHOWMINNOACTIVE) };
     r.0 as isize > 32
 }
+/// AWL_147: open a web address (http or https) in the user's browser.
+pub fn open_web(url: &str) -> Result<(), String> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    if !awl_core::browse::web_address(url) {
+        return Err("only web addresses".into());
+    }
+    let wide: Vec<u16> = url.encode_utf16().chain(Some(0)).collect();
+    let r = unsafe { ShellExecuteW(None, w!("open"), PCWSTR(wide.as_ptr()), None, None, SW_SHOWNORMAL) };
+    if r.0 as isize <= 32 {
+        return Err("the browser did not open".into());
+    }
+    Ok(())
+}
 /// AWL_140: open an https address in the user's browser.
 pub fn open_url(url: &str) -> Result<(), String> {
     use windows::Win32::UI::Shell::ShellExecuteW;

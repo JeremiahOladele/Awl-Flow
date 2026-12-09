@@ -1,0 +1,15 @@
+{
+  "id": "soft-corners",
+  "name": "Soft Corners",
+  "version": "1.0.0",
+  "type": "visual",
+  "author": "Awl Flow",
+  "description": "Rounder corners and a slimmer border",
+  "visual": {
+    "thickness": 18,
+    "corner_radius": 40,
+    "box_radius": 20,
+    "window_radius": 22,
+    "blend": 52
+  }
+}

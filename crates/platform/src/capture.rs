@@ -442,6 +442,25 @@ pub fn hdrop(path: &Path) -> Vec<u8> {
     }
     out
 }
+/// AWL_147: put `text` on the clipboard as Unicode text.
+pub fn copy_text(hwnd: HWND, text: &str) -> Result<()> {
+    let mut bytes = Vec::new();
+    for unit in text.encode_utf16().chain([0]) {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    clipboard(hwnd, 13, &bytes)
+}
+/// AWL_147: the user's Downloads folder.
+pub fn downloads_folder() -> Result<PathBuf> {
+    unsafe {
+        let path = SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_CREATE, None)?;
+        let text = path.to_string();
+        CoTaskMemFree(Some(path.0 as *const _));
+        Ok(PathBuf::from(
+            text.map_err(|e| Error::new(E_FAIL, e.to_string()))?,
+        ))
+    }
+}
 /// Put the file at `path` on the clipboard (to paste into a folder, chat or mail).
 pub fn copy_file(hwnd: HWND, path: &Path) -> Result<()> {
     clipboard(hwnd, 15, &hdrop(path))

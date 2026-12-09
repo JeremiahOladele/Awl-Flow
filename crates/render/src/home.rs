@@ -198,8 +198,8 @@ impl Renderer {
             }
             if panel.grid && !panel.title.is_empty() {
                 let format = self.text_factory.CreateTextFormat(
-                    w!("Segoe UI"),
-                    None,
+                    self.fonts.ui(),
+                    self.fonts.ui_set(),
                     DWRITE_FONT_WEIGHT_NORMAL,
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
@@ -297,8 +297,8 @@ impl Renderer {
     pub fn fit_detail_text(&self, text: &str, available: f32) -> Result<(String, f32)> {
         unsafe {
             let format = self.text_factory.CreateTextFormat(
-                w!("Segoe UI"),
-                None,
+                self.fonts.ui(),
+                self.fonts.ui_set(),
                 DWRITE_FONT_WEIGHT_NORMAL,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,
@@ -626,8 +626,8 @@ impl Renderer {
                         f.clone()
                     } else {
                         let f = self.text_factory.CreateTextFormat(
-                            w!("Segoe UI"),
-                            None,
+                            self.fonts.ui(),
+                            self.fonts.ui_set(),
                             DWRITE_FONT_WEIGHT_NORMAL,
                             DWRITE_FONT_STYLE_NORMAL,
                             DWRITE_FONT_STRETCH_NORMAL,
@@ -1245,8 +1245,8 @@ impl Renderer {
                 .d2d
                 .CreateSolidColorBrush(&self.ui_color(0.90, 1.), None)?;
             let format = self.text_factory.CreateTextFormat(
-                w!("Segoe UI"),
-                None,
+                self.fonts.ui(),
+                self.fonts.ui_set(),
                 DWRITE_FONT_WEIGHT_NORMAL,
                 DWRITE_FONT_STYLE_NORMAL,
                 DWRITE_FONT_STRETCH_NORMAL,

@@ -620,6 +620,14 @@ fn app_search_native_growth_idle_preview() {
         let mut view = wide.view(800., 600., 1., &[], false).unwrap();
         let panel = search::picker_panel(800., 600., 1., wide.wide.value);
         view.picker = Some(picker.view(panel, count, 1.));
+        // The app fills the typed field's caret (AWL_148): the name's end
+        // while renaming, otherwise the filter's.
+        if let Some(p) = &mut view.picker {
+            p.mark = Some(awl_core::text_edit::Mark {
+                caret: p.renaming.as_ref().map_or(0, |n| n.chars().count()),
+                selection: None,
+            });
+        }
         let mut section = search::section(800., 600.);
         (section.from, section.to) = search::span(800., 600., wide.wide.value);
         let field = BorderField::new(800., 600., awl_core::BorderSpec::default())
@@ -643,6 +651,280 @@ fn app_search_native_growth_idle_preview() {
                 &out.join(format!("{name}.bgra")),
             )
             .unwrap();
+    }
+    // AWL_147: Quick Browse previews (made-up text, generated pictures).
+    {
+        use awl_core::browse::{Bitmap, Browse, BrowseView, Overview, Picture, WebResult};
+        let px = awl_core::media_tab::ART_PX;
+        let art = |a: [u8; 3], c: [u8; 3]| {
+            let mut pixels = Vec::with_capacity((px * px * 4) as usize);
+            for y in 0..px {
+                for x in 0..px {
+                    let t = (x + y) as f32 / (2 * px) as f32;
+                    let mix = |i: usize| (a[i] as f32 + (c[i] as f32 - a[i] as f32) * t) as u8;
+                    pixels.extend([mix(2), mix(1), mix(0), 255]);
+                }
+            }
+            awl_core::dashboard::Art { key: (a[0] as u64) << 16 | (c[1] as u64), pixels: std::sync::Arc::new(pixels) }
+        };
+        let colors = [
+            ([230, 150, 70], [120, 40, 90]),
+            ([40, 120, 200], [20, 200, 160]),
+            ([90, 60, 160], [230, 120, 160]),
+            ([30, 90, 60], [200, 220, 120]),
+            ([200, 60, 60], [250, 200, 90]),
+            ([20, 40, 80], [90, 150, 230]),
+        ];
+        let mut model = Browse::default();
+        model.begin("generated sample query");
+        let results: Vec<WebResult> = (1..=6)
+            .map(|n| WebResult {
+                title: format!("Generated result {n}: a sample page title"),
+                site: format!("example{n}.test"),
+                url: format!("https://example{n}.test/page"),
+                snippet: "A made-up snippet line that stands in for the page's description text.".into(),
+            })
+            .collect();
+        let overview = Overview {
+            label: "AI Overview".into(),
+            text: "Generated overview text. This paragraph stands in for the summary Google writes at the top of a search.
+A second line keeps going so the column wraps over several lines and shows how longer answers are trimmed at the bottom of the box.
+Key points
+One more generated sentence to fill the space.".into(),
+        };
+        let searching = model.clone();
+        model.web_reply("generated sample query", Ok((Some(overview), results)));
+        model.images_reply(
+            "generated sample query",
+            Ok((0..12)
+                .map(|n| Picture {
+                    title: format!("Generated picture {}", n + 1),
+                    site: "pictures.test".into(),
+                    url: format!("https://pictures.test/{n}.png"),
+                    page: format!("https://pictures.test/{n}"),
+                    thumb_url: format!("https://thumbs.test/{n}"),
+                    thumb: None,
+                })
+                .collect()),
+        );
+        let g = model.generation;
+        for n in 0..12 {
+            let (a, c) = colors[n % colors.len()];
+            model.set_thumb(g, n, art(a, c));
+        }
+        let mut viewer = model.clone();
+        viewer.open(2);
+        let (w, h) = (480u32, 270u32);
+        let mut big = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                let t = x as f32 / w as f32;
+                let u = y as f32 / h as f32;
+                big.extend([(90. + 140. * u) as u8, (60. + 120. * t) as u8, (160. + 70. * t) as u8, 255]);
+            }
+        }
+        viewer.set_full(g, 2, Ok(Bitmap { key: 9, size: [w, h], pixels: std::sync::Arc::new(big) }));
+        viewer.note = Some("Copied the image address".into());
+        let mut check = Browse::default();
+        check.begin("generated sample query");
+        check.web_reply("generated sample query", Err(awl_core::browse::GOOGLE_CHECK.into()));
+        check.images_reply("generated sample query", Ok(viewer.images.clone()));
+        check.viewing = None;
+        check.full = None;
+        let g = check.generation;
+        for n in 0..12 {
+            let (a, c) = colors[n % colors.len()];
+            check.set_thumb(g, n, art(a, c));
+        }
+        let mut browse = State::default();
+        browse.show();
+        browse.growth.advance(1.);
+        browse.set_browse(true);
+        while browse.wide.advance(1. / 60.) {}
+        for (name, m, query, hovered) in [
+            ("browse-empty", Browse::default(), "", None),
+            ("browse-searching", searching, "generated sample query", None),
+            ("browse-results", model, "generated sample query", Some(awl_core::browse::Hit::Result(1))),
+            ("browse-viewer", viewer, "generated sample query", Some(awl_core::browse::Hit::Copy)),
+            ("browse-check", check, "generated sample query", None),
+        ] {
+            browse.query = query.into();
+            let mut view = browse.view(800., 600., 1., &[], false).unwrap();
+            let bnd = view.bounds;
+            let mut bv = BrowseView::layout(&m, bnd[0], bnd[2], bnd[1] + 10., view.input[1] - 12., 1.);
+            bv.hovered = hovered;
+            view.browse = Some(bv);
+            let mut section = search::section(800., 600.);
+            (section.from, section.to) = search::span(800., 600., browse.wide.value);
+            let field = BorderField::new(800., 600., awl_core::BorderSpec::default())
+                .unwrap()
+                .with_sections(vec![section], 12.)
+                .unwrap()
+                .with_section_depths(&[(600. - view.bounds[1]) as f64])
+                .unwrap();
+            let snapshot = field.shader_snapshot(b, 96).unwrap();
+            renderer.app_search = Some(view);
+            renderer.invalidate_dock();
+            renderer
+                .redraw_field(&scene, &snapshot, renderer.theme.border)
+                .unwrap();
+            renderer
+                .export_shader_frame(
+                    &frame,
+                    &snapshot,
+                    renderer.theme.border,
+                    &out.join(format!("{name}.bgra")),
+                )
+                .unwrap();
+        }
+    }
+    // AWL_148 E4: the caret mid-text, and a selection.
+    for (name, mark) in [
+        ("edit-caret", awl_core::text_edit::Mark { caret: 9, selection: None }),
+        ("edit-selection", awl_core::text_edit::Mark { caret: 16, selection: Some((10, 16)) }),
+    ] {
+        let mut st = State::default();
+        st.show();
+        st.growth.advance(1.);
+        st.query = "generated sample text".into();
+        let mut view = st.view(800., 600., 1., &[], false).unwrap();
+        view.mark = Some(mark);
+        let mut section = search::section(800., 600.);
+        (section.from, section.to) = search::span(800., 600., 0.);
+        let field = BorderField::new(800., 600., awl_core::BorderSpec::default())
+            .unwrap()
+            .with_sections(vec![section], 12.)
+            .unwrap()
+            .with_section_depths(&[(600. - view.bounds[1]) as f64])
+            .unwrap();
+        let snapshot = field.shader_snapshot(b, 96).unwrap();
+        renderer.app_search = Some(view);
+        renderer.invalidate_dock();
+        renderer
+            .redraw_field(&scene, &snapshot, renderer.theme.border)
+            .unwrap();
+        renderer
+            .export_shader_frame(&frame, &snapshot, renderer.theme.border, &out.join(format!("{name}.bgra")))
+            .unwrap();
+    }
+    // AWL_149 X6: the Extensions view, a visual applied, a pack applied.
+    {
+        use awl_core::extensions::{self as ext, ExtView, Item, Kind, Tab};
+        let outer = b;
+        let item = |id: &str, name: &str, kind: Kind, enabled: bool, installed: bool, d: &str| Item {
+            id: id.into(),
+            name: name.into(),
+            kind,
+            version: "1.0.0".into(),
+            description: d.into(),
+            installed,
+            enabled,
+            busy: false,
+        };
+        let items = vec![
+            item("midnight", "Midnight", Kind::Visual, true, true, "Deep blue glass with rounder corners"),
+            item("bahn", "Bahnschrift", Kind::Pack, false, true, "Awl's text in Bahnschrift"),
+            item("timer", "Focus timer", Kind::Core, false, true, "A focus timer section"),
+        ];
+        let browse = vec![
+            item("midnight", "Midnight", Kind::Visual, true, true, "Deep blue glass with rounder corners"),
+            item("dawn", "Dawn", Kind::Visual, false, false, "Warm light borders"),
+            item("bahn", "Bahnschrift", Kind::Pack, false, true, "Awl's text in Bahnschrift"),
+        ];
+        let mut st = State::default();
+        st.show();
+        st.growth.advance(1.);
+        st.set_extensions(true);
+        let base_field = |view: &awl_core::app_search::View, spec: awl_core::BorderSpec| {
+            let mut section = search::section(800., 600.);
+            (section.from, section.to) = search::span(800., 600., 0.);
+            BorderField::new(800., 600., spec)
+                .unwrap()
+                .with_sections(vec![section], 12.)
+                .unwrap()
+                .with_section_depths(&[(600. - view.bounds[1]) as f64])
+                .unwrap()
+        };
+        for (name, list, tab, confirm) in [
+            ("extensions-installed", &items, Tab::Installed, Some("timer")),
+            ("extensions-browse", &browse, Tab::Browse, None),
+        ] {
+            let mut view = st.view(800., 600., 1., &[], false).unwrap();
+            let shown = ext::filter(list, "");
+            let vb = view.bounds;
+            view.extensions = Some(ExtView::layout(
+                &shown,
+                tab,
+                0,
+                confirm,
+                (tab == Tab::Browse).then(|| "Installed Midnight — enable it under Installed".to_string()),
+                [vb[0], vb[2], vb[1], view.input[1] - 12.],
+                1.,
+            ));
+            let snapshot = base_field(&view, awl_core::BorderSpec::default()).shader_snapshot(outer, 96).unwrap();
+            renderer.app_search = Some(view);
+            renderer.invalidate_dock();
+            renderer.redraw_field(&scene, &snapshot, renderer.theme.border).unwrap();
+            renderer
+                .export_shader_frame(&frame, &snapshot, renderer.theme.border, &out.join(format!("{name}.bgra")))
+                .unwrap();
+        }
+        // A visual: colours and corners; then a pack: font and one icon.
+        let visual = ext::parse_manifest(
+            r##"{"id":"midnight","name":"Midnight","version":"1.0.0","type":"visual",
+            "visual":{"colors":{"border":"#0b1530","hover":"#3a5a9a","text":"#e8ecf5"},"corner_radius":44,"box_radius":20}}"##,
+        )
+        .unwrap()
+        .visual
+        .unwrap();
+        let theme_before = renderer.theme;
+        let mut commands = State::default();
+        commands.show();
+        commands.growth.advance(1.);
+        commands.query = ">".into();
+        let rows: Vec<usize> = (0..awl_core::app_search::COMMANDS.len()).collect();
+        for name in ["visual-applied", "pack-applied"] {
+            let view = commands.view(800., 600., 1., &rows, false).unwrap();
+            let mut spec = awl_core::BorderSpec::default();
+            if name == "visual-applied" {
+                renderer.theme = ext::colored(theme_before, Some(&visual));
+                spec.inner_corner_radius = 44.;
+                spec.border_box_corner_radius = 20.;
+            } else {
+                renderer.theme = theme_before;
+                let mut tile = Vec::new();
+                for y in 0..48u32 {
+                    for x in 0..48u32 {
+                        let on = (x as i32 - 24).pow(2) + (y as i32 - 24).pow(2) < 400;
+                        tile.extend(if on { [40u8, 170, 250, 255] } else { [0, 0, 0, 0] });
+                    }
+                }
+                renderer
+                    .set_pack(Some(awl_render::PackFonts {
+                        ui: Some("Bahnschrift".into()),
+                        images: vec![(0xE8EF, tile, 48, 48)],
+                        ..Default::default()
+                    }))
+                    .unwrap();
+                let (ui, icons, images) = renderer.font_names();
+                assert_eq!((ui.as_str(), icons.as_str(), images), ("Bahnschrift", "Segoe Fluent Icons", 1));
+            }
+            let snapshot = base_field(&view, spec).shader_snapshot(outer, 96).unwrap();
+            renderer.app_search = Some(view);
+            renderer.invalidate_dock();
+            renderer.redraw_field(&scene, &snapshot, renderer.theme.border).unwrap();
+            renderer
+                .export_shader_frame(&frame, &snapshot, renderer.theme.border, &out.join(format!("{name}.bgra")))
+                .unwrap();
+        }
+        // A missing font is reported; no pack gives Awl's own back.
+        let err = renderer
+            .set_pack(Some(awl_render::PackFonts { ui: Some("No Such Font 149".into()), ..Default::default() }))
+            .unwrap_err();
+        assert!(err.contains("isn't installed"), "{err}");
+        renderer.set_pack(None).unwrap();
+        assert_eq!(renderer.font_names(), ("Segoe UI".into(), "Segoe Fluent Icons".into(), 0));
+        renderer.theme = theme_before;
     }
     let mut hidden = state.view(800., 600., 1., &[7], false).unwrap();
     hidden.hidden_view = true;
@@ -681,6 +963,6 @@ fn app_search_native_growth_idle_preview() {
     assert!(renderer.app_search.is_none());
     assert_eq!(renderer.scene_rebuilds, rebuilds);
     assert_eq!(renderer.empty_content_commits, 0);
-    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=20");
+    println!("search_growth stable_ids=true rebuild_delta=0 empty_commits=0 synthetic_exports=31");
     renderer.release_scene(scene);
 }

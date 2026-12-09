@@ -78,8 +78,6 @@ fn glyph(b: Button) -> u16 {
 }
 /// The microphone-off glyph.
 const MIC_OFF: u16 = 0xEC54;
-const SEGOE: PCWSTR = w!("Segoe UI");
-const ICONS: PCWSTR = w!("Segoe Fluent Icons");
 
 /// The brushes Awl Capture draws with.
 struct Ink {
@@ -291,9 +289,15 @@ impl Renderer {
         font: PCWSTR,
     ) -> Result<()> {
         unsafe {
+            // AWL_149: a pack's picture for this icon.
+            if font.0 == self.fonts.icons().0 {
+                if let Some(image) = self.fonts.image_for(value) {
+                    return self.icon_image(image, r, size, center);
+                }
+            }
             let f = self.text_factory.CreateTextFormat(
                 font,
-                None,
+                self.fonts.set_for(font),
                 if bold {
                     DWRITE_FONT_WEIGHT_SEMI_BOLD
                 } else {
@@ -386,7 +390,7 @@ impl Renderer {
                         false,
                         true,
                         brush,
-                        ICONS,
+                        self.fonts.icons(),
                     )?;
                 }
             } else {
@@ -398,7 +402,7 @@ impl Renderer {
                     false,
                     true,
                     brush,
-                    ICONS,
+                    self.fonts.icons(),
                 )?;
                 self.capture_text(
                     text,
@@ -407,7 +411,7 @@ impl Renderer {
                     look.selected || look.primary,
                     false,
                     brush,
-                    SEGOE,
+                    self.fonts.ui(),
                 )?;
             }
         }
@@ -506,7 +510,7 @@ impl Renderer {
                     let lx = k[0].min(w - lw).max(0.);
                     let tag = [lx, ly, lx + lw, ly + 26. * s];
                     self.d2d.FillRoundedRectangle(&rounded(tag, 8. * s), &panel);
-                    self.capture_text(&label, tag, 12. * s, true, true, &ink.white, SEGOE)?;
+                    self.capture_text(&label, tag, 12. * s, true, true, &ink.white, self.fonts.ui())?;
                 }
             }
             let bar = c.bar();
@@ -538,7 +542,7 @@ impl Renderer {
                         chosen,
                         false,
                         if chosen { &ink.white } else { &ink.muted },
-                        SEGOE,
+                        self.fonts.ui(),
                     )?;
                     if chosen {
                         self.capture_text(
@@ -548,7 +552,7 @@ impl Renderer {
                             false,
                             true,
                             &ink.white,
-                            ICONS,
+                            self.fonts.icons(),
                         )?;
                     }
                 }
@@ -570,7 +574,7 @@ impl Renderer {
                 ))?;
                 self.d2d
                     .FillRoundedRectangle(&rounded(pill, 11. * s), &back);
-                self.capture_text(hint_text, pill, 12. * s, false, true, &ink.muted, SEGOE)?;
+                self.capture_text(hint_text, pill, 12. * s, false, true, &ink.muted, self.fonts.ui())?;
             }
         }
         Ok(())
@@ -732,7 +736,7 @@ impl Renderer {
                                 true,
                                 true,
                                 &ink.white,
-                                SEGOE,
+                                self.fonts.ui(),
                             )?;
                             if label {
                                 self.capture_text(
@@ -742,7 +746,7 @@ impl Renderer {
                                     false,
                                     true,
                                     &ink.white,
-                                    ICONS,
+                                    self.fonts.icons(),
                                 )?;
                             }
                         }
@@ -788,7 +792,7 @@ impl Renderer {
                     true,
                     false,
                     &ink.white,
-                    SEGOE,
+                    self.fonts.ui(),
                 )?;
                 if let Some(shot) = &v.shot {
                     self.capture_text(
@@ -798,7 +802,7 @@ impl Renderer {
                         false,
                         false,
                         &ink.muted,
-                        SEGOE,
+                        self.fonts.ui(),
                     )?;
                 }
                 let well = self
@@ -842,7 +846,7 @@ impl Renderer {
                             false,
                             true,
                             &ink.white,
-                            ICONS,
+                            self.fonts.icons(),
                         )?;
                     }
                     let icon = if play.playing {
@@ -885,7 +889,7 @@ impl Renderer {
                         false,
                         false,
                         &ink.muted,
-                        SEGOE,
+                        self.fonts.ui(),
                     )?;
                 }
                 if let Some(sep) = page.separator {
@@ -899,7 +903,7 @@ impl Renderer {
                         false,
                         false,
                         &ink.muted,
-                        SEGOE,
+                        self.fonts.ui(),
                     )?;
                 }
                 for (b, r) in &page.buttons {
@@ -967,7 +971,7 @@ impl Renderer {
                         true,
                         false,
                         &ink.white,
-                        SEGOE,
+                        self.fonts.ui(),
                     )?;
                     self.capture_text(
                         &p.detail,
@@ -976,7 +980,7 @@ impl Renderer {
                         false,
                         false,
                         &ink.muted,
-                        SEGOE,
+                        self.fonts.ui(),
                     )?;
                     for (button, r) in &p.layout.buttons {
                         let round = (r[3] - r[1]) / 2.;
@@ -994,7 +998,7 @@ impl Renderer {
                             false,
                             true,
                             &ink.white,
-                            ICONS,
+                            self.fonts.icons(),
                         )?;
                     }
                 }

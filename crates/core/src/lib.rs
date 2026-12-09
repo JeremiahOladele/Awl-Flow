@@ -2,6 +2,7 @@
 pub mod app_categories;
 pub mod appearance;
 pub mod auto_hide;
+pub mod browse;
 pub mod calculator;
 pub mod capture;
 pub mod dashboard;
@@ -2035,6 +2036,8 @@ pub mod background;
 pub mod theme;
 
 pub mod app_search;
+pub mod text_edit;
+pub mod extensions;
 pub mod frost_snapshot;
 pub mod quick_controls;
 pub mod refresh;

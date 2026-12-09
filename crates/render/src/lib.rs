@@ -1,5 +1,6 @@
 //! Small strip swap chains, one visual root/target per monitor. UI-thread only.
 mod app_search;
+mod browse;
 mod capture;
 mod desktop_lyrics;
 mod island;
@@ -17,6 +18,10 @@ mod quick_controls;
 mod runner;
 mod status_window;
 mod system_drawer;
+mod text_edit;
+mod fonts;
+mod extensions;
+pub use fonts::PackFonts;
 mod wallpaper_picker;
 pub use system_drawer::glyph as setting_glyph;
 pub mod wallpaper_blur;
@@ -119,6 +124,8 @@ pub struct Renderer {
     pub wallpaper_titles: std::sync::Arc<Vec<String>>,
     pub wallpaper_thumbs: std::sync::Arc<Vec<Option<std::sync::Arc<Vec<u8>>>>>,
     app_search_text_cache: RefCell<std::collections::BTreeMap<(u32, u32, String), String>>,
+    /// AWL_149: the fonts and icon pictures (a pack's, or Awl's own).
+    fonts: fonts::Fonts,
     wallpaper_cache: Vec<Option<wallpaper_blur::WallpaperImport>>,
     /// A switch target's blurred backdrop per monitor, shown inside the
     /// reveal shape (WALLPAPER_SWITCHING.md, 2026-12-02).
@@ -359,6 +366,7 @@ impl Renderer {
                 wallpaper_titles: std::sync::Arc::new(Vec::new()),
                 wallpaper_thumbs: std::sync::Arc::new(Vec::new()),
                 app_search_text_cache: RefCell::new(std::collections::BTreeMap::new()),
+                fonts: Default::default(),
                 wallpaper_cache: Vec::new(),
                 next_wallpapers: Vec::new(),
                 wallpaper_index: 0,
@@ -1213,8 +1221,8 @@ impl Renderer {
                 value.clone()
             } else {
                 let value = self.text_factory.CreateTextFormat(
-                    w!("Segoe UI"),
-                    None,
+                    self.fonts.ui(),
+                    self.fonts.ui_set(),
                     DWRITE_FONT_WEIGHT_NORMAL,
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
@@ -1648,8 +1656,8 @@ impl Renderer {
                     f.clone()
                 } else {
                     let f = self.text_factory.CreateTextFormat(
-                        w!("Segoe UI"),
-                        None,
+                        self.fonts.ui(),
+                        self.fonts.ui_set(),
                         DWRITE_FONT_WEIGHT_NORMAL,
                         DWRITE_FONT_STYLE_NORMAL,
                         DWRITE_FONT_STRETCH_NORMAL,

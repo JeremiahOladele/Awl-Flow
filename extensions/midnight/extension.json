@@ -1,0 +1,13 @@
+{
+  "id": "midnight",
+  "name": "Midnight",
+  "version": "1.0.0",
+  "type": "visual",
+  "author": "Awl Flow",
+  "description": "Deep blue glass with soft blue highlights",
+  "visual": {
+    "colors": { "border": "#0b1530", "hover": "#3a5a9a", "text": "#e8ecf5" },
+    "frost": 0.75,
+    "contrast": 1.2
+  }
+}

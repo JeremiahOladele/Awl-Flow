@@ -179,6 +179,41 @@ impl Calc {
             self.press(key);
         }
     }
+    /// AWL_148: typed text at the caret. Characters map as in `type_text`
+    /// ("x" is ×, "r" is √); "=" gives the answer.
+    pub fn type_at(&mut self, caret: &mut crate::text_edit::Caret, s: &str) {
+        for c in s.chars() {
+            let key = match c {
+                '0'..='9' => Key::Digit(c as u8 - b'0'),
+                '.' | ',' => Key::Point,
+                '+' => Key::Add,
+                '-' | '−' => Key::Sub,
+                '*' | 'x' | 'X' | '×' => Key::Mul,
+                '/' | '÷' => Key::Div,
+                '(' => Key::Open,
+                ')' => Key::Close,
+                '²' => Key::Square,
+                'r' | 'R' | '√' => Key::Root,
+                '=' => {
+                    self.equals();
+                    continue;
+                }
+                '^' => Key::Clear,
+                _ => continue,
+            };
+            let text = if c == '^' { "^" } else { key.text().unwrap_or_default() };
+            if self.fresh && matches!(key, Key::Digit(_) | Key::Point | Key::Root | Key::Open) {
+                self.expr.clear();
+            }
+            self.edited();
+            caret.insert(&mut self.expr, text, 120, |_| true);
+        }
+    }
+    /// The sum was edited (AWL_148): no answer or error is held over.
+    pub fn edited(&mut self) {
+        self.fresh = false;
+        self.failed = None;
+    }
     /// The live answer while typing (None for an empty sum).
     pub fn answer(&self) -> Option<Result<f64, Error>> {
         (!self.expr.trim().is_empty()).then(|| evaluate(&self.expr))

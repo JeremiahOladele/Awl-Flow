@@ -9,7 +9,7 @@
  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
  IgnorableNamespaces="uap uap3 uap10 rescap">
-  <Identity Name="Awl.Flow" Publisher="CN=Awl-Flow" Version="1.15.0.0" ProcessorArchitecture="neutral" />
+  <Identity Name="Awl.Flow" Publisher="CN=Awl-Flow" Version="1.18.0.0" ProcessorArchitecture="neutral" />
   <Properties>
     <DisplayName>Awl Flow</DisplayName>
     <PublisherDisplayName>Awl Flow</PublisherDisplayName>

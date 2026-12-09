@@ -1,0 +1,10 @@
+{
+  "extensions": [
+    { "id": "midnight", "name": "Midnight", "version": "1.0.0", "type": "visual", "author": "Awl Flow",
+      "description": "Deep blue glass with soft blue highlights", "files": ["extension.json"] },
+    { "id": "soft-corners", "name": "Soft Corners", "version": "1.0.0", "type": "visual", "author": "Awl Flow",
+      "description": "Rounder corners and a slimmer border", "files": ["extension.json"] },
+    { "id": "bahnschrift", "name": "Bahnschrift", "version": "1.0.0", "type": "pack", "author": "Awl Flow",
+      "description": "Awl's text in Bahnschrift, a font that comes with Windows", "files": ["extension.json"] }
+  ]
+}

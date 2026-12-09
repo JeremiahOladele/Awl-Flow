@@ -1787,7 +1787,7 @@ mod fill_tests {
         let (x, y) = mid(ll.chips[1]);
         assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Library(lib::Hit::Provider(lib::Provider::YouTubeMusic))));
         p.library.query = "lofi".into();
-        assert_eq!(p.library.key(0x0d, false), lib::Effect::OpenYouTube("lofi".into()));
+        assert_eq!(p.library.key(0x0d, false, false), lib::Effect::OpenYouTube("lofi".into()));
         let (x, y) = mid(ll.controls[1]);
         p.hover(x, y, w, h);
         assert_eq!(p.library.hover, Some(lib::Hit::PlayPause));

@@ -1323,6 +1323,11 @@ pub fn ctrl_down() -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL};
     unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) < 0 }
 }
+/// AWL_148: Shift is held for the key message being handled now.
+pub fn shift_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
+    unsafe { GetKeyState(VK_SHIFT.0 as i32) < 0 }
+}
 /// AWL_145: the primary mouse button is held now.
 pub fn primary_button_down() -> bool {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};

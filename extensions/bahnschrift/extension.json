@@ -1,0 +1,9 @@
+{
+  "id": "bahnschrift",
+  "name": "Bahnschrift",
+  "version": "1.0.0",
+  "type": "pack",
+  "author": "Awl Flow",
+  "description": "Awl's text in Bahnschrift, a font that comes with Windows",
+  "pack": { "font": "Bahnschrift" }
+}

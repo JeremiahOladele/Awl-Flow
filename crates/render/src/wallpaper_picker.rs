@@ -140,14 +140,16 @@ impl Renderer {
                         1. * s,
                         None,
                     );
-                    self.drawer_text(
-                        &format!("{name}|"),
+                    // AWL_148: the caret where it is, the selection lit.
+                    self.edit_line(
+                        name,
+                        picker.mark,
                         [f[0] + 10. * s, f[1], f[2] - 10. * s, f[3]],
                         13. * s,
                         true,
-                        Align::Center,
+                        super::text_edit::EditAlign::Center,
                         &brush(0.94, 1.)?,
-                        false,
+                        s,
                     )?;
                 } else {
                     let title = match entry {
@@ -285,15 +287,31 @@ impl Renderer {
                 } else {
                     (add.link.as_str(), &text)
                 };
-                self.drawer_text(
-                    value,
-                    [f[0] + 12. * s, f[1], f[2] - 10. * s, f[3]],
-                    13. * s,
-                    false,
-                    Align::Leading,
-                    value_brush,
-                    false,
-                )?;
+                let value_box = [f[0] + 12. * s, f[1], f[2] - 10. * s, f[3]];
+                if add.link.is_empty() {
+                    self.drawer_text(
+                        value,
+                        value_box,
+                        13. * s,
+                        false,
+                        Align::Leading,
+                        value_brush,
+                        false,
+                    )?;
+                }
+                // AWL_148: the link's caret and selection.
+                if !add.link.is_empty() || picker.mark.is_some() {
+                    self.edit_line(
+                        &add.link,
+                        picker.mark,
+                        value_box,
+                        13. * s,
+                        false,
+                        super::text_edit::EditAlign::Leading,
+                        &text,
+                        s,
+                    )?;
+                }
                 self.d2d
                     .FillRoundedRectangle(&rounded(l.add_link, 10.), &button);
                 self.drawer_text(
@@ -388,64 +406,32 @@ impl Renderer {
             );
             let clip = [f[0] + 34. * s, f[1], picker.clear[0] - 4. * s, f[3]];
             let value = format!(">wallpaper {}", picker.filter);
-            let format = self.text_factory.CreateTextFormat(
-                w!("Segoe UI"),
-                None,
-                DWRITE_FONT_WEIGHT_NORMAL,
-                DWRITE_FONT_STYLE_NORMAL,
-                DWRITE_FONT_STRETCH_NORMAL,
-                14. * s,
-                w!("en-US"),
-            )?;
-            format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
-            format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
-            let wide: Vec<u16> = value.encode_utf16().collect();
-            let layout = self.text_factory.CreateTextLayout(
-                &wide,
-                &format,
-                32768. * s,
-                clip[3] - clip[1],
-            )?;
-            let mut metrics = DWRITE_TEXT_METRICS::default();
-            layout.GetMetrics(&mut metrics)?;
-            let width = metrics.widthIncludingTrailingWhitespace;
-            let room = clip[2] - clip[0];
-            let scroll = (width - room + 4. * s).max(0.);
-            let rect = D2D_RECT_F {
-                left: clip[0],
-                top: clip[1],
-                right: clip[2],
-                bottom: clip[3],
-            };
-            self.d2d
-                .PushAxisAlignedClip(&rect, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-            self.d2d.DrawTextLayout(
-                Vector2 {
-                    X: clip[0] - scroll,
-                    Y: clip[1],
-                },
-                &layout,
-                &white,
-                D2D1_DRAW_TEXT_OPTIONS_NONE,
-            );
-            let caret = (clip[0] + width - scroll + 1. * s).min(clip[2] - 1. * s);
             let typing = view.focused && picker.renaming.is_none() && picker.adding.is_none();
-            if typing {
-                // Steady insertion mark: no blink timer.
-                self.d2d.DrawLine(
-                    Vector2 {
-                        X: caret,
-                        Y: y - 9. * s,
-                    },
-                    Vector2 {
-                        X: caret,
-                        Y: y + 9. * s,
-                    },
-                    &white,
-                    1. * s,
-                    None,
-                );
-            }
+            // AWL_148: the filter's caret and selection, after ">wallpaper ".
+            let prefix = ">wallpaper ".chars().count();
+            let caret = self.edit_line(
+                &value,
+                picker
+                    .mark
+                    .filter(|_| typing)
+                    .map(|m| m.shifted(prefix)),
+                clip,
+                14. * s,
+                false,
+                super::text_edit::EditAlign::Leading,
+                &white,
+                s,
+            )?;
+            // The note after the text stays inside the field.
+            self.d2d.PushAxisAlignedClip(
+                &D2D_RECT_F {
+                    left: clip[0],
+                    top: clip[1],
+                    right: clip[2],
+                    bottom: clip[3],
+                },
+                D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+            );
             let note = match &view.error {
                 Some(error) if picker.adding.is_none() => Some((error.as_str(), 0.9)),
                 _ if picker.renaming.is_some() => Some((

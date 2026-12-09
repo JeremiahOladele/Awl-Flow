@@ -3,5 +3,6 @@ name = "awl-core"
 version.workspace = true
 edition.workspace = true
 
-[dev-dependencies]
+[dependencies]
+# AWL_149: extension manifests (already in the build via awl and awl-platform).
 serde_json = "1"

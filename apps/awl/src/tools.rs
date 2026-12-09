@@ -520,6 +520,7 @@ impl Tools {
         true
     }
     /// Typing in the Units tab can set the units ("5 km to mi").
+    #[cfg_attr(not(test), allow(dead_code))] // AWL_148: Search types at the caret.
     pub fn type_text(&mut self, tool: Tool, text: &str) {
         if self.search_text(text) || !tool.takes_text() {
             return;
@@ -539,7 +540,7 @@ impl Tools {
         self.text_changed(tool);
         true
     }
-    fn text_changed(&mut self, tool: Tool) {
+    pub fn text_changed(&mut self, tool: Tool) {
         if tool.tab != Tab::Units {
             return;
         }
@@ -718,6 +719,7 @@ impl Tools {
         true
     }
     /// Typing while searching goes to the field.
+    #[cfg_attr(not(test), allow(dead_code))] // AWL_148: Search types at the caret.
     pub fn search_text(&mut self, text: &str) -> bool {
         let Some(f) = self.search.as_mut() else {
             return false;

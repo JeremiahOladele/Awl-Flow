@@ -133,6 +133,8 @@ pub enum Effect {
     Repeat(LoopMode),
     /// Ctrl+V in a field: the app reads the clipboard into `paste`.
     Paste,
+    /// AWL_148: Ctrl+C or Ctrl+X in a field: put this on the clipboard.
+    Copy(String),
     /// AWL_143: show the Awl Web window on `provider`'s site.
     ShowWeb(Provider),
 }
@@ -165,6 +167,8 @@ pub struct Library {
     pub results_first: usize,
     pub queue_first: usize,
     high: Option<u16>,
+    /// AWL_148: the focused field's caret and selection.
+    caret: crate::text_edit::Caret,
 }
 impl Library {
     /// Whether a field holds the keyboard (shown and focused).
@@ -285,28 +289,36 @@ impl Library {
             }
         }
     }
-    fn field(&mut self) -> Option<(&mut String, usize)> {
-        match self.focus? {
-            Field::Search => Some((&mut self.query, QUERY_MAX)),
-            Field::ClientId => Some((&mut self.client_id, CLIENT_ID_MAX)),
-        }
+    /// The focused field, its caret and its limit (AWL_148).
+    fn editing(&mut self) -> Option<(&mut String, &mut crate::text_edit::Caret, usize)> {
+        let id = self.focus? as u8 + 1;
+        let caret = &mut self.caret;
+        let (text, max) = match self.focus? {
+            Field::Search => (&mut self.query, QUERY_MAX),
+            Field::ClientId => (&mut self.client_id, CLIENT_ID_MAX),
+        };
+        caret.focus(id, text);
+        Some((text, caret, max))
+    }
+    /// The focused field's caret and selection for drawing.
+    pub fn mark(&self) -> Option<crate::text_edit::Mark> {
+        let (id, text) = match self.focus? {
+            Field::Search => (1, &self.query),
+            Field::ClientId => (2, &self.client_id),
+        };
+        let mut c = self.caret;
+        c.focus(id, text);
+        Some(c.mark(text))
     }
     /// Text typed or pasted into the focused field (controls dropped; the
     /// Client ID keeps letters and digits only).
     pub fn paste(&mut self, text: &str) {
         let client = self.focus == Some(Field::ClientId);
-        let Some((field, max)) = self.field() else {
+        let Some((field, caret, max)) = self.editing() else {
             return;
         };
-        for c in text.chars() {
-            if field.chars().count() >= max {
-                break;
-            }
-            let keep = if client { c.is_ascii_alphanumeric() } else { !c.is_control() };
-            if keep {
-                field.push(c);
-            }
-        }
+        let keep = |c: char| if client { c.is_ascii_alphanumeric() } else { true };
+        caret.insert(field, if client { text.trim() } else { text }, max, keep);
     }
     /// One UTF-16 unit typed (a surrogate pair arrives as two).
     pub fn char(&mut self, unit: u16) {
@@ -321,26 +333,27 @@ impl Library {
         self.paste(&text);
     }
     /// A key (virtual-key code) in the focused field.
-    pub fn key(&mut self, vk: u16, ctrl: bool) -> Effect {
+    pub fn key(&mut self, vk: u16, ctrl: bool, shift: bool) -> Effect {
+        use crate::text_edit::Key;
         let Some(focus) = self.focus else {
             return Effect::None;
         };
-        match vk {
-            0x08 => {
-                if let Some((field, _)) = self.field() {
-                    if ctrl {
-                        field.clear();
-                    } else {
-                        field.pop();
-                    }
-                }
-                Effect::None
+        // AWL_148: the caret's keys first (arrows, Home/End, Ctrl+A/C/X/V,
+        // Backspace and Delete).
+        if let Some((field, caret, _)) = self.editing() {
+            match caret.key(field, vk, ctrl, shift) {
+                Key::Handled { .. } => return Effect::None,
+                Key::Copy(text) => return Effect::Copy(text),
+                Key::Paste => return Effect::Paste,
+                Key::Unhandled => {}
             }
+        }
+        match vk {
+            0x08 => Effect::None,
             0x1b => {
                 self.focus = None;
                 Effect::None
             }
-            0x56 if ctrl => Effect::Paste,
             0x0d => match focus {
                 Field::ClientId => self.submit_sign_in(),
                 Field::Search => {
@@ -724,6 +737,8 @@ pub struct View {
     pub query: String,
     pub placeholder: &'static str,
     pub focus: Option<Field>,
+    /// AWL_148: the focused field's caret and selection.
+    pub mark: Option<crate::text_edit::Mark>,
     pub sign_in: Option<SignIn>,
     pub rows: Vec<Row>,
     pub list: [f32; 4],
@@ -844,6 +859,7 @@ pub fn view(l: &Layout, lib: &Library, media: Option<&Media>, scale: f64) -> Vie
             Provider::YouTubeMusic => "Search YouTube Music",
         },
         focus: lib.focus,
+        mark: lib.mark(),
         sign_in,
         rows,
         list: px(l.list),
@@ -948,37 +964,42 @@ mod tests {
         assert!(lib.typing());
         type_text(&mut lib, "hi 🎵");
         assert_eq!(lib.query, "hi 🎵");
-        lib.key(0x08, false);
+        lib.key(0x08, false, false);
         assert_eq!(lib.query, "hi ");
-        assert_eq!(lib.key(0x56, true), Effect::Paste);
+        assert_eq!(lib.key(0x56, true, false), Effect::Paste);
         lib.paste("you\n");
         assert_eq!(lib.query, "hi you");
-        assert_eq!(lib.key(0x0d, false), Effect::Search("hi you".into()));
+        assert_eq!(lib.key(0x0d, false, false), Effect::Search("hi you".into()));
         assert_eq!(lib.note.as_deref(), Some("Searching…"));
         lib.found(Ok(vec![track("a"), track("b")]));
         assert_eq!(lib.results.len(), 2);
         assert!(lib.note.is_none());
         lib.found(Ok(Vec::new()));
         assert_eq!(lib.note.as_deref(), Some("No songs found"));
-        lib.key(0x08, true);
+        // AWL_148: Ctrl+Backspace deletes a word, as in Windows; Ctrl+A
+        // then Backspace empties the field.
+        lib.key(0x08, true, false);
+        assert_eq!(lib.query, "hi ");
+        lib.key(0x41, true, false);
+        lib.key(0x08, false, false);
         assert!(lib.query.is_empty());
-        assert_eq!(lib.key(0x0d, false), Effect::None, "nothing to search");
+        assert_eq!(lib.key(0x0d, false, false), Effect::None, "nothing to search");
         lib.paste(&"x".repeat(500));
         assert_eq!(lib.query.chars().count(), QUERY_MAX);
-        lib.key(0x1b, false);
+        lib.key(0x1b, false, false);
         assert!(!lib.typing());
-        assert_eq!(lib.key(0x0d, false), Effect::None, "no field");
+        assert_eq!(lib.key(0x0d, false, false), Effect::None, "no field");
         // YouTube Music: Enter opens the browser.
         lib.show(Provider::YouTubeMusic);
         lib.query = "lofi".into();
-        assert_eq!(lib.key(0x0d, false), Effect::OpenYouTube("lofi".into()));
+        assert_eq!(lib.key(0x0d, false, false), Effect::OpenYouTube("lofi".into()));
         // Signed out: the Client ID form.
         let mut out = Library::default();
         out.show(Provider::Spotify);
         assert_eq!(out.focus, Some(Field::ClientId));
         out.paste("  0123456789abcdef-0123456789ABCDEF\n");
         assert_eq!(out.client_id, "0123456789abcdef0123456789ABCDEF");
-        assert_eq!(out.key(0x0d, false), Effect::SignIn("0123456789abcdef0123456789ABCDEF".into()));
+        assert_eq!(out.key(0x0d, false, false), Effect::SignIn("0123456789abcdef0123456789ABCDEF".into()));
         assert_eq!(out.account, Account::SigningIn);
         out.signed_in(Err("Sign-in timed out".into()));
         assert_eq!(out.account, Account::Failed("Sign-in timed out".into()));

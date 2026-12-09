@@ -8,6 +8,8 @@ mod app_search_tests;
 #[cfg(test)]
 mod auto_hide_tests;
 mod background;
+mod browse;
+mod extensions;
 mod capture;
 mod dock;
 mod drag_summary;
@@ -690,6 +692,16 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     );
     set_outset(&mut config, appearance.outset);
     apply_appearance(&mut renderer, &appearance, &config);
+    // AWL_149: the owner's appearance and the config's shape, under any
+    // visual extension (disabling one gives these back exactly).
+    let mut user_appearance = appearance;
+    let ext_base = (
+        config.frame.inner_corner_radius,
+        config.frame.border_box_corner_radius,
+        config.frame.window_corner_radius,
+        config.frame.merge_blend_radius,
+    );
+    let mut ext_visual: Option<awl_core::extensions::Visual> = None;
     // Awl Capture (AWL_CAPTURE_SCREENSHOTS.md): Print Screen opens it when on.
     let print_screen = app_search.print_screen_default() && config.home_dock;
     awl_platform::app_search::set_print_screen(print_screen);
@@ -751,6 +763,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     let mut keep_awake = awl_platform::keep_awake::Windows::default();
     // AWL_121: rebuild the field while the panel resizes and once after.
     let mut perf_was_reshaping = vec![false; overlays.len()];
+    // AWL_147 fix: Search's span last frame. A width change (Quick Browse
+    // widening at full height) reshapes the field like a depth change.
+    let mut search_spans: Vec<Option<(f64, f64)>> = vec![None; overlays.len()];
     // AWL_120 D5: the Dashboard's weather (fetched when it shows and is
     // stale) and now playing (session events wake the loop).
     let mut weathers =
@@ -785,6 +800,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             }
         });
     let awl_web_handle = awl_web.as_ref().map(|w| w.handle());
+    app_search.set_web(awl_web_handle.clone());
+    // AWL_149: extensions installed in %LOCALAPPDATA%\Awl-Flow\extensions.
+    if let Some(dir) = extensions::default_dir() {
+        let enabled = app_search.enabled_extensions();
+        app_search.set_extensions(extensions::Manager::new(dir, &enabled, extensions::https()));
+    }
     let mut awl_web_status = awl_platform::awl_web::Status::Idle;
     let mut spotify = spotify::Spotify::new(
         awl_platform::current_thread(),
@@ -1163,10 +1184,19 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             let update_started = std::time::Instant::now();
             let mut callback_present_wait = 0u128;
             let mut profiled_updates = vec![false; overlays.len()];
+            // 1.16.1: while Awl Capture picks, the screen is frozen: Awl's
+            // own menus take no input and nothing reveals or opens.
+            let capture_frozen = capture.as_ref().is_some_and(|c| c.picking());
             let mut pointer_changed = vec![false; overlays.len()];
             let mut dragged_release = vec![false; overlays.len()];
             let mut home_changed = false;
-            let mut search_activity = app_search.poll(&overlays, 0);
+            let mut search_activity = app_search.set_frozen(capture_frozen);
+            search_activity |= app_search.poll(&overlays, 0);
+            // AWL_147: Quick Browse outcomes (counts only).
+            let quick_log = app_search.take_quick_log();
+            if !quick_log.is_empty() {
+                let _ = log.write_all(&quick_log);
+            }
             let game = awl_platform::game_mode();
             if game != game_seen {
                 // AWL_110 game mode: everything hides (search too) or comes back.
@@ -1186,6 +1216,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             let mut capture_stop = false;
             let mut capture_record: Option<[i32; 4]> = None;
             let mut capture_prefs = false;
+            // AWL_147: the review sent its file to a tool.
+            let mut capture_send: Option<(usize, awl_core::tools::ToolKind, std::path::PathBuf)> = None;
             if let Some(outcome) = awl_platform::capture::take_save_as() {
                 let _ = writeln!(log, "capture save_as={outcome:?}");
                 if let Some(session) = &mut capture {
@@ -1437,13 +1469,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         match key {
                             DrawerKey::Char(v) => panel.library.char(v),
                             DrawerKey::Key(k, ctrl) => {
-                                let effect = panel.library.key(k, ctrl);
+                                let effect =
+                                    panel.library.key(k, ctrl, awl_platform::shift_down());
                                 if effect != awl_core::music_library::Effect::None {
                                     panel.effects.push(effect);
                                 }
                             }
                             DrawerKey::Lost => panel.library.focus_lost(),
                             DrawerKey::Ignored => {}
+                        }
+                        quick_activity = true;
+                        continue;
+                    }
+                    // AWL_148: Ctrl+V pastes into the password field.
+                    if key == app_search::DrawerKey::Key(0x56, true) && drawer_shared.wifi.typing {
+                        if let Some(text) = overlays.first().and_then(|o| {
+                            awl_platform::wallpaper_set::clipboard_text(o.hwnd, 256)
+                        }) {
+                            drawer_shared.wifi.paste(&text);
                         }
                         quick_activity = true;
                         continue;
@@ -1645,6 +1688,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     }
                                 }
                                 let _ = writeln!(devices.log, "awl_web show");
+                            }
+                            Effect::Copy(text) => {
+                                let _ = awl_platform::capture::copy_text(overlays[j].hwnd, &text);
                             }
                             Effect::Paste => {
                                 if let Some(text) =
@@ -2003,7 +2049,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     region.clear();
                 }
             }
-            if config.home_dock {
+            if config.home_dock && !capture_frozen {
                 if let Some([x, y]) = awl_platform::pointer::position() {
                     for (i, o) in overlays.iter().enumerate() {
                         let b = o.monitor.bounds;
@@ -2163,10 +2209,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         if step.record.is_some() {
                             capture_record = step.record;
                         }
+                        if let Some((kind, path)) = step.send {
+                            capture_send = Some((i, kind, path));
+                            capture_close = true;
+                        }
                     }
                     if own {
                         continue;
                     }
+                }
+                // 1.16.1: picking freezes every monitor's Awl UI.
+                if capture_frozen {
+                    continue;
                 }
                 // AWL_138: the island: its buttons, and dragging it.
                 if i == island_monitor && (island.visible() || island.dragging()) {
@@ -2870,7 +2924,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     .map_err(|e| windows_error(e.into()))?;
                                 renderer.quick_controls = quick_views[monitor].clone();
                                 renderer.system_drawer = drawer_views[monitor].clone();
-                                renderer.theme = theme_motions[monitor].current;
+                                renderer.theme = awl_core::extensions::colored(theme_motions[monitor].current, ext_visual.as_ref());
                                 app_search.sync(monitor, &mut renderer);
                                 if let Err(e) = renderer.set_wallpaper(
                                     monitor,
@@ -3506,7 +3560,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
             }
             let mut outset_changed = false;
-            if let Some(a) = app_search.take_appearance_change() {
+            if let Some(user) = app_search.take_appearance_change() {
+                user_appearance = user;
+                let a = awl_core::extensions::appearance(user, ext_visual.as_ref());
                 // AWL_120 D4: a new outset rebuilds every monitor's border.
                 if set_outset(&mut config, a.outset) {
                     outset_changed = true;
@@ -3525,6 +3581,50 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     log,
                     "appearance frost={:.2} contrast={:.1} speed={:.1} springiness={:.2}",
                     a.frost, a.contrast, a.speed, a.springiness
+                );
+            }
+            // AWL_149: extensions enabled or disabled: reshape, recolour,
+            // and swap fonts and icons.
+            if let Some(active) = app_search.take_extension_change() {
+                let visual = active.visual.as_ref().map(|(_, v)| v.clone());
+                set_shape(&mut config, ext_base, visual.as_ref());
+                let fits = overlays.iter().all(|o| {
+                    let b = o.frame_bounds();
+                    let scale = o.dpi as f64 / 96.;
+                    config
+                        .border_spec(b.width as f64 / scale, b.height as f64 / scale)
+                        .is_ok()
+                });
+                if !fits {
+                    set_shape(&mut config, ext_base, None);
+                    app_search.extension_note("This extension's shape doesn't fit this screen".into());
+                }
+                ext_visual = visual;
+                let a = awl_core::extensions::appearance(user_appearance, ext_visual.as_ref());
+                if set_outset(&mut config, a.outset) {
+                    perf_border = f64::from(a.outset);
+                }
+                outset_changed = true;
+                apply_appearance(&mut renderer, &a, &config);
+                let pack = active.pack.as_ref().and_then(|(id, p)| {
+                    app_search.extension_folder(id).map(|dir| pack_fonts(&dir, p))
+                });
+                if let Err(why) = renderer.set_pack(pack) {
+                    app_search.extension_note(format!("Some of the pack couldn't be used: {why}"));
+                }
+                for changed in theme_paint_changed.iter_mut() {
+                    *changed = true;
+                }
+                for p in pointer_changed.iter_mut() {
+                    *p = true;
+                }
+                renderer.invalidate_dock();
+                motion_active = true;
+                let _ = writeln!(
+                    log,
+                    "extensions visual={} pack={} fits={fits}",
+                    active.visual.as_ref().map_or("none", |v| v.0.as_str()),
+                    active.pack.as_ref().map_or("none", |p| p.0.as_str()),
                 );
             }
             if let Some(hide) = app_search.take_recording_change() {
@@ -3557,7 +3657,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             for i in 0..overlays.len() {
                 renderer.quick_controls = quick_views[i].clone();
                 renderer.system_drawer = drawer_views[i].clone();
-                renderer.theme = theme_motions[i].current;
+                renderer.theme =
+                    awl_core::extensions::colored(theme_motions[i].current, ext_visual.as_ref());
                 app_search.sync(i, &mut renderer);
                 if let Err(e) = renderer.set_wallpaper(
                     i,
@@ -3812,12 +3913,14 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let contacts =
                     system_drawer::hold_reveal(edge_contacts[i], &drawer_monitors[i].drawer);
 
-                let edge_changed_now = edge_reveals[i].update(
-                    contacts,
-                    awl_platform::pointer::owns_capture(overlays[i].hwnd.0 as usize),
-                    dt,
-                );
-                motion_active |= edge_reveals[i].active();
+                // 1.16.1: edges hold still while Awl Capture picks.
+                let edge_changed_now = !capture_frozen
+                    && edge_reveals[i].update(
+                        contacts,
+                        awl_platform::pointer::owns_capture(overlays[i].hwnd.0 as usize),
+                        dt,
+                    );
+                motion_active |= !capture_frozen && edge_reveals[i].active();
                 let mut edge_values = if shape_reveals[i].is_some() {
                     [1.; 4]
                 } else {
@@ -4037,6 +4140,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     (section.from, section.to) =
                         app_search.span(i, b.width as f64 / scale, b.height as f64 / scale);
                 }
+                let search_span = nominal
+                    .iter()
+                    .find(|s| s.id == awl_core::app_search::ID)
+                    .map(|s| (s.from, s.to));
+                let search_widened = search_spans[i].is_some_and(|old| Some(old) != search_span);
+                search_spans[i] = search_span;
                 if let Some(panel) = home_views[i].as_ref().and_then(|v| v.background.as_ref()) {
                     if let Some(section) = nominal.iter_mut().find(|s| s.id == background::TITLE_ID)
                     {
@@ -4075,7 +4184,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     );
                 }
                 let old_depths = section_depths[i].clone();
-                let mut section_moving = returning || edge_reveals[i].active() || detail_was_active;
+                let mut section_moving =
+                    returning || edge_reveals[i].active() || detail_was_active || search_widened;
                 for (section_index, (depth, section)) in
                     section_depths[i].iter_mut().zip(&nominal).enumerate()
                 {
@@ -4617,7 +4727,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         for j in 0..overlays.len() {
                             renderer.quick_controls = quick_views[j].clone();
                             renderer.system_drawer = drawer_views[j].clone();
-                            renderer.theme = theme_motions[j].current;
+                            renderer.theme = awl_core::extensions::colored(theme_motions[j].current, ext_visual.as_ref());
                             app_search.sync(j, &mut renderer);
                             if let Err(e) = renderer.set_wallpaper(
                                 j,
@@ -4738,7 +4848,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 for j in 0..overlays.len() {
                                     renderer.quick_controls = quick_views[j].clone();
                                     renderer.system_drawer = drawer_views[j].clone();
-                                    renderer.theme = theme_motions[j].current;
+                                    renderer.theme = awl_core::extensions::colored(theme_motions[j].current, ext_visual.as_ref());
                                     app_search.sync(j, &mut renderer);
                                     if let Err(e) = renderer.set_wallpaper(
                                         j,
@@ -5098,6 +5208,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     overlays[i].apply_region_excluding(&frames[i], &signatures[i].1)?;
                     let _ = writeln!(log, "capture closed monitor={i}");
                 }
+                if let Some((i, kind, path)) = capture_send.take() {
+                    app_search.open_tool(i, &overlays, kind, path);
+                    motion_active = true;
+                    let _ = writeln!(log, "capture sent tool={kind:?}");
+                }
             } else if let Some(session) = &mut capture {
                 let i = session.monitor;
                 if let Err(error) = session.draw(&mut renderer, scenes[i].as_ref(), &mut *log) {
@@ -5297,6 +5412,61 @@ fn exclude_from_capture(overlay: &Overlay, exclude: bool, log: &mut File) {
 }
 
 #[cfg(test)]
+mod extension_apply_tests {
+    use awl_core::extensions::{self as ext, Visual};
+    /// AWL_149 X5: a visual extension changes the colours, corners,
+    /// thickness, frost and contrast; disabling gives back the exact
+    /// values from before.
+    #[test]
+    fn x5_visual_applies_and_restores() {
+        let mut c = awl_config::Config::load(None).unwrap();
+        let base = (
+            c.frame.inner_corner_radius,
+            c.frame.border_box_corner_radius,
+            c.frame.window_corner_radius,
+            c.frame.merge_blend_radius,
+        );
+        let before = awl_config::Config::load(None).unwrap().frame;
+        let v = Visual {
+            border: ext::color("#0b0f1a"),
+            text: ext::color("#e8ecf5"),
+            thickness: Some(20.),
+            corner_radius: Some(36.),
+            box_radius: Some(10.),
+            window_radius: Some(12.),
+            blend: Some(50.),
+            frost: Some(0.7),
+            contrast: Some(1.2),
+            ..Default::default()
+        };
+        super::set_shape(&mut c, base, Some(&v));
+        assert_eq!(
+            (c.frame.inner_corner_radius, c.frame.border_box_corner_radius, c.frame.window_corner_radius, c.frame.merge_blend_radius),
+            (36., 10., 12., 50.)
+        );
+        assert!(c.border_spec(1600., 900.).is_ok(), "the shape fits");
+        let user = awl_core::appearance::Appearance::defaults(0.6);
+        let a = ext::appearance(user, Some(&v));
+        assert_eq!((a.frost, a.contrast, a.outset), (0.7, 1.2, 20.));
+        assert_eq!(a.speed, user.speed, "untouched fields stay");
+        assert!(super::set_outset(&mut c, a.outset));
+        let theme = awl_core::theme::Theme::default();
+        let t = ext::colored(theme, Some(&v));
+        assert_eq!(t.border, ext::color("#0b0f1a").unwrap());
+        assert_eq!(t.hover, theme.hover, "no hover colour: the wallpaper's stays");
+        // Disabled: everything as before.
+        super::set_shape(&mut c, base, None);
+        super::set_outset(&mut c, ext::appearance(user, None).outset);
+        assert_eq!(ext::appearance(user, None), user);
+        assert_eq!(ext::colored(theme, None), theme);
+        assert_eq!(c.frame.inner_corner_radius, before.inner_corner_radius);
+        assert_eq!(c.frame.merge_blend_radius, before.merge_blend_radius);
+        assert_eq!(c.frame.window_corner_radius, before.window_corner_radius);
+        assert_eq!(c.frame.border_box_corner_radius, before.border_box_corner_radius);
+    }
+}
+
+#[cfg(test)]
 mod outset_tests {
     /// AWL_120 D4: the outset moves top/right/bottom; the left (dock) stays.
     #[test]
@@ -5368,10 +5538,10 @@ mod identity_manifest_tests {
         );
         assert_eq!(attr(package, "Application", "Executable"), "Awl-Flow.exe");
         // AWL_100.md U6: publisher CN=Awl-Flow (the unsigned-package OID is
-        // refused in an exe manifest), version 1.15.0.0; common controls 6
+        // refused in an exe manifest), version 1.18.0.0; common controls 6
         // for the update task dialog.
         assert_eq!(attr(package, "Identity", "Publisher"), "CN=Awl-Flow");
-        assert_eq!(attr(package, "Identity", "Version"), "1.15.0.0");
+        assert_eq!(attr(package, "Identity", "Version"), "1.18.0.0");
         assert!(embedded.contains("Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\""));
         let capabilities: Vec<&str> = package
             .match_indices("Capability Name=\"")
@@ -5416,6 +5586,43 @@ fn set_outset(config: &mut awl_config::Config, outset: f32) -> bool {
     f.border_right_thickness = v;
     f.border_bottom_thickness = v;
     changed
+}
+
+/// AWL_149: a visual extension's corners over the config's own (`base`:
+/// inner, box, window and blend radii); None gives the config's back.
+fn set_shape(
+    config: &mut awl_config::Config,
+    (inner, boxed, window, blend): (f64, f64, f64, f64),
+    v: Option<&awl_core::extensions::Visual>,
+) {
+    let f = &mut config.frame;
+    f.inner_corner_radius = v.and_then(|v| v.corner_radius).unwrap_or(inner);
+    f.border_box_corner_radius = v.and_then(|v| v.box_radius).unwrap_or(boxed);
+    f.window_corner_radius = v.and_then(|v| v.window_radius).unwrap_or(window);
+    f.merge_blend_radius = v.and_then(|v| v.blend).unwrap_or(blend);
+}
+/// AWL_149: a pack's fonts and icon pictures, read from its folder.
+fn pack_fonts(dir: &std::path::Path, p: &awl_core::extensions::Pack) -> awl_render::PackFonts {
+    let file = |f: &Option<String>| f.as_ref().map(|f| dir.join(f)).filter(|p| p.is_file());
+    let images = p
+        .icons
+        .iter()
+        .filter_map(|(code, path)| {
+            let bytes = std::fs::read(dir.join(path)).ok()?;
+            if bytes.len() > awl_core::extensions::ICON_BYTES {
+                return None;
+            }
+            let (pixels, w, h) = awl_platform::image::fit_bytes(&bytes, 96).ok()?;
+            Some((*code, pixels, w, h))
+        })
+        .collect();
+    awl_render::PackFonts {
+        ui: p.font.clone(),
+        ui_file: file(&p.font_file),
+        icons: p.icon_font.clone(),
+        icon_file: file(&p.icon_font_file),
+        images,
+    }
 }
 
 /// Apply the owner's appearance (CONFIG_SLIDERS.md) to the renderer and the

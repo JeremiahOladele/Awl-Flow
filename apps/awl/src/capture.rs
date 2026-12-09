@@ -6,6 +6,7 @@
 //! and durations only.
 use awl_core::Rect;
 use awl_core::capture::{Button, Capture, Phase, Pointer, Shot, output_size};
+use awl_core::tools::ToolKind;
 use awl_platform::{Overlay, capture as platform, pointer::Kind, recorder};
 use awl_render::{CaptureLayer, FrameScene, Renderer, VideoLayer};
 use std::io::Write;
@@ -35,6 +36,8 @@ pub struct Session {
     /// The status window shows the recording time (AWL_133.md): keep the
     /// recorder's once-a-second ticks on while it is open.
     pub status_ticks: bool,
+    /// AWL_147: the review sent its file to a tool (main opens it).
+    send: Option<(ToolKind, PathBuf)>,
 }
 
 /// What main does after a session step.
@@ -49,6 +52,8 @@ pub struct Step {
     pub prefs: bool,
     /// The picking layer went away (the desktop is live again).
     pub unlocked: bool,
+    /// AWL_147: open this tool with this file (main closes the review).
+    pub send: Option<(ToolKind, PathBuf)>,
 }
 
 impl Session {
@@ -104,6 +109,7 @@ impl Session {
             video_pending: false,
             previous_foreground,
             status_ticks: false,
+            send: None,
         })
     }
     pub fn recording(&self) -> bool {
@@ -145,6 +151,7 @@ impl Session {
             stop: out.stop,
             prefs: out.prefs,
             unlocked: false,
+            send: None,
         };
         if let Some(area) = out.take {
             step.unlocked = self.take(area, overlay, renderer, log);
@@ -166,6 +173,7 @@ impl Session {
         if let Some(action) = out.action {
             self.action(action, overlay, log);
             step.changed = true;
+            step.send = self.send.take();
         }
         self.dirty |= step.changed && self.picking();
         step
@@ -247,8 +255,19 @@ impl Session {
                 None if video => "Couldn't save: the recording isn't on disk",
                 None => "Couldn't save: the screenshot isn't on disk",
             },
-            Button::Compressor => "Compressor is coming soon",
-            Button::Converter => "Converter is coming soon",
+            Button::Compressor | Button::Converter => {
+                match send_to(action, self.saved.as_deref(), video) {
+                    Ok(send) => {
+                        let note = match send.0 {
+                            ToolKind::Compressor => "Opening in the Compressor…",
+                            ToolKind::Converter => "Opening in the Converter…",
+                        };
+                        self.send = Some(send);
+                        note
+                    }
+                    Err(note) => note,
+                }
+            }
             _ => return,
         };
         let _ = writeln!(log, "capture action={action:?}");
@@ -939,5 +958,55 @@ mod tests {
         renderer.close_video(video);
         let _ = std::fs::remove_dir_all(&dir);
         println!("A7 shutdown ok");
+    }
+}
+
+/// AWL_147: where the review's Compressor or Converter button sends the
+/// shot, or the note to show instead. The Converter takes pictures only.
+pub fn send_to(
+    action: Button,
+    saved: Option<&std::path::Path>,
+    video: bool,
+) -> Result<(ToolKind, PathBuf), &'static str> {
+    let kind = match action {
+        Button::Compressor => ToolKind::Compressor,
+        Button::Converter => ToolKind::Converter,
+        _ => return Err(""),
+    };
+    match saved {
+        Some(_) if video && kind == ToolKind::Converter => {
+            Err("The Converter takes pictures; send recordings to the Compressor")
+        }
+        Some(path) => Ok((kind, path.to_path_buf())),
+        None if video => Err("Couldn't send: the recording isn't on disk"),
+        None => Err("Couldn't send: the screenshot isn't on disk"),
+    }
+}
+
+#[cfg(test)]
+mod send_tests {
+    use super::*;
+    /// AWL_147 C1: the review sends a saved shot to the right tool; a
+    /// recording can't go to the Converter; no file means a note.
+    #[test]
+    fn c1_review_sends_to_tools() {
+        let shot = std::path::Path::new(r"C:\Shots\a.png");
+        assert_eq!(
+            send_to(Button::Compressor, Some(shot), false),
+            Ok((ToolKind::Compressor, shot.to_path_buf()))
+        );
+        assert_eq!(
+            send_to(Button::Converter, Some(shot), false),
+            Ok((ToolKind::Converter, shot.to_path_buf()))
+        );
+        let clip = std::path::Path::new(r"C:\Videos\a.mp4");
+        assert_eq!(
+            send_to(Button::Compressor, Some(clip), true),
+            Ok((ToolKind::Compressor, clip.to_path_buf()))
+        );
+        assert!(send_to(Button::Converter, Some(clip), true).unwrap_err().contains("Compressor"));
+        assert!(send_to(Button::Converter, None, false).unwrap_err().contains("isn't on disk"));
+        assert!(send_to(Button::Compressor, None, true).unwrap_err().contains("recording"));
+        assert!(send_to(Button::Copy, Some(shot), false).is_err());
     }
 }

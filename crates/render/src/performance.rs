@@ -1375,7 +1375,7 @@ impl Renderer {
             };
             // A one-line field: its text (the end shows when long), a
             // placeholder, and a caret and accent edge while it types.
-            let field = |r: [f32; 4], glyph_code: u16, value: &str, placeholder: &str, focused: bool| -> Result<()> {
+            let field = |r: [f32; 4], glyph_code: u16, value: &str, placeholder: &str, focused: bool, mark: Option<awl_core::text_edit::Mark>| -> Result<()> {
                 let radius = (r[3] - r[1]) / 2.;
                 self.d2d.FillRoundedRectangle(&rounded(r, radius), raised);
                 if focused {
@@ -1394,39 +1394,8 @@ impl Renderer {
                     }
                     return Ok(());
                 }
-                let room = tr[2] - tr[0] - 4. * s;
-                let chars: Vec<char> = value.chars().collect();
-                let mut from = 0;
-                let width = |t: &str| -> Result<f32> {
-                    let layout = self.lyric_layout(t, 100_000., 14. * s, false)?;
-                    let mut metrics = DWRITE_TEXT_METRICS::default();
-                    layout.GetMetrics(&mut metrics)?;
-                    Ok(metrics.widthIncludingTrailingWhitespace)
-                };
-                let mut shown: String = chars.iter().collect();
-                let mut w = width(&shown)?;
-                while w > room && from + 1 < chars.len() {
-                    from = (from + 3).min(chars.len() - 1);
-                    shown = chars[from..].iter().collect();
-                    w = width(&shown)?;
-                }
-                let layout = self.lyric_layout(&shown, 100_000., 14. * s, false)?;
-                let mut metrics = DWRITE_TEXT_METRICS::default();
-                layout.GetMetrics(&mut metrics)?;
-                let y = (r[1] + r[3] - metrics.height) / 2.;
-                self.d2d.PushAxisAlignedClip(
-                    &D2D_RECT_F { left: tr[0], top: r[1], right: tr[2], bottom: r[3] },
-                    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-                );
-                self.d2d.DrawTextLayout(Vector2 { X: tr[0], Y: y }, &layout, ink, D2D1_DRAW_TEXT_OPTIONS_NONE);
-                if focused {
-                    let x = tr[0] + w.min(room) + 1. * s;
-                    self.d2d.FillRectangle(
-                        &D2D_RECT_F { left: x, top: y + 2. * s, right: x + 1.5 * s, bottom: y + metrics.height - 2. * s },
-                        ink,
-                    );
-                }
-                self.d2d.PopAxisAlignedClip();
+                // AWL_148: the caret where it is, the selection lit.
+                self.edit_line(value, mark.filter(|_| focused), tr, 14. * s, false, super::text_edit::EditAlign::Leading, ink, s)?;
                 Ok(())
             };
             // Provider chips; the chosen one is lit.
@@ -1451,11 +1420,11 @@ impl Renderer {
                 pill(r, v.hover == Some(Hit::SignOut))?;
                 text("Sign out", r, 12., false, Align::Center, ink)?;
             }
-            field(v.search, SEARCH, &v.query, v.placeholder, v.focus == Some(Field::Search))?;
+            field(v.search, SEARCH, &v.query, v.placeholder, v.focus == Some(Field::Search), v.mark)?;
             // Results, or the Spotify sign-in.
             let list = v.list;
             if let Some(f) = &v.sign_in {
-                field(f.client, KEY, &f.client_text, "Spotify Client ID", v.focus == Some(Field::ClientId))?;
+                field(f.client, KEY, &f.client_text, "Spotify Client ID", v.focus == Some(Field::ClientId), v.mark)?;
                 let b = f.button;
                 let radius = (b[3] - b[1]) / 2.;
                 self.d2d.FillRoundedRectangle(&rounded(b, radius), if f.busy { raised } else { accent });
@@ -1718,8 +1687,8 @@ impl Renderer {
     ) -> Result<IDWriteTextLayout> {
         unsafe {
             let format = self.text_factory.CreateTextFormat(
-                w!("Segoe UI"),
-                None,
+                self.fonts.ui(),
+                self.fonts.ui_set(),
                 if bold {
                     DWRITE_FONT_WEIGHT_SEMI_BOLD
                 } else {

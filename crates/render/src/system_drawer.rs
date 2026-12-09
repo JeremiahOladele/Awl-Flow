@@ -81,13 +81,15 @@ impl Renderer {
         icon_font: bool,
     ) -> Result<()> {
         unsafe {
+            // AWL_149: a pack's picture for this icon.
+            if icon_font {
+                if let Some(image) = self.fonts.image_for(text) {
+                    return self.icon_image(image, r, size, !matches!(align, Align::Leading));
+                }
+            }
             let format = self.text_factory.CreateTextFormat(
-                if icon_font {
-                    w!("Segoe Fluent Icons")
-                } else {
-                    w!("Segoe UI")
-                },
-                None,
+                if icon_font { self.fonts.icons() } else { self.fonts.ui() },
+                if icon_font { self.fonts.icon_set() } else { self.fonts.ui_set() },
                 if semibold {
                     DWRITE_FONT_WEIGHT_SEMI_BOLD
                 } else {
@@ -948,15 +950,18 @@ impl Renderer {
                                 k.muted,
                                 false,
                             )?;
-                        } else {
-                            self.drawer_text(
+                        }
+                        // AWL_148: the caret where it is, the selection lit.
+                        if !f.text.is_empty() || f.mark.is_some() {
+                            self.edit_line(
                                 &f.text,
+                                f.mark,
                                 text_box,
                                 12.5 * s,
                                 false,
-                                Align::Leading,
+                                super::text_edit::EditAlign::Leading,
                                 k.ink,
-                                false,
+                                s,
                             )?;
                         }
                         self.drawer_text(

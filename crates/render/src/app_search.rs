@@ -10,6 +10,7 @@ pub fn command_glyph(c: Command) -> u16 {
         Command::Wallpaper => 0xE91B,
         Command::QuickBrowse => 0xE774,
         Command::Config => 0xE713,
+        Command::Extensions => 0xEA86,
         Command::Update => 0xE895,
         Command::Quit => 0xE7E8,
     }
@@ -157,8 +158,8 @@ impl Renderer {
             let text =
                 |value: &str, r: [f32; 4], size: f32, brush: &ID2D1SolidColorBrush| -> Result<()> {
                     let f = self.text_factory.CreateTextFormat(
-                        w!("Segoe UI"),
-                        None,
+                        self.fonts.ui(),
+                        self.fonts.ui_set(),
                         DWRITE_FONT_WEIGHT_NORMAL,
                         DWRITE_FONT_STYLE_NORMAL,
                         DWRITE_FONT_STRETCH_NORMAL,
@@ -574,8 +575,8 @@ impl Renderer {
                         &white,
                     );
                     let f = self.text_factory.CreateTextFormat(
-                        w!("Segoe UI"),
-                        None,
+                        self.fonts.ui(),
+                        self.fonts.ui_set(),
                         DWRITE_FONT_WEIGHT_SEMI_BOLD,
                         DWRITE_FONT_STYLE_NORMAL,
                         DWRITE_FONT_STRETCH_NORMAL,
@@ -615,8 +616,30 @@ impl Renderer {
                         15.,
                         &white,
                     )?;
+                    if settings.weather_editing {
+                        // AWL_148: an editable line, then how to finish.
+                        let r = [label[0], row[1] + 21. * s, label[2], row[3]];
+                        let end = self.edit_line(
+                            &settings.weather_text,
+                            settings.weather_mark,
+                            r,
+                            12. * s,
+                            false,
+                            super::text_edit::EditAlign::Leading,
+                            &white,
+                            s,
+                        )?;
+                        if end + 40. * s < label[2] {
+                            text(
+                                "— Enter saves, Esc cancels",
+                                [end + 10. * s, r[1], label[2], r[3]],
+                                12.,
+                                &muted,
+                            )?;
+                        }
+                    }
                     let line = if settings.weather_editing {
-                        format!("{}|  — Enter saves, Esc cancels", settings.weather_text)
+                        String::new()
                     } else if settings.weather_text.is_empty() {
                         "Not set — select this row and type a city".to_string()
                     } else {
@@ -686,10 +709,18 @@ impl Renderer {
             if let Some(tool) = &view.tool {
                 self.draw_tool(tool, s, &white, &muted, &hover)?;
             }
+            if let Some(browse) = &view.browse {
+                self.draw_browse(browse, &white, &muted)?;
+            }
+            if let Some(ext) = &view.extensions {
+                self.draw_extensions(ext, s, &white, &muted)?;
+            }
             if view.rows.is_empty()
                 && view.settings.is_none()
                 && view.calculator.is_none()
                 && view.tool.is_none()
+                && view.browse.is_none()
+                && view.extensions.is_none()
             {
                 text(
                     if view.commands {
@@ -752,6 +783,8 @@ impl Renderer {
                 && view.settings.is_none()
                 && view.calculator.is_none()
                 && view.tool.is_none()
+                && view.browse.is_none()
+                && view.extensions.is_none()
             {
                 self.draw_search_action(
                     view.hidden_button(),
@@ -799,6 +832,10 @@ impl Renderer {
                 "Type a sum, like (2+3)×4² — Backspace to go back"
             } else if let Some(tool) = view.tool.as_ref().filter(|_| view.query.is_empty()) {
                 &tool.hint
+            } else if view.browse.is_some() && view.query.is_empty() {
+                awl_core::browse::PLACEHOLDER
+            } else if view.extensions.is_some() && view.query.is_empty() {
+                awl_core::extensions::PLACEHOLDER
             } else if view.query.is_empty() {
                 awl_core::app_search::PLACEHOLDER
             } else {
@@ -810,65 +847,81 @@ impl Renderer {
                 right: view.input[2] - 44. * s,
                 bottom: view.input[3],
             };
-            let format = self.text_factory.CreateTextFormat(
-                w!("Segoe UI"),
-                None,
-                DWRITE_FONT_WEIGHT_NORMAL,
-                DWRITE_FONT_STYLE_NORMAL,
-                DWRITE_FONT_STRETCH_NORMAL,
-                14. * s,
-                w!("en-US"),
-            )?;
-            format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
-            format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
-            let value: Vec<u16> = query.encode_utf16().collect();
-            let layout = self.text_factory.CreateTextLayout(
-                &value,
-                &format,
-                32768. * s,
-                clip.bottom - clip.top,
-            )?;
-            let mut metrics = DWRITE_TEXT_METRICS::default();
-            layout.GetMetrics(&mut metrics)?;
-            let width = if hint {
-                0.
-            } else {
-                metrics.widthIncludingTrailingWhitespace
-            };
-            let scroll = if view.focused {
-                (width - (clip.right - clip.left) + 4. * s).max(0.)
-            } else {
-                0.
-            };
-            self.d2d
-                .PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
-            self.d2d.DrawTextLayout(
-                Vector2 {
-                    X: clip.left - scroll,
-                    Y: clip.top,
-                },
-                &layout,
-                if hint { &muted } else { &white },
-                D2D1_DRAW_TEXT_OPTIONS_NONE,
-            );
-            if view.focused && view.settings.is_none() {
-                // Steady native-style insertion mark: no idle blink timer or redraw.
-                let x = (clip.left + width - scroll + 1. * s).min(clip.right - 1. * s);
-                self.d2d.DrawLine(
-                    Vector2 {
-                        X: x,
-                        Y: y - 9. * s,
-                    },
-                    Vector2 {
-                        X: x,
-                        Y: y + 9. * s,
-                    },
+            if !hint {
+                // AWL_148: the caret where it is, the selection lit, and
+                // long text scrolled to keep the caret in view.
+                let mark = view.mark.filter(|_| view.focused && view.settings.is_none());
+                self.edit_line(
+                    query,
+                    mark,
+                    [clip.left, clip.top, clip.right, clip.bottom],
+                    14. * s,
+                    false,
+                    super::text_edit::EditAlign::Leading,
                     &white,
-                    1. * s,
-                    None,
+                    s,
+                )?;
+            } else {
+                let format = self.text_factory.CreateTextFormat(
+                    self.fonts.ui(),
+                    self.fonts.ui_set(),
+                    DWRITE_FONT_WEIGHT_NORMAL,
+                    DWRITE_FONT_STYLE_NORMAL,
+                    DWRITE_FONT_STRETCH_NORMAL,
+                    14. * s,
+                    w!("en-US"),
+                )?;
+                format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+                format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+                let value: Vec<u16> = query.encode_utf16().collect();
+                let layout = self.text_factory.CreateTextLayout(
+                    &value,
+                    &format,
+                    32768. * s,
+                    clip.bottom - clip.top,
+                )?;
+                let mut metrics = DWRITE_TEXT_METRICS::default();
+                layout.GetMetrics(&mut metrics)?;
+                let width = if hint {
+                    0.
+                } else {
+                    metrics.widthIncludingTrailingWhitespace
+                };
+                let scroll = if view.focused {
+                    (width - (clip.right - clip.left) + 4. * s).max(0.)
+                } else {
+                    0.
+                };
+                self.d2d
+                    .PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+                self.d2d.DrawTextLayout(
+                    Vector2 {
+                        X: clip.left - scroll,
+                        Y: clip.top,
+                    },
+                    &layout,
+                    if hint { &muted } else { &white },
+                    D2D1_DRAW_TEXT_OPTIONS_NONE,
                 );
+                if view.focused && view.settings.is_none() {
+                    // Steady native-style insertion mark: no idle blink timer or redraw.
+                    let x = (clip.left + width - scroll + 1. * s).min(clip.right - 1. * s);
+                    self.d2d.DrawLine(
+                        Vector2 {
+                            X: x,
+                            Y: y - 9. * s,
+                        },
+                        Vector2 {
+                            X: x,
+                            Y: y + 9. * s,
+                        },
+                        &white,
+                        1. * s,
+                        None,
+                    );
+                }
+                self.d2d.PopAxisAlignedClip();
             }
-            self.d2d.PopAxisAlignedClip();
         }
         Ok(())
     }

@@ -444,21 +444,24 @@ pub enum Command {
     Compressor,
     Converter,
     Wallpaper,
-    /// A mini browser; a stub until designed (QUICK_BROWSE_AND_SLIDER_ICONS.md).
+    /// A quick web look-up (AWL_147.md).
     QuickBrowse,
     Config,
+    /// Browse, enable, disable and delete extensions (AWL_149.md).
+    Extensions,
     /// Updates Awl Flow from GitHub Releases (AWL_100.md).
     Update,
     /// Close Awl through the normal teardown (QUIT_COMMAND.md).
     Quit,
 }
-pub const COMMANDS: [Command; 8] = [
+pub const COMMANDS: [Command; 9] = [
     Command::Calculator,
     Command::Compressor,
     Command::Converter,
     Command::Wallpaper,
     Command::QuickBrowse,
     Command::Config,
+    Command::Extensions,
     Command::Update,
     Command::Quit,
 ];
@@ -471,6 +474,7 @@ impl Command {
             Self::Wallpaper => "Wallpaper",
             Self::QuickBrowse => "Quick Browse",
             Self::Config => "Config",
+            Self::Extensions => "Extensions",
             Self::Update => "Update Awl",
             Self::Quit => "Quit Awl",
         }
@@ -483,6 +487,7 @@ impl Command {
             Self::Wallpaper => "Change your desktop background",
             Self::QuickBrowse => "A mini browser for quick look-ups",
             Self::Config => "Awl settings",
+            Self::Extensions => "Restyle and extend Awl: themes, fonts, icons",
             Self::Update => "Get the latest Awl release",
             Self::Quit => "Close Awl and give Windows back its taskbar",
         }
@@ -492,8 +497,9 @@ impl Command {
     /// Not built yet: the row shows "Coming soon" and running it says so
     /// (AWL_070.md H6).
     pub fn coming_soon(self) -> bool {
-        // Compressor and Converter are built (AWL_130.md).
-        matches!(self, Self::QuickBrowse)
+        // Compressor and Converter are built (AWL_130.md); Quick Browse
+        // too (AWL_147.md).
+        false
     }
 }
 /// The command filter when `query` is in command mode, else None.
@@ -779,6 +785,8 @@ pub fn rank(names: &[String], query: &str) -> Vec<usize> {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
+    /// AWL_148: the box's caret and selection (the app fills it).
+    pub mark: Option<crate::text_edit::Mark>,
     pub paint_rows: Option<Vec<RowPaint>>,
     pub hidden_mix: Option<f32>,
     pub highlight: Option<[f32; 4]>,
@@ -808,6 +816,10 @@ pub struct View {
     pub calculator: Option<CalculatorView>,
     /// Compressor or Converter (AWL_130.md) replaces rows while set.
     pub tool: Option<crate::tools::ToolView>,
+    /// Quick Browse (AWL_147.md): set by the app over the content area.
+    pub browse: Option<crate::browse::BrowseView>,
+    /// Extensions (AWL_149.md): set by the app over the content area.
+    pub extensions: Option<crate::extensions::ExtView>,
 }
 /// The Calculator: the display above the keypad (pixels). The texts are
 /// filled in by the app.
@@ -876,6 +888,8 @@ pub struct SettingsView {
     pub weather_row: [f32; 4],
     pub weather_text: String,
     pub weather_editing: bool,
+    /// AWL_148: the Weather location's caret and selection while editing.
+    pub weather_mark: Option<crate::text_edit::Mark>,
     /// Highlighted row: 0 = the recording switch, 1 = the Print Screen
     /// switch, 2 = auto start, 3 = recent apps, 4.. = `sliders[n - 4]`.
     pub focus: usize,
@@ -931,7 +945,12 @@ impl View {
         ]
     }
     pub fn action(&self, x: f32, y: f32) -> Option<Action> {
-        if self.settings.is_some() || self.calculator.is_some() || self.tool.is_some() {
+        if self.settings.is_some()
+            || self.calculator.is_some()
+            || self.tool.is_some()
+            || self.browse.is_some()
+            || self.extensions.is_some()
+        {
             return None;
         }
         if !self.commands && contains(self.hidden_button(), x, y) {
@@ -985,6 +1004,10 @@ pub struct State {
     pub calc: crate::calculator::Calc,
     /// Compressor or Converter mode (AWL_130.md).
     pub tool: Option<crate::tools::Tool>,
+    /// Quick Browse mode (AWL_147.md): the query is the web search.
+    pub browse: bool,
+    /// Extensions mode (AWL_149.md): the query filters the list.
+    pub extensions: bool,
 }
 impl Default for State {
     fn default() -> Self {
@@ -1004,6 +1027,8 @@ impl Default for State {
             calculator: false,
             calc: Default::default(),
             tool: None,
+            browse: false,
+            extensions: false,
         }
     }
 }
@@ -1038,6 +1063,8 @@ impl State {
         self.settings = false;
         self.calculator = false;
         self.tool = None;
+        self.browse = false;
+        self.extensions = false;
         self.wide = Ease::spring(0., WIDE_SECONDS);
         self.growth.target(1.);
     }
@@ -1079,6 +1106,27 @@ impl State {
     /// Enter or leave a tool (AWL_130.md); the Converter opens on Units.
     pub fn set_tool(&mut self, kind: Option<crate::tools::ToolKind>) {
         self.tool = kind.map(crate::tools::Tool::new);
+        self.error = None;
+        self.hovered = None;
+        self.reset_scroll();
+    }
+    /// Enter or leave Quick Browse (AWL_147.md): the section widens like
+    /// the picker and the box starts empty.
+    pub fn set_browse(&mut self, on: bool) {
+        self.browse = on;
+        self.query.clear();
+        self.selected = 0;
+        self.error = None;
+        self.hovered = None;
+        self.reset_scroll();
+        self.wide.target(if on { 1. } else { 0. });
+    }
+    /// Enter or leave Extensions (AWL_149.md): the box starts empty and
+    /// filters the list.
+    pub fn set_extensions(&mut self, on: bool) {
+        self.extensions = on;
+        self.query.clear();
+        self.selected = 0;
         self.error = None;
         self.hovered = None;
         self.reset_scroll();
@@ -1137,6 +1185,8 @@ impl State {
             (100. + CALC_DISPLAY + 5. * CALC_PITCH).min(max_height)
         } else if let Some(tool) = self.tool {
             crate::tools::tool_height(tool, max_height)
+        } else if self.browse || self.extensions {
+            max_height
         } else if self.query.trim().is_empty() || loading {
             max_height
         } else {
@@ -1189,6 +1239,7 @@ impl State {
             })
             .collect();
         Some(View {
+            mark: None,
             paint_rows: None,
             hidden_mix: None,
             highlight: None,
@@ -1208,7 +1259,9 @@ impl State {
             commands: command_filter(&self.query).is_some()
                 && !self.settings
                 && !self.calculator
-                && self.tool.is_none(),
+                && self.tool.is_none()
+                && !self.browse
+                && !self.extensions,
             wide: self.wide.value,
             picker: None,
             settings: self.settings.then(|| {
@@ -1295,6 +1348,7 @@ impl State {
                     weather_row: rect(row_at(WEATHER_ROW)),
                     weather_text: String::new(),
                     weather_editing: false,
+                    weather_mark: None,
                     focus: 0,
                     first,
                     shown,
@@ -1345,6 +1399,8 @@ impl State {
                     scale,
                 )
             }),
+            browse: None,
+            extensions: None,
         })
     }
 }
@@ -1853,9 +1909,10 @@ mod tests {
         assert_eq!(command_filter(">con"), Some("con"));
         assert_eq!(command_filter("con"), None);
         assert_eq!(command_filter(" >con"), None);
-        assert_eq!(rank_commands(""), vec![0, 1, 2, 3, 4, 5, 6, 7]);
-        assert_eq!(rank_commands("quit")[0], 7);
-        assert_eq!(rank_commands("update")[0], 6);
+        assert_eq!(rank_commands(""), vec![0, 1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(rank_commands("quit")[0], 8);
+        assert_eq!(rank_commands("update")[0], 7);
+        assert_eq!(rank_commands("ext")[0], 6);
         assert_eq!(
             rank_commands("")
                 .iter()
@@ -1868,6 +1925,7 @@ mod tests {
                 Command::Wallpaper,
                 Command::QuickBrowse,
                 Command::Config,
+                Command::Extensions,
                 Command::Update,
                 Command::Quit
             ]
@@ -1906,7 +1964,7 @@ mod tests {
             let down = other.view(800., 600., scale, &matches, false).unwrap();
             // One wheel step shows Update Awl and Quit Awl (GLASS_HOVER_AND_UPDATE.md G1).
             let last: Vec<usize> = down.rows.iter().rev().take(2).map(|r| r.0).collect();
-            assert_eq!(last, [7, 6]);
+            assert_eq!(last, [8, 7], "Quit Awl and Update Awl");
             let center = |r: [f32; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
             let (x, y) = center(view.hidden_button());
             assert_eq!(view.action(x, y), None, "no hidden-apps target");

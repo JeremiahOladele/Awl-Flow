@@ -174,6 +174,22 @@ fn read_art(props: &windows::Media::Control::GlobalSystemMediaTransportControlsS
 }
 /// AWL_145: an album picture (any WIC format) as ART_PX square art; any
 /// thread.
+/// AWL_147: a web picture's thumbnail, centre-cropped to ART_PX square.
+pub fn art_cover(bytes: &[u8]) -> Option<Art> {
+    let px = awl_core::media_tab::ART_PX;
+    let pixels = with_com(|| crate::image::cover_bytes(bytes, px, px)).ok()?;
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    pixels.hash(&mut h);
+    Some(Art {
+        key: h.finish(),
+        pixels: Arc::new(pixels),
+    })
+}
+/// AWL_147: a web picture decoded to fit `max` square (aspect kept).
+pub fn picture(bytes: &[u8], max: u32) -> Option<(Vec<u8>, u32, u32)> {
+    with_com(|| crate::image::fit_bytes(bytes, max)).ok()
+}
 pub fn art_from_bytes(bytes: &[u8]) -> Option<Art> {
     let px = awl_core::media_tab::ART_PX;
     // Event threads may not have COM; WIC needs it (AWL_136).

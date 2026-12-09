@@ -96,6 +96,9 @@ pub struct PickerView {
     pub shown: Vec<usize>,
     /// The name filter typed after `>wallpaper`.
     pub filter: String,
+    /// AWL_148: the caret and selection of the field being typed in (the
+    /// name, the link, or the filter; the app fills it).
+    pub mark: Option<crate::text_edit::Mark>,
     /// The library entry applied on this monitor, if any.
     pub applied: Option<usize>,
     /// This monitor's name ("Main", "Display 2"), shown under the applied card.
@@ -437,6 +440,7 @@ impl Picker {
         PickerView {
             shown: shown.to_vec(),
             filter: self.filter.clone(),
+            mark: None,
             applied,
             monitor: monitor.to_owned(),
             field,

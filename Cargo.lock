@@ -19,7 +19,7 @@ dependencies = [
 
 [[package]]
 name = "awl"
-version = "1.15.0"
+version = "1.18.0"
 dependencies = [
  "awl-config",
  "awl-core",
@@ -31,7 +31,7 @@ dependencies = [
 
 [[package]]
 name = "awl-config"
-version = "1.15.0"
+version = "1.18.0"
 dependencies = [
  "awl-core",
  "serde",
@@ -40,14 +40,14 @@ dependencies = [
 
 [[package]]
 name = "awl-core"
-version = "1.15.0"
+version = "1.18.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "awl-platform"
-version = "1.15.0"
+version = "1.18.0"
 dependencies = [
  "awl-core",
  "awl-render",
@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "awl-render"
-version = "1.15.0"
+version = "1.18.0"
 dependencies = [
  "awl-core",
  "windows",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "awl-setup"
-version = "1.15.0"
+version = "1.18.0"
 dependencies = [
  "awl-core",
  "awl-platform",

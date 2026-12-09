@@ -90,8 +90,8 @@ impl Renderer {
                         .encode_utf16()
                         .collect();
                     let format = self.text_factory.CreateTextFormat(
-                        w!("Segoe UI"),
-                        None,
+                        self.fonts.ui(),
+                        self.fonts.ui_set(),
                         DWRITE_FONT_WEIGHT_SEMI_BOLD,
                         DWRITE_FONT_STYLE_NORMAL,
                         DWRITE_FONT_STRETCH_NORMAL,
@@ -237,8 +237,8 @@ impl Renderer {
                 }
                 if let (Some(v), true) = (view.values[lane], view.label_alpha > 0.) {
                     let format = self.text_factory.CreateTextFormat(
-                        w!("Segoe UI"),
-                        None,
+                        self.fonts.ui(),
+                        self.fonts.ui_set(),
                         DWRITE_FONT_WEIGHT_NORMAL,
                         DWRITE_FONT_STYLE_NORMAL,
                         DWRITE_FONT_STRETCH_NORMAL,

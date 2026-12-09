@@ -359,7 +359,7 @@ impl Shared {
                 false
             }
             DrawerKey::Key(k, ctrl) => {
-                let fx = self.wifi.key(k, ctrl);
+                let fx = self.wifi.key(k, ctrl, awl_platform::shift_down());
                 self.wifi_effects(fx, dev)
             }
             DrawerKey::Lost => {

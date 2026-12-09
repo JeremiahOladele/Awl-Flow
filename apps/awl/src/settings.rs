@@ -31,6 +31,8 @@ pub struct Settings {
     pub island_place: Option<[f64; 2]>,
     /// AWL_139: where the desktop lyrics sit (a fraction of the height).
     pub desktop_lyrics_at: Option<f64>,
+    /// AWL_149: the enabled extensions' ids (bad entries are skipped).
+    pub extensions: Option<Vec<String>>,
 }
 use awl_core::appearance::Slider;
 /// The JSON key for each appearance slider.
@@ -143,6 +145,14 @@ impl Settings {
                         .ok_or_else(|| std::io::Error::other("invalid settings"))?,
                 ),
             },
+            extensions: object.get("extensions").and_then(|v| v.as_array()).map(|list| {
+                list.iter()
+                    .filter_map(|v| v.as_str())
+                    .filter(|id| awl_core::extensions::valid_id(id))
+                    .take(64)
+                    .map(str::to_string)
+                    .collect()
+            }),
             ..Self::default()
         };
         for slider in awl_core::appearance::SLIDERS {
@@ -195,6 +205,9 @@ impl Settings {
         }
         if let Some(v) = &self.weather_location {
             json.insert("weather_location".into(), v.clone().into());
+        }
+        if let Some(ids) = &self.extensions {
+            json.insert("extensions".into(), serde_json::json!(ids));
         }
         for slider in awl_core::appearance::SLIDERS {
             if let Some(v) = self.slider(slider) {

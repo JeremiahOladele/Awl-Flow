@@ -41,6 +41,8 @@ pub struct Search {
     row_motion: Vec<RowMotion>,
     mode_motion: Vec<awl_core::ui_motion::Ease>,
     high: Option<u16>,
+    /// AWL_148: each monitor's caret, in whichever box has the keyboard.
+    carets: Vec<awl_core::text_edit::Caret>,
     /// AWL_132: the drawer's Wi-Fi password field holds the keyboard on this
     /// overlay (hwnd). Its keys go to `drawer_keys`, never to search.
     pub drawer_typing: Option<usize>,
@@ -107,6 +109,16 @@ pub struct Search {
     /// shared currency rates.
     pub(crate) tools: Vec<super::tools::Tools>,
     pub(crate) rates: super::tools::RatesCache,
+    /// Quick Browse (AWL_147.md): one look-up shared by all monitors.
+    pub(crate) quick: super::browse::Quick,
+    /// Quick Browse lines for the log (drained by main).
+    quick_log: Vec<u8>,
+    /// The monitor Quick Browse was last used on.
+    browse_monitor: usize,
+    /// AWL_149: the extension manager (main sets it).
+    pub(crate) exts: Option<super::extensions::Manager>,
+    /// Awl Capture is picking: Search stays shut (the screen is frozen).
+    frozen: bool,
 }
 /// Backend for builds without the shell (tests): never touches the desktop.
 struct Unavailable;
@@ -312,7 +324,7 @@ mod tests {
         search.states[0].show();
         assert_eq!(search.matches(0), vec![1, 0]);
         search.states[0].text(">");
-        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(search.matches(0), vec![0, 1, 2, 3, 4, 5, 6, 7, 8]);
         search.states[0].text("wall");
         assert_eq!(search.matches(0), vec![3]);
         // Enter runs the selected command; search stays open, nothing launches.
@@ -329,7 +341,13 @@ mod tests {
         // QUIT_COMMAND.md gate Q2: only Quit Awl requests a quit, once.
         assert!(!search.take_quit(), "other commands never quit");
         // GLASS_HOVER_AND_UPDATE.md G2: Update Awl never quits by itself.
+        // AWL_149: Extensions without a manager says so.
         search.action(0, Action::Command(6), &[]);
+        assert_eq!(search.ran, Some(Command::Extensions));
+        assert!(!search.states[0].extensions);
+        assert_eq!(search.states[0].error.as_deref(), Some("Extensions aren't available"));
+        search.states[0].error = None;
+        search.action(0, Action::Command(7), &[]);
         assert_eq!(search.ran, Some(Command::Update));
         // AWL_100.md U4: it checks for updates (no updater in this test).
         assert!(search.states[0].open);
@@ -338,18 +356,18 @@ mod tests {
             Some("Already checking for updates…")
         );
         assert!(!search.take_quit());
-        search.action(0, Action::Command(7), &[]);
+        search.action(0, Action::Command(8), &[]);
         assert_eq!(search.ran, Some(Command::Quit));
         assert!(search.take_quit());
         assert!(!search.take_quit(), "reported once");
-        // Quick Browse is a stub (QUICK_BROWSE_AND_SLIDER_ICONS.md gate 2).
+        // Quick Browse was a stub (QUICK_BROWSE_AND_SLIDER_ICONS.md gate
+        // 2); AWL_147.md builds it: it opens browse mode with an empty box.
         search.action(0, Action::Command(4), &[]);
         assert_eq!(search.ran, Some(Command::QuickBrowse));
         assert!(search.states[0].open && !search.states[0].settings);
-        assert_eq!(
-            search.states[0].error.as_deref(),
-            Some("Quick Browse is coming soon")
-        );
+        assert!(search.states[0].browse && search.states[0].error.is_none());
+        search.states[0].set_browse(false);
+        search.states[0].query = ">".into();
         // Backspace past the prefix returns to the app list.
         for _ in 0..5 {
             search.states[0].backspace();
@@ -880,6 +898,11 @@ impl Search {
             calc_pressed: vec![None; count],
             tools: (0..count).map(|_| super::tools::Tools::new(0)).collect(),
             rates: Default::default(),
+            quick: Default::default(),
+            quick_log: Vec::new(),
+            browse_monitor: 0,
+            exts: None,
+            frozen: false,
             edge_dwell: Default::default(),
             edge_clock: std::time::Instant::now(),
             edge_timer: None,
@@ -920,6 +943,7 @@ impl Search {
             revision: None,
             pressed: vec![None; count],
             high: None,
+            carets: vec![Default::default(); count],
             drawer_typing: None,
             drawer_keys: Vec::new(),
             matches_cache: (0..count).map(|_| std::cell::RefCell::new(None)).collect(),
@@ -994,6 +1018,9 @@ impl Search {
         overlays: &[Overlay],
         tracker: &awl_platform::tracking::Tracker,
     ) -> bool {
+        if self.frozen {
+            return false;
+        }
         let (contact, epoch) = awl_platform::edge_reveal::search_contact();
         let candidate = app_search::edge_candidate(contact, overlays.len(), self.any_open())
             .filter(|_| self.edge_suppressed_epoch != Some(epoch))
@@ -1573,23 +1600,188 @@ impl Search {
     fn type_text(&mut self, i: usize, text: &str) {
         if self.states[i].settings {
             // The Config view takes typing only on the Weather location row.
-            if self.settings_focus[i] == app_search::WEATHER_ROW {
-                let edit = self.weather_edit.get_or_insert_with(String::new);
-                for c in text.chars().filter(|c| !c.is_control()) {
-                    if edit.chars().count() < 64 {
-                        edit.push(c);
+            if self.settings_focus[i] != app_search::WEATHER_ROW {
+                return;
+            }
+            self.weather_edit.get_or_insert_with(String::new);
+        }
+        if self.states[i].calculator {
+            let calc = &mut self.states[i].calc;
+            self.carets[i].focus(BOX_CALC, &calc.expr);
+            calc.type_at(&mut self.carets[i], text);
+            return;
+        }
+        if let Some(id) = self.active_box(i) {
+            self.insert_text(i, id, text);
+        }
+    }
+    /// AWL_148: the box on monitor `i` that has the keyboard, if any.
+    fn active_box(&self, i: usize) -> Option<u8> {
+        let state = &self.states[i];
+        if state.settings {
+            return (self.settings_focus[i] == app_search::WEATHER_ROW
+                && self.weather_edit.is_some())
+            .then_some(BOX_WEATHER);
+        }
+        if state.calculator {
+            return Some(BOX_CALC);
+        }
+        if let Some(tool) = state.tool {
+            if self.tools[i].search.is_some() {
+                return Some(BOX_TOOL_FIND);
+            }
+            return tool.takes_text().then_some(BOX_TOOL);
+        }
+        if state.picker {
+            let p = &self.pickers[i];
+            return Some(if p.renaming.is_some() {
+                BOX_RENAME
+            } else if p.adding.is_some() {
+                BOX_LINK
+            } else {
+                BOX_FILTER
+            });
+        }
+        Some(BOX_QUERY)
+    }
+    /// The box's text, its caret and its limit.
+    fn box_parts(
+        &mut self,
+        i: usize,
+        id: u8,
+    ) -> Option<(&mut String, &mut awl_core::text_edit::Caret, usize)> {
+        let caret = &mut self.carets[i];
+        let (text, max) = match id {
+            BOX_QUERY => (&mut self.states[i].query, 128),
+            BOX_CALC => (&mut self.states[i].calc.expr, 120),
+            BOX_TOOL => (&mut self.tools[i].text, 64),
+            BOX_TOOL_FIND => (&mut self.tools[i].search.as_mut()?.text, 32),
+            BOX_WEATHER => (self.weather_edit.as_mut()?, 64),
+            BOX_FILTER => (&mut self.pickers[i].filter, picker::FILTER_LIMIT),
+            BOX_RENAME => (self.pickers[i].renaming.as_mut()?, picker::NAME_LIMIT),
+            BOX_LINK => (&mut self.pickers[i].adding.as_mut()?.link, picker::LINK_LIMIT),
+            _ => return None,
+        };
+        caret.focus(id, text);
+        Some((text, caret, max))
+    }
+    /// The caret and selection of box `id` for drawing `text`.
+    fn box_mark(&self, i: usize, id: u8, text: &str) -> awl_core::text_edit::Mark {
+        let mut caret = self.carets[i];
+        caret.focus(id, text);
+        caret.mark(text)
+    }
+    /// What follows a change to box `id`'s text.
+    fn box_edited(&mut self, i: usize, id: u8) {
+        match id {
+            BOX_QUERY => {
+                let state = &mut self.states[i];
+                state.reset_scroll();
+                state.selected = 0;
+                state.error = None;
+                if state.extensions {
+                    if let Some(m) = &mut self.exts {
+                        m.first = 0;
+                        m.confirm = None;
                     }
                 }
             }
-        } else if self.states[i].calculator {
-            self.states[i].calc.type_text(text);
-        } else if let Some(tool) = self.states[i].tool {
-            self.tools[i].type_text(tool, text);
-        } else if self.states[i].picker {
-            self.picker_text(i, text);
-        } else {
-            self.states[i].text(text);
+            BOX_CALC => self.states[i].calc.edited(),
+            BOX_TOOL => {
+                if let Some(tool) = self.states[i].tool {
+                    self.tools[i].text_changed(tool);
+                }
+            }
+            BOX_TOOL_FIND => {
+                if let Some(f) = &mut self.tools[i].search {
+                    f.selected = 0;
+                }
+            }
+            BOX_FILTER => self.refilter(i),
+            BOX_LINK => {
+                if let Some(sheet) = &mut self.pickers[i].adding {
+                    sheet.error = None;
+                }
+            }
+            _ => {}
         }
+    }
+    /// Typed or pasted text at the caret of box `id`.
+    fn insert_text(&mut self, i: usize, id: u8, text: &str) -> bool {
+        if id == BOX_CALC {
+            let calc = &mut self.states[i].calc;
+            self.carets[i].focus(BOX_CALC, &calc.expr);
+            let before = calc.expr.clone();
+            calc.type_at(&mut self.carets[i], text);
+            return calc.expr != before;
+        }
+        let Some((t, caret, max)) = self.box_parts(i, id) else {
+            return false;
+        };
+        let changed = caret.insert(t, text, max, |_| true);
+        if changed {
+            self.box_edited(i, id);
+        }
+        changed
+    }
+    /// AWL_148: a key for the box that has the keyboard: arrows, Home/End
+    /// (Shift selects, Ctrl by word), Ctrl+A/C/X/V, Backspace and Delete.
+    /// False leaves the key to the view (Enter, Esc, Up/Down, Tab,
+    /// Backspace on an empty box, and the keys below).
+    fn box_key(&mut self, i: usize, key: u16, ctrl: bool, overlays: &[Overlay]) -> bool {
+        use awl_core::text_edit::{self as te, Key as K};
+        if self.states[i].browse && self.quick.model.viewing.is_some() {
+            return false;
+        }
+        let Some(id) = self.active_box(i) else {
+            return false;
+        };
+        let shift = awl_platform::shift_down();
+        // Plain arrows and Home/End still move the picker's cards, and a
+        // tool's rows and tabs while its text is empty.
+        let arrows = matches!(key, te::VK_LEFT | te::VK_RIGHT | te::VK_HOME | te::VK_END);
+        let shared = id == BOX_FILTER || (id == BOX_TOOL && self.tools[i].text.is_empty());
+        if arrows && shared && !shift && !ctrl {
+            return false;
+        }
+        let Some((t, caret, max)) = self.box_parts(i, id) else {
+            return false;
+        };
+        // Delete at the end with nothing selected keeps its old meaning:
+        // the Calculator clears, the picker removes the card.
+        if key == te::VK_DELETE
+            && !ctrl
+            && matches!(id, BOX_CALC | BOX_FILTER)
+            && caret.selection().is_none()
+            && caret.cursor >= t.chars().count()
+        {
+            return false;
+        }
+        match caret.key(t, key, ctrl, shift) {
+            K::Unhandled => return false,
+            K::Handled { changed } => {
+                if changed {
+                    self.box_edited(i, id);
+                }
+            }
+            K::Copy(text) => {
+                if let Some(o) = overlays.get(i) {
+                    let _ = awl_platform::capture::copy_text(o.hwnd, &text);
+                }
+                if key == 0x58 {
+                    self.box_edited(i, id);
+                }
+            }
+            K::Paste => {
+                if let Some(text) = overlays
+                    .get(i)
+                    .and_then(|o| awl_platform::wallpaper_set::clipboard_text(o.hwnd, max * 4))
+                {
+                    self.insert_text(i, id, &text);
+                }
+            }
+        }
+        true
     }
     fn settings_key(&mut self, i: usize, key: u16) {
         let focus = self.settings_focus[i];
@@ -1677,6 +1869,206 @@ impl Search {
         for t in &mut self.tools {
             t.wake = wake;
         }
+        self.quick.wake = wake;
+        if let Some(m) = &mut self.exts {
+            m.wake = wake;
+        }
+    }
+    /// AWL_149: the extension manager.
+    pub fn set_extensions(&mut self, mut m: super::extensions::Manager) {
+        m.wake = self.quick.wake;
+        self.exts = Some(m);
+    }
+    /// The enabled extensions when they changed (main applies them); the
+    /// enabled list is saved in settings.
+    pub fn take_extension_change(&mut self) -> Option<awl_core::extensions::Active> {
+        let m = self.exts.as_mut()?;
+        let change = m.take_change();
+        if let Some(ids) = m.take_save() {
+            self.settings.extensions = Some(ids);
+            if let Some(Err(_)) = self.settings_path.as_ref().map(|p| self.settings.save(p)) {
+                if let Some(m) = &mut self.exts {
+                    m.note = Some("Couldn't save which extensions are enabled".into());
+                }
+            }
+        }
+        change
+    }
+    /// The enabled extensions remembered in settings.
+    pub fn enabled_extensions(&self) -> Vec<String> {
+        self.settings.extensions.clone().unwrap_or_default()
+    }
+    /// An installed extension's folder.
+    pub fn extension_folder(&self, id: &str) -> Option<std::path::PathBuf> {
+        self.exts.as_ref().map(|m| m.folder(id))
+    }
+    /// A note in the Extensions view (an extension couldn't fully apply).
+    pub fn extension_note(&mut self, note: String) {
+        if let Some(m) = &mut self.exts {
+            m.note = Some(note);
+        }
+    }
+    /// The extension manager on monitor `i`.
+    fn enter_extensions(&mut self, i: usize) {
+        let Some(m) = &mut self.exts else {
+            self.states[i].error = Some("Extensions aren't available".into());
+            return;
+        };
+        m.enter();
+        self.states[i].set_extensions(true);
+        self.pressed[i] = None;
+    }
+    /// Keys in Extensions: Tab switches tabs, Up/Down and Page keys
+    /// scroll, Backspace on an empty box leaves, Esc closes.
+    fn extensions_key(&mut self, i: usize, key: u16) {
+        let count = self.extension_rows(i);
+        let Some(m) = &mut self.exts else { return };
+        match key {
+            0x1b => self.close(),
+            0x09 => {
+                let next = match m.tab {
+                    awl_core::extensions::Tab::Installed => awl_core::extensions::Tab::Browse,
+                    awl_core::extensions::Tab::Browse => awl_core::extensions::Tab::Installed,
+                };
+                m.set_tab(next);
+            }
+            0x26 => m.scroll(-1, count),
+            0x28 => m.scroll(1, count),
+            0x21 => m.scroll(-4, count),
+            0x22 => m.scroll(4, count),
+            0x08 if self.states[i].query.is_empty() => {
+                self.states[i].set_extensions(false);
+                self.states[i].query = app_search::COMMAND_PREFIX.to_string();
+            }
+            _ => {}
+        }
+    }
+    /// Rows the filter leaves on the current tab.
+    fn extension_rows(&self, i: usize) -> usize {
+        self.exts.as_ref().map_or(0, |m| {
+            let items = m.items();
+            awl_core::extensions::filter(&items, &self.states[i].query).len()
+        })
+    }
+    /// A pointer event on Extensions: a target acts on release over the
+    /// target it was pressed on.
+    fn extensions_pointer(&mut self, i: usize, kind: Kind, x: f32, y: f32) {
+        let Some(view) = self.views[i].as_ref().and_then(|v| v.extensions.clone()) else {
+            return;
+        };
+        let at = view.hit(x, y);
+        let query = self.states[i].query.clone();
+        let mut log = std::mem::take(&mut self.quick_log);
+        if let Some(m) = &mut self.exts {
+            match kind {
+                Kind::Down => m.pressed = at,
+                Kind::Up => {
+                    if let Some(hit) = m.pressed.take().filter(|h| Some(*h) == at) {
+                        m.act(hit, &query, &mut log);
+                    }
+                }
+                Kind::Cancel => m.pressed = None,
+                Kind::Leave => {
+                    m.pressed = None;
+                    m.hovered = None;
+                    self.quick_log = log;
+                    return;
+                }
+                _ => {}
+            }
+            m.hovered = at;
+        }
+        self.quick_log = log;
+    }
+    /// 1.16.1: while Awl Capture picks, the screen is frozen: Search
+    /// closes and neither its key nor the edge opens it. True when it
+    /// closed.
+    pub fn set_frozen(&mut self, frozen: bool) -> bool {
+        self.frozen = frozen;
+        if frozen && self.any_open() {
+            self.close();
+            return true;
+        }
+        false
+    }
+    /// AWL_147: Quick Browse searches through Awl Web.
+    pub fn set_web(&mut self, web: Option<awl_platform::awl_web::Handle>) {
+        self.quick.set_web(web);
+    }
+    /// Quick Browse's log lines since the last call.
+    pub fn take_quick_log(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.quick_log)
+    }
+    /// Quick Browse on monitor `i`; the last search stays, its query in
+    /// the box.
+    fn enter_browse(&mut self, i: usize) {
+        self.states[i].set_browse(true);
+        self.states[i].query = self.quick.model.asked.clone();
+        self.quick.model.back();
+        self.quick.hovered = None;
+        self.quick.pressed = None;
+        self.pressed[i] = None;
+        self.browse_monitor = i;
+    }
+    /// Keys in Quick Browse: in the viewer Esc/Backspace go back and
+    /// Left/Right switch images; otherwise Enter searches, Backspace on an
+    /// empty box leaves for the command list and Esc closes.
+    fn browse_key(&mut self, i: usize, key: u16, ctrl: bool) {
+        if self.quick.model.viewing.is_some() {
+            match key {
+                0x1b | 0x08 => {
+                    self.quick.model.back();
+                }
+                0x25 => {
+                    self.quick.step(-1);
+                }
+                0x27 => {
+                    self.quick.step(1);
+                }
+                _ => {}
+            }
+            return;
+        }
+        match key {
+            0x1b => self.close(),
+            0x0d => {
+                let query = self.states[i].query.clone();
+                self.quick.search(&query);
+            }
+            0x08 if self.states[i].query.is_empty() => {
+                self.states[i].set_browse(false);
+                self.states[i].query = app_search::COMMAND_PREFIX.to_string();
+            }
+            0x08 if ctrl => self.states[i].query.clear(),
+            0x08 => self.states[i].backspace(),
+            _ => {}
+        }
+    }
+    /// A pointer event on Quick Browse: a target acts on release over the
+    /// target it was pressed on.
+    fn browse_pointer(&mut self, i: usize, kind: Kind, x: f32, y: f32, overlays: &[Overlay]) {
+        let Some(view) = self.views[i].as_ref().and_then(|v| v.browse.clone()) else {
+            return;
+        };
+        let at = view.hit(x, y);
+        match kind {
+            Kind::Down => self.quick.pressed = at,
+            Kind::Up => {
+                if let Some(hit) = self.quick.pressed.take().filter(|h| Some(*h) == at) {
+                    let mut log = std::mem::take(&mut self.quick_log);
+                    self.quick.act(hit, overlays.get(i), &mut log);
+                    self.quick_log = log;
+                }
+            }
+            Kind::Cancel => self.quick.pressed = None,
+            Kind::Leave => {
+                self.quick.pressed = None;
+                self.quick.hovered = None;
+                return;
+            }
+            _ => {}
+        }
+        self.quick.hovered = at;
     }
     /// Leave the open tool for the command list; a running job stops.
     fn leave_tool(&mut self, i: usize) {
@@ -1870,6 +2262,36 @@ impl Search {
             Kind::Leave => t.hovered = None,
         }
     }
+    /// AWL_147: open Search on monitor `i` in `kind` with `path` chosen (the
+    /// capture review's Compressor and Converter buttons). The Converter
+    /// opens on Images.
+    pub fn open_tool(
+        &mut self,
+        i: usize,
+        overlays: &[Overlay],
+        kind: awl_core::tools::ToolKind,
+        path: std::path::PathBuf,
+    ) {
+        if i >= self.states.len() {
+            return;
+        }
+        self.open(i, overlays, OpenOrigin::Keyboard);
+        self.enter_tool(i, kind, path);
+    }
+    fn enter_tool(&mut self, i: usize, kind: awl_core::tools::ToolKind, path: std::path::PathBuf) {
+        use awl_core::tools::{TABS, Tab, ToolKind};
+        self.tools[i].reset();
+        self.states[i].set_tool(Some(kind));
+        self.pressed[i] = None;
+        match kind {
+            ToolKind::Compressor => self.tools[i].set_file(path),
+            ToolKind::Converter => {
+                let images = TABS.iter().position(|t| *t == Tab::Images).unwrap_or(0);
+                self.set_tool_tab(i, images);
+                self.tools[i].set_image(path);
+            }
+        }
+    }
     fn run_command(&mut self, i: usize, command: Command) {
         self.ran = Some(command);
         if command == Command::Quit {
@@ -1898,6 +2320,14 @@ impl Search {
             self.tools[i].reset();
             self.states[i].set_tool(Some(kind));
             self.pressed[i] = None;
+            return;
+        }
+        if command == Command::QuickBrowse {
+            self.enter_browse(i);
+            return;
+        }
+        if command == Command::Extensions {
+            self.enter_extensions(i);
             return;
         }
         if command == Command::Calculator {
@@ -2354,6 +2784,27 @@ impl Search {
         if self.rates.take() {
             changed |= self.states.iter().any(|s| s.open && s.tool.is_some());
         }
+        // AWL_147: Quick Browse replies and pictures.
+        let mut log = std::mem::take(&mut self.quick_log);
+        if self.quick.poll(&mut log) {
+            changed |= self.states.iter().any(|s| s.open && s.browse);
+        }
+        // AWL_149: the extensions list and installs.
+        if let Some(m) = &mut self.exts {
+            if m.poll(&mut log) {
+                changed |= self.states.iter().any(|s| s.open && s.extensions);
+            }
+        }
+        self.quick_log = log;
+        // Google's check passed in Awl Web: show the results.
+        if self.quick.take_reopen() && !overlays.is_empty() {
+            let i = self.browse_monitor.min(overlays.len() - 1);
+            if !(self.states[i].open && self.states[i].browse) {
+                self.open(i, overlays, OpenOrigin::Keyboard);
+                self.enter_browse(i);
+            }
+            changed = true;
+        }
         if self.library.poll() {
             changed |= self.states.iter().any(|s| s.open && s.picker);
         }
@@ -2423,6 +2874,9 @@ impl Search {
                     self.capture_request = true;
                     changed = true;
                 }
+                Event::Toggle if self.frozen => {
+                    // 1.16.1: Awl Capture is picking; the screen is frozen.
+                }
                 Event::Toggle if awl_platform::game_mode() => {
                     // AWL_110 game mode: the search key doesn't open search.
                 }
@@ -2476,6 +2930,14 @@ impl Search {
                                     self.pickers[i].wheel(delta, count);
                                     changed = true;
                                 }
+                            } else if self.states[i].extensions
+                                && app_search::contains(view.bounds, x as f32, y as f32)
+                            {
+                                let count = self.extension_rows(i);
+                                if let Some(m) = &mut self.exts {
+                                    m.scroll(if delta > 0 { -1 } else { 1 }, count);
+                                }
+                                changed = true;
                             } else if self.states[i].settings
                                 && app_search::contains(view.bounds, x as f32, y as f32)
                             {
@@ -2529,6 +2991,10 @@ impl Search {
                         .position(|o| o.hwnd.0 as usize == hwnd)
                         .filter(|i| self.states[*i].open)
                     {
+                        if self.box_key(i, key, ctrl, overlays) {
+                            changed = true;
+                            continue;
+                        }
                         if self.states[i].settings {
                             self.settings_key(i, key);
                             changed = true;
@@ -2546,6 +3012,16 @@ impl Search {
                         }
                         if self.states[i].picker {
                             self.picker_key(i, key, ctrl, overlays);
+                            changed = true;
+                            continue;
+                        }
+                        if self.states[i].extensions {
+                            self.extensions_key(i, key);
+                            changed = true;
+                            continue;
+                        }
+                        if self.states[i].browse {
+                            self.browse_key(i, key, ctrl);
                             changed = true;
                             continue;
                         }
@@ -2679,6 +3155,27 @@ impl Search {
             self.tool_pointer(i, event.kind, x, y, overlays);
             return true;
         }
+        let ext_pressed = self.exts.as_ref().is_some_and(|m| m.pressed.is_some());
+        if self.states[i].open && self.states[i].extensions && (inside || ext_pressed) {
+            if matches!(event.kind, Kind::Down)
+                && input::begin(overlays[i].hwnd)
+                && self.states[i].error.as_deref() == Some("Click search to type")
+            {
+                self.states[i].error = None;
+            }
+            self.extensions_pointer(i, event.kind, x, y);
+            return true;
+        }
+        if self.states[i].open && self.states[i].browse && (inside || self.quick.pressed.is_some()) {
+            if matches!(event.kind, Kind::Down)
+                && input::begin(overlays[i].hwnd)
+                && self.states[i].error.as_deref() == Some("Click search to type")
+            {
+                self.states[i].error = None;
+            }
+            self.browse_pointer(i, event.kind, x, y, overlays);
+            return true;
+        }
         if self.states[i].open
             && self.states[i].calculator
             && (inside || self.calc_pressed[i].is_some())
@@ -2769,6 +3266,8 @@ impl Search {
             && !self.states[i].settings
             && !self.states[i].calculator
             && self.states[i].tool.is_none()
+            && !self.states[i].browse
+            && !self.states[i].extensions
         {
             self.matches(i)
         } else {
@@ -2833,6 +3332,33 @@ impl Search {
                 };
                 tool.hint = self.tools[i].fill(tool, &self.rates);
             }
+            // AWL_148: the box's caret and selection.
+            v.mark = self
+                .active_box(i)
+                .filter(|id| matches!(*id, BOX_QUERY | BOX_CALC | BOX_TOOL | BOX_TOOL_FIND))
+                .map(|id| self.box_mark(i, id, &v.query));
+            if self.states[i].extensions {
+                if let Some(m) = &self.exts {
+                    let b = v.bounds.map(|x| x / scale);
+                    let bottom = v.input[1] / scale - 12.;
+                    v.extensions = Some(m.view(&self.states[i].query, [b[0], b[2], b[1], bottom], scale));
+                }
+            }
+            if self.states[i].browse {
+                let b = v.bounds.map(|x| x / scale);
+                let input_top = v.input[1] / scale;
+                let mut browse = awl_core::browse::BrowseView::layout(
+                    &self.quick.model,
+                    b[0],
+                    b[2],
+                    b[1] + 10.,
+                    input_top - 12.,
+                    scale,
+                );
+                browse.hovered = self.quick.hovered;
+                browse.pressed = self.quick.pressed;
+                v.browse = Some(browse);
+            }
             if let Some(settings) = &mut v.settings {
                 settings.on = self.hide_recordings;
                 settings.capture_on = self.print_screen;
@@ -2847,6 +3373,10 @@ impl Search {
                     .or_else(|| self.settings.weather_location.clone())
                     .unwrap_or_default();
                 settings.focus = self.settings_focus[i];
+                settings.weather_mark = self
+                    .weather_edit
+                    .as_ref()
+                    .map(|e| self.box_mark(i, BOX_WEATHER, e));
                 for r in &mut settings.sliders {
                     let v = self.appearance.get(r.slider);
                     r.fraction = r.slider.fraction(v);
@@ -2878,6 +3408,18 @@ impl Search {
                     &monitor,
                     scale,
                 ));
+                if let (Some(picker), Some(id)) = (&mut v.picker, self.active_box(i)) {
+                    let text = match id {
+                        BOX_RENAME => self.pickers[i].renaming.clone().unwrap_or_default(),
+                        BOX_LINK => self.pickers[i]
+                            .adding
+                            .as_ref()
+                            .map(|a| a.link.clone())
+                            .unwrap_or_default(),
+                        _ => self.pickers[i].filter.clone(),
+                    };
+                    picker.mark = Some(self.box_mark(i, id, &text));
+                }
             }
         } else {
             self.row_motion[i] = RowMotion::default();
@@ -3196,10 +3738,9 @@ mod release_070_tests {
             .filter(|c| c.coming_soon())
             .map(|c| c.name())
             .collect();
-        assert_eq!(
-            soon,
-            ["Quick Browse"],
-            "AWL_100.md: Update Awl works now; AWL_130.md: Compressor and Converter too"
+        assert!(
+            soon.is_empty(),
+            "AWL_100.md: Update Awl works now; AWL_130.md: Compressor and Converter too; AWL_147.md: Quick Browse"
         );
         for name in soon {
             let mut s = search();
@@ -3284,6 +3825,156 @@ mod release_070_tests {
         assert_eq!(texts(&mut s).button_text, "Choose an image");
         s.tool_key(0, 0x1b, &[]);
         assert!(!s.states[0].open, "Esc closes");
+    }
+    /// AWL_147 Q1 (app): Quick Browse opens wide with an empty box; Enter
+    /// with no text doesn't search; with text (no Awl Web here) it ends
+    /// with a message; Backspace on empty leaves for the command list; the
+    /// layout is filled in the view.
+    #[test]
+    fn q1_quick_browse_keys() {
+        let mut s = search();
+        run(&mut s, "Quick Browse");
+        assert!(s.states[0].browse && s.states[0].query.is_empty());
+        let v = view(&mut s);
+        assert!(v.rows.is_empty() && !v.commands);
+        s.browse_key(0, 0x0d, false);
+        assert_eq!(s.quick.model.asked, "", "an empty box doesn't search");
+        s.type_text(0, "cats");
+        assert_eq!(s.states[0].query, "cats");
+        s.browse_key(0, 0x0d, false);
+        assert_eq!(s.quick.model.asked, "cats");
+        assert!(s.quick.model.status().unwrap().contains("Awl Web"));
+        s.browse_key(0, 0x08, true);
+        assert!(s.states[0].query.is_empty() && s.states[0].browse, "Ctrl+Backspace clears");
+        s.browse_key(0, 0x08, false);
+        assert!(!s.states[0].browse && s.states[0].open);
+        assert!(view(&mut s).commands, "the command list is back");
+        run(&mut s, "Quick Browse");
+        s.browse_key(0, 0x1b, false);
+        assert!(!s.states[0].open, "Esc closes");
+    }
+    /// AWL_147 C2: the capture review's file opens in its tool; the
+    /// Converter opens on Images with the image chosen.
+    #[test]
+    fn c2_open_tool_with_a_file() {
+        use awl_core::tools::{Tab, ToolKind};
+        let dir = std::env::temp_dir().join(format!("awl-c2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("shot.png");
+        std::fs::write(&png, b"not really a png").unwrap();
+        let mut s = search();
+        s.states[0].show();
+        s.enter_tool(0, ToolKind::Converter, png.clone());
+        let tool = s.states[0].tool.unwrap();
+        assert_eq!((tool.kind, tool.tab), (ToolKind::Converter, Tab::Images));
+        assert_eq!(s.tools[0].image.as_ref().map(|c| c.path.clone()), Some(png.clone()));
+        s.enter_tool(0, ToolKind::Compressor, png.clone());
+        assert_eq!(s.states[0].tool.unwrap().kind, ToolKind::Compressor);
+        assert_eq!(s.tools[0].file.as_ref().map(|c| c.path.clone()), Some(png.clone()));
+        assert!(s.tools[0].image.is_none(), "the tool was reset");
+        s.tools[0].cancel();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// AWL_149: the Extensions mode: the command opens it, the box filters,
+    /// Tab switches tabs, Backspace on empty leaves for the command list.
+    #[test]
+    fn x4_extensions_mode() {
+        let dir = std::env::temp_dir().join(format!("awl-x4m-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("midnight")).unwrap();
+        std::fs::write(
+            dir.join("midnight/extension.json"),
+            r#"{"id":"midnight","name":"Midnight","version":"1.0.0","type":"visual","visual":{}}"#,
+        )
+        .unwrap();
+        let fetch: super::super::extensions::Fetch =
+            Arc::new(|_: &str, _: usize| Err("offline".to_string()));
+        let mut s = search();
+        s.set_extensions(super::super::extensions::Manager::new(dir.clone(), &[], fetch));
+        s.enter_extensions(0);
+        assert!(s.states[0].extensions && s.states[0].query.is_empty());
+        assert_eq!(s.extension_rows(0), 1);
+        s.type_text(0, "zzz");
+        assert_eq!(s.extension_rows(0), 0, "the box filters");
+        s.states[0].query.clear();
+        s.extensions_key(0, 0x09);
+        assert_eq!(s.exts.as_ref().unwrap().tab, awl_core::extensions::Tab::Browse);
+        s.extensions_key(0, 0x08);
+        assert!(!s.states[0].extensions && s.states[0].query == ">");
+        assert!(s.take_extension_change().is_some(), "the first frame applies settings");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// AWL_148 E3: each of Search's boxes edits at the caret; keys a box
+    /// doesn't take still reach the view.
+    #[test]
+    fn e3_search_boxes() {
+        const LEFT: u16 = 0x25;
+        const HOME: u16 = 0x24;
+        const DEL: u16 = 0x2E;
+        let key = |s: &mut Search, k: u16, ctrl: bool| s.box_key(0, k, ctrl, &[]);
+        // Search's own box.
+        let mut s = search();
+        s.type_text(0, "hello world");
+        assert!(key(&mut s, LEFT, false) && key(&mut s, LEFT, false));
+        s.type_text(0, "X");
+        assert_eq!(s.states[0].query, "hello worXld");
+        assert!(key(&mut s, HOME, false));
+        s.type_text(0, "a");
+        assert_eq!(s.states[0].query, "ahello worXld");
+        let mark = |s: &Search| s.box_mark(0, BOX_QUERY, &s.states[0].query);
+        assert_eq!(mark(&s).caret, 1, "drawn where it is");
+        assert!(key(&mut s, 0x41, true), "Ctrl+A");
+        assert_eq!(mark(&s).selection, Some((0, 13)));
+        assert!(key(&mut s, 0x08, false));
+        assert_eq!(s.states[0].query, "");
+        assert!(!key(&mut s, 0x08, false), "Backspace on empty is the view's");
+        assert!(!key(&mut s, 0x28, false), "Down is the view's");
+        // The Calculator.
+        s.states[0].set_calculator(true);
+        s.type_text(0, "12+3");
+        assert!(key(&mut s, LEFT, false));
+        s.type_text(0, "4");
+        assert_eq!(s.states[0].calc.expr, "12+43");
+        assert!(key(&mut s, DEL, false), "Delete before the end deletes");
+        assert_eq!(s.states[0].calc.expr, "12+4");
+        assert!(!key(&mut s, DEL, false), "Delete at the end still clears (the view's)");
+        s.states[0].set_calculator(false);
+        // A tool's text: plain arrows are the tool's while it is empty.
+        let mut s = search();
+        run(&mut s, "Converter");
+        assert!(!key(&mut s, LEFT, false), "empty: Left moves the tab");
+        s.type_text(0, "5 km to m");
+        assert!(key(&mut s, LEFT, false));
+        s.type_text(0, "x");
+        assert_eq!(s.tools[0].text, "5 km to xm");
+        // Config's Weather location.
+        let mut s = search();
+        s.states[0].set_settings(true);
+        s.settings_focus[0] = app_search::WEATHER_ROW;
+        s.type_text(0, "Lagos");
+        assert!(key(&mut s, HOME, false));
+        s.type_text(0, "x");
+        assert_eq!(s.weather_edit.as_deref(), Some("xLagos"));
+        // The picker: plain arrows move the cards; the name and link edit.
+        let mut s = search();
+        s.states[0].set_picker(true);
+        s.type_text(0, "ab");
+        assert_eq!(s.pickers[0].filter, "ab");
+        assert!(!key(&mut s, LEFT, false), "Left moves the cards");
+        assert!(key(&mut s, LEFT, true), "Ctrl+Left moves the caret");
+        s.type_text(0, "z");
+        assert_eq!(s.pickers[0].filter, "zab");
+        assert!(!key(&mut s, DEL, false) || !s.pickers[0].filter.is_empty());
+        s.pickers[0].renaming = Some("Sea".into());
+        assert!(key(&mut s, LEFT, false));
+        s.type_text(0, "l");
+        assert_eq!(s.pickers[0].renaming.as_deref(), Some("Sela"));
+        s.pickers[0].renaming = None;
+        s.pickers[0].adding = Some(Default::default());
+        s.type_text(0, "steam/1");
+        assert!(key(&mut s, HOME, false));
+        s.type_text(0, "x");
+        assert_eq!(s.pickers[0].adding.as_ref().unwrap().link, "xsteam/1");
     }
     /// The view with the tool's texts and matches, also stored for clicks.
     fn filled(s: &mut Search) -> awl_core::tools::ToolView {
@@ -3605,6 +4296,16 @@ pub fn drawer_route(
     }
 }
 
+/// AWL_148: Search's text boxes (a caret follows one at a time).
+const BOX_QUERY: u8 = 1;
+const BOX_CALC: u8 = 2;
+const BOX_TOOL: u8 = 3;
+const BOX_TOOL_FIND: u8 = 4;
+const BOX_WEATHER: u8 = 5;
+const BOX_FILTER: u8 = 6;
+const BOX_RENAME: u8 = 7;
+const BOX_LINK: u8 = 8;
+
 /// A key for the drawer's Wi-Fi password field (AWL_132.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawerKey {
@@ -3614,4 +4315,23 @@ pub enum DrawerKey {
     /// Windows moved the keyboard to another window.
     Lost,
     Ignored,
+}
+
+#[cfg(test)]
+mod freeze_tests {
+    use super::*;
+    /// 1.16.1 F1: while Awl Capture picks, Search closes, and its key and
+    /// the edge don't open it; unfrozen, it opens again.
+    #[test]
+    fn f1_capture_freezes_search() {
+        let mut s = Search::new(1, true).unwrap();
+        s.states[0].show();
+        assert!(s.set_frozen(true), "open search closes");
+        assert!(!s.any_open());
+        assert!(!s.set_frozen(true), "nothing more to close");
+        let tracker = awl_platform::tracking::Tracker::default();
+        assert!(!s.observe_edge(&[], &tracker), "the edge doesn't open it");
+        assert!(!s.set_frozen(false));
+        assert!(!s.frozen);
+    }
 }

@@ -177,6 +177,18 @@ impl Secret {
     pub fn pop(&mut self) {
         self.0.pop();
     }
+    /// AWL_148: edit the text in place. Room for the longest password is
+    /// made once (the old copy wiped), so edits never leave a copy behind.
+    pub fn edit<R>(&mut self, f: impl FnOnce(&mut String) -> R) -> R {
+        let room = PASSWORD_MAX * 4;
+        if self.0.capacity() < room {
+            let mut fresh = String::with_capacity(room);
+            fresh.push_str(&self.0);
+            self.wipe();
+            self.0 = fresh;
+        }
+        f(&mut self.0)
+    }
     /// Overwrite the bytes, then empty.
     pub fn wipe(&mut self) {
         // SAFETY: zero bytes are valid UTF-8.
@@ -250,6 +262,8 @@ pub struct WifiPage {
     /// The field holds the keyboard (the app keeps native focus in step).
     pub typing: bool,
     pub connect: ConnectState,
+    /// AWL_148: the field's caret and selection.
+    pub caret: crate::text_edit::Caret,
 }
 impl Default for WifiPage {
     fn default() -> Self {
@@ -260,6 +274,7 @@ impl Default for WifiPage {
             password: None,
             show: false,
             typing: false,
+            caret: Default::default(),
             connect: ConnectState::Idle,
         }
     }
@@ -604,31 +619,37 @@ impl WifiPage {
         if !self.typing || self.busy() {
             return;
         }
+        self.paste(text);
+    }
+    /// Typed or pasted text, at the caret (AWL_148).
+    pub fn paste(&mut self, text: &str) {
+        if !self.typing || self.busy() {
+            return;
+        }
+        let caret = &mut self.caret;
         if let Some(p) = self.password.as_mut() {
-            for c in text.chars() {
-                p.push(c);
-            }
+            p.edit(|s| caret.insert(s, text, PASSWORD_MAX, |c| !c.is_control()));
         }
     }
     /// A key for the field (virtual-key code). Enter connects, Esc cancels.
-    pub fn key(&mut self, vk: u16, ctrl: bool) -> Vec<WifiEffect> {
+    pub fn key(&mut self, vk: u16, ctrl: bool, shift: bool) -> Vec<WifiEffect> {
         if !self.typing {
             return vec![];
         }
         match vk {
             0x0d => self.connect(),
             0x1b => self.cancel(),
-            0x08 => {
+            // A password is never copied or cut.
+            0x43 | 0x58 if ctrl => vec![],
+            _ => {
+                // AWL_148: arrows, Home/End, Ctrl+A, Backspace, Delete.
+                // Ctrl+V is read by the app into `paste`.
+                let caret = &mut self.caret;
                 if let Some(p) = self.password.as_mut() {
-                    if ctrl {
-                        p.wipe();
-                    } else {
-                        p.pop();
-                    }
+                    p.edit(|s| caret.key(s, vk, ctrl, shift));
                 }
                 vec![]
             }
-            _ => vec![],
         }
     }
 }
@@ -930,6 +951,8 @@ pub struct FieldView {
     /// Masked or plain text; empty shows the placeholder.
     pub text: String,
     pub focused: bool,
+    /// AWL_148: the caret and selection while typing.
+    pub mark: Option<crate::text_edit::Mark>,
     pub eye: [f32; 4],
     pub shown: bool,
 }
@@ -1026,6 +1049,7 @@ pub fn wifi_view(
                     p.masked()
                 },
                 focused: page.typing,
+                mark: page.typing.then(|| page.caret.mark(p.as_str())),
                 eye: px(r.eye.unwrap_or(f), s, scroll),
                 shown: page.show,
             }),
@@ -1196,6 +1220,30 @@ mod tests {
         p
     }
 
+    /// AWL_148 E3: the password field edits at the caret and never
+    /// copies or cuts.
+    #[test]
+    fn e3_password_editing() {
+        let mut p = ready(vec![net("Cafe", 70, Auth::Wpa2Psk, false, false)]);
+        p.select(0);
+        p.char("hunter22");
+        p.key(0x24, false, false); // Home
+        p.char("x");
+        p.key(0x27, false, false); // Right
+        p.key(0x2E, false, false); // Delete
+        assert_eq!(p.password.as_ref().unwrap().as_str(), "xhnter22");
+        p.key(0x41, true, false); // Ctrl+A
+        assert_eq!(p.key(0x43, true, false), [], "no copy");
+        assert_eq!(p.key(0x58, true, false), [], "no cut");
+        assert_eq!(p.password.as_ref().unwrap().as_str(), "xhnter22", "cut kept the text");
+        p.paste("pass word
+");
+        assert_eq!(p.password.as_ref().unwrap().as_str(), "pass word", "paste replaced the selection");
+        let v = format!("{p:?}");
+        assert!(!v.contains("pass word"), "{v}");
+        p.key(0x08, true, false); // Ctrl+Backspace: a word
+        assert_eq!(p.password.as_ref().unwrap().as_str(), "pass ");
+    }
     /// P4: secrecy of the field.
     #[test]
     fn p4_password_never_shows_in_debug_and_masks() {
@@ -1253,12 +1301,12 @@ mod tests {
         assert!(!p.enabled(Button::Connect));
         p.char("1234567");
         assert!(!p.enabled(Button::Connect));
-        assert_eq!(p.key(0x0d, false), []);
+        assert_eq!(p.key(0x0d, false, false), []);
         p.char("8");
         assert!(p.enabled(Button::Connect));
-        p.key(0x08, false);
+        p.key(0x08, false, false);
         assert_eq!(p.password.as_ref().unwrap().len(), 7);
-        p.key(0x08, true);
+        p.key(0x08, true, false);
         assert!(p.password.as_ref().unwrap().is_empty());
     }
 

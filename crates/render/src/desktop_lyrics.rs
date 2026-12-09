@@ -50,8 +50,8 @@ impl Renderer {
                 )?;
                 for row in &v.rows {
                     let format = self.text_factory.CreateTextFormat(
-                        w!("Segoe UI"),
-                        None,
+                        self.fonts.ui(),
+                        self.fonts.ui_set(),
                         if row.bold {
                             DWRITE_FONT_WEIGHT_SEMI_BOLD
                         } else {

@@ -33,6 +33,9 @@ pub struct Settings {
     pub desktop_lyrics_at: Option<f64>,
     /// AWL_149: the enabled extensions' ids (bad entries are skipped).
     pub extensions: Option<Vec<String>>,
+    /// AWL_150: extension setting values, by id then key (checked again
+    /// against each extension when it loads).
+    pub extension_config: Option<awl_core::extensions::Config>,
 }
 use awl_core::appearance::Slider;
 /// The JSON key for each appearance slider.
@@ -153,6 +156,13 @@ impl Settings {
                     .map(str::to_string)
                     .collect()
             }),
+            extension_config: object.get("extension_config").and_then(|v| v.as_object()).map(|map| {
+                map.iter()
+                    .filter(|(id, _)| awl_core::extensions::valid_id(id))
+                    .filter_map(|(id, v)| Some((id.clone(), v.as_object()?.clone())))
+                    .take(64)
+                    .collect()
+            }),
             ..Self::default()
         };
         for slider in awl_core::appearance::SLIDERS {
@@ -208,6 +218,9 @@ impl Settings {
         }
         if let Some(ids) = &self.extensions {
             json.insert("extensions".into(), serde_json::json!(ids));
+        }
+        if let Some(c) = self.extension_config.as_ref().filter(|c| !c.is_empty()) {
+            json.insert("extension_config".into(), serde_json::json!(c));
         }
         for slider in awl_core::appearance::SLIDERS {
             if let Some(v) = self.slider(slider) {

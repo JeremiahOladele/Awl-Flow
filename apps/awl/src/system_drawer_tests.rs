@@ -1028,7 +1028,7 @@ fn g5_runner_only_without_notifications_dot_and_leaving() {
         let vp = r.m.runner_viewport(&r.shared, W, H);
         let mid = [(vp[0] + vp[2]) / 2., (vp[1] + vp[3]) / 2.];
         // AWL_146: the idle scene's Runner button opens it.
-        let p = awl_core::runner::picks(vp);
+        let p = awl_core::runner::picks(vp, 2);
         let runner_pick = [(p[0][0] + p[0][2]) / 2., (p[0][1] + p[0][3]) / 2.];
         r.click(mid);
         assert_eq!(r.m.runner.screen, Screen::Idle, "AWL_146: not a game button");
@@ -1075,7 +1075,7 @@ fn s5_snake_from_the_picker() {
     r.shared
         .notifications_loaded(Ok((Vec::new(), Default::default())), &mut r.fake);
     let vp = r.m.runner_viewport(&r.shared, W, H);
-    let p = awl_core::runner::picks(vp);
+    let p = awl_core::runner::picks(vp, 2);
     let snake_pick = [(p[1][0] + p[1][2]) / 2., (p[1][1] + p[1][3]) / 2.];
     r.click(snake_pick);
     assert_eq!(r.m.snake.screen, Screen::Ready);

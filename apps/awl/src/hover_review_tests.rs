@@ -847,7 +847,103 @@ fn performance_panel_review_exports() {
             .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
             .unwrap();
     }
-    println!("performance_exports=6 synthetic_only=true");
+    // AWL_150 Y6: the Extensions tab: the list (repo icons, synthetic
+    // rows) and a settings page.
+    {
+        use awl_core::extensions::{self as ext, Item, Kind, Page, PanelHit, SettingRow};
+        let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+        let manifest = |id: &str| {
+            ext::parse_manifest(&std::fs::read_to_string(repo.join(id).join("extension.json")).unwrap()).unwrap()
+        };
+        let item = |id: &str, on: bool| {
+            let m = manifest(id);
+            Item {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                kind: m.kind,
+                version: m.version.clone(),
+                description: m.description.clone(),
+                installed: true,
+                enabled: on,
+                busy: false,
+                icon: std::fs::read(repo.join(id).join("icon.png"))
+                    .ok()
+                    .and_then(|b| super::extensions::decode(&b, super::extensions::ICON_PX)),
+                settings: !m.settings.is_empty(),
+            }
+        };
+        let mut items = vec![
+            item("bahnschrift", false),
+            item("midnight", true),
+            item("neon-snake", true),
+            item("soft-corners", false),
+            item("space-dash", true),
+        ];
+        items.push(Item {
+            id: "focus-timer".into(),
+            name: "Focus Timer".into(),
+            kind: Kind::Core,
+            version: "0.1.0".into(),
+            description: String::new(),
+            installed: true,
+            enabled: false,
+            busy: false,
+            icon: None,
+            settings: false,
+        });
+        let (w, h) = (1600u32, 900u32);
+        let (wf, hf) = (f64::from(w), f64::from(h));
+        for name in ["extensions", "extensions-settings"] {
+            let mut panel = perf::Panel::default();
+            panel.tab = awl_core::dashboard::Tab::Extensions;
+            panel.from_tab = panel.tab;
+            panel.set_open(true);
+            for _ in 0..600 {
+                panel.advance(1. / 60.);
+            }
+            panel.extensions.items = items.clone();
+            panel.extensions.confirm = Some("bahnschrift".into());
+            panel.extensions.hover = Some(PanelHit::Settings("midnight".into()));
+            if name == "extensions-settings" {
+                let m = manifest("space-dash");
+                panel.extensions.confirm = None;
+                panel.extensions.hover = None;
+                panel.extensions.page = Some(Page {
+                    id: m.id.clone(),
+                    name: m.name.clone(),
+                    rows: m
+                        .settings
+                        .iter()
+                        .map(|s| SettingRow {
+                            key: s.key.clone(),
+                            label: s.label.clone(),
+                            kind: s.kind.clone(),
+                            value: if s.key == "pace" { serde_json::json!(1.3) } else { s.default.clone() },
+                        })
+                        .collect(),
+                });
+            }
+            let bounds = Rect { x: 0, y: 0, width: w as i32, height: h as i32 };
+            let section = perf::section(wf, hf);
+            let depth = panel.depth(section.depth);
+            let field = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+                .unwrap()
+                .with_sections(vec![section], c.frame.merge_blend_radius)
+                .unwrap()
+                .with_section_depths(&[depth])
+                .unwrap();
+            let frame = FrameGeometry::from_field(bounds, 96, &field).unwrap();
+            let snapshot = field.shader_snapshot(bounds, 96).unwrap();
+            renderer.performance = panel.view(wf, hf, 1., perf::Power::Charging(80));
+            assert!(renderer.performance.as_ref().unwrap().extensions.is_some());
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../target/performance-{w}x{h}-{name}.bgra"));
+            renderer
+                .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+                .unwrap();
+        }
+    }
+    println!("performance_exports=8 synthetic_only=true");
 }
 /// Owner report 2026-12-03: values only update after closing and reopening.
 /// With the panel open and still, a new sample must repaint its strip; an

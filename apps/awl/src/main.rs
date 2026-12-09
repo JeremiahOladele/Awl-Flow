@@ -10,6 +10,7 @@ mod auto_hide_tests;
 mod background;
 mod browse;
 mod extensions;
+mod high_scores;
 mod capture;
 mod dock;
 mod drag_summary;
@@ -731,6 +732,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         .map(awl_platform::quick_controls::Worker::new)
         .collect::<Result<Vec<_>, _>>()?;
     let mut drawer_shared = system_drawer::Shared::load(system_drawer::Shared::default_path());
+    // AWL_150: every game's best score.
+    drawer_shared.scores = high_scores::HighScores::load(high_scores::HighScores::default_path());
+    let mut ext_revision = 0u64;
     // Outcome only; slot contents are enum IDs and never logged.
     writeln!(log, "system_drawer slots_load={:?}", drawer_shared.load)?;
     // Read-only; never prompts (NOTIFICATION_ACCESS.md).
@@ -804,7 +808,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     // AWL_149: extensions installed in %LOCALAPPDATA%\Awl-Flow\extensions.
     if let Some(dir) = extensions::default_dir() {
         let enabled = app_search.enabled_extensions();
-        app_search.set_extensions(extensions::Manager::new(dir, &enabled, extensions::https()));
+        app_search.set_extensions(extensions::Manager::new(dir, &enabled, app_search.extension_config(), extensions::https()));
     }
     let mut awl_web_status = awl_platform::awl_web::Status::Idle;
     let mut spotify = spotify::Spotify::new(
@@ -1584,6 +1588,25 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     media_now = m;
                     quick_activity = true;
                 }
+                // AWL_150: the top panel's Extensions tab: its presses go to
+                // the manager; its rows follow the manager's changes.
+                for j in 0..perf_panels.len() {
+                    for action in std::mem::take(&mut perf_panels[j].extensions.actions) {
+                        app_search.extension_panel_act(j, &overlays, action);
+                        quick_activity = true;
+                    }
+                }
+                let revision = app_search.extension_revision();
+                if revision != ext_revision {
+                    ext_revision = revision;
+                    let (items, page, note) = app_search.extension_panel();
+                    for p in &mut perf_panels {
+                        p.extensions.items = items.clone();
+                        p.extensions.page = page.clone();
+                        p.extensions.note = note.clone();
+                    }
+                    quick_activity = true;
+                }
                 // AWL_140: the library's effects, Spotify's answers, and the
                 // volume asked of Windows when the Media tab opens.
                 for j in 0..perf_panels.len() {
@@ -2161,6 +2184,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         w,
                         h,
                     );
+                    quick_activity |= perf_panels[i].extensions_wheel(f64::from(notches), w, h);
                 }
             }
             let pointer_events = awl_platform::pointer::take();
@@ -2301,7 +2325,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     }
                                 }
                                 // AWL_140: library effects run on the next pass.
-                                if matches!(hit, Hit::Library(_)) || !panel.effects.is_empty() {
+                                if matches!(hit, Hit::Library(_) | Hit::Extensions)
+                                    || !panel.effects.is_empty()
+                                {
                                     awl_platform::wake_thread(awl_platform::current_thread());
                                 }
                                 if let (Hit::Media(p), Some(m)) = (hit, &media_watcher) {
@@ -3600,6 +3626,28 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     app_search.extension_note("This extension's shape doesn't fit this screen".into());
                 }
                 ext_visual = visual;
+                // AWL_150: game extensions get buttons on the drawer's idle
+                // scene, with their pace and look.
+                drawer_shared.games = active
+                    .games
+                    .iter()
+                    .map(|(id, g)| system_drawer::GameExt {
+                        id: id.clone(),
+                        template: g.template,
+                        pace: g.pace,
+                        skin: std::sync::Arc::new(
+                            app_search
+                                .extension_folder(id)
+                                .map(|dir| extensions::skin(&dir, g))
+                                .unwrap_or_default(),
+                        ),
+                    })
+                    .collect();
+                let labels: Vec<String> =
+                    active.games.iter().map(|(id, _)| app_search.extension_name(id)).collect();
+                for m in &mut drawer_monitors {
+                    m.runner.extras = labels.clone();
+                }
                 let a = awl_core::extensions::appearance(user_appearance, ext_visual.as_ref());
                 if set_outset(&mut config, a.outset) {
                     perf_border = f64::from(a.outset);
@@ -3713,6 +3761,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let (dw, dh) = (b.width as f64 / s, b.height as f64 / s);
                     let m = &mut drawer_monitors[i];
                     motion_active |= m.runner_keep();
+                    // AWL_150: a run that beats the saved best is saved.
+                    let best_before = (m.runner.best, m.snake.best);
                     if m.runner.open() {
                         let (jumps, duck) = awl_platform::app_search::take_game_keys();
                         if jumps > 0 {
@@ -3742,6 +3792,12 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         if let Some(sound) = m.snake.take_sound() {
                             awl_platform::sound::play(snake_sound(sound));
                         }
+                    }
+                    if m.runner.best > best_before.0 {
+                        drawer_shared.scores.raise(&m.score_key(false), m.runner.best);
+                    }
+                    if m.snake.best > best_before.1 {
+                        drawer_shared.scores.raise(&m.score_key(true), m.snake.best);
                     }
                     awl_platform::app_search::set_game_keys(
                         drawer_monitors.iter().any(|m| m.runner.open()),

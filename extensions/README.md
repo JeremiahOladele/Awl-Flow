@@ -40,7 +40,41 @@ Every field is optional.
 | `icon_font`, `icon_font_file` | the same for Awl's icons (Segoe Fluent Icons code points) |
 | `icons` | `{ "E721": "icons/search.png" }`: a PNG (at most 512 KB) instead of that icon. Up to 64 icons. |
 
+### game: minigames
+Played from the drawer's Notifications tab (the "All up to date!" scene), beside Runner and Snake. Each game keeps its own high score.
+
+| Field | Value |
+| --- | --- |
+| `template` | `runner` (jump and duck past hazards) or `snake` (eat items, don't hit yourself) |
+| `title` | up to 24 characters, shown before a run |
+| `pace` | 0.5–2, how fast it plays (1 = Awl's own) |
+| `colors.player`, `colors.item`, `colors.hazard` | `#rrggbb` |
+| `sprites.player`, `sprites.item`, `sprites.hazard` | PNGs in the folder (at most 512 KB) drawn instead of Awl's shapes |
+
+Any number of games can be on at once.
+
+### icon
+`"icon": "icon.png"` at the top level: a square PNG (at most 512 KB) shown in the lists. In `index.json` the entry has the same `"icon"`, and the file is in `files`.
+
+### settings
+Options the owner can change in the top panel's **Extensions** tab. There can be up to 12. Each sets a field of the extension's own section; the same limits apply to it.
+```json
+"settings": [
+  { "key": "colors.border", "label": "Border colour", "type": "choice", "default": "#0b1530",
+    "options": [ { "label": "Navy", "value": "#0b1530" }, { "label": "Teal", "value": "#06262a" } ] },
+  { "key": "frost", "label": "Frost", "type": "number", "min": 0.3, "max": 1, "step": 0.05, "default": 0.75 },
+  { "key": "sprites.player", "label": "Ship picture", "type": "toggle", "default": true, "on": "ship.png", "off": null }
+]
+```
+- `choice` takes up to 8 options.
+- `number` takes `min`, `max` and `step`.
+- `toggle` puts `on` or `off` into the field.
+
 ### animation and core
 These are reserved for later Awl Flow releases. They can be installed now but not enabled.
 
-Only one visual and one pack are on at a time. Enabling another of the same type turns the first off.
+Only one visual and one pack are on at a time. Enabling another of the same type turns the first off. Games have no such limit.
+
+## Managing extensions
+- **Search → `>Extensions`:** browse, install, enable and delete.
+- **The top panel's Extensions tab:** a switch per extension, Settings, Delete, and Browse more.

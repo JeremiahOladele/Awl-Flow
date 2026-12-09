@@ -1,0 +1,18 @@
+{
+  "id": "neon-snake",
+  "name": "Neon Snake",
+  "version": "1.0.0",
+  "type": "game",
+  "author": "Awl Flow",
+  "description": "Snake in bright neon, at the speed you pick",
+  "icon": "icon.png",
+  "game": {
+    "template": "snake",
+    "title": "NEON SNAKE",
+    "colors": { "player": "#50ffbe", "item": "#ff50c8" }
+  },
+  "settings": [
+    { "key": "pace", "label": "Speed", "type": "choice", "default": 1,
+      "options": [ { "label": "Calm", "value": 0.8 }, { "label": "Normal", "value": 1 }, { "label": "Fast", "value": 1.4 } ] }
+  ]
+}

@@ -376,6 +376,11 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         ("snake-ready", Tab::Notifications, None, FeedState::Empty),
                         ("snake-running", Tab::Notifications, None, FeedState::Empty),
                         ("snake-over", Tab::Notifications, None, FeedState::Empty),
+                        // AWL_150: game extensions on the scene, a skinned
+                        // run and snake, each with the best beside the score.
+                        ("runner-extra", Tab::Notifications, None, FeedState::Empty),
+                        ("runner-skin", Tab::Notifications, None, FeedState::Empty),
+                        ("snake-skin", Tab::Notifications, None, FeedState::Empty),
                     ]
                 } else {
                     &[("plain", Tab::Configuration, None, FeedState::NotEnabled)]
@@ -448,7 +453,10 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                     (renderer.system_drawer.as_mut(), name.starts_with("runner-"))
                 {
                     let viewport = drawer.layout(fw, fh, &tiles).viewport;
-                    let game = synthetic_game(name);
+                    let mut game = synthetic_game(name);
+                    if name == "runner-extra" {
+                        game.extras = vec!["Space Dash".into(), "Neon Snake".into()];
+                    }
                     let mut rv = awl_core::runner::view(
                         &game,
                         viewport,
@@ -458,6 +466,9 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                     );
                     if name == "runner-pick" {
                         rv.pick_hover = Some(1);
+                    }
+                    if name == "runner-skin" {
+                        rv.skin = Some(repo_skin("space-dash"));
                     }
                     v.runner = Some(rv);
                 }
@@ -482,7 +493,11 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                     if name == "snake-over" {
                         g.screen = awl_core::snake::Screen::Over;
                     }
-                    v.snake = Some(awl_core::snake::view(&g, viewport, scale as f32, false, false));
+                    let mut sv = awl_core::snake::view(&g, viewport, scale as f32, false, false);
+                    if name == "snake-skin" {
+                        sv.skin = Some(repo_skin("neon-snake"));
+                    }
+                    v.snake = Some(sv);
                 }
                 let motion = field.motion_frame(b, dpi, &allocation.strips).unwrap();
                 let snapshot = field.shader_snapshot(b, dpi).unwrap();
@@ -520,6 +535,12 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
 }
 
 /// Scripted game states for the G7 previews (AWL_RUNNER.md).
+/// AWL_150: a repo example game's look (its own pictures).
+fn repo_skin(id: &str) -> std::sync::Arc<awl_core::extensions::Skin> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions").join(id);
+    let m = awl_core::extensions::parse_manifest(&std::fs::read_to_string(dir.join("extension.json")).unwrap()).unwrap();
+    std::sync::Arc::new(super::extensions::skin(&dir, m.game.as_ref().unwrap()))
+}
 fn synthetic_game(name: &str) -> awl_core::runner::Game {
     use awl_core::runner::{DRIFT, Game, Kind, Obstacle, Screen};
     let mut g = Game::default();
@@ -531,9 +552,9 @@ fn synthetic_game(name: &str) -> awl_core::runner::Game {
         h,
     };
     match name {
-        "runner-idle" | "runner-pick" => {}
+        "runner-idle" | "runner-pick" | "runner-extra" => {}
         "runner-ready" => g.show(),
-        "runner-running" | "runner-dot" => {
+        "runner-running" | "runner-dot" | "runner-skin" => {
             g.show();
             g.screen = Screen::Running;
             g.distance = 4210.;

@@ -1884,8 +1884,9 @@ impl Search {
     pub fn take_extension_change(&mut self) -> Option<awl_core::extensions::Active> {
         let m = self.exts.as_mut()?;
         let change = m.take_change();
-        if let Some(ids) = m.take_save() {
+        if let Some((ids, config)) = m.take_save() {
             self.settings.extensions = Some(ids);
+            self.settings.extension_config = Some(config);
             if let Some(Err(_)) = self.settings_path.as_ref().map(|p| self.settings.save(p)) {
                 if let Some(m) = &mut self.exts {
                     m.note = Some("Couldn't save which extensions are enabled".into());
@@ -1897,6 +1898,56 @@ impl Search {
     /// The enabled extensions remembered in settings.
     pub fn enabled_extensions(&self) -> Vec<String> {
         self.settings.extensions.clone().unwrap_or_default()
+    }
+    /// AWL_150: an installed extension's name (its id when unknown).
+    pub fn extension_name(&self, id: &str) -> String {
+        self.exts
+            .as_ref()
+            .and_then(|m| m.store.get(id))
+            .map_or_else(|| id.to_owned(), |i| i.manifest.name.clone())
+    }
+    /// AWL_150: the extension settings remembered in settings.
+    pub fn extension_config(&self) -> awl_core::extensions::Config {
+        self.settings.extension_config.clone().unwrap_or_default()
+    }
+    /// AWL_150: the manager's change count (the top panel refreshes its
+    /// Extensions tab when it moves).
+    pub fn extension_revision(&self) -> u64 {
+        self.exts.as_ref().map_or(0, |m| m.revision)
+    }
+    /// AWL_150: the panel's rows, settings page and note.
+    pub fn extension_panel(
+        &self,
+    ) -> (Vec<awl_core::extensions::Item>, Option<awl_core::extensions::Page>, Option<String>) {
+        match &self.exts {
+            Some(m) => (m.installed_items(), m.page_view(), m.panel_note.clone()),
+            None => (Vec::new(), None, Some("Extensions aren't available".into())),
+        }
+    }
+    /// AWL_150: a press on the panel's Extensions tab. Browse more opens
+    /// Search's >Extensions on Browse on monitor `i`.
+    pub fn extension_panel_act(
+        &mut self,
+        i: usize,
+        overlays: &[Overlay],
+        hit: awl_core::extensions::PanelHit,
+    ) {
+        if hit == awl_core::extensions::PanelHit::Browse {
+            if i < self.states.len() && self.exts.is_some() {
+                self.open(i, overlays, OpenOrigin::Keyboard);
+                self.states[i].text(">");
+                self.enter_extensions(i);
+                if let Some(m) = &mut self.exts {
+                    m.set_tab(awl_core::extensions::Tab::Browse);
+                }
+            }
+            return;
+        }
+        let mut log = std::mem::take(&mut self.quick_log);
+        if let Some(m) = &mut self.exts {
+            m.panel_act(hit, &mut log);
+        }
+        self.quick_log = log;
     }
     /// An installed extension's folder.
     pub fn extension_folder(&self, id: &str) -> Option<std::path::PathBuf> {
@@ -3890,7 +3941,7 @@ mod release_070_tests {
         let fetch: super::super::extensions::Fetch =
             Arc::new(|_: &str, _: usize| Err("offline".to_string()));
         let mut s = search();
-        s.set_extensions(super::super::extensions::Manager::new(dir.clone(), &[], fetch));
+        s.set_extensions(super::super::extensions::Manager::new(dir.clone(), &[], Default::default(), fetch));
         s.enter_extensions(0);
         assert!(s.states[0].extensions && s.states[0].query.is_empty());
         assert_eq!(s.extension_rows(0), 1);

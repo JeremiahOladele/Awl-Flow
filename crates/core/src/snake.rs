@@ -76,6 +76,8 @@ pub struct Game {
     acc: f64,
     rng: u64,
     sound: Option<Sound>,
+    /// AWL_150: a game extension's speed (1 = Awl Snake's own).
+    pub pace: f64,
 }
 impl Default for Game {
     fn default() -> Self {
@@ -104,6 +106,7 @@ impl Game {
             acc: 0.,
             rng: seed | 1,
             sound: None,
+            pace: 1.,
         }
     }
     fn random(&mut self) -> u64 {
@@ -189,7 +192,7 @@ impl Game {
         if !self.running() {
             return false;
         }
-        self.acc += dt.clamp(0., 0.25);
+        self.acc += dt.clamp(0., 0.25) * self.pace;
         let mut moved = false;
         while self.running() && self.acc >= self.interval() {
             self.acc -= self.interval();
@@ -284,6 +287,8 @@ pub struct View {
     pub close_hover: bool,
     /// A notification came in while playing.
     pub dot: bool,
+    /// AWL_150: a game extension's look.
+    pub skin: Option<std::sync::Arc<crate::extensions::Skin>>,
 }
 pub fn view(game: &Game, vp: [f64; 4], scale: f32, dot: bool, close_hover: bool) -> View {
     let s = f64::from(scale);
@@ -313,6 +318,7 @@ pub fn view(game: &Game, vp: [f64; 4], scale: f32, dot: bool, close_hover: bool)
         close: px(close_rect(vp)),
         close_hover,
         dot,
+        skin: None,
     }
 }
 

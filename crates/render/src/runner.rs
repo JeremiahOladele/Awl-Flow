@@ -63,8 +63,16 @@ impl Renderer {
     unsafe fn mascot(&self, v: &View, s: f32) -> Result<()> {
         let r = v.runner;
         let (w, h) = (r[2] - r[0], r[3] - r[1]);
-        let body_c = self.solid(0.45, 0.78, 0.74, 1.)?;
-        let shade = self.solid(0.30, 0.58, 0.56, 1.)?;
+        // AWL_150: a game extension's player picture or colour.
+        let skin = v.skin.as_deref();
+        if let Some(sp) = skin.and_then(|k| k.sprites[0].as_ref()) {
+            return unsafe { self.sprite(sp, r) };
+        }
+        let [br, bg, bb] = skin
+            .and_then(|k| k.player)
+            .map_or([0.45, 0.78, 0.74], |c| [c[0], c[1], c[2]]);
+        let body_c = self.solid(br, bg, bb, 1.)?;
+        let shade = self.solid(br * 0.66, bg * 0.74, bb * 0.76, 1.)?;
         let white = self.solid(0.97, 0.98, 0.98, 1.)?;
         let pupil = self.solid(0.08, 0.10, 0.12, 1.)?;
         unsafe {
@@ -170,11 +178,28 @@ impl Renderer {
                         &ground,
                     );
                 }
-                let rock = self.solid(0.56, 0.60, 0.66, 1.)?;
-                let rock_lit = self.solid(0.70, 0.74, 0.79, 1.)?;
-                let drift = self.solid(0.86, 0.62, 0.42, 1.)?;
+                // AWL_150: a game extension's hazard picture or colour.
+                let skin = v.skin.as_deref();
+                let hz = skin.and_then(|k| k.hazard);
+                let rock = match hz {
+                    Some(c) => self.solid(c[0], c[1], c[2], 1.)?,
+                    None => self.solid(0.56, 0.60, 0.66, 1.)?,
+                };
+                let rock_lit = match hz {
+                    Some(c) => self.solid((c[0] + 0.15).min(1.), (c[1] + 0.15).min(1.), (c[2] + 0.15).min(1.), 1.)?,
+                    None => self.solid(0.70, 0.74, 0.79, 1.)?,
+                };
+                let drift = match skin.and_then(|k| k.item).or(hz) {
+                    Some(c) => self.solid(c[0], c[1], c[2], 1.)?,
+                    None => self.solid(0.86, 0.62, 0.42, 1.)?,
+                };
+                let hazard_sprite = skin.and_then(|k| k.sprites[2].as_ref());
                 for &(kind, o) in &v.obstacles {
                     let (w, h) = (o[2] - o[0], o[3] - o[1]);
+                    if let Some(sp) = hazard_sprite {
+                        self.sprite(sp, o)?;
+                        continue;
+                    }
                     match kind {
                         Kind::Rock => {
                             self.polygon(
@@ -221,7 +246,7 @@ impl Renderer {
             let (title, detail) = match v.screen {
                 Screen::Idle => ("All up to date!".to_owned(), "Pick a game".to_owned()),
                 Screen::Ready => (
-                    "AWL RUNNER".to_owned(),
+                    v.skin.as_ref().map_or_else(|| "AWL RUNNER".to_owned(), |k| k.title.clone()),
                     "Space to start · Down to duck".to_owned(),
                 ),
                 Screen::Running => (String::new(), String::new()),
@@ -260,7 +285,7 @@ impl Renderer {
                         self.d2d.FillRoundedRectangle(&rounded(*b, radius), ink.raised);
                     }
                     self.drawer_text(
-                        awl_core::runner::GAMES[k],
+                        v.pick_labels.get(k).map_or("", String::as_str),
                         *b,
                         12.5 * s,
                         true,
@@ -290,6 +315,16 @@ impl Renderer {
                     ],
                     12. * s,
                     true,
+                    Align::Trailing,
+                    ink.ink,
+                    false,
+                )?;
+                // AWL_150: the saved best beside the score.
+                self.drawer_text(
+                    &format!("BEST {:05}", v.best),
+                    [f[2] - 220. * s, f[1] + 14. * s, f[2] - 70. * s, f[1] + 34. * s],
+                    12. * s,
+                    false,
                     Align::Trailing,
                     ink.muted,
                     false,
@@ -324,14 +359,25 @@ impl Renderer {
             let f = v.food;
             let (fx, fy) = ((f[0] + f[2]) / 2., (f[1] + f[3]) / 2.);
             let r = c * 0.44;
-            self.polygon(&[[fx, fy - r], [fx + r, fy], [fx, fy + r], [fx - r, fy]], &self.solid(0.86, 0.62, 0.42, 1.)?)?;
-            self.d2d.FillEllipse(&ellipse(fx - r * 0.25, fy - r * 0.3, r * 0.2, r * 0.2), &self.solid(1., 0.9, 0.78, 0.9)?);
+            // AWL_150: a game extension's item picture or colour.
+            let skin = v.skin.as_deref();
+            if let Some(sp) = skin.and_then(|k| k.sprites[1].as_ref()) {
+                self.sprite(sp, f)?;
+            } else {
+                let [ir, ig, ib] = skin.and_then(|k| k.item).map_or([0.86, 0.62, 0.42], |c| [c[0], c[1], c[2]]);
+                self.polygon(&[[fx, fy - r], [fx + r, fy], [fx, fy + r], [fx - r, fy]], &self.solid(ir, ig, ib, 1.)?)?;
+                self.d2d.FillEllipse(&ellipse(fx - r * 0.25, fy - r * 0.3, r * 0.2, r * 0.2), &self.solid(1., 0.9, 0.78, 0.9)?);
+            }
+            let player = skin.and_then(|k| k.player);
             // The snake, tail first so the head sits on top; segments get a
             // little lighter toward the head.
             let n = v.segments.len().max(1) as f32;
             for (k, seg) in v.segments.iter().enumerate().rev() {
                 let t = 1. - k as f32 / n;
-                let fill = self.solid(0.30 + 0.15 * t, 0.58 + 0.20 * t, 0.56 + 0.18 * t, 1.)?;
+                let fill = match player {
+                    Some(p) => self.solid(p[0] * (0.7 + 0.3 * t), p[1] * (0.7 + 0.3 * t), p[2] * (0.7 + 0.3 * t), 1.)?,
+                    None => self.solid(0.30 + 0.15 * t, 0.58 + 0.20 * t, 0.56 + 0.18 * t, 1.)?,
+                };
                 let inset = if k == 0 { 0.25 * s } else { 1. * s };
                 let cell = [seg[0] + inset, seg[1] + inset, seg[2] - inset, seg[3] - inset];
                 self.d2d.FillRoundedRectangle(&rounded(cell, c * 0.36), &fill);
@@ -346,7 +392,10 @@ impl Renderer {
                     );
                 }
             }
-            if let Some(h) = v.segments.first() {
+            let head_sprite = skin.and_then(|k| k.sprites[0].as_ref());
+            if let (Some(sp), Some(h)) = (head_sprite, v.segments.first()) {
+                self.sprite(sp, *h)?;
+            } else if let Some(h) = v.segments.first() {
                 let (hx, hy) = ((h[0] + h[2]) / 2., (h[1] + h[3]) / 2.);
                 let (dx, dy) = match v.dir {
                     Dir::Up => (0., -1.),
@@ -364,7 +413,10 @@ impl Renderer {
             }
             // Texts, the close button and the score.
             let (title, detail) = match v.screen {
-                S::Ready => ("AWL SNAKE".to_owned(), "Arrows to steer · Space to start".to_owned()),
+                S::Ready => (
+                    v.skin.as_ref().map_or_else(|| "AWL SNAKE".to_owned(), |k| k.title.clone()),
+                    "Arrows to steer · Space to start".to_owned(),
+                ),
                 S::Over if v.won => ("BOARD CLEARED!".to_owned(), format!("Best {} · Space to play again", v.best)),
                 S::Over => ("GAME OVER".to_owned(), format!("Best {} · Space to play again", v.best)),
                 _ => (String::new(), String::new()),
@@ -391,6 +443,16 @@ impl Renderer {
                 [fl[2] - 96. * s, fl[1] + 14. * s, fl[2] - 12. * s, fl[1] + 34. * s],
                 12. * s,
                 true,
+                Align::Trailing,
+                ink.ink,
+                false,
+            )?;
+            // AWL_150: the saved best beside the score.
+            self.drawer_text(
+                &format!("BEST {:03}", v.best),
+                [fl[2] - 200. * s, fl[1] + 14. * s, fl[2] - 52. * s, fl[1] + 34. * s],
+                12. * s,
+                false,
                 Align::Trailing,
                 ink.muted,
                 false,

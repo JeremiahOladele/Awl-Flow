@@ -820,16 +820,23 @@ One more generated sentence to fill the space.".into(),
             installed,
             enabled,
             busy: false,
+            // AWL_150: the repo's own icons (others show their type's glyph).
+            icon: std::fs::read(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions").join(id).join("icon.png"),
+            )
+            .ok()
+            .and_then(|b| super::extensions::decode(&b, super::extensions::ICON_PX)),
+            settings: false,
         };
         let items = vec![
             item("midnight", "Midnight", Kind::Visual, true, true, "Deep blue glass with rounder corners"),
-            item("bahn", "Bahnschrift", Kind::Pack, false, true, "Awl's text in Bahnschrift"),
+            item("bahnschrift", "Bahnschrift", Kind::Pack, false, true, "Awl's text in Bahnschrift"),
             item("timer", "Focus timer", Kind::Core, false, true, "A focus timer section"),
         ];
         let browse = vec![
             item("midnight", "Midnight", Kind::Visual, true, true, "Deep blue glass with rounder corners"),
             item("dawn", "Dawn", Kind::Visual, false, false, "Warm light borders"),
-            item("bahn", "Bahnschrift", Kind::Pack, false, true, "Awl's text in Bahnschrift"),
+            item("bahnschrift", "Bahnschrift", Kind::Pack, false, true, "Awl's text in Bahnschrift"),
         ];
         let mut st = State::default();
         st.show();

@@ -1,13 +1,20 @@
 {
   "id": "midnight",
   "name": "Midnight",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "visual",
   "author": "Awl Flow",
   "description": "Deep blue glass with soft blue highlights",
+  "icon": "icon.png",
   "visual": {
     "colors": { "border": "#0b1530", "hover": "#3a5a9a", "text": "#e8ecf5" },
     "frost": 0.75,
     "contrast": 1.2
-  }
+  },
+  "settings": [
+    { "key": "colors.border", "label": "Border colour", "type": "choice", "default": "#0b1530",
+      "options": [ { "label": "Navy", "value": "#0b1530" }, { "label": "Indigo", "value": "#1c1240" },
+                   { "label": "Teal", "value": "#06262a" } ] },
+    { "key": "frost", "label": "Frost", "type": "number", "min": 0.3, "max": 1, "step": 0.05, "default": 0.75 }
+  ]
 }

@@ -84,6 +84,18 @@ pub struct Shared {
     wifi_deadline: Option<std::time::Instant>,
     /// Pending high surrogate of a typed character.
     high: Option<u16>,
+    /// AWL_150: game extensions that are on (buttons after Runner and
+    /// Snake), and every game's saved best score.
+    pub games: Vec<GameExt>,
+    pub scores: super::high_scores::HighScores,
+}
+/// AWL_150: a game extension on the drawer's idle scene.
+#[derive(Clone, Debug)]
+pub struct GameExt {
+    pub id: String,
+    pub template: awl_core::extensions::Template,
+    pub pace: f64,
+    pub skin: Arc<awl_core::extensions::Skin>,
 }
 impl Shared {
     pub fn default_path() -> Option<PathBuf> {
@@ -118,6 +130,8 @@ impl Shared {
             project: ProjectPage::default(),
             wifi_deadline: None,
             high: None,
+            games: Vec::new(),
+            scores: Default::default(),
         }
     }
     /// Start the swipe of one notification (explicit delete click).
@@ -568,6 +582,8 @@ pub struct Monitor {
     pub snake: awl_core::snake::Game,
     pub snake_hover: bool,
     pub pick_hover: Option<u8>,
+    /// AWL_150: the game extension being played (None: Runner or Snake).
+    pub game_id: Option<String>,
     /// AWL_132: the in-panel page shown on the System tab, its scroll (DIP),
     /// the pressed and hovered items.
     pub page: Option<Page>,
@@ -576,6 +592,45 @@ pub struct Monitor {
     pub page_hover: Option<PageHit>,
 }
 impl Monitor {
+    /// AWL_150: the saved-score key of the open game.
+    pub fn score_key(&self, snake: bool) -> String {
+        match &self.game_id {
+            Some(id) => format!("ext:{id}"),
+            None if snake => "snake".into(),
+            None => "runner".into(),
+        }
+    }
+    /// AWL_150: open a game: Runner, Snake, or a game extension on one of
+    /// them, with its pace and its saved best.
+    pub fn open_game(&mut self, which: usize, shared: &Shared, vp: [f64; 4]) {
+        use awl_core::extensions::Template;
+        let ext = which.checked_sub(2).and_then(|k| shared.games.get(k));
+        let (template, pace) = match (which, ext) {
+            (0, _) => (Template::Runner, 1.),
+            (1, _) => (Template::Snake, 1.),
+            (_, Some(g)) => (g.template, g.pace),
+            _ => return,
+        };
+        self.game_id = ext.map(|g| g.id.clone());
+        self.pick_hover = None;
+        match template {
+            Template::Runner => {
+                self.runner.pace = pace;
+                self.runner.best = shared.scores.get(&self.score_key(false));
+                self.runner.show();
+            }
+            Template::Snake => {
+                self.snake.pace = pace;
+                self.snake.best = shared.scores.get(&self.score_key(true));
+                self.snake.show(vp);
+            }
+        }
+    }
+    /// AWL_150: the open game extension's look.
+    fn skin(&self, shared: &Shared) -> Option<Arc<awl_core::extensions::Skin>> {
+        let id = self.game_id.as_ref()?;
+        shared.games.iter().find(|g| &g.id == id).map(|g| g.skin.clone())
+    }
     /// Awl Runner is shown: the Notifications tab of the open drawer, with
     /// no notifications or with its game screen open.
     pub fn runner_shown(&self, shared: &Shared) -> bool {
@@ -618,7 +673,9 @@ impl Monitor {
         }
         let vp = self.runner_viewport(shared, w, h);
         let dot = shared.feed.state() == FeedState::Ready;
-        Some(awl_core::snake::view(&self.snake, vp, scale, dot, self.snake_hover))
+        let mut v = awl_core::snake::view(&self.snake, vp, scale, dot, self.snake_hover);
+        v.skin = self.skin(shared);
+        Some(v)
     }
     /// The game's drawing data, when shown; `dot` when notifications came in.
     pub fn runner_view(
@@ -635,6 +692,7 @@ impl Monitor {
         let dot = self.runner.open() && shared.feed.state() == FeedState::Ready;
         let mut v = awl_core::runner::view(&self.runner, vp, scale, dot, self.runner_hover);
         v.pick_hover = self.pick_hover.filter(|_| !self.runner.open());
+        v.skin = self.skin(shared).filter(|_| self.runner.open());
         Some(v)
     }
     /// The notification list layout while it is shown (Notifications tab, listed).
@@ -900,14 +958,9 @@ impl Monitor {
                     if let Some(hit) = awl_core::runner::hit(&self.runner, vp, p[0], p[1]) {
                         use awl_core::runner::Hit;
                         match hit {
-                            Hit::Open => {
-                                self.runner.show();
-                                self.pick_hover = None;
-                            }
-                            Hit::Snake => {
-                                self.snake.show(vp);
-                                self.pick_hover = None;
-                            }
+                            Hit::Open => self.open_game(0, shared, vp),
+                            Hit::Snake => self.open_game(1, shared, vp),
+                            Hit::Extra(k) => self.open_game(2 + k, shared, vp),
                             Hit::Close => {
                                 self.runner.close();
                                 self.runner_hover = false;
@@ -990,6 +1043,7 @@ impl Monitor {
                     let hover = match awl_core::runner::hit(&self.runner, vp, p[0], p[1]) {
                         Some(awl_core::runner::Hit::Open) => Some(0),
                         Some(awl_core::runner::Hit::Snake) => Some(1),
+                        Some(awl_core::runner::Hit::Extra(k)) => Some((2 + k).min(255) as u8),
                         _ => None,
                     };
                     if hover != self.pick_hover {
@@ -1355,5 +1409,74 @@ pub fn reserve(sections: &mut Vec<awl_core::Section>, w: f64, h: f64, drawer: f6
         && !sections.iter().any(|s| s.id == quick_controls::DRAWER_ID)
     {
         sections.insert(0, quick_controls::drawer_section(w, h));
+    }
+}
+
+#[cfg(test)]
+mod game_extension_tests {
+    use super::*;
+    /// AWL_150 Y3: a game extension gets a button after Runner and Snake;
+    /// a press opens its engine with its pace, look and saved best; the
+    /// built-in games keep their own.
+    #[test]
+    fn y3_game_extensions_open_with_pace_skin_and_best() {
+        use awl_core::extensions::{Skin, Template};
+        let mut shared = Shared::load(None);
+        shared.scores.raise("ext:space-dash", 140);
+        shared.scores.raise("runner", 90);
+        shared.games = vec![
+            GameExt {
+                id: "space-dash".into(),
+                template: Template::Runner,
+                pace: 1.5,
+                skin: Arc::new(Skin { title: "SPACE DASH".into(), ..Default::default() }),
+            },
+            GameExt { id: "neon".into(), template: Template::Snake, pace: 0.8, skin: Arc::default() },
+        ];
+        let mut m = Monitor::default();
+        m.runner.extras = vec!["Space Dash".into(), "Neon".into()];
+        let vp = [0., 0., 420., 600.];
+        let picks = awl_core::runner::picks(vp, 4);
+        let at = |k: usize| (picks[k][0] + 4., picks[k][1] + 4.);
+        let (x, y) = at(2);
+        assert_eq!(awl_core::runner::hit(&m.runner, vp, x, y), Some(awl_core::runner::Hit::Extra(0)));
+        let (x, y) = at(3);
+        assert_eq!(awl_core::runner::hit(&m.runner, vp, x, y), Some(awl_core::runner::Hit::Extra(1)));
+        m.open_game(2, &shared, vp);
+        assert!(m.runner.open());
+        assert_eq!((m.runner.pace, m.runner.best, m.score_key(false)), (1.5, 140, "ext:space-dash".to_string()));
+        assert_eq!(m.skin(&shared).unwrap().title, "SPACE DASH");
+        m.runner.close();
+        m.open_game(0, &shared, vp);
+        assert_eq!((m.runner.pace, m.runner.best, m.score_key(false)), (1., 90, "runner".to_string()));
+        assert!(m.skin(&shared).is_none());
+        m.runner.close();
+        m.open_game(3, &shared, vp);
+        assert!(m.snake.open());
+        assert_eq!((m.snake.pace, m.snake.best, m.score_key(true)), (0.8, 0, "ext:neon".to_string()));
+        // Pace: the same time runs 1.5 times as far.
+        let mut a = awl_core::runner::Game::new(7);
+        let mut b = awl_core::runner::Game::new(7);
+        b.pace = 1.5;
+        for g in [&mut a, &mut b] {
+            g.show();
+            g.jump();
+            g.advance(0.05, 420.);
+        }
+        assert!((b.distance / a.distance - 1.5).abs() < 0.05, "{} vs {}", b.distance, a.distance);
+        // Snake: twice the pace takes twice the steps in the same time.
+        let steps = |pace: f64| {
+            let mut g = awl_core::snake::Game::new(5);
+            g.pace = pace;
+            g.show(vp);
+            g.start();
+            let head = g.body[0];
+            // Two frames, each under the 0.25 s a frame may run.
+            for _ in 0..2 {
+                g.advance(awl_core::snake::STEP_START * 1.02);
+            }
+            (g.body[0][0] - head[0]).abs() + (g.body[0][1] - head[1]).abs()
+        };
+        assert_eq!((steps(1.), steps(2.)), (2, 4));
     }
 }

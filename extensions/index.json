@@ -1,10 +1,19 @@
 {
   "extensions": [
-    { "id": "midnight", "name": "Midnight", "version": "1.0.0", "type": "visual", "author": "Awl Flow",
-      "description": "Deep blue glass with soft blue highlights", "files": ["extension.json"] },
-    { "id": "soft-corners", "name": "Soft Corners", "version": "1.0.0", "type": "visual", "author": "Awl Flow",
-      "description": "Rounder corners and a slimmer border", "files": ["extension.json"] },
-    { "id": "bahnschrift", "name": "Bahnschrift", "version": "1.0.0", "type": "pack", "author": "Awl Flow",
-      "description": "Awl's text in Bahnschrift, a font that comes with Windows", "files": ["extension.json"] }
+    { "id": "midnight", "name": "Midnight", "version": "1.1.0", "type": "visual", "author": "Awl Flow",
+      "description": "Deep blue glass with soft blue highlights", "icon": "icon.png",
+      "files": ["extension.json", "icon.png"] },
+    { "id": "soft-corners", "name": "Soft Corners", "version": "1.1.0", "type": "visual", "author": "Awl Flow",
+      "description": "Rounder corners and a slimmer border", "icon": "icon.png",
+      "files": ["extension.json", "icon.png"] },
+    { "id": "bahnschrift", "name": "Bahnschrift", "version": "1.1.0", "type": "pack", "author": "Awl Flow",
+      "description": "Awl's text in Bahnschrift, a font that comes with Windows", "icon": "icon.png",
+      "files": ["extension.json", "icon.png"] },
+    { "id": "space-dash", "name": "Space Dash", "version": "1.0.0", "type": "game", "author": "Awl Flow",
+      "description": "Fly a little ship past drifting asteroids", "icon": "icon.png",
+      "files": ["extension.json", "icon.png", "ship.png", "asteroid.png"] },
+    { "id": "neon-snake", "name": "Neon Snake", "version": "1.0.0", "type": "game", "author": "Awl Flow",
+      "description": "Snake in bright neon, at the speed you pick", "icon": "icon.png",
+      "files": ["extension.json", "icon.png"] }
   ]
 }

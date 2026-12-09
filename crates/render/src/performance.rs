@@ -223,6 +223,7 @@ impl Renderer {
                     (v.dashboard_tab, DASHBOARD, "Dashboard", v.active == Tab::Dashboard),
                     (v.media_tab, MEDIA_TAB, "Media", v.active == Tab::Media),
                     (v.tab, GAUGE, "Performance", v.active == Tab::Performance),
+                    (v.extensions_tab, 0xEA86, "Extensions", v.active == Tab::Extensions),
                 ] {
                     let brush = if open { &ink } else { &muted };
                     let text_w = 13. * s * 0.56 * label.len() as f32;
@@ -263,6 +264,11 @@ impl Renderer {
                 if let (Some((m, buttons)), Some(dx)) = (&v.media, v.media_dx) {
                     self.d2d.SetTransform(&shift(dx));
                     self.paint_media(m, buttons, s, &ink, &muted, &card, &raised, &accent, &dark)?;
+                }
+                // AWL_150: the Extensions tab.
+                if let (Some(e), Some(dx)) = (&v.extensions, v.ext_dx) {
+                    self.d2d.SetTransform(&shift(dx));
+                    self.paint_ext_panel(e, s, &ink, &muted, &card, &raised, &accent, &dark)?;
                 }
                 let Some(dx) = v.perf_dx else {
                     return Ok(());

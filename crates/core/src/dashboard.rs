@@ -10,9 +10,11 @@ pub enum Tab {
     Dashboard,
     Media,
     Performance,
+    /// AWL_150: installed extensions: switches, settings, delete.
+    Extensions,
 }
 impl Tab {
-    pub const ALL: [Tab; 3] = [Tab::Dashboard, Tab::Media, Tab::Performance];
+    pub const ALL: [Tab; 4] = [Tab::Dashboard, Tab::Media, Tab::Performance, Tab::Extensions];
     /// Left-to-right position.
     pub fn index(self) -> usize {
         self as usize

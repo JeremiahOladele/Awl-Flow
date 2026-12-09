@@ -95,6 +95,10 @@ pub struct Game {
     seed: u64,
     /// The sound not yet played (Level wins over Jump).
     sound: Option<Sound>,
+    /// AWL_150: a game extension's speed (1 = Awl Runner's own), and the
+    /// game extensions' buttons after Runner and Snake on the idle scene.
+    pub pace: f64,
+    pub extras: Vec<String>,
 }
 
 impl Game {
@@ -122,6 +126,8 @@ impl Game {
             steps: 0,
             seed: seed | 1,
             sound: None,
+            pace: 1.,
+            extras: Vec::new(),
         };
         g.reset();
         g
@@ -275,7 +281,7 @@ impl Game {
             return false;
         }
         // A stalled frame never skips the mascot through an obstacle.
-        self.acc += dt.clamp(0., 0.1);
+        self.acc += dt.clamp(0., 0.1) * self.pace;
         let mut moved = false;
         while self.acc >= STEP - 1e-12 && self.screen == Screen::Running {
             self.acc -= STEP;
@@ -366,10 +372,14 @@ pub struct View {
     pub detail: [f32; 4],
     /// A notification came in while playing.
     pub dot: bool,
-    /// AWL_146: the idle scene's game buttons (Runner, Snake) and the one
-    /// under the pointer (set by the app).
-    pub picks: [[f32; 4]; 2],
+    /// AWL_146: the idle scene's game buttons (Runner, Snake, then game
+    /// extensions, AWL_150), their labels, and the one under the pointer
+    /// (set by the app).
+    pub picks: Vec<[f32; 4]>,
+    pub pick_labels: Vec<String>,
     pub pick_hover: Option<u8>,
+    /// AWL_150: a game extension's look.
+    pub skin: Option<std::sync::Arc<crate::extensions::Skin>>,
 }
 /// AWL_146: the games the idle scene offers, in button order.
 pub const GAMES: [&str; 2] = ["Runner", "Snake"];
@@ -381,6 +391,8 @@ pub enum Hit {
     Open,
     /// AWL_146: the idle scene's Snake button.
     Snake,
+    /// AWL_150: a game extension's button (its index in `extras`).
+    Extra(usize),
     Close,
     /// The game screen elsewhere: start, jump or play again.
     Jump,
@@ -398,16 +410,22 @@ pub fn ground(vp: [f64; 4], screen: Screen) -> f64 {
         vp[3] - 40.
     }
 }
-/// AWL_146: the idle scene's two game buttons (DIP), under its text.
-pub fn picks(vp: [f64; 4]) -> [[f64; 4]; 2] {
+/// AWL_146: the idle scene's game buttons (DIP), under its text; AWL_150:
+/// `n` of them (Runner, Snake, then game extensions), three to a row.
+pub fn picks(vp: [f64; 4], n: usize) -> Vec<[f64; 4]> {
     let g = ground(vp, Screen::Idle);
     let (w, gap) = (96., 10.);
     let cx = (vp[0] + vp[2]) / 2.;
     let top = g + 78.;
-    [
-        [cx - gap / 2. - w, top, cx - gap / 2., top + 32.],
-        [cx + gap / 2., top, cx + gap / 2. + w, top + 32.],
-    ]
+    (0..n)
+        .map(|k| {
+            let (row, col) = (k / 3, k % 3);
+            let in_row = (n - row * 3).min(3) as f64;
+            let x0 = cx - (in_row * w + (in_row - 1.) * gap) / 2. + col as f64 * (w + gap);
+            let y = top + row as f64 * (32. + 8.);
+            [x0, y, x0 + w, y + 32.]
+        })
+        .collect()
 }
 pub fn hit(game: &Game, vp: [f64; 4], x: f64, y: f64) -> Option<Hit> {
     let inside = |r: [f64; 4]| x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
@@ -417,13 +435,11 @@ pub fn hit(game: &Game, vp: [f64; 4], x: f64, y: f64) -> Option<Hit> {
     Some(match game.screen {
         // AWL_146: pick a game; elsewhere on the scene is not a press.
         Screen::Idle => {
-            let p = picks(vp);
-            if inside(p[0]) {
-                Hit::Open
-            } else if inside(p[1]) {
-                Hit::Snake
-            } else {
-                return None;
+            match picks(vp, 2 + game.extras.len()).into_iter().position(inside) {
+                Some(0) => Hit::Open,
+                Some(1) => Hit::Snake,
+                Some(k) => Hit::Extra(k - 2),
+                None => return None,
             }
         }
         _ if inside(close_rect(vp)) => Hit::Close,
@@ -501,8 +517,10 @@ pub fn view(game: &Game, vp: [f64; 4], scale: f32, dot: bool, close_hover: bool)
         title: px(title),
         detail: px(detail),
         dot,
-        picks: picks(vp).map(px),
+        picks: picks(vp, 2 + game.extras.len()).into_iter().map(px).collect(),
+        pick_labels: GAMES.iter().map(|g| g.to_string()).chain(game.extras.iter().cloned()).collect(),
         pick_hover: None,
+        skin: None,
     }
 }
 
@@ -846,7 +864,7 @@ mod tests {
         let vp = [1000., 100., 1300., 700.];
         let mut g = Game::new(1);
         // AWL_146 (owner): the idle scene picks a game; elsewhere is not a press.
-        let p = picks(vp);
+        let p = picks(vp, 2);
         assert_eq!(hit(&g, vp, p[0][0] + 4., p[0][1] + 4.), Some(Hit::Open));
         assert_eq!(hit(&g, vp, p[1][2] - 4., p[1][3] - 4.), Some(Hit::Snake));
         assert_eq!(hit(&g, vp, 1150., 400.), None);

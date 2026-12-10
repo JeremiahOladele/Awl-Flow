@@ -1,7 +1,7 @@
 {
   "id": "desktop-lyrics",
   "name": "Desktop Lyrics",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "lyrics",
   "author": "Awl Flow",
   "description": "Style the desktop lyrics: drum or list, lines before and ahead, order, alignment, size, colours, background and opacity",
@@ -9,7 +9,6 @@
   "lyrics": {
     "layout": "drum",
     "order": "down",
-    "only_current": false,
     "before": 3,
     "after": 3,
     "align": "center",
@@ -24,6 +23,7 @@
       "color": "#000000"
     },
     "background_opacity": 0.5,
+    "padding": 20,
     "shadow": true
   },
   "settings": [
@@ -55,17 +55,13 @@
         {
           "label": "Above",
           "value": "up"
+        },
+        {
+          "label": "None",
+          "value": "none"
         }
       ],
       "default": "down"
-    },
-    {
-      "key": "only_current",
-      "label": "Only the current line",
-      "type": "toggle",
-      "on": true,
-      "off": false,
-      "default": false
     },
     {
       "key": "before",
@@ -189,7 +185,7 @@
           }
         },
         {
-          "label": "Dark behind lines",
+          "label": "Dark lines",
           "value": {
             "kind": "lines",
             "color": "#000000"
@@ -237,6 +233,15 @@
       "max": 1,
       "step": 0.1,
       "default": 0.5
+    },
+    {
+      "key": "padding",
+      "label": "Padding",
+      "type": "number",
+      "min": 0,
+      "max": 48,
+      "step": 4,
+      "default": 20
     },
     {
       "key": "shadow",

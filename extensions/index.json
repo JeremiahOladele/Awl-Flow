@@ -23,6 +23,9 @@
       "files": ["extension.json", "icon.png", "main.rhai"] },
     { "id": "quick-notes", "name": "Quick Notes", "version": "1.0.0", "type": "core", "author": "Awl Flow",
       "description": "Short notes in the side panel, kept in the extension's own folder. Add a text file's first lines with Import", "icon": "icon.png",
-      "files": ["extension.json", "icon.png", "main.rhai"] }
+      "files": ["extension.json", "icon.png", "main.rhai"] },
+    { "id": "desktop-lyrics", "name": "Desktop Lyrics", "version": "1.0.0", "type": "lyrics", "author": "Awl Flow",
+      "description": "Style the desktop lyrics: drum or list, lines before and ahead, order, alignment, size, colours, background and opacity", "icon": "icon.png",
+      "files": ["extension.json", "icon.png"] }
   ]
 }

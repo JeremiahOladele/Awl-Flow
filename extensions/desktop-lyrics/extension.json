@@ -1,0 +1,250 @@
+{
+  "id": "desktop-lyrics",
+  "name": "Desktop Lyrics",
+  "version": "1.0.0",
+  "type": "lyrics",
+  "author": "Awl Flow",
+  "description": "Style the desktop lyrics: drum or list, lines before and ahead, order, alignment, size, colours, background and opacity",
+  "icon": "icon.png",
+  "lyrics": {
+    "layout": "drum",
+    "order": "down",
+    "only_current": false,
+    "before": 3,
+    "after": 3,
+    "align": "center",
+    "size": 34,
+    "colors": {
+      "text": "#ffffff",
+      "current": "#ffffff"
+    },
+    "fade": 0.5,
+    "background": {
+      "kind": "none",
+      "color": "#000000"
+    },
+    "background_opacity": 0.5,
+    "shadow": true
+  },
+  "settings": [
+    {
+      "key": "layout",
+      "label": "Layout",
+      "type": "choice",
+      "options": [
+        {
+          "label": "Drum",
+          "value": "drum"
+        },
+        {
+          "label": "List",
+          "value": "list"
+        }
+      ],
+      "default": "drum"
+    },
+    {
+      "key": "order",
+      "label": "Coming lines",
+      "type": "choice",
+      "options": [
+        {
+          "label": "Below",
+          "value": "down"
+        },
+        {
+          "label": "Above",
+          "value": "up"
+        }
+      ],
+      "default": "down"
+    },
+    {
+      "key": "only_current",
+      "label": "Only the current line",
+      "type": "toggle",
+      "on": true,
+      "off": false,
+      "default": false
+    },
+    {
+      "key": "before",
+      "label": "Lines before",
+      "type": "number",
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "key": "after",
+      "label": "Lines ahead",
+      "type": "number",
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "key": "align",
+      "label": "Alignment",
+      "type": "choice",
+      "options": [
+        {
+          "label": "Left",
+          "value": "left"
+        },
+        {
+          "label": "Center",
+          "value": "center"
+        },
+        {
+          "label": "Right",
+          "value": "right"
+        }
+      ],
+      "default": "center"
+    },
+    {
+      "key": "size",
+      "label": "Size",
+      "type": "number",
+      "min": 20,
+      "max": 64,
+      "step": 2,
+      "default": 34
+    },
+    {
+      "key": "colors",
+      "label": "Colours",
+      "type": "choice",
+      "options": [
+        {
+          "label": "White",
+          "value": {
+            "text": "#ffffff",
+            "current": "#ffffff"
+          }
+        },
+        {
+          "label": "Warm",
+          "value": {
+            "text": "#ffe2c2",
+            "current": "#ffb86b"
+          }
+        },
+        {
+          "label": "Ice",
+          "value": {
+            "text": "#cfe8ff",
+            "current": "#7cc7ff"
+          }
+        },
+        {
+          "label": "Pink",
+          "value": {
+            "text": "#ffd0e6",
+            "current": "#ff6fae"
+          }
+        },
+        {
+          "label": "Lime",
+          "value": {
+            "text": "#e6ffd0",
+            "current": "#a6f05a"
+          }
+        },
+        {
+          "label": "Gold",
+          "value": {
+            "text": "#fff3c4",
+            "current": "#ffd23f"
+          }
+        }
+      ],
+      "default": {
+        "text": "#ffffff",
+        "current": "#ffffff"
+      }
+    },
+    {
+      "key": "fade",
+      "label": "Other lines' opacity",
+      "type": "number",
+      "min": 0.1,
+      "max": 1,
+      "step": 0.1,
+      "default": 0.5
+    },
+    {
+      "key": "background",
+      "label": "Background",
+      "type": "choice",
+      "options": [
+        {
+          "label": "None",
+          "value": {
+            "kind": "none",
+            "color": "#000000"
+          }
+        },
+        {
+          "label": "Dark behind lines",
+          "value": {
+            "kind": "lines",
+            "color": "#000000"
+          }
+        },
+        {
+          "label": "Dark bar",
+          "value": {
+            "kind": "band",
+            "color": "#000000"
+          }
+        },
+        {
+          "label": "Light bar",
+          "value": {
+            "kind": "band",
+            "color": "#ffffff"
+          }
+        },
+        {
+          "label": "Navy bar",
+          "value": {
+            "kind": "band",
+            "color": "#101a3a"
+          }
+        },
+        {
+          "label": "Purple bar",
+          "value": {
+            "kind": "band",
+            "color": "#2a1040"
+          }
+        }
+      ],
+      "default": {
+        "kind": "none",
+        "color": "#000000"
+      }
+    },
+    {
+      "key": "background_opacity",
+      "label": "Background opacity",
+      "type": "number",
+      "min": 0,
+      "max": 1,
+      "step": 0.1,
+      "default": 0.5
+    },
+    {
+      "key": "shadow",
+      "label": "Text shadow",
+      "type": "toggle",
+      "on": true,
+      "off": false,
+      "default": true
+    }
+  ]
+}

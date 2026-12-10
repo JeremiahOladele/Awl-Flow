@@ -877,6 +877,33 @@ One more generated sentence to fill the space.".into(),
                 .export_shader_frame(&frame, &snapshot, renderer.theme.border, &out.join(format!("{name}.bgra")))
                 .unwrap();
         }
+        // AWL_153 D3: Timed Wallpapers' details, its pictures from the repo.
+        {
+            let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions/timed-wallpapers");
+            let m = ext::parse_manifest(&std::fs::read_to_string(folder.join("extension.json")).unwrap()).unwrap();
+            let icon = std::fs::read(folder.join("icon.png")).ok().and_then(|b| super::extensions::decode(&b, super::extensions::ICON_PX));
+            let mut d = ext::Details::from_manifest(&m, icon);
+            for (k, f) in m.screenshots.iter().enumerate() {
+                let (pixels, w, h) = awl_platform::media::picture(&std::fs::read(folder.join(f)).unwrap(), super::extensions::SHOT_PX).unwrap();
+                d.images[k] = Some(ext::Sprite { pixels: std::sync::Arc::new(pixels), w, h });
+            }
+            let mut tw = item("timed-wallpapers", "Timed Wallpapers", Kind::Core, false, false, "");
+            tw.installed = false;
+            let mut view = st.view(800., 600., 1., &[], false).unwrap();
+            let vb = view.bounds;
+            let bounds = [vb[0], vb[2], vb[1], view.input[1] - 12.];
+            let mut ev = ExtView::layout(&[], Tab::Browse, 0, None, None, bounds, 1.);
+            let [left, right, top, bottom] = bounds.map(f64::from);
+            ev.details = Some(ext::details_view(&d, Some(ext::primary_for(&tw, Tab::Browse)), true, [left + 16., top + 12., right - 16., bottom - 8.], 1.));
+            view.extensions = Some(ev);
+            let snapshot = base_field(&view, awl_core::BorderSpec::default()).shader_snapshot(outer, 96).unwrap();
+            renderer.app_search = Some(view);
+            renderer.invalidate_dock();
+            renderer.redraw_field(&scene, &snapshot, renderer.theme.border).unwrap();
+            renderer
+                .export_shader_frame(&frame, &snapshot, renderer.theme.border, &out.join("extensions-details.bgra"))
+                .unwrap();
+        }
         // A visual: colours and corners; then a pack: font and one icon.
         let visual = ext::parse_manifest(
             r##"{"id":"midnight","name":"Midnight","version":"1.0.0","type":"visual",

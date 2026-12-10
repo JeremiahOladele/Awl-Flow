@@ -36,6 +36,8 @@ pub enum Kind {
     Pack,
     /// AWL_150: a minigame on one of Awl's game engines.
     Game,
+    /// AWL_154: a style for the desktop lyrics.
+    Lyrics,
 }
 impl Kind {
     pub fn parse(s: &str) -> Option<Self> {
@@ -45,6 +47,7 @@ impl Kind {
             "core" => Self::Core,
             "pack" => Self::Pack,
             "game" => Self::Game,
+            "lyrics" => Self::Lyrics,
             _ => return None,
         })
     }
@@ -55,6 +58,7 @@ impl Kind {
             Self::Core => "Core",
             Self::Pack => "Pack",
             Self::Game => "Game",
+            Self::Lyrics => "Lyrics",
         }
     }
     /// The manifest's section name.
@@ -65,12 +69,13 @@ impl Kind {
             Self::Core => "core",
             Self::Pack => "pack",
             Self::Game => "game",
+            Self::Lyrics => "lyrics",
         }
     }
     /// This Awl can enable it (AWL_149: visual and pack; AWL_150: game;
     /// AWL_152: core).
     pub fn supported(self) -> bool {
-        matches!(self, Self::Visual | Self::Pack | Self::Game | Self::Core)
+        matches!(self, Self::Visual | Self::Pack | Self::Game | Self::Core | Self::Lyrics)
     }
     /// Only one of this type is on at a time (games and core: any number).
     pub fn exclusive(self) -> bool {
@@ -84,6 +89,7 @@ impl Kind {
             Self::Core => 0xEA86,
             Self::Pack => 0xE8D2,
             Self::Game => 0xE7FC,
+            Self::Lyrics => 0xE8D2,
         }
     }
 }
@@ -92,6 +98,8 @@ impl Kind {
 pub enum Template {
     Runner,
     Snake,
+    /// AWL_155: the game maker; the `game` section is the whole game.
+    Custom,
 }
 /// AWL_150: a game extension: Awl's engine with its own title, pace,
 /// colours and pictures (player, item, hazard; files in the extension).
@@ -104,6 +112,8 @@ pub struct Game {
     pub item: Option<[f32; 4]>,
     pub hazard: Option<[f32; 4]>,
     pub sprites: [Option<String>; 3],
+    /// AWL_155: a custom game's program.
+    pub custom: Option<std::sync::Arc<crate::game_maker::Program>>,
 }
 /// AWL_150: how a game extension looks while it plays: its title, colours
 /// and decoded pictures (player, item, hazard).
@@ -114,6 +124,8 @@ pub struct Skin {
     pub item: Option<[f32; 4]>,
     pub hazard: Option<[f32; 4]>,
     pub sprites: [Option<Sprite>; 3],
+    /// AWL_155: a custom game's pictures, by its image index.
+    pub images: std::sync::Arc<Vec<Option<Sprite>>>,
 }
 /// AWL_150: one setting an extension offers.
 #[derive(Clone, Debug, PartialEq)]
@@ -222,6 +234,10 @@ pub struct Manifest {
     pub schedule: Option<crate::schedule::Schedule>,
     /// AWL_152: a core extension's script, permissions and sections.
     pub core: Option<crate::core_extension::Core>,
+    /// AWL_153: example pictures shown on its details (paths in its folder).
+    pub screenshots: Vec<String>,
+    /// AWL_154: a desktop lyrics style.
+    pub lyrics: Option<crate::desktop_lyrics::Style>,
     pub raw: Value,
 }
 
@@ -342,7 +358,8 @@ fn game(v: &Value, name: &str) -> Result<Game, String> {
     let template = match v.get("template").and_then(Value::as_str) {
         Some("runner") => Template::Runner,
         Some("snake") => Template::Snake,
-        _ => return Err("game.template must be runner or snake".into()),
+        Some("custom") => Template::Custom,
+        _ => return Err("game.template must be runner, snake or custom".into()),
     };
     let colors = v.get("colors").cloned().unwrap_or(Value::Null);
     let col = |key: &str| -> Result<Option<[f32; 4]>, String> {
@@ -358,14 +375,20 @@ fn game(v: &Value, name: &str) -> Result<Game, String> {
     let sprites = v.get("sprites").cloned().unwrap_or(Value::Null);
     let sprite = |key: &str| file(&sprites, key, &["png"]);
     let title = text(v, "title", 24, false)?;
+    let title = if title.is_empty() { name.to_uppercase() } else { title };
+    let custom = match template {
+        Template::Custom => Some(std::sync::Arc::new(crate::game_maker::parse(v, &title)?)),
+        _ => None,
+    };
     Ok(Game {
         template,
-        title: if title.is_empty() { name.to_uppercase() } else { title },
+        title,
         pace: number(v, "pace", 0.5, 2.)?.unwrap_or(1.),
         player: col("player")?,
         item: col("item")?,
         hazard: col("hazard")?,
         sprites: [sprite("player")?, sprite("item")?, sprite("hazard")?],
+        custom,
     })
 }
 fn valid_key(k: &str) -> bool {
@@ -510,7 +533,9 @@ pub fn parse_with(raw: &Value, config: &Map<String, Value>) -> Result<Manifest, 
     };
     let icon = file(v, "icon", &["png"])?;
     let name = text(v, "name", 40, true)?;
+    let screenshots = screenshots(v)?;
     Ok(Manifest {
+        screenshots,
         id,
         version,
         kind,
@@ -520,12 +545,43 @@ pub fn parse_with(raw: &Value, config: &Map<String, Value>) -> Result<Manifest, 
         pack: if kind == Kind::Pack { Some(pack(&section)?) } else { None },
         game: if kind == Kind::Game { Some(game(&section, &name)?) } else { None },
         core: if kind == Kind::Core { Some(crate::core_extension::parse(&section)?) } else { None },
+        lyrics: if kind == Kind::Lyrics { Some(crate::desktop_lyrics::Style::parse(&section)?) } else { None },
         schedule,
         name,
         icon,
         settings,
         raw: raw.clone(),
     })
+}
+
+/// AWL_153: example pictures: at most 4, PNG (512 KB) or JPG (2 MB).
+pub const SCREENSHOTS_MAX: usize = 4;
+pub const SHOT_PNG_BYTES: usize = 512 << 10;
+pub const SHOT_JPG_BYTES: usize = 2 << 20;
+/// The byte cap for a screenshot at `path`.
+pub fn shot_cap(path: &str) -> usize {
+    if path.to_ascii_lowercase().ends_with(".png") { SHOT_PNG_BYTES } else { SHOT_JPG_BYTES }
+}
+fn screenshots(v: &Value) -> Result<Vec<String>, String> {
+    let list = match v.get("screenshots") {
+        None | Some(Value::Null) => return Ok(Vec::new()),
+        Some(Value::Array(a)) => a,
+        Some(_) => return Err("screenshots must be a list of files".into()),
+    };
+    if list.len() > SCREENSHOTS_MAX {
+        return Err(format!("screenshots can list at most {SCREENSHOTS_MAX} files"));
+    }
+    list.iter()
+        .map(|f| {
+            let f = f.as_str().ok_or("screenshots must be a list of files")?;
+            check_path(f)?;
+            let ext = f.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+            if !matches!(ext.as_str(), "png" | "jpg" | "jpeg") {
+                return Err(format!("screenshot {f:?} must be .png or .jpg"));
+            }
+            Ok(f.to_owned())
+        })
+        .collect()
 }
 
 /// One extension in the repo's index.
@@ -638,6 +694,8 @@ pub struct Active {
     pub schedules: Vec<(String, crate::schedule::Schedule)>,
     /// AWL_152: every core extension that is on.
     pub cores: Vec<(String, crate::core_extension::Core)>,
+    /// AWL_154: the desktop lyrics style that is on.
+    pub lyrics: Option<(String, crate::desktop_lyrics::Style)>,
 }
 /// AWL_150: the owner's setting values, by extension id then key.
 pub type Config = std::collections::BTreeMap<String, Map<String, Value>>;
@@ -779,6 +837,9 @@ impl Store {
             if let Some(c) = &m.core {
                 a.cores.push((m.id.clone(), c.clone()));
             }
+            if let Some(l) = &m.lyrics {
+                a.lyrics = Some((m.id.clone(), l.clone()));
+            }
         }
         a
     }
@@ -816,6 +877,11 @@ pub enum Hit {
     /// Enable / Disable (Installed) or Install (Browse) on row `n`.
     Primary(usize),
     Delete(usize),
+    /// AWL_153: row `n`'s body opens its details; Back closes them; the
+    /// details' own Enable / Install.
+    Open(usize),
+    Back,
+    DetailsPrimary,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct RowView {
@@ -847,6 +913,8 @@ pub struct ExtView {
     pub note: Option<String>,
     pub hovered: Option<Hit>,
     pub pressed: Option<Hit>,
+    /// AWL_153: an extension's details, shown instead of the list.
+    pub details: Option<DetailsView>,
 }
 pub const ROW_H: f32 = 64.;
 pub const ROW_GAP: f32 = 8.;
@@ -854,6 +922,29 @@ const TAB_H: f32 = 32.;
 const TAB_W: f32 = 110.;
 const BUTTON_W: f32 = 88.;
 const BUTTON_H: f32 = 30.;
+/// A row's (and its details') main button: its label and whether it works.
+pub fn primary_for(item: &Item, tab: Tab) -> (&'static str, bool) {
+    match tab {
+        Tab::Installed => {
+            let label = if item.busy {
+                "Working…"
+            } else if !item.kind.supported() {
+                "Later"
+            } else if item.enabled {
+                "Disable"
+            } else if !item.asks.is_empty() {
+                // AWL_152: the row says what it asks for.
+                "Allow"
+            } else {
+                "Enable"
+            };
+            (label, !item.busy && item.kind.supported())
+        }
+        Tab::Browse if item.busy => ("Installing…", false),
+        Tab::Browse if item.installed => ("Installed ✓", false),
+        Tab::Browse => ("Install", true),
+    }
+}
 /// Items whose name (or type) holds the filter, case-insensitively.
 pub fn filter<'a>(items: &'a [Item], query: &str) -> Vec<&'a Item> {
     let q = query.trim().to_lowercase();
@@ -898,34 +989,9 @@ impl ExtView {
             let by = y + (ROW_H - BUTTON_H) / 2.;
             let primary_r = [x1 - 12. - BUTTON_W, by, x1 - 12., by + BUTTON_H];
             let delete_r = [primary_r[0] - 8. - BUTTON_W, by, primary_r[0] - 8., by + BUTTON_H];
-            let (primary, delete) = match tab {
-                Tab::Installed => {
-                    let label = if item.busy {
-                        "Working…"
-                    } else if !item.kind.supported() {
-                        "Later"
-                    } else if item.enabled {
-                        "Disable"
-                    } else if !item.asks.is_empty() {
-                        // AWL_152: the row says what it asks for.
-                        "Allow"
-                    } else {
-                        "Enable"
-                    };
-                    let usable = !item.busy && item.kind.supported();
-                    (Some((px(primary_r), label, usable)), (!item.busy).then(|| px(delete_r)))
-                }
-                Tab::Browse => {
-                    let (label, usable) = if item.busy {
-                        ("Installing…", false)
-                    } else if item.installed {
-                        ("Installed ✓", false)
-                    } else {
-                        ("Install", true)
-                    };
-                    (Some((px(primary_r), label, usable)), None)
-                }
-            };
+            let (label, usable) = primary_for(item, tab);
+            let primary = Some((px(primary_r), label, usable));
+            let delete = (tab == Tab::Installed && !item.busy).then(|| px(delete_r));
             let mut description = item.description.clone();
             if tab == Tab::Installed && !item.kind.supported() {
                 description = format!("{LATER} · {description}");
@@ -958,9 +1024,18 @@ impl ExtView {
             note,
             hovered: None,
             pressed: None,
+            details: None,
         }
     }
     pub fn targets(&self) -> Vec<(Hit, [f32; 4])> {
+        // AWL_153: the details have Back and their own button.
+        if let Some(d) = &self.details {
+            let mut t = vec![(Hit::Back, d.back.unwrap_or_default())];
+            if let Some((r, _, true)) = d.primary {
+                t.push((Hit::DetailsPrimary, r));
+            }
+            return t;
+        }
         let mut t = vec![
             (Hit::Tab(Tab::Installed), self.tabs[0]),
             (Hit::Tab(Tab::Browse), self.tabs[1]),
@@ -973,13 +1048,19 @@ impl ExtView {
                 t.push((Hit::Delete(n), rect));
             }
         }
+        // AWL_153: a row's body (after its buttons) opens its details.
+        for (n, r) in self.rows.iter().enumerate() {
+            t.push((Hit::Open(n), r.rect));
+        }
         t
     }
     pub fn hit(&self, x: f32, y: f32) -> Option<Hit> {
-        self.targets()
-            .into_iter()
-            .find(|(_, r)| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
-            .map(|(h, _)| h)
+        let inside = |r: [f32; 4]| x >= r[0] && x < r[2] && y >= r[1] && y < r[3];
+        // A greyed-out button is inert (its row's body doesn't take it).
+        if self.details.is_none() && self.rows.iter().any(|r| r.primary.is_some_and(|(b, _, usable)| !usable && inside(b))) {
+            return None;
+        }
+        self.targets().into_iter().find(|(_, r)| inside(*r)).map(|(h, _)| h)
     }
 }
 
@@ -1055,6 +1136,8 @@ pub enum PanelHit {
     Cancel,
     /// AWL_152: take the permissions back (turns it off).
     Revoke(String),
+    /// AWL_153: a row's body opens its details (Back closes them).
+    Details(String),
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct PanelRow {
@@ -1104,6 +1187,8 @@ pub struct PanelView {
     pub below: usize,
     pub note: Option<([f32; 4], String)>,
     pub hover: Option<PanelHit>,
+    /// AWL_153: an extension's details, and its button's press.
+    pub details: Option<(DetailsView, Option<PanelHit>)>,
 }
 pub const PANEL_ROW_H: f64 = 52.;
 const PANEL_HEAD_H: f64 = 34.;
@@ -1116,6 +1201,7 @@ pub fn panel_capacity(area: [f64; 4]) -> usize {
 pub fn panel_view(
     items: &[Item],
     page: Option<&Page>,
+    details: Option<&Details>,
     area: [f64; 4],
     first: usize,
     confirm: Option<&str>,
@@ -1139,9 +1225,31 @@ pub fn panel_view(
         below: 0,
         note: None,
         hover,
+        details: None,
     };
     let _ = head;
     let body_top = t + PANEL_HEAD_H + 8.;
+    // AWL_153: an extension's details.
+    if let Some(d) = details {
+        let back = [l, t + 2., l + 32., t + 30.];
+        out.back = Some(px(back));
+        out.title = (px([l + 40., t, r - 150., t + 30.]), format!("About {}", d.name));
+        let item = items.iter().find(|i| i.id == d.id);
+        let primary = item.map(|i| {
+            let (label, usable) = primary_for(i, Tab::Installed);
+            let hit = match label {
+                "Allow" => PanelHit::Allow(i.id.clone()),
+                _ => PanelHit::Switch(i.id.clone()),
+            };
+            (label, usable, hit)
+        });
+        let view = details_view(d, primary.as_ref().map(|p| (p.0, p.1)), false, [l, body_top, r, b - 26.], scale);
+        out.details = Some((view, primary.filter(|p| p.1).map(|p| p.2)));
+        if let Some(n) = note {
+            out.note = Some((px([l, b - 24., r, b]), n.to_owned()));
+        }
+        return out;
+    }
     if let Some(page) = page {
         let back = [l, t + 2., l + 32., t + 30.];
         out.back = Some(px(back));
@@ -1213,7 +1321,19 @@ pub fn panel_view(
                         x -= w + 6.;
                     }
                     pills.reverse();
-                    view.controls = pills;
+                    if pills.len() == options.len() {
+                        view.controls = pills;
+                    } else {
+                        // AWL_156: too many to fit: ‹ the current one ›,
+                        // stepping through every option and wrapping.
+                        let n = options.len();
+                        let at = options.iter().position(|(_, v)| *v == row.value).unwrap_or(0);
+                        let next = [r - 44., cy - 14., r - 12., cy + 14.];
+                        let prev = [r - 196., cy - 14., r - 164., cy + 14.];
+                        view.value = Some((px([prev[2], cy - 14., next[0], cy + 14.]), options[at].0.clone()));
+                        view.controls.push((px(prev), "‹".into(), set(options[(at + n - 1) % n].1.clone()), false));
+                        view.controls.push((px(next), "›".into(), set(options[(at + 1) % n].1.clone()), false));
+                    }
                 }
                 SettingKind::Number { .. } => {
                     let setting = Setting { key: row.key.clone(), label: row.label.clone(), kind: row.kind.clone(), default: Value::Null };
@@ -1378,6 +1498,17 @@ impl PanelView {
                 t.push((c.2.clone(), c.0));
             }
         }
+        if let Some((d, Some(h))) = &self.details
+            && let Some((r, _, true)) = d.primary
+        {
+            t.push((h.clone(), r));
+        }
+        // AWL_153: a row's body (after its buttons) opens its details.
+        for r in &self.rows {
+            if r.ask.is_none() {
+                t.push((PanelHit::Details(r.id.clone()), r.rect));
+            }
+        }
         t
     }
     pub fn hit(&self, x: f32, y: f32) -> Option<PanelHit> {
@@ -1393,6 +1524,8 @@ impl PanelView {
 pub struct PanelState {
     pub items: Vec<Item>,
     pub page: Option<Page>,
+    /// AWL_153: the details shown (the app fills them).
+    pub details: Option<Details>,
     pub first: usize,
     pub confirm: Option<String>,
     /// AWL_152: the extension whose permissions are being asked for.
@@ -1406,6 +1539,7 @@ impl PanelState {
         panel_view(
             &self.items,
             self.page.as_ref(),
+            self.details.as_ref(),
             area,
             self.first,
             self.confirm.as_deref(),
@@ -1446,6 +1580,7 @@ impl PanelState {
             }
             PanelHit::Back => {
                 self.page = None;
+                self.details = None;
                 self.first = 0;
             }
             PanelHit::Settings(_) => self.first = 0,
@@ -1466,6 +1601,221 @@ impl PanelState {
         let max = count.saturating_sub(cap);
         let next = (self.first as i64 - notches.signum() as i64).clamp(0, max as i64) as usize;
         std::mem::replace(&mut self.first, next) != next
+    }
+}
+
+// ---------------------------------------------------------------- AWL_153 details
+
+/// An extension's details: what it is, what it asks for and does, and its
+/// example pictures (loaded after; `images` follows `screenshots`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Details {
+    pub id: String,
+    pub name: String,
+    pub kind: Kind,
+    pub version: String,
+    pub author: String,
+    pub description: String,
+    pub facts: Vec<String>,
+    pub screenshots: Vec<String>,
+    pub images: Vec<Option<Sprite>>,
+    pub icon: Option<Sprite>,
+    /// A Browse entry whose extension.json is still coming.
+    pub loading: bool,
+    pub note: Option<String>,
+}
+impl Details {
+    pub fn from_manifest(m: &Manifest, icon: Option<Sprite>) -> Self {
+        let mut facts = Vec::new();
+        if let Some(c) = &m.core {
+            if !c.permissions.is_empty() {
+                let names: Vec<&str> = c.permissions.iter().map(|p| p.label()).collect();
+                facts.push(format!("Asks for: {}", names.join(", ")));
+            }
+            if !c.sections.is_empty() {
+                use crate::core_extension::Place;
+                let places: Vec<String> = c
+                    .sections
+                    .iter()
+                    .map(|s| {
+                        let at = match &s.place {
+                            Place::Tab => "a top panel tab".to_string(),
+                            Place::Drawer => "the side panel".to_string(),
+                            Place::Border { side, .. } => format!("the {} border", format!("{side:?}").to_lowercase()),
+                        };
+                        format!("{} on {at}", s.title)
+                    })
+                    .collect();
+                facts.push(format!("Shows: {}", places.join(" · ")));
+            }
+        }
+        if let Some(sch) = &m.schedule {
+            let times: Vec<String> = sch.slots.iter().map(|s| format!("{:02}:{:02}", s.at / 60, s.at % 60)).collect();
+            let edit = if sch.editable { " (times and pictures can be changed)" } else { "" };
+            facts.push(format!("Schedule: {}{edit}", times.join(" · ")));
+        }
+        match m.settings.len() {
+            0 if m.schedule.is_some() => {}
+            0 => facts.push("No settings".into()),
+            1 => facts.push("1 setting".into()),
+            n => facts.push(format!("{n} settings")),
+        }
+        Self {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            kind: m.kind,
+            version: m.version.clone(),
+            author: m.author.clone(),
+            description: m.description.clone(),
+            facts,
+            images: vec![None; m.screenshots.len()],
+            screenshots: m.screenshots.clone(),
+            icon,
+            loading: false,
+            note: None,
+        }
+    }
+    /// A Browse entry, before its extension.json arrives.
+    pub fn from_entry(e: &Entry, icon: Option<Sprite>) -> Self {
+        Self {
+            id: e.id.clone(),
+            name: e.name.clone(),
+            kind: e.kind,
+            version: e.version.clone(),
+            author: e.author.clone(),
+            description: e.description.clone(),
+            facts: Vec::new(),
+            screenshots: Vec::new(),
+            images: Vec::new(),
+            icon,
+            loading: true,
+            note: None,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct DetailsView {
+    pub back: Option<[f32; 4]>,
+    pub icon_rect: [f32; 4],
+    pub icon: Option<Sprite>,
+    pub glyph: u16,
+    pub name: ([f32; 4], String),
+    pub detail: ([f32; 4], String),
+    /// (rect, label, usable).
+    pub primary: Option<([f32; 4], &'static str, bool)>,
+    /// Lines of the description, then facts (bold = a fact's name).
+    pub lines: Vec<([f32; 4], String, bool)>,
+    /// Picture boxes: Some(picture) once loaded.
+    pub images: Vec<([f32; 4], Option<Sprite>)>,
+    pub note: Option<([f32; 4], String)>,
+}
+/// Word-wrap `text` to lines of at most `width` characters, at most `max`
+/// lines (the last ends in "…" when cut).
+pub fn wrap_words(text: &str, width: usize, max: usize) -> Vec<String> {
+    let width = width.max(8);
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        let n = line.chars().count();
+        if n > 0 && n + 1 + word.chars().count() > width {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    if lines.len() > max {
+        lines.truncate(max);
+        if let Some(last) = lines.last_mut() {
+            last.push('…');
+        }
+    }
+    lines
+}
+/// Lay out `d` in `area` (DIP; [left, top, right, bottom]) for `scale`.
+/// `primary`: the main button's label and whether it works; `back`: draw
+/// a Back button (Search; the panel has it in its heading).
+pub fn details_view(d: &Details, primary: Option<(&'static str, bool)>, back: bool, area: [f64; 4], scale: f32) -> DetailsView {
+    let s = f64::from(scale);
+    let px = |r: [f64; 4]| r.map(|v| (v * s) as f32);
+    let [l, t, r, b] = area;
+    let x0 = if back { l + 44. } else { l };
+    let mut detail = format!("{} · {}", d.kind.name(), d.version);
+    if !d.author.is_empty() {
+        detail = format!("{detail} · by {}", d.author);
+    }
+    let text_right = if primary.is_some() { r - 124. } else { r };
+    // The description and facts from `x1` leftwards; their bottom.
+    let texts = |x1: f64| {
+        let mut lines = Vec::new();
+        let mut y = t + 60.;
+        let chars = ((x1 - l) / 6.6).floor() as usize;
+        for line in wrap_words(&d.description, chars, 3) {
+            lines.push((px([l, y, x1, y + 18.]), line, false));
+            y += 18.;
+        }
+        if !d.description.is_empty() {
+            y += 6.;
+        }
+        for f in &d.facts {
+            lines.push((px([l, y, x1, y + 20.]), f.clone(), true));
+            y += 20.;
+        }
+        (lines, y)
+    };
+    // Pictures: a row of four 16:10 boxes under the text; when that row
+    // would be too short (the top panel), a 2×2 grid right of the text.
+    let gap = 10.;
+    let (mut lines, y) = texts(r);
+    let top = y + 10.;
+    let col = ((r - l) - gap * (SCREENSHOTS_MAX as f64 - 1.)) / SCREENSHOTS_MAX as f64;
+    let h = (col * 10. / 16.).min(b - 22. - top);
+    let mut images: Vec<([f32; 4], Option<Sprite>)> = Vec::new();
+    if h >= 48. {
+        for (k, img) in d.images.iter().enumerate() {
+            let x = l + k as f64 * (h * 1.6 + gap);
+            images.push((px([x, top, x + h * 1.6, top + h]), img.clone()));
+        }
+    } else if !d.images.is_empty() {
+        let side = [l + (r - l) * 0.58, t + 52., r, b - 22.];
+        let cw = ((side[2] - side[0] - gap) / 2.).min((side[3] - side[1] - gap) / 2. * 1.6);
+        let ch = cw / 1.6;
+        if ch >= 32. {
+            lines = texts(side[0] - 16.).0;
+            for (k, img) in d.images.iter().enumerate() {
+                let (cx, cy) = ((k % 2) as f64, (k / 2) as f64);
+                let x = side[2] - 2. * cw - gap + cx * (cw + gap);
+                let y = side[1] + cy * (ch + gap);
+                images.push((px([x, y, x + cw, y + ch]), img.clone()));
+            }
+        }
+    }
+    let note = d.note.clone().or_else(|| {
+        if d.loading {
+            Some("Loading details…".into())
+        } else if d.screenshots.is_empty() {
+            Some("No example pictures".into())
+        } else if images.is_empty() {
+            Some(format!("{} example pictures (more room needed)", d.screenshots.len()))
+        } else {
+            None
+        }
+    });
+    DetailsView {
+        back: back.then(|| px([l, t + 8., l + 32., t + 40.])),
+        icon_rect: px([x0, t, x0 + 48., t + 48.]),
+        icon: d.icon.clone(),
+        glyph: d.kind.glyph(),
+        name: (px([x0 + 60., t + 2., text_right, t + 26.]), d.name.clone()),
+        detail: (px([x0 + 60., t + 26., text_right, t + 48.]), detail),
+        primary: primary.map(|(label, usable)| (px([r - 112., t + 9., r, t + 39.]), label, usable)),
+        lines,
+        images,
+        note: note.map(|n| (px([l, b - 20., r, b]), n)),
     }
 }
 
@@ -1926,5 +2276,173 @@ mod tests {
         let (x, y) = c(v.settings[0].controls[0].0);
         st.press(area, x, y);
         assert_eq!(st.actions.last(), Some(&PanelHit::Revoke("focus".into())));
+    }
+    /// AWL_153 D1: details: screenshots are checked; a row body opens the
+    /// details and its buttons don't; Back closes them; the details hold
+    /// the manifest's facts.
+    #[test]
+    fn awl153_d1_details() {
+        let shots = |v: &str| parse_manifest(&with("screenshots", v));
+        assert_eq!(shots(r#"["a.png","pics/b.jpg"]"#).unwrap().screenshots, ["a.png", "pics/b.jpg"]);
+        assert!(shots(r#"["1.png","2.png","3.png","4.png","5.png"]"#).is_err(), "over 4");
+        assert!(shots(r#"["../x.png"]"#).is_err(), "bad path");
+        assert!(shots(r#"["x.ttf"]"#).is_err(), "bad type");
+        assert!(shots(r#""x.png""#).is_err(), "not a list");
+        assert!(parse_manifest(VISUAL).unwrap().screenshots.is_empty());
+        // Facts: a schedule's times, a core's asks and sections, settings.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+        let tw = parse_manifest(&std::fs::read_to_string(root.join("timed-wallpapers/extension.json")).unwrap()).unwrap();
+        let d = Details::from_manifest(&tw, None);
+        assert!(d.facts.iter().any(|f| f.starts_with("Schedule: ") && f.contains(':')), "{:?}", d.facts);
+        let pulse = parse_manifest(&std::fs::read_to_string(root.join("pulse/extension.json")).unwrap()).unwrap();
+        let d = Details::from_manifest(&pulse, None);
+        assert!(d.facts.iter().any(|f| f.starts_with("Asks for: ")), "{:?}", d.facts);
+        assert!(d.facts.iter().any(|f| f.starts_with("Shows: ")), "{:?}", d.facts);
+        assert_eq!(d.images.len(), d.screenshots.len());
+        // Search: body → Open, buttons stay buttons.
+        let item = Item {
+            id: "midnight".into(),
+            name: "Midnight".into(),
+            kind: Kind::Visual,
+            version: "1.0.0".into(),
+            description: "Dark".into(),
+            installed: true,
+            enabled: false,
+            busy: false,
+            icon: None,
+            settings: false,
+            asks: Vec::new(),
+        };
+        let v = ExtView::layout(&[&item], Tab::Installed, 0, None, None, [0., 900., 0., 600.], 1.);
+        let r = v.rows[0].rect;
+        let p = v.rows[0].primary.unwrap().0;
+        assert_eq!(v.hit(r[0] + 80., (r[1] + r[3]) / 2.), Some(Hit::Open(0)));
+        assert_eq!(v.hit(p[0] + 4., p[1] + 4.), Some(Hit::Primary(0)));
+        let mut dv = v.clone();
+        let full = Details::from_manifest(&parse_manifest(VISUAL).unwrap(), None);
+        dv.details = Some(details_view(&full, Some(primary_for(&item, Tab::Installed)), true, [16., 12., 884., 590.], 1.));
+        let d = dv.details.as_ref().unwrap();
+        assert_eq!(d.primary.map(|p| p.1), Some("Enable"));
+        let b = d.back.unwrap();
+        assert_eq!(dv.hit(b[0] + 4., b[1] + 4.), Some(Hit::Back));
+        let pr = d.primary.unwrap().0;
+        assert_eq!(dv.hit(pr[0] + 4., pr[1] + 4.), Some(Hit::DetailsPrimary));
+        assert_eq!(dv.hit(r[0] + 80., (r[1] + r[3]) / 2.), None, "no rows under the details");
+        // The panel: body → Details; Back closes them; the details' switch.
+        let area = [0., 0., 900., 500.];
+        let mut st = PanelState { items: vec![item.clone()], ..Default::default() };
+        let row = st.view(area, 1.).rows[0].clone();
+        let sw = row.switch.unwrap();
+        assert_eq!(st.view(area, 1.).hit(sw[0] + 2., sw[1] + 2.), Some(PanelHit::Switch("midnight".into())));
+        assert!(st.press(area, f64::from(row.rect[0]) + 80., f64::from(row.rect[1]) + 10.));
+        assert_eq!(st.actions.pop(), Some(PanelHit::Details("midnight".into())));
+        st.details = Some(full.clone());
+        let v = st.view(area, 1.);
+        assert!(v.rows.is_empty() && v.details.is_some() && v.title.1 == "About Midnight");
+        let (dv, hit) = v.details.clone().unwrap();
+        assert_eq!(hit, Some(PanelHit::Switch("midnight".into())));
+        let pr = dv.primary.unwrap().0;
+        assert_eq!(v.hit(pr[0] + 2., pr[1] + 2.), Some(PanelHit::Switch("midnight".into())));
+        let b = v.back.unwrap();
+        st.press(area, f64::from(b[0]) + 4., f64::from(b[1]) + 4.);
+        assert!(st.details.is_none());
+        // Wrapping stays within its width and lines.
+        let lines = wrap_words(&"word ".repeat(80), 30, 3);
+        assert!(lines.len() == 3 && lines.iter().all(|l| l.chars().count() <= 31) && lines[2].ends_with('…'));
+    }
+    /// AWL_154 Y7: lyrics extensions: one on at a time; Active carries
+    /// the style; a setting applies at once.
+    #[test]
+    fn awl154_y7_lyrics_store() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+        let read = |id: &str| parse_manifest(&std::fs::read_to_string(root.join(id).join("extension.json")).unwrap()).unwrap();
+        let (dl, kb) = (read("desktop-lyrics"), read("karaoke-bar"));
+        assert_eq!((dl.kind, kb.kind), (Kind::Lyrics, Kind::Lyrics));
+        assert_eq!(dl.lyrics.as_ref().unwrap().layout, crate::desktop_lyrics::Layout::Drum);
+        assert_eq!(kb.lyrics.as_ref().unwrap().back, crate::desktop_lyrics::Back::Band);
+        assert!(Kind::Lyrics.supported() && Kind::Lyrics.exclusive());
+        let mut st = Store::with_config(vec![dl, kb], &[], Config::new());
+        st.enable("desktop-lyrics").unwrap();
+        assert_eq!(st.active().lyrics.as_ref().map(|l| l.0.as_str()), Some("desktop-lyrics"));
+        st.enable("karaoke-bar").unwrap();
+        assert_eq!(st.enabled_ids(), ["karaoke-bar"], "one at a time");
+        let a = st.active().lyrics.unwrap();
+        assert_eq!((a.0.as_str(), a.1.after, a.1.before), ("karaoke-bar", 1, 0));
+        st.configure("karaoke-bar", "align", serde_json::json!("left")).unwrap();
+        st.configure("karaoke-bar", "after", serde_json::json!(3)).unwrap();
+        let a = st.active().lyrics.unwrap().1;
+        assert_eq!((a.align, a.after), (crate::desktop_lyrics::Align::Left, 3));
+        assert!(st.configure("karaoke-bar", "after", serde_json::json!(9)).is_err());
+        st.disable("karaoke-bar");
+        assert!(st.active().lyrics.is_none());
+    }
+
+    /// AWL_156 P5/P6: every option of every choice setting of every repo
+    /// extension can be reached on the settings page: pills when they all
+    /// fit, else a stepper that visits each option once and wraps.
+    #[test]
+    fn awl156_p5_every_option_reachable() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+        let index = parse_index(&std::fs::read_to_string(root.join("index.json")).unwrap()).unwrap();
+        let c = |r: [f32; 4]| (f64::from(r[0] + r[2]) / 2., f64::from(r[1] + r[3]) / 2.);
+        let mut steppers = 0;
+        for e in &index {
+            let m = parse_manifest(&std::fs::read_to_string(root.join(&e.id).join(MANIFEST)).unwrap()).unwrap();
+            assert!(m.settings.len() <= MAX_SETTINGS);
+            for set in &m.settings {
+                let SettingKind::Choice(options) = &set.kind else { continue };
+                for width in [700., 480.] {
+                    let area = [0., 0., width, 286.];
+                    let mut st = PanelState::default();
+                    let mut value = set.default.clone();
+                    let mut seen = Vec::new();
+                    for _ in 0..=options.len() {
+                        st.page = Some(Page {
+                            id: e.id.clone(),
+                            name: e.name.clone(),
+                            granted: Vec::new(),
+                            schedule: None,
+                            rows: vec![SettingRow { key: set.key.clone(), label: set.label.clone(), kind: set.kind.clone(), value: value.clone() }],
+                        });
+                        let v = st.view(area, 1.);
+                        let row = &v.settings[0];
+                        if row.controls.len() == options.len() && row.value.is_none() {
+                            // Pills: one per option, as before.
+                            let labels: Vec<&str> = row.controls.iter().map(|c| c.1.as_str()).collect();
+                            let want: Vec<&str> = options.iter().map(|o| o.0.as_str()).collect();
+                            assert_eq!(labels, want, "{} {}", e.id, set.key);
+                            break;
+                        }
+                        let shown = &row.value.as_ref().expect("a stepper shows the current option").1;
+                        let at = options.iter().position(|o| o.1 == value).unwrap();
+                        assert_eq!(shown, &options[at].0);
+                        seen.push(at);
+                        let next = row.controls.iter().find(|c| c.1 == "›").unwrap();
+                        st.actions.clear();
+                        let (x, y) = c(next.0);
+                        st.press(area, x, y);
+                        match st.actions.first() {
+                            Some(PanelHit::Set(_, k, v)) if k == &set.key => value = v.clone(),
+                            other => panic!("{}: › gave {other:?}", e.id),
+                        }
+                    }
+                    if !seen.is_empty() {
+                        steppers += 1;
+                        let mut once = seen[..options.len()].to_vec();
+                        once.sort();
+                        assert_eq!(once, (0..options.len()).collect::<Vec<_>>(), "{} {}: every option once", e.id, set.key);
+                        assert_eq!(seen[options.len()], seen[0], "it wraps");
+                    }
+                }
+            }
+        }
+        assert!(steppers > 0, "the lyrics background needs the stepper");
+        let dl = parse_manifest(&std::fs::read_to_string(root.join("desktop-lyrics").join(MANIFEST)).unwrap()).unwrap();
+        let coming = dl.settings.iter().find(|s| s.key == "order").unwrap();
+        match &coming.kind {
+            SettingKind::Choice(o) => assert_eq!(o.iter().map(|o| o.0.as_str()).collect::<Vec<_>>(), ["Below", "Above", "None"]),
+            _ => panic!("coming lines is a choice"),
+        }
+        assert!(dl.settings.iter().any(|s| s.key == "padding"));
     }
 }

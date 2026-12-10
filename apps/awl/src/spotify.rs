@@ -159,6 +159,20 @@ impl Spotify {
             (!arts.is_empty()).then_some(Reply::Arts(arts))
         });
     }
+    /// AWL_153: album pictures for songs shown from a playlist.
+    pub fn fetch_arts(&self, images: Vec<(String, String)>) {
+        self.spawn(move |_, _| {
+            let arts: Vec<(String, awl_core::dashboard::Art)> = images
+                .into_iter()
+                .filter(|(_, url)| url.starts_with("https://"))
+                .filter_map(|(uri, url)| {
+                    let bytes = awl_platform::http::get(&url, "image/*", 512 << 10).ok()?;
+                    Some((uri, awl_platform::media::art_from_bytes(&bytes)?))
+                })
+                .collect();
+            (!arts.is_empty()).then_some(Reply::Arts(arts))
+        });
+    }
     /// Whether a search answer is the latest one.
     pub fn current(&self, generation: u64) -> bool {
         generation == self.search_gen

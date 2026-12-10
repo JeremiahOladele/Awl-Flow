@@ -57,6 +57,10 @@ const DELETE: u16 = 0xE74D;
 const VIDEO: u16 = 0xE714;
 const KEY: u16 = 0xE8D7;
 const GLOBE: u16 = 0xE774;
+// AWL_153: saved songs and playlists.
+const HEART: u16 = 0xEB51;
+const HEART_FILL: u16 = 0xEB52;
+const BACK: u16 = 0xE72B;
 
 fn glyph(c: u16) -> String {
     String::from_utf16_lossy(&[c])
@@ -224,6 +228,7 @@ impl Renderer {
                     (v.media_tab, MEDIA_TAB, "Media", v.active == Tab::Media),
                     (v.tab, GAUGE, "Performance", v.active == Tab::Performance),
                     (v.extensions_tab, 0xEA86, "Extensions", v.active == Tab::Extensions),
+                    (v.terminal_tab, 0xE756, "Terminal", v.active == Tab::Terminal),
                 ]
                 .into_iter()
                 .map(|(t, i, l, o)| (t, i, l.to_owned(), o))
@@ -276,6 +281,11 @@ impl Renderer {
                 if let (Some(e), Some(dx)) = (&v.extensions, v.ext_dx) {
                     self.d2d.SetTransform(&shift(dx));
                     self.paint_ext_panel(e, s, &ink, &muted, &card, &raised, &accent, &dark)?;
+                }
+                // AWL_157: the Terminal tab.
+                if let (Some(t), Some(dx)) = (&v.terminal, v.term_dx) {
+                    self.d2d.SetTransform(&shift(dx));
+                    self.paint_terminal(t, s, &ink, &muted, &card, &raised)?;
                 }
                 // AWL_152: core extensions' tabs.
                 for (sv, dx) in &v.ext_sections {
@@ -996,6 +1006,15 @@ impl Renderer {
                     self.glass(b, radius, 1., s)?;
                 }
                 icon(MINIMISE, b, 12., ink)?;
+                // AWL_156: stop, while something plays or is paused.
+                if m.media.is_some() {
+                    let b = m.stop;
+                    self.d2d.FillRoundedRectangle(&rounded(b, radius), raised);
+                    if m.hover == Some(awl_core::media_tab::HOVER_STOP) {
+                        self.glass(b, radius, 1., s)?;
+                    }
+                    icon(0xE711, b, 11., ink)?;
+                }
                 if let Some(level) = m.volume {
                     icon(if level <= 0. { MUTE } else { VOLUME }, m.volume_icon, 14., ink)?;
                     let v = m.volume_rect;
@@ -1201,7 +1220,12 @@ impl Renderer {
                 PREVIOUS,
                 if p.playing { PAUSE } else { PLAY },
                 NEXT,
-                REPEAT_ONE,
+                // AWL_153: the loop button shows its mode.
+                match m.loop_mode {
+                    awl_core::music_library::LoopMode::Track => REPEAT_ONE,
+                    awl_core::music_library::LoopMode::Queue => PLAY_QUEUE,
+                    awl_core::music_library::LoopMode::QueueLoop => REPEAT_ALL,
+                },
             ];
             let shown = [
                 p.shuffle.is_some(),
@@ -1439,6 +1463,17 @@ impl Renderer {
                 text("Sign out", r, 12., false, Align::Center, ink)?;
             }
             field(v.search, SEARCH, &v.query, v.placeholder, v.focus == Some(Field::Search), v.mark)?;
+            // AWL_153: the Playlists button (lit while they show).
+            if let Some((b, on)) = v.playlists {
+                let radius = (b[3] - b[1]) / 2.;
+                self.d2d.FillRoundedRectangle(&rounded(b, radius), if on { accent } else { raised });
+                if v.hover == Some(Hit::Playlists) {
+                    self.glass(b, radius, 1., s)?;
+                }
+                let fg = if on { dark } else { ink };
+                icon(HEART, [b[0] + 8. * s, b[1], b[0] + 28. * s, b[3]], 12., fg)?;
+                text("Playlists", [b[0] + 30. * s, b[1], b[2] - 6. * s, b[3]], 12.5, true, Align::Leading, fg)?;
+            }
             // Results, or the Spotify sign-in.
             let list = v.list;
             if let Some(f) = &v.sign_in {
@@ -1456,6 +1491,36 @@ impl Renderer {
                     y += wrap(line, [f.help[0], y, f.help[2], f.help[3]], 12., brush)? + 3. * s;
                 }
             } else {
+                // AWL_153: the playlists view's heading.
+                if let Some(h) = &v.list_head {
+                    let mut tl = h.rect[0] + 4. * s;
+                    if let Some(b) = h.back {
+                        pill(b, v.hover == Some(Hit::BackToLists))?;
+                        icon(BACK, b, 11., ink)?;
+                        tl = b[2] + 8. * s;
+                    }
+                    let tr = h.action.map_or(h.rect[2], |(a, _)| a[0] - 8. * s);
+                    text(&h.title, [tl, h.rect[1], tr, h.rect[3]], 13., true, Align::Leading, ink)?;
+                    if let Some((a, label)) = h.action {
+                        let radius = (a[3] - a[1]) / 2.;
+                        self.d2d.FillRoundedRectangle(&rounded(a, radius), accent);
+                        if v.hover == Some(Hit::UseAsQueue) {
+                            self.glass(a, radius, 1., s)?;
+                        }
+                        text(label, a, 12.5, true, Align::Center, dark)?;
+                    }
+                }
+                let row_glyph = |b: awl_core::music_library::Button| {
+                    use awl_core::music_library::Button as B;
+                    match b {
+                        B::Add => Some(ADD),
+                        B::Remove => Some(REMOVE),
+                        B::Heart(true) | B::Pick(true) => Some(HEART_FILL),
+                        B::Heart(false) | B::Pick(false) => Some(HEART),
+                        B::Delete => Some(DELETE),
+                        B::None => None,
+                    }
+                };
                 for row in &v.rows {
                     let r = row.rect;
                     let inner = [r[0], r[1] + 1. * s, r[2], r[3] - 1. * s];
@@ -1473,12 +1538,21 @@ impl Renderer {
                         }
                     }
                     let tx = pic[2] + 8. * s;
-                    let right = row.button[0] - 6. * s;
+                    let right = row.second.map_or(row.button[0], |(b, ..)| b[0]) - 6. * s;
                     let mid = (r[1] + r[3]) / 2.;
                     text(&row.name, [tx, r[1] + 1. * s, right, mid + 2. * s], 13., true, Align::Leading, ink)?;
                     text(&row.detail, [tx, mid, right, r[3] - 1. * s], 11.5, false, Align::Leading, muted)?;
-                    pill(row.button, row.button_hover)?;
-                    icon(ADD, row.button, 11., ink)?;
+                    if let Some(g) = row_glyph(row.kind) {
+                        pill(row.button, row.button_hover)?;
+                        icon(g, row.button, 11., ink)?;
+                    }
+                    if let Some((b, kind, hover)) = row.second
+                        && let Some(g) = row_glyph(kind)
+                    {
+                        pill(b, hover)?;
+                        let lit = matches!(kind, awl_core::music_library::Button::Heart(true) | awl_core::music_library::Button::Pick(true));
+                        icon(g, b, 11., if lit { accent } else { ink })?;
+                    }
                 }
             }
             if let Some(note) = &v.note {
@@ -1566,6 +1640,11 @@ impl Renderer {
             }
             let now = v.now;
             let mid = (now[1] + now[3]) / 2.;
+            // AWL_153: ♥ the song playing.
+            if let Some((b, saved, hover)) = v.now_heart {
+                pill(b, hover)?;
+                icon(if saved { HEART_FILL } else { HEART }, b, 13., if saved { accent } else { ink })?;
+            }
             text(&v.title, [now[0], now[1] + 4. * s, now[2], mid + 2. * s], 13., true, Align::Leading, ink)?;
             text(&v.artist, [now[0], mid, now[2], now[3] - 4. * s], 11.5, false, Align::Leading, muted)?;
             let loop_glyph = match v.loop_mode {

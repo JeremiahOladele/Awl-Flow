@@ -53,6 +53,61 @@ Played from the drawer's Notifications tab (the "All up to date!" scene), beside
 
 Any number of games can be on at once.
 
+#### Making your own game: `"template": "custom"`
+With `custom`, the `game` section is the whole game, built from Awl's own blocks. No script is needed: Awl runs it natively. `coin-catch` is a complete example to copy.
+
+| Field | Value |
+| --- | --- |
+| `world` | `[width, height]` in game units, each 40–2000. The world keeps its shape and fills the game area. |
+| `background` | `#rrggbb` |
+| `hint` | the line under the title before a game (up to 60 characters) |
+| `images` | name → PNG file in the folder (at most 16) |
+| `values` | name → starting number (at most 32): lives, speed, timers… A setting can change one (`"key": "values.speed"`). |
+| `objects` | the things in the game (at most 32 kinds; below) |
+| `rules` | what happens when (at most 64; below) |
+
+**Objects.** `x`, `y` (the centre), `w`, `h`, `vx`, `vy` (speed per second; objects move on their own) take a number or an expression, worked out when the object appears. Also: `name`, `image`, `color` (`#rrggbb`, when there's no picture), `round` (an oval instead of a box), `text` (words with `{expression}` parts, e.g. `"Lives {lives}"`), `hidden` (a trigger box: not drawn, still touches) and `at_start` (`false`: it only appears with `spawn`). At most 64 objects are in play at once.
+
+**Expressions (basic maths).** Numbers, values, `name.x` (and `y w h vx vy hidden`; the first copy), `self.x`, `other.x`, `+ - * / %`, brackets, `== != < <= > >=`, `and or not`. Built in: `score`, `best` (the high score), `time`, `dt` (this frame's seconds), `width`, `height`, `mouse_x`, `mouse_y`. Functions: `random(a, b)`, `randint(a, b)`, `min`, `max`, `abs`, `floor`, `ceil`, `round`, `sqrt`, `sin`, `cos`, `clamp(v, lo, hi)`, `sign`, `count(name)`. Dividing by zero gives 0.
+
+**Rules.** `{ "on": …, "if": "expression", "do": ["action", …] }`. `if` is optional.
+
+| `on` | When |
+| --- | --- |
+| `start` | a game starts |
+| `tick` | every frame; with `"object": "coin"`, once for each coin (as `self`) |
+| `every` | every `"seconds"` (0.05–60); `object` works as for `tick` |
+| `press` / `hold` | `"key"` goes down once / every frame while it's held. Keys: `left right up down space enter`, `a`–`z`, `0`–`9` |
+| `click` | a click in the world (`mouse_x`, `mouse_y`); with `"object"`, a click on one (as `self`) |
+| `touch` | `"object"` and `"other"` begin to overlap (`self` and `other`) |
+
+**Actions.**
+- `lives -= 1`, `score += 10`, `basket.x = mouse_x`, `self.vy *= -1`: change a value, the score or a field (`= += -= *= /=`). Setting `name.field` changes every copy.
+- `spawn coin`, or `spawn coin at x, y`
+- `remove self`, `remove other`, `remove coin` (every coin)
+- `image self picture`: show another picture
+- `sound point`, `sound hit`, `sound jump`, `sound win`
+- `end` (game over) or `win` (game over, "YOU WIN!"). The high score is kept.
+
+Space (or a click) starts a game and plays again after one. While a custom game is open, Awl takes only the keys its rules use.
+
+### lyrics: desktop lyrics styles
+One lyrics extension is on at a time; it styles the lyrics shown on the desktop. Every field is optional.
+
+| Field | Value |
+| --- | --- |
+| `layout` | `drum` (the turning wheel) or `list` (flat lines that slide up) |
+| `order` | coming lines `down` (below), `up` (above) or `none` (only the current line) |
+| `before`, `after` | past and coming lines shown, 0–4 |
+| `align` | `left`, `center` or `right` |
+| `size` | the current line's size, 20–64 |
+| `colors.text`, `colors.current` | `#rrggbb` |
+| `fade` | other lines' opacity, 0.1–1 |
+| `background.kind` | `none`, `lines` (a pill behind each line) or `band` (one bar behind them all) |
+| `background.color`, `background_opacity` | `#rrggbb`, 0–1 |
+| `padding` | room around the text in a background, 0–60: a number (top and bottom get 0.4 of it) or `{ "x": …, "y": … }` |
+| `shadow` | `true` or `false` |
+
 ### icon
 `"icon": "icon.png"` at the top level: a square PNG (at most 512 KB) shown in the lists. In `index.json` the entry has the same `"icon"`, and the file is in `files`.
 

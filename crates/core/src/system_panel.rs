@@ -1077,6 +1077,8 @@ pub struct DrawerView {
     pub runner: Option<crate::runner::View>,
     /// AWL_146: Awl Snake, set by the app while its screen is open.
     pub snake: Option<crate::snake::View>,
+    /// AWL_155: a game-maker game, set by the app while its screen is open.
+    pub custom: Option<crate::game_maker::View>,
     /// An in-panel page (AWL_132.md), set by the app while one is open on the
     /// System tab; it replaces the tiles.
     pub page: Option<crate::panel_pages::PageView>,
@@ -1609,6 +1611,7 @@ impl Drawer {
             feed_list: None,
             runner: None,
             snake: None,
+            custom: None,
             page: None,
             scroll_thumb,
         })

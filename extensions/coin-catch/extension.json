@@ -1,0 +1,47 @@
+{
+  "id": "coin-catch",
+  "name": "Coin Catch",
+  "version": "1.0.0",
+  "type": "game",
+  "author": "Awl Flow",
+  "description": "Catch falling coins, dodge the bombs. Made with the game maker: read it to make your own",
+  "icon": "icon.png",
+  "game": {
+    "template": "custom",
+    "title": "COIN CATCH",
+    "hint": "Left/Right or A/D to move · Space to start",
+    "world": [240, 320],
+    "background": "#0e1526",
+    "images": { "basket": "basket.png", "coin": "coin.png", "bomb": "bomb.png" },
+    "values": { "lives": 3, "speed": 70, "wait": 0, "roll": 0 },
+    "objects": [
+      { "name": "basket", "image": "basket", "x": 120, "y": 296, "w": 44, "h": 24 },
+      { "name": "coin", "image": "coin", "at_start": false, "x": "random(12, width - 12)", "y": -10, "w": 16, "h": 16, "vy": "speed + score * 3" },
+      { "name": "bomb", "image": "bomb", "at_start": false, "x": "random(12, width - 12)", "y": -10, "w": 18, "h": 18, "vy": "speed * 1.3 + score * 2" },
+      { "name": "floor", "hidden": true, "x": 120, "y": 338, "w": 400, "h": 20 },
+      { "name": "lives_label", "text": "Lives {lives}", "color": "#ffd36b", "x": 36, "y": 14, "w": 64, "h": 14 }
+    ],
+    "rules": [
+      { "on": "start", "do": ["wait = 0.5"] },
+      { "on": "hold", "key": "left", "do": ["basket.x = max(22, basket.x - 220 * dt)"] },
+      { "on": "hold", "key": "a", "do": ["basket.x = max(22, basket.x - 220 * dt)"] },
+      { "on": "hold", "key": "right", "do": ["basket.x = min(width - 22, basket.x + 220 * dt)"] },
+      { "on": "hold", "key": "d", "do": ["basket.x = min(width - 22, basket.x + 220 * dt)"] },
+      { "on": "click", "do": ["basket.x = clamp(mouse_x, 22, width - 22)"] },
+      { "on": "tick", "do": ["wait -= dt"] },
+      { "on": "tick", "if": "wait <= 0", "do": ["roll = randint(1, 4)", "wait = max(0.35, 0.9 - score * 0.01)"] },
+      { "on": "tick", "if": "roll == 1", "do": ["spawn bomb", "roll = 0"] },
+      { "on": "tick", "if": "roll > 1", "do": ["spawn coin", "roll = 0"] },
+      { "on": "touch", "object": "basket", "other": "coin", "do": ["score += 1", "remove other", "sound point"] },
+      { "on": "touch", "object": "basket", "other": "bomb", "do": ["lives -= 1", "remove other", "sound hit"] },
+      { "on": "touch", "object": "floor", "other": "coin", "do": ["lives -= 1", "remove other", "sound hit"] },
+      { "on": "touch", "object": "floor", "other": "bomb", "do": ["remove other"] },
+      { "on": "tick", "if": "lives <= 0", "do": ["end"] },
+      { "on": "tick", "if": "score >= 100", "do": ["win"] }
+    ]
+  },
+  "settings": [
+    { "key": "values.speed", "label": "Fall speed", "type": "number", "min": 40, "max": 120, "step": 10, "default": 70 },
+    { "key": "values.lives", "label": "Lives", "type": "choice", "options": [ { "label": "1", "value": 1 }, { "label": "3", "value": 3 }, { "label": "5", "value": 5 } ], "default": 3 }
+  ]
+}

@@ -45,7 +45,7 @@ pub fn span_of(w: f64, tab: crate::dashboard::Tab) -> (f64, f64) {
         crate::dashboard::Tab::Dashboard => DASHBOARD_WIDTH_MAX,
         crate::dashboard::Tab::Media => crate::media_tab::MEDIA_WIDTH_MAX,
         crate::dashboard::Tab::Performance => WIDTH_MAX,
-        crate::dashboard::Tab::Extensions | crate::dashboard::Tab::Ext(_) => DASHBOARD_WIDTH_MAX,
+        crate::dashboard::Tab::Extensions | crate::dashboard::Tab::Terminal | crate::dashboard::Tab::Ext(_) => DASHBOARD_WIDTH_MAX,
     };
     let width = max.min((w - 2. * SIDE_MARGIN).max(200.));
     ((w - width) / 2., (w + width) / 2.)
@@ -190,6 +190,8 @@ pub struct Layout {
     /// AWL_150: the Extensions tab (right of Performance) and its area.
     pub extensions_tab: [f64; 4],
     pub extensions: [f64; 4],
+    /// AWL_157: the Terminal tab (its content uses the `extensions` area).
+    pub terminal_tab: [f64; 4],
     /// AWL_152: core extensions' tabs after Extensions (their content
     /// uses the `extensions` area).
     pub ext_tabs: Vec<[f64; 4]>,
@@ -272,15 +274,20 @@ pub fn layout_tabs(span: (f64, f64), depth: f64, extra: usize) -> Layout {
     let panel = [from, top - PAD, to, depth];
     let (l, r) = (from + PAD, to - PAD);
     // AWL_150: four tabs, centred; AWL_152: and extension tabs after.
-    let n = 4. + extra as f64;
-    let tab_w = 150f64.min((r - l) / n - 8.);
+    // AWL_157: and Terminal after Extensions.
+    let n = 5. + extra as f64;
+    // AWL_157: the row fits the narrowest tab's panel (it stays put while
+    // the panel resizes between tabs).
+    let row = (r - l).min(DASHBOARD_WIDTH_MAX.min(crate::media_tab::MEDIA_WIDTH_MAX) - 2. * PAD);
+    let tab_w = 150f64.min((row + 8.) / n - 8.);
     let cx = (l + r) / 2.;
     let at = |k: f64| {
         let x = cx - n / 2. * tab_w - (n - 1.) / 2. * 8. + k * (tab_w + 8.);
         [x, top, x + tab_w, top + TAB_H]
     };
     let (dashboard_tab, media_tab, tab, extensions_tab) = (at(0.), at(1.), at(2.), at(3.));
-    let ext_tabs = (0..extra).map(|k| at(4. + k as f64)).collect();
+    let terminal_tab = at(4.);
+    let ext_tabs = (0..extra).map(|k| at(5. + k as f64)).collect();
     let row1 = top + TAB_H + 8.;
     let dashboard = crate::dashboard::layout([l, row1, r, bottom], row1 + ROW1_H, GAP);
     let media = crate::media_tab::layout([l, row1, r, bottom]);
@@ -357,6 +364,7 @@ pub fn layout_tabs(span: (f64, f64), depth: f64, extra: usize) -> Layout {
         media_tab,
         extensions_tab,
         extensions: [l, row1, r, bottom],
+        terminal_tab,
         ext_tabs,
         dashboard,
         media,
@@ -376,6 +384,7 @@ impl Layout {
             crate::dashboard::Tab::Media => self.media_tab,
             crate::dashboard::Tab::Performance => self.tab,
             crate::dashboard::Tab::Extensions => self.extensions_tab,
+            crate::dashboard::Tab::Terminal => self.terminal_tab,
             crate::dashboard::Tab::Ext(k) => self.ext_tabs.get(usize::from(k)).copied().unwrap_or(self.extensions_tab),
         }
     }
@@ -398,6 +407,8 @@ pub enum Hit {
     /// AWL_152: a press in an extension's tab; its act waits in the
     /// section's `acts`.
     ExtSection,
+    /// AWL_157: a press on the Terminal tab (Help already printed).
+    Terminal(crate::terminal::Hit),
     /// Anywhere else on the panel (consumed, no action).
     Panel,
 }
@@ -455,6 +466,8 @@ pub struct Panel {
     pub extensions: crate::extensions::PanelState,
     /// AWL_152: core extensions' tabs (set by the app).
     pub ext_tabs: Vec<crate::core_extension::SectionState>,
+    /// AWL_157: the Terminal tab's screen and prompt.
+    pub terminal: crate::terminal::Terminal,
 }
 fn fill() -> Ease {
     Ease::bell(0., FILL_SECONDS)
@@ -494,6 +507,7 @@ impl Default for Panel {
             from_tab: Default::default(),
             extensions: Default::default(),
             ext_tabs: Vec::new(),
+            terminal: Default::default(),
         }
     }
 }
@@ -725,6 +739,14 @@ impl Panel {
             if self.extensions.press(l.extensions, x, y) {
                 return Some(Hit::Extensions);
             }
+        } else if self.tab == Tab::Terminal {
+            let tl = crate::terminal::layout(l.extensions);
+            if let Some(h) = crate::terminal::hit(&tl, x, y) {
+                if h == crate::terminal::Hit::Help {
+                    self.terminal.print(crate::terminal::help());
+                }
+                return Some(Hit::Terminal(h));
+            }
         } else if let Tab::Ext(k) = self.tab {
             if let Some(s) = self.ext_tabs.get_mut(usize::from(k)) {
                 if s.press(l.extensions, x, y) {
@@ -802,6 +824,30 @@ impl Panel {
             }
         }
     }
+    /// AWL_157: the Terminal tab is showing (it takes the keyboard).
+    pub fn terminal_open(&self) -> bool {
+        self.open && self.tab == crate::dashboard::Tab::Terminal
+    }
+    /// AWL_157: a wheel turn over the Terminal scrolls its output.
+    pub fn terminal_wheel(&mut self, notches: f64) -> bool {
+        if !self.terminal_open() {
+            return false;
+        }
+        self.terminal.wheel(notches);
+        true
+    }
+    /// AWL_157: show a tab (the terminal's `awl open`).
+    pub fn show_tab(&mut self, tab: crate::dashboard::Tab, w: f64) {
+        if self.open {
+            self.choose(tab, w);
+        } else {
+            self.tab = tab;
+            self.from_tab = tab;
+            self.span_from = None;
+            self.retarget();
+            self.set_open(true);
+        }
+    }
     /// AWL_150: the Extensions tab is showing.
     pub fn extensions_open(&self) -> bool {
         self.open && self.tab == crate::dashboard::Tab::Extensions
@@ -815,6 +861,10 @@ impl Panel {
         };
         let area = l.extensions;
         let ext_changed = ext_changed | self.ext_open().is_some_and(|s| s.hover_at(area, x, y));
+        // AWL_157: the Terminal's ? button.
+        let help = self.terminal_open()
+            && crate::terminal::hit(&crate::terminal::layout(area), x, y) == Some(crate::terminal::Hit::Help);
+        let ext_changed = ext_changed | (std::mem::replace(&mut self.terminal.help_hover, help) != help);
         let inside = |p: [f64; 4]| self.open && x >= p[0] && x < p[2] && y >= p[1] && y < p[3];
         let dashboard = self.tab == crate::dashboard::Tab::Dashboard;
         let on = !dashboard && inside(l.storage.pill);
@@ -836,6 +886,10 @@ impl Panel {
         let tab_media = tab_media.or_else(|| {
             (on_media && !picker && !library && inside(l.media.minimise))
                 .then_some(crate::media_tab::HOVER_MINIMISE)
+        });
+        // AWL_156: the stop button, while there is media.
+        let tab_media = tab_media.or_else(|| {
+            (media_now.is_some() && !picker && !library && inside(l.media.stop)).then_some(crate::media_tab::HOVER_STOP)
         });
         let row = match media_now {
             Some(m) if picker => crate::media_tab::menu_row_at(&l.media, m, x, y),
@@ -1020,6 +1074,7 @@ impl Panel {
         };
         let (perf_dx, dash_dx, media_dx, ext_dx) =
             (dx(Tab::Performance), dx(Tab::Dashboard), dx(Tab::Media), dx(Tab::Extensions));
+        let term_dx = dx(Tab::Terminal);
         let q = f64::from(p.clamp(0., 1.));
         let underline = if sliding {
             let (a, b) = (l.tab_rect(self.from_tab), l.tab_rect(self.tab));
@@ -1056,7 +1111,10 @@ impl Panel {
                 ));
             }
             if let Some(m) = self.data.media.as_ref() {
-                v.looping = crate::media_tab::looping(m, self.awl_loop);
+                let spotify = self.library.account == crate::music_library::Account::SignedIn
+                    && crate::media_tab::is_spotify(m);
+                v.loop_mode = crate::media_tab::loop_mode(m, self.awl_loop, self.library.loop_mode, spotify);
+                v.looping = v.loop_mode != crate::music_library::LoopMode::Queue;
                 // While the timeline is dragged it shows the dragged place.
                 if let (Some(f), true) = (self.scrub, m.duration_ms > 0) {
                     v.progress = f as f32;
@@ -1088,6 +1146,11 @@ impl Panel {
             extensions_tab: px(l.extensions_tab),
             extensions: ext_dx.is_some().then(|| self.extensions.view(l.extensions, scale)),
             ext_dx,
+            terminal_tab: px(l.terminal_tab),
+            terminal: term_dx.is_some().then(|| {
+                crate::terminal::view(&self.terminal, &crate::terminal::layout(l.extensions), s)
+            }),
+            term_dx,
             ext_tabs: self.ext_tabs.iter().zip(&l.ext_tabs).map(|(s, r)| (px(*r), s.title.clone())).collect(),
             ext_sections: self
                 .ext_tabs
@@ -1233,6 +1296,10 @@ pub struct View {
     pub extensions_tab: [f32; 4],
     pub extensions: Option<crate::extensions::PanelView>,
     pub ext_dx: Option<f32>,
+    /// AWL_157: the Terminal tab button, its content and slide.
+    pub terminal_tab: [f32; 4],
+    pub terminal: Option<crate::terminal::View>,
+    pub term_dx: Option<f32>,
     /// AWL_152: extension tab buttons (rect, title), and the extension
     /// sections drawn now with their slide.
     pub ext_tabs: Vec<([f32; 4], String)>,
@@ -1767,8 +1834,8 @@ mod fill_tests {
             while p.advance(DT) {}
             let l = p.layout_now(w, h);
             let rects = Tab::ALL.map(|t| l.tab_rect(t));
-            // AWL_150: four tabs.
-            for i in 0..4 {
+            // AWL_150: four tabs; AWL_157: five.
+            for i in 0..5 {
                 assert!(rects[i][2] > rects[i][0]);
                 if i > 0 {
                     assert!(rects[i - 1][2] <= rects[i][0], "in order, apart");
@@ -1782,6 +1849,7 @@ mod fill_tests {
                 (Tab::Media, true),
                 (Tab::Dashboard, false),
                 (Tab::Extensions, true),
+                (Tab::Terminal, true),
                 (Tab::Performance, false),
             ] {
                 let (x, y) = mid(p.layout_now(w, h).tab_rect(next));
@@ -1794,6 +1862,7 @@ mod fill_tests {
                     Tab::Media => v.media_dx,
                     Tab::Performance => v.perf_dx,
                     Tab::Extensions => v.ext_dx,
+                    Tab::Terminal => v.term_dx,
                     Tab::Ext(_) => unreachable!(),
                 }
                 .unwrap();
@@ -1806,6 +1875,8 @@ mod fill_tests {
                 assert_eq!(v.dashboard.is_some(), next == Tab::Dashboard);
                 assert_eq!(v.extensions.is_some(), next == Tab::Extensions);
                 assert_eq!(p.extensions_open(), next == Tab::Extensions);
+                assert_eq!(v.terminal.is_some(), next == Tab::Terminal);
+                assert_eq!(p.terminal_open(), next == Tab::Terminal);
                 assert_eq!(p.media_open(), next == Tab::Media);
             }
             let (from, to) = span_of(w, Tab::Media);
@@ -1813,6 +1884,47 @@ mod fill_tests {
             // Nothing playing: no tick.
             assert_eq!(p.media_tick(), None);
         }
+    }
+    /// AWL_157 T8: five tabs plus every extension tab fit every tab's
+    /// panel without overlapping; the Terminal press opens it and Help
+    /// prints.
+    #[test]
+    fn awl157_t8_tabs_fit() {
+        use crate::dashboard::Tab;
+        for w in [1024., 1366., 1920.] {
+            for extra in 0..=crate::core_extension::MAX_TABS {
+                let l = layout_tabs(span_of(w, Tab::Performance), 600., extra);
+                let mut rects: Vec<[f64; 4]> = Tab::ALL.iter().map(|t| l.tab_rect(*t)).collect();
+                rects.extend(l.ext_tabs.iter().copied());
+                assert_eq!(rects.len(), 5 + extra);
+                for t in Tab::ALL {
+                    let (from, to) = span_of(w, t);
+                    for (k, r) in rects.iter().enumerate() {
+                        assert!(r[0] >= from + PAD - 1e-6 && r[2] <= to - PAD + 1e-6, "w={w} extra={extra} tab {k} in {t:?}'s panel");
+                        if k > 0 {
+                            assert!(rects[k - 1][2] < r[0], "apart");
+                        }
+                    }
+                }
+            }
+        }
+        let (w, h) = (1366., 768.);
+        let mut p = Panel::default();
+        p.set_open(true);
+        while p.advance(DT) {}
+        let r = p.layout_now(w, h).terminal_tab;
+        assert_eq!(p.press((r[0] + r[2]) / 2., (r[1] + r[3]) / 2., w, h, 12.), Some(Hit::Tab));
+        assert!(p.terminal_open());
+        while p.advance(DT) {}
+        let hr = crate::terminal::layout(p.layout_now(w, h).extensions).help;
+        let (x, y) = ((hr[0] + hr[2]) / 2., (hr[1] + hr[3]) / 2.);
+        assert!(p.hover(x, y, w, h));
+        assert!(p.terminal.help_hover);
+        assert_eq!(p.press(x, y, w, h, 12.), Some(Hit::Terminal(crate::terminal::Hit::Help)));
+        assert!(p.terminal.lines.len() > 10);
+        assert!(p.terminal_wheel(1.));
+        p.show_tab(Tab::Media, w);
+        assert!(!p.terminal_open());
     }
     /// AWL_137 P2: the panel opens and closes the source picker; a press
     /// anywhere else closes it, and so does leaving the tab.

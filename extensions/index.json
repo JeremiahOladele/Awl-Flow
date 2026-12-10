@@ -1,6 +1,6 @@
 {
   "extensions": [
-    { "id": "timed-wallpapers", "name": "Timed Wallpapers", "version": "1.0.0", "type": "core", "author": "Awl Flow",
+    { "id": "timed-wallpapers", "name": "Timed Wallpapers", "version": "1.0.1", "type": "core", "author": "Awl Flow",
       "description": "A different wallpaper for each part of the day. Change the times and pictures in the top panel's Extensions tab", "icon": "icon.png",
       "files": ["extension.json", "dawn.jpg", "day.jpg", "dusk.jpg", "icon.png", "night.jpg"] },
     { "id": "midnight", "name": "Midnight", "version": "1.1.0", "type": "visual", "author": "Awl Flow",
@@ -23,6 +23,15 @@
       "files": ["extension.json", "icon.png", "main.rhai"] },
     { "id": "quick-notes", "name": "Quick Notes", "version": "1.0.0", "type": "core", "author": "Awl Flow",
       "description": "Short notes in the side panel, kept in the extension's own folder. Add a text file's first lines with Import", "icon": "icon.png",
-      "files": ["extension.json", "icon.png", "main.rhai"] }
+      "files": ["extension.json", "icon.png", "main.rhai"] },
+    { "id": "desktop-lyrics", "name": "Desktop Lyrics", "version": "1.1.0", "type": "lyrics", "author": "Awl Flow",
+      "description": "Style the desktop lyrics: drum or list, lines before and ahead, order, alignment, size, colours, background and opacity", "icon": "icon.png",
+      "files": ["extension.json", "icon.png"] },
+    { "id": "karaoke-bar", "name": "Karaoke Bar", "version": "1.1.0", "type": "lyrics", "author": "Awl Flow",
+      "description": "Desktop lyrics as a karaoke bar: the current line in gold with the next one under it, on a dark bar", "icon": "icon.png",
+      "files": ["extension.json", "icon.png"] },
+    { "id": "coin-catch", "name": "Coin Catch", "version": "1.0.0", "type": "game", "author": "Awl Flow",
+      "description": "Catch falling coins, dodge the bombs. Made with the game maker: read it to make your own", "icon": "icon.png",
+      "files": ["extension.json", "icon.png", "basket.png", "coin.png", "bomb.png"] }
   ]
 }

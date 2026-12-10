@@ -255,6 +255,28 @@ impl Renderer {
                 return self.paint_ext_section(page, &ink, &muted, &raised, &accent, &dark);
             }
             let vp = view.viewport;
+            // AWL_155: a game-maker game.
+            if view.tab == Tab::Notifications
+                && let Some(game) = &view.custom
+            {
+                if game.dot {
+                    let t = view.tabs[0];
+                    let dot = self.solid(0.95, 0.47, 0.38, 1.)?;
+                    self.d2d.FillEllipse(
+                        &D2D1_ELLIPSE {
+                            point: Vector2 { X: t[2] - 10. * s, Y: t[1] + 9. * s },
+                            radiusX: 3.5 * s,
+                            radiusY: 3.5 * s,
+                        },
+                        &dot,
+                    );
+                }
+                self.draw_custom(
+                    game,
+                    &super::runner::RunnerInk { ink: &ink, muted: &muted, raised: &raised, hover: &hover, accent: &accent },
+                )?;
+                return Ok(());
+            }
             // AWL_146: Awl Snake, and the same dot by the tab.
             if view.tab == Tab::Notifications
                 && let Some(game) = &view.snake

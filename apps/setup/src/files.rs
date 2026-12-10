@@ -173,7 +173,7 @@ mod tests {
     fn u6_manifest_carried() {
         let text = std::str::from_utf8(MANIFEST).unwrap();
         assert!(text.contains(r#"Name="Awl.Flow""#));
-        assert!(text.contains(r#"Publisher="CN=Awl-Flow" Version="1.19.0.0""#));
+        assert!(text.contains(r#"Publisher="CN=Awl-Flow" Version="2.0.0.0""#));
         // The setup's version check (main.rs package_version) uses the same.
         assert!(text.contains(&format!("Version=\"{}.0\"", env!("CARGO_PKG_VERSION"))));
     }

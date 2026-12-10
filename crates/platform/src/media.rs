@@ -285,6 +285,7 @@ fn read(session: &Session, shared: &Arc<Mutex<Shared>>) -> Option<Media> {
         shuffle,
         repeat,
         source: source_name(session),
+        app_id: session.SourceAppUserModelId().map(|h| h.to_string()).unwrap_or_default(),
         art,
         // Filled by `refresh`.
         sources: Vec::new(),
@@ -541,6 +542,12 @@ impl Watcher {
             Press::Previous => session.TrySkipPreviousAsync().map(|_| ()),
             Press::Next => session.TrySkipNextAsync().map(|_| ()),
             Press::PlayPause => session.TryTogglePlayPauseAsync().map(|_| ()),
+            // AWL_156: pause first (apps that ignore stop still stop
+            // playing), then stop.
+            Press::Stop => {
+                let _ = session.TryPauseAsync();
+                session.TryStopAsync().map(|_| ())
+            }
             Press::Shuffle => {
                 let on = current.and_then(|m| m.shuffle).unwrap_or(false);
                 session.TryChangeShuffleActiveAsync(!on).map(|_| ())
@@ -552,6 +559,15 @@ impl Watcher {
                     _ => Repeat::Track,
                 };
                 session.TryChangeAutoRepeatModeAsync(next).map(|_| ())
+            }
+            Press::RepeatTo(mode) => {
+                // AWL_153: the loop button's three modes.
+                let to = match mode {
+                    1 => Repeat::Track,
+                    2 => Repeat::List,
+                    _ => Repeat::None,
+                };
+                session.TryChangeAutoRepeatModeAsync(to).map(|_| ())
             }
             Press::Seek(f) => {
                 let Some(m) = current.filter(|m| m.duration_ms > 0) else {

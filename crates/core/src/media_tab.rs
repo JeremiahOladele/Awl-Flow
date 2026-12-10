@@ -266,6 +266,8 @@ pub struct Layout {
     pub volume: [f64; 4],
     /// AWL_140: minimise the player into the library (search and queue).
     pub minimise: [f64; 4],
+    /// AWL_156: stop the playing app (left of minimise).
+    pub stop: [f64; 4],
 }
 pub fn layout(area: [f64; 4]) -> Layout {
     let [l, t, r, b] = area;
@@ -286,7 +288,8 @@ pub fn layout(area: [f64; 4]) -> Layout {
     let x1 = lyrics[0] - 20.;
     let top = t + (h - 220.).max(0.) / 2.;
     let minimise = [x1 - 30., t + 4., x1, t + 34.];
-    let title = [x0, top, x1 - 34., top + 34.];
+    let stop = [x1 - 64., t + 4., x1 - 34., t + 34.];
+    let title = [x0, top, x1 - 68., top + 34.];
     let artist = [x0, top + 38., x1, top + 60.];
     let album = [x0, top + 62., x1, top + 82.];
     let by = top + 126.;
@@ -331,6 +334,7 @@ pub fn layout(area: [f64; 4]) -> Layout {
         volume_icon,
         volume,
         minimise,
+        stop,
     }
 }
 
@@ -357,9 +361,13 @@ pub enum Press {
     Volume(f64),
     /// AWL_140: minimise the player into the library.
     Library,
+    /// AWL_156: stop the app playing (it leaves the Media tab).
+    Stop,
     /// AWL_140: the picker's Spotify / YouTube Music row: the library
     /// opens with that provider.
     Provider(crate::music_library::Provider),
+    /// AWL_153: set the app's repeat mode (0 none, 1 track, 2 list).
+    RepeatTo(u8),
 }
 /// AWL_140: the volume (0..1) under DIP `x` on the slider.
 pub fn volume_fraction(l: &Layout, x: f64) -> f64 {
@@ -368,10 +376,72 @@ pub fn volume_fraction(l: &Layout, x: f64) -> f64 {
 /// AWL_140: the hover index of the minimise button (after the five
 /// player buttons).
 pub const HOVER_MINIMISE: usize = 5;
+/// AWL_156: the hover index of the stop button.
+pub const HOVER_STOP: usize = 6;
+/// AWL_156: the song stopped from the Media tab: its app and title.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stopped {
+    pub app_id: String,
+    pub source: String,
+    pub title: String,
+}
+impl Stopped {
+    pub fn of(m: &Media) -> Self {
+        Self { app_id: m.app_id.clone(), source: m.source.clone(), title: m.title.clone() }
+    }
+}
+/// AWL_156: what the Media tab (and the island, the lyrics) shows: a
+/// stopped song is hidden while it isn't playing; when it plays again or
+/// another song or app shows, it is back and the stop is forgotten.
+pub fn after_stop(m: Option<Media>, stopped: &mut Option<Stopped>) -> Option<Media> {
+    let Some(s) = stopped.as_ref() else { return m };
+    match m {
+        Some(m) if !m.playing && Stopped::of(&m) == *s => None,
+        // Nothing playing at all: the stop holds until something shows.
+        None => None,
+        other => {
+            *stopped = None;
+            other
+        }
+    }
+}
 /// AWL_139: the loop toggle shows when the app can repeat a track, or
 /// when Awl can loop it itself by seeking back to the start.
 pub fn loop_shown(m: &Media) -> bool {
     m.repeat.is_some() || (m.can_seek && m.duration_ms > 0)
+}
+/// AWL_153: the loop button's mode now. Spotify (signed in and playing):
+/// the library's mode; an app with repeat: its mode; else Awl's own loop.
+pub fn loop_mode(m: &Media, awl_loop: bool, library: crate::music_library::LoopMode, spotify: bool) -> crate::music_library::LoopMode {
+    use crate::music_library::LoopMode as L;
+    if spotify {
+        return library;
+    }
+    match m.repeat {
+        Some(1) => L::Track,
+        Some(2) => L::QueueLoop,
+        Some(_) => L::Queue,
+        None if awl_loop => L::Track,
+        None => L::Queue,
+    }
+}
+/// AWL_153: the mode a loop press moves to: song → queue once → queue
+/// looped; without the app's repeat only song ↔ off.
+pub fn next_loop(now: crate::music_library::LoopMode, m: &Media, spotify: bool) -> crate::music_library::LoopMode {
+    use crate::music_library::LoopMode as L;
+    if spotify || m.repeat.is_some() {
+        return match now {
+            L::Track => L::Queue,
+            L::Queue => L::QueueLoop,
+            L::QueueLoop => L::Track,
+        };
+    }
+    if now == L::Track { L::Queue } else { L::Track }
+}
+/// AWL_153: whether the playing app is Spotify (its own repeat is then
+/// set through Spotify when signed in).
+pub fn is_spotify(m: &Media) -> bool {
+    m.source.to_lowercase().contains("spotify")
 }
 /// Whether the song loops: the app repeats this track, or (when the app
 /// has no repeat) Awl's own loop is on.
@@ -450,6 +520,9 @@ pub fn press(l: &Layout, m: Option<&Media>, menu_open: bool, x: f64, y: f64) -> 
     if !(menu_open && picker) {
         if inside(l.minimise) {
             return Some(Press::Library);
+        }
+        if m.is_some() && inside(l.stop) {
+            return Some(Press::Stop);
         }
         if inside(l.volume) {
             return Some(Press::Volume(volume_fraction(l, x)));
@@ -530,12 +603,16 @@ pub struct View {
     pub desktop_on: bool,
     /// AWL_139: the loop toggle is lit.
     pub looping: bool,
+    /// AWL_153: the loop button's mode (its icon).
+    pub loop_mode: crate::music_library::LoopMode,
     /// AWL_140: the speaker glyph, the slider (hit area) and the level
     /// (None until Windows answered); the minimise button.
     pub volume_icon: [f32; 4],
     pub volume_rect: [f32; 4],
     pub volume: Option<f32>,
     pub minimise: [f32; 4],
+    /// AWL_156: the stop button (drawn while there is media).
+    pub stop: [f32; 4],
     /// AWL_140: Some while the player is minimised into the library (the
     /// source pill and picker still draw from this view).
     pub library: Option<crate::music_library::View>,
@@ -686,9 +763,11 @@ pub fn view(
         volume_rect: px(l.volume),
         volume: None,
         minimise: px(l.minimise),
+        stop: px(l.stop),
         library: None,
         desktop_on: false,
         looping: false,
+        loop_mode: crate::music_library::LoopMode::Queue,
         chevron,
         menu,
         layout: [
@@ -734,6 +813,33 @@ pub fn view(
 mod tests {
     use super::*;
 
+    /// AWL_156 S2: a stopped song hides until it plays again or another
+    /// song or app shows.
+    #[test]
+    fn awl156_s2_after_stop() {
+        let mut paused = song();
+        paused.playing = false;
+        let mut stopped = Some(Stopped::of(&paused));
+        assert_eq!(after_stop(Some(paused.clone()), &mut stopped), None);
+        assert_eq!(after_stop(None, &mut stopped), None);
+        assert!(stopped.is_some(), "still stopped");
+        let playing = song();
+        assert_eq!(after_stop(Some(playing.clone()), &mut stopped), Some(playing.clone()));
+        assert!(stopped.is_none(), "playing again ends the stop");
+        assert_eq!(after_stop(Some(paused.clone()), &mut stopped), Some(paused.clone()), "then a pause shows");
+        let mut other = paused.clone();
+        other.title = "Another".into();
+        let mut stopped = Some(Stopped::of(&paused));
+        assert_eq!(after_stop(Some(other.clone()), &mut stopped), Some(other));
+        assert!(stopped.is_none());
+        let mut app = paused.clone();
+        app.source = "Other app".into();
+        app.app_id = "other".into();
+        let mut stopped = Some(Stopped::of(&paused));
+        assert!(after_stop(Some(app), &mut stopped).is_some());
+        let mut none = None;
+        assert_eq!(after_stop(Some(paused.clone()), &mut none), Some(paused), "nothing stopped");
+    }
     fn song() -> Media {
         Media {
             title: "Song & Dance".into(),
@@ -1118,6 +1224,11 @@ mod tests {
             let (x, y) = ((l.minimise[0] + l.minimise[2]) / 2., (l.minimise[1] + l.minimise[3]) / 2.);
             assert_eq!(press(&l, None, false, x, y), Some(Press::Library));
             assert_eq!(volume_fraction(&l, -5.), 0.);
+            // AWL_156 S1: stop, left of minimise, with media only.
+            assert!(inside(l.stop, l.area) && l.stop[2] <= l.minimise[0] && l.title[2] <= l.stop[0], "w={w}");
+            let (x, y) = ((l.stop[0] + l.stop[2]) / 2., (l.stop[1] + l.stop[3]) / 2.);
+            assert_eq!(press(&l, Some(&song()), false, x, y), Some(Press::Stop));
+            assert_ne!(press(&l, None, false, x, y), Some(Press::Stop));
         }
         // An open picker takes presses first.
         let l = layout([0., 0., 820., 286.]);
@@ -1141,5 +1252,33 @@ mod tests {
         assert_eq!(v.lines[0], ("l4".into(), 0.));
         assert_eq!(v.lines[1], ("l5".into(), 1.));
         assert!(v.lines.len() >= 3);
+    }
+    /// AWL_153 L1: the loop button cycles song → queue once → queue
+    /// looped (Spotify, or an app with repeat); without the app's repeat,
+    /// song ↔ off with Awl's own loop. The mode follows each source.
+    #[test]
+    fn awl153_l1_loop_modes() {
+        use crate::music_library::LoopMode as L;
+        let app = Media { repeat: Some(0), ..song() };
+        let mut mode = loop_mode(&app, false, L::Track, false);
+        assert_eq!(mode, L::Queue, "the app's own state");
+        let mut seen = vec![mode];
+        for _ in 0..3 {
+            mode = next_loop(mode, &app, false);
+            seen.push(mode);
+        }
+        assert_eq!(seen, vec![L::Queue, L::QueueLoop, L::Track, L::Queue]);
+        assert_eq!(loop_mode(&Media { repeat: Some(1), ..song() }, false, L::Queue, false), L::Track);
+        assert_eq!(loop_mode(&Media { repeat: Some(2), ..song() }, false, L::Queue, false), L::QueueLoop);
+        // Spotify signed in: the library's mode, cycling all three.
+        let sp = Media { source: "Spotify".into(), repeat: None, ..song() };
+        assert!(is_spotify(&sp) && !is_spotify(&app));
+        assert_eq!(loop_mode(&sp, false, L::QueueLoop, true), L::QueueLoop);
+        assert_eq!(next_loop(L::QueueLoop, &sp, true), L::Track);
+        // No repeat in the app: song ↔ off only.
+        let bare = Media { repeat: None, ..song() };
+        assert_eq!(loop_mode(&bare, true, L::QueueLoop, false), L::Track);
+        assert_eq!(next_loop(L::Track, &bare, false), L::Queue);
+        assert_eq!(next_loop(L::Queue, &bare, false), L::Track, "the queue modes are skipped");
     }
 }

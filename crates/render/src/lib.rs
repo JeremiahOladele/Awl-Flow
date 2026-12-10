@@ -19,6 +19,7 @@ mod runner;
 mod status_window;
 mod system_drawer;
 mod text_edit;
+mod terminal;
 mod fonts;
 mod extensions;
 pub use fonts::PackFonts;

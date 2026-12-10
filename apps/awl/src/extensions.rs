@@ -3,7 +3,7 @@
 //! worker thread; files only from the repo's extensions folder), enable,
 //! disable and delete. The log holds ids and outcomes only.
 use awl_core::extensions::{
-    self as ext, Active, Config, Entry, ExtView, Hit, INDEX, Item, MANIFEST, Manifest, Page, PanelHit,
+    self as ext, Active, Config, Details, Entry, ExtView, Hit, INDEX, Item, MANIFEST, Manifest, Page, PanelHit,
     RAW_BASE, SettingRow, Skin, Sprite, Store, Tab,
 };
 use awl_core::core_extension::Permission;
@@ -21,6 +21,26 @@ enum Msg {
     /// AWL_150: a Browse icon, fetched after the list.
     Icon(String, Sprite),
     Installed(String, Result<Manifest, String>),
+    /// AWL_153: a Browse entry's extension.json, then each example picture
+    /// (None when it couldn't be shown), for Search's or the panel's
+    /// details.
+    Details(Shown, String, Result<Manifest, String>),
+    Shot(Shown, String, usize, Option<Sprite>),
+}
+/// AWL_153: where details show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shown {
+    Search,
+    Panel,
+}
+/// AWL_153: example pictures are decoded to fit this (pixels).
+pub const SHOT_PX: u32 = 480;
+fn shot(bytes: &[u8], cap: usize) -> Option<Sprite> {
+    if bytes.len() > cap {
+        return None;
+    }
+    let (pixels, w, h) = awl_platform::media::picture(bytes, SHOT_PX)?;
+    Some(Sprite { pixels: Arc::new(pixels), w, h })
 }
 /// AWL_150: icons and game pictures are decoded to fit this (pixels).
 pub const ICON_PX: u32 = 64;
@@ -56,6 +76,10 @@ pub fn skin(folder: &Path, g: &ext::Game) -> Skin {
         item: g.item,
         hazard: g.hazard,
         sprites: [sprite(&g.sprites[0]), sprite(&g.sprites[1]), sprite(&g.sprites[2])],
+        // AWL_155: a custom game's pictures, by its image index.
+        images: std::sync::Arc::new(
+            g.custom.as_ref().map_or_else(Vec::new, |p| p.images.iter().map(|(_, f)| sprite(&Some(f.clone()))).collect()),
+        ),
     }
 }
 
@@ -92,6 +116,9 @@ pub struct Manager {
     pub grants: Grants,
     /// AWL_151: schedule thumbnails, by file path.
     thumbs: HashMap<PathBuf, Option<Sprite>>,
+    /// AWL_153: the details open in Search and in the top panel.
+    pub details: Option<Details>,
+    pub panel_details: Option<Details>,
 }
 pub fn https() -> Fetch {
     Arc::new(|url: &str, cap: usize| awl_platform::http::get(url, "*/*", cap))
@@ -186,6 +213,8 @@ impl Manager {
             revision: 1,
             grants: Grants::new(),
             thumbs: HashMap::new(),
+            details: None,
+            panel_details: None,
             dir,
             store,
             index: None,
@@ -281,6 +310,173 @@ impl Manager {
                 Some(Sprite { pixels: Arc::new(pixels), w, h })
             })
             .clone()
+    }
+    // ------------------------------------------------ AWL_157: the Terminal
+    /// What the terminal's `?` and Tab need.
+    pub fn term_context(&self) -> awl_core::terminal::Context {
+        use awl_core::terminal::{ExtInfo, SettingInfo};
+        let installed = self
+            .store
+            .installed
+            .iter()
+            .map(|i| {
+                let id = &i.manifest.id;
+                ExtInfo {
+                    id: id.clone(),
+                    name: i.manifest.name.clone(),
+                    enabled: i.enabled,
+                    settings: i
+                        .manifest
+                        .settings
+                        .iter()
+                        .map(|s| {
+                            let now = self.store.value(id, &s.key).unwrap_or_else(|| s.default.clone());
+                            let mut info = SettingInfo { key: s.key.clone(), label: s.label.clone(), ..Default::default() };
+                            match &s.kind {
+                                ext::SettingKind::Choice(options) => {
+                                    info.choices = options.iter().map(|(l, _)| l.clone()).collect();
+                                    info.value = options
+                                        .iter()
+                                        .find(|(_, v)| *v == now)
+                                        .map(|(l, _)| l.clone())
+                                        .unwrap_or_else(|| now.to_string());
+                                }
+                                ext::SettingKind::Number { min, max, .. } => {
+                                    info.range = Some((*min, *max));
+                                    info.value = now.to_string();
+                                }
+                                ext::SettingKind::Toggle { .. } => {
+                                    info.toggle = true;
+                                    info.value = if now.as_bool() == Some(true) { "on" } else { "off" }.into();
+                                }
+                            }
+                            info
+                        })
+                        .collect(),
+                }
+            })
+            .collect();
+        let available = self
+            .index
+            .as_ref()
+            .map(|list| list.iter().map(|e| (e.id.clone(), e.name.clone())).collect());
+        awl_core::terminal::Context { installed, available }
+    }
+    /// The online list is read (or failed: its note says why).
+    pub fn index_state(&self) -> Option<Result<(), String>> {
+        if self.index.is_some() {
+            Some(Ok(()))
+        } else if self.loading {
+            None
+        } else {
+            Some(Err(self.note.clone().unwrap_or_else(|| "Couldn't reach the extensions list".into())))
+        }
+    }
+    /// Start an install from the online list (it must be read).
+    pub fn term_install(&mut self, id: &str, log: &mut impl std::io::Write) -> Result<String, String> {
+        let entry = self.index.iter().flatten().find(|e| e.id == id).cloned().ok_or(format!("No extension {id} (awl extension available lists them)"))?;
+        if self.busy.is_some() {
+            return Err("One install at a time".into());
+        }
+        self.note = None;
+        self.install(&entry.id, log);
+        Ok(format!("Installing {} {}…", entry.name, entry.version))
+    }
+    pub fn installing(&self) -> bool {
+        self.busy.is_some()
+    }
+    /// The last note (install results), once.
+    pub fn take_note(&mut self) -> Option<String> {
+        self.note.take()
+    }
+    pub fn term_remove(&mut self, id: &str, log: &mut impl std::io::Write) -> Result<String, String> {
+        let name = self.store.get(id).ok_or(format!("{id} isn't installed"))?.manifest.name.clone();
+        self.delete(id, &name, log);
+        let note = self.note.take().unwrap_or_default();
+        if self.store.get(id).is_some() { Err(note) } else { Ok(note) }
+    }
+    pub fn term_enable(&mut self, id: &str, on: bool, allow: bool, log: &mut impl std::io::Write) -> Result<String, String> {
+        let i = self.store.get(id).ok_or(format!("{id} isn't installed"))?;
+        let name = i.manifest.name.clone();
+        self.revision += 1;
+        if !on {
+            if !i.enabled {
+                return Ok(format!("{name} is already off"));
+            }
+            self.store.disable(id);
+            self.changed = true;
+            let _ = writeln!(log, "extension disable id={id} from=terminal");
+            return Ok(format!("Disabled {name}"));
+        }
+        if i.enabled {
+            return Ok(format!("{name} is already on"));
+        }
+        if allow {
+            self.allow(id, log)?;
+            return Ok(format!("Allowed and enabled {name}"));
+        }
+        match self.try_enable(id) {
+            Ok(()) => {
+                self.changed = true;
+                let _ = writeln!(log, "extension enable id={id} from=terminal");
+                Ok(format!("Enabled {name}"))
+            }
+            Err(why) => Err(format!("{name} {why} To allow it: awl extension enable {id} allow")),
+        }
+    }
+    pub fn term_reset(&mut self, id: &str, log: &mut impl std::io::Write) -> Result<String, String> {
+        let name = self.store.get(id).ok_or(format!("{id} isn't installed"))?.manifest.name.clone();
+        self.panel_act(PanelHit::Reset(id.into()), log);
+        Ok(format!("{name}'s settings are back to their defaults"))
+    }
+    /// Set a setting from a typed word: a choice's label (or value), a
+    /// number, or on/off.
+    pub fn term_set(&mut self, id: &str, key: &str, word: &str, log: &mut impl std::io::Write) -> Result<String, String> {
+        let m = &self.store.get(id).ok_or(format!("{id} isn't installed"))?.manifest;
+        let s = m
+            .settings
+            .iter()
+            .find(|s| s.key.eq_ignore_ascii_case(key))
+            .ok_or(format!("{} has no setting {key} (awl extension config {id} ? lists them)", m.name))?
+            .clone();
+        let w = word.trim();
+        let value = match &s.kind {
+            ext::SettingKind::Choice(options) => options
+                .iter()
+                .find(|(l, v)| l.eq_ignore_ascii_case(w) || v.as_str().is_some_and(|v| v.eq_ignore_ascii_case(w)) || v.to_string() == w)
+                .map(|(_, v)| v.clone())
+                .ok_or(format!(
+                    "{} is one of: {}",
+                    s.label,
+                    options.iter().map(|(l, _)| l.as_str()).collect::<Vec<_>>().join(", ")
+                ))?,
+            ext::SettingKind::Number { min, max, .. } => {
+                let n: f64 = w.parse().map_err(|_| format!("{} takes a number {min}–{max}", s.label))?;
+                serde_json::json!(n)
+            }
+            ext::SettingKind::Toggle { .. } => match w.to_ascii_lowercase().as_str() {
+                "on" | "true" | "yes" | "1" => serde_json::json!(true),
+                "off" | "false" | "no" | "0" => serde_json::json!(false),
+                _ => return Err(format!("{} is on or off", s.label)),
+            },
+        };
+        self.panel_act(PanelHit::Set(id.into(), s.key.clone(), value), log);
+        match self.panel_note.take() {
+            Some(why) => Err(why),
+            None => Ok(format!("{} set to {w}", s.label)),
+        }
+    }
+    /// What `id` is (installed, or from the online list).
+    pub fn term_info(&self, id: &str) -> Option<Vec<String>> {
+        if let Some(i) = self.store.get(id) {
+            let m = &i.manifest;
+            return Some(vec![
+                format!("{} {} by {} ({})", m.name, m.version, m.author, if i.enabled { "on" } else { "off" }),
+                m.description.clone(),
+            ]);
+        }
+        let e = self.index.iter().flatten().find(|e| e.id == id)?;
+        Some(vec![format!("{} {} by {} (not installed)", e.name, e.version, e.author), e.description.clone()])
     }
     /// AWL_150: every installed extension (the panel's rows).
     pub fn installed_items(&self) -> Vec<Item> {
@@ -400,13 +596,20 @@ impl Manager {
             }
             PanelHit::Cancel => {}
             PanelHit::Settings(id) => self.page = Some(id),
-            PanelHit::Back => self.page = None,
+            PanelHit::Back => {
+                self.page = None;
+                self.panel_details = None;
+            }
+            PanelHit::Details(id) => self.open_details(Shown::Panel, &id, false, log),
             PanelHit::Delete(id) => {
                 let name = self.store.get(&id).map(|i| i.manifest.name.clone()).unwrap_or_default();
                 self.delete(&id, &name, log);
                 self.panel_note = self.note.take();
                 if self.page.as_deref() == Some(id.as_str()) {
                     self.page = None;
+                }
+                if self.panel_details.as_ref().is_some_and(|d| d.id == id) {
+                    self.panel_details = None;
                 }
             }
             PanelHit::Reset(id) => {
@@ -467,10 +670,76 @@ impl Manager {
         let mut v = ExtView::layout(&shown, self.tab, self.first, self.confirm.as_deref(), note, bounds, scale);
         v.hovered = self.hovered;
         v.pressed = self.pressed;
+        // AWL_153: the details replace the list.
+        if let Some(d) = &self.details {
+            let primary = items.iter().find(|i| i.id == d.id).map(|i| ext::primary_for(i, self.tab));
+            let [left, right, top, bottom] = bounds.map(f64::from);
+            let mut dv = ext::details_view(d, primary, true, [left + 16., top + 12., right - 16., bottom - 8.], scale);
+            if d.note.is_none() && let Some(n) = &self.note {
+                dv.note = dv.note.map(|(r, _)| (r, n.clone()));
+            }
+            v.details = Some(dv);
+            v.rows.clear();
+        }
         v
+    }
+    /// AWL_153: show `id`'s details in Search or the panel. Installed ones
+    /// read their pictures from their folder; Browse entries fetch their
+    /// extension.json, then only its pictures, from the repo folder.
+    pub fn open_details(&mut self, shown: Shown, id: &str, browse: bool, log: &mut impl std::io::Write) {
+        self.revision += 1;
+        let (fetch, tx, wake) = (self.fetch.clone(), self.tx.clone(), self.wake);
+        let send = move |m: Msg| {
+            let _ = tx.send(m);
+            awl_platform::wake_thread(wake);
+        };
+        let details = if browse {
+            let Some(e) = self.index.iter().flatten().find(|e| e.id == id).cloned() else { return };
+            let icon = self.browse_icons.get(id).or_else(|| self.icons.get(id)).cloned();
+            let _ = writeln!(log, "extension details id={id} from=browse");
+            let details = Details::from_entry(&e, icon);
+            std::thread::spawn(move || {
+                let base = format!("{RAW_BASE}{}/", e.id);
+                let m = fetch(&format!("{base}{MANIFEST}"), 64 << 10)
+                    .map_err(|_| "Couldn't load the details".to_string())
+                    .and_then(|b| ext::parse_manifest(&String::from_utf8_lossy(&b)))
+                    .and_then(|m| if m.id == e.id { Ok(m) } else { Err("The extension's id doesn't match the list".into()) });
+                let shots = m.as_ref().map(|m| m.screenshots.clone()).unwrap_or_default();
+                send(Msg::Details(shown, e.id.clone(), m));
+                for (k, f) in shots.iter().enumerate() {
+                    let cap = ext::shot_cap(f);
+                    let sprite = fetch(&format!("{base}{f}"), cap).ok().and_then(|b| shot(&b, cap));
+                    send(Msg::Shot(shown, e.id.clone(), k, sprite));
+                }
+            });
+            details
+        } else {
+            let Some(i) = self.store.get(id) else { return };
+            let m = i.manifest.clone();
+            let _ = writeln!(log, "extension details id={id} from=installed pictures={}", m.screenshots.len());
+            let folder = self.dir.join(id);
+            let (id, shots) = (m.id.clone(), m.screenshots.clone());
+            if !shots.is_empty() {
+                std::thread::spawn(move || {
+                    for (k, f) in shots.iter().enumerate() {
+                        let cap = ext::shot_cap(f);
+                        let path = folder.join(f);
+                        let small = std::fs::metadata(&path).is_ok_and(|md| md.len() as usize <= cap);
+                        let sprite = small.then(|| std::fs::read(&path).ok()).flatten().and_then(|b| shot(&b, cap));
+                        send(Msg::Shot(shown, id.clone(), k, sprite));
+                    }
+                });
+            }
+            Details::from_manifest(&m, self.icons.get(&m.id).cloned())
+        };
+        match shown {
+            Shown::Search => self.details = Some(details),
+            Shown::Panel => self.panel_details = Some(details),
+        }
     }
     /// Entering the view: the list starts at the top, notes are cleared.
     pub fn enter(&mut self) {
+        self.details = None;
         self.first = 0;
         self.confirm = None;
         self.note = None;
@@ -478,6 +747,7 @@ impl Manager {
         self.pressed = None;
     }
     pub fn set_tab(&mut self, tab: Tab) {
+        self.details = None;
         self.tab = tab;
         self.first = 0;
         self.confirm = None;
@@ -530,32 +800,25 @@ impl Manager {
         let row = |n: usize| shown.get(first + n).map(|i| (*i).clone());
         match hit {
             Hit::Tab(tab) => self.set_tab(tab),
-            Hit::Primary(n) => {
+            Hit::Open(n) => {
                 let Some(item) = row(n) else { return };
                 self.confirm = None;
-                match self.tab {
-                    Tab::Installed if item.enabled => {
-                        self.store.disable(&item.id);
-                        self.changed = true;
-                        self.note = Some(format!("Disabled {}", item.name));
-                        let _ = writeln!(log, "extension disable id={}", item.id);
-                    }
-                    // AWL_152: the row shows what it asks for and the
-                    // button says Allow, so this press is the owner's yes.
-                    Tab::Installed if !item.asks.is_empty() => match self.allow(&item.id, log) {
-                        Ok(()) => self.note = Some(format!("Allowed and enabled {}", item.name)),
-                        Err(why) => self.note = Some(why),
-                    },
-                    Tab::Installed => match self.store.enable(&item.id) {
-                        Ok(()) => {
-                            self.changed = true;
-                            self.note = Some(format!("Enabled {}", item.name));
-                            let _ = writeln!(log, "extension enable id={}", item.id);
-                        }
-                        Err(why) => self.note = Some(why.into()),
-                    },
-                    Tab::Browse => self.install(&item.id, log),
+                self.note = None;
+                self.open_details(Shown::Search, &item.id, self.tab == Tab::Browse, log);
+            }
+            Hit::Back => {
+                self.details = None;
+                self.note = None;
+            }
+            Hit::DetailsPrimary => {
+                let id = self.details.as_ref().map(|d| d.id.clone());
+                if let Some(item) = items.iter().find(|i| Some(&i.id) == id.as_ref()).cloned() {
+                    self.primary(item, log);
                 }
+            }
+            Hit::Primary(n) => {
+                let Some(item) = row(n) else { return };
+                self.primary(item, log);
             }
             Hit::Delete(n) => {
                 let Some(item) = row(n) else { return };
@@ -566,6 +829,33 @@ impl Manager {
                 self.confirm = None;
                 self.delete(&item.id, &item.name, log);
             }
+        }
+    }
+    /// A row's (or its details') main button.
+    fn primary(&mut self, item: Item, log: &mut impl std::io::Write) {
+        self.confirm = None;
+        match self.tab {
+            Tab::Installed if item.enabled => {
+                self.store.disable(&item.id);
+                self.changed = true;
+                self.note = Some(format!("Disabled {}", item.name));
+                let _ = writeln!(log, "extension disable id={}", item.id);
+            }
+            // AWL_152: the row shows what it asks for and the
+            // button says Allow, so this press is the owner's yes.
+            Tab::Installed if !item.asks.is_empty() => match self.allow(&item.id, log) {
+                Ok(()) => self.note = Some(format!("Allowed and enabled {}", item.name)),
+                Err(why) => self.note = Some(why),
+            },
+            Tab::Installed => match self.store.enable(&item.id) {
+                Ok(()) => {
+                    self.changed = true;
+                    self.note = Some(format!("Enabled {}", item.name));
+                    let _ = writeln!(log, "extension enable id={}", item.id);
+                }
+                Err(why) => self.note = Some(why.into()),
+            },
+            Tab::Browse => self.install(&item.id, log),
         }
     }
     fn install(&mut self, id: &str, log: &mut impl std::io::Write) {
@@ -629,6 +919,39 @@ impl Manager {
                 }
                 Msg::Icon(id, sprite) => {
                     self.browse_icons.insert(id, sprite);
+                }
+                Msg::Details(shown, id, result) => {
+                    self.revision += 1;
+                    let slot = match shown {
+                        Shown::Search => &mut self.details,
+                        Shown::Panel => &mut self.panel_details,
+                    };
+                    if let Some(d) = slot.as_mut().filter(|d| d.id == id) {
+                        match result {
+                            Ok(m) => {
+                                let _ = writeln!(log, "extension details_loaded id={id} pictures={}", m.screenshots.len());
+                                *d = Details::from_manifest(&m, d.icon.clone());
+                            }
+                            Err(e) => {
+                                let _ = writeln!(log, "extension details_failed id={id}");
+                                d.loading = false;
+                                d.note = Some(e);
+                            }
+                        }
+                    }
+                }
+                Msg::Shot(shown, id, k, sprite) => {
+                    self.revision += 1;
+                    let slot = match shown {
+                        Shown::Search => &mut self.details,
+                        Shown::Panel => &mut self.panel_details,
+                    };
+                    if let Some(d) = slot.as_mut().filter(|d| d.id == id && k < d.images.len()) {
+                        match sprite {
+                            Some(sp) => d.images[k] = Some(sp),
+                            None => d.note = Some("A picture couldn't be shown".into()),
+                        }
+                    }
                 }
                 Msg::Installed(id, result) => {
                     self.busy = None;
@@ -861,6 +1184,86 @@ mod panel_tests {
 }
 
 #[cfg(test)]
+mod details_tests {
+    use super::*;
+    /// AWL_153 D2: Browse details fetch extension.json, then only its
+    /// pictures, from the repo folder; an over-size picture is refused;
+    /// installed details read their folder and fetch nothing.
+    #[test]
+    fn d2_details_fetch() {
+        let dir = std::env::temp_dir().join(format!("awl-d2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // A real 2×2 PNG for the good picture.
+        let png = {
+            let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+            std::fs::read(root.join("space-dash/icon.png")).unwrap()
+        };
+        let manifest = r##"{"id":"shots","name":"Shots","version":"1.0.0","type":"visual",
+            "visual":{"thickness":20},"screenshots":["a.png","big.jpg"]}"##;
+        let index = r#"{"extensions":[{"id":"shots","name":"Shots","version":"1.0.0","type":"visual",
+            "files":["extension.json","a.png","big.jpg"]}]}"#;
+        let mut files: HashMap<String, Vec<u8>> = HashMap::new();
+        files.insert("index.json".into(), index.into());
+        files.insert("shots/extension.json".into(), manifest.into());
+        files.insert("shots/a.png".into(), png.clone());
+        files.insert("shots/big.jpg".into(), vec![0; ext::SHOT_JPG_BYTES + 1]);
+        let asked = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let seen = asked.clone();
+        let fetch: Fetch = Arc::new(move |url: &str, cap: usize| {
+            assert!(url.starts_with(RAW_BASE), "only the repo's folder: {url}");
+            let key = url[RAW_BASE.len()..].to_string();
+            seen.lock().unwrap().push(key.clone());
+            match files.get(&key) {
+                Some(b) if b.len() <= cap => Ok(b.clone()),
+                Some(_) => Err("too large".into()),
+                None => Err("status 404".into()),
+            }
+        });
+        let mut m = Manager::new(dir.clone(), &[], Config::new(), fetch);
+        m.set_tab(Tab::Browse);
+        let wait = |m: &mut Manager, until: &dyn Fn(&Manager) -> bool| {
+            for _ in 0..500 {
+                m.poll(&mut Vec::new());
+                if until(m) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            panic!("timed out: {:?} {:?} {:?}", m.index.as_ref().map(Vec::len), m.details.as_ref().map(|d| (d.loading, d.images.iter().map(Option::is_some).collect::<Vec<_>>(), d.note.clone())), m.panel_details.as_ref().map(|d| (d.images.iter().map(Option::is_some).collect::<Vec<_>>(), d.note.clone())));
+        };
+        wait(&mut m, &|m| m.index.is_some());
+        asked.lock().unwrap().clear();
+        let mut log = Vec::new();
+        m.act(Hit::Open(0), "", &mut log);
+        assert!(m.details.as_ref().is_some_and(|d| d.loading));
+        wait(&mut m, &|m| m.details.as_ref().is_some_and(|d| d.images.first().is_some_and(Option::is_some) && d.note.is_some()));
+        let d = m.details.clone().unwrap();
+        assert_eq!(d.screenshots, ["a.png", "big.jpg"]);
+        assert!(d.images[1].is_none(), "the over-size picture is refused");
+        assert_eq!(d.note.as_deref(), Some("A picture couldn't be shown"));
+        assert_eq!(*asked.lock().unwrap(), ["shots/extension.json", "shots/a.png", "shots/big.jpg"], "the manifest, then only its pictures");
+        let v = m.view("", [0., 900., 0., 600.], 1.);
+        assert!(v.details.is_some() && v.rows.is_empty());
+        m.act(Hit::Back, "", &mut log);
+        assert!(m.details.is_none());
+        // Install it, then its installed details read the folder only.
+        m.act(Hit::Open(0), "", &mut log);
+        m.act(Hit::DetailsPrimary, "", &mut log);
+        wait(&mut m, &|m| m.busy.is_none() && m.store.get("shots").is_some());
+        asked.lock().unwrap().clear();
+        m.panel_act(PanelHit::Details("shots".into()), &mut log);
+        assert!(m.panel_details.as_ref().is_some_and(|d| !d.loading));
+        wait(&mut m, &|m| m.panel_details.as_ref().is_some_and(|d| d.images[0].is_some() && d.note.is_some()));
+        assert!(asked.lock().unwrap().is_empty(), "nothing fetched for installed ones");
+        m.panel_act(PanelHit::Back, &mut log);
+        assert!(m.panel_details.is_none());
+        let text = String::from_utf8(log).unwrap();
+        assert!(text.contains("extension details id=shots from=browse") && text.contains("from=installed pictures=2"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
 mod repo_tests {
     /// AWL_149 X2: the repo's `extensions/` folder: the index parses, every
     /// listed file exists, and each manifest is valid with its folder's id.
@@ -882,10 +1285,23 @@ mod repo_tests {
             assert_eq!(m.icon, e.icon, "{}: the same icon in both", e.id);
             let icon = super::read_icon(&root, &m).unwrap_or_else(|| panic!("{}: icon", e.id));
             assert!(icon.w > 0 && icon.w <= super::ICON_PX && icon.h <= super::ICON_PX);
+            // AWL_153: example pictures are listed files, under their caps.
+            for f in &m.screenshots {
+                assert!(e.files.contains(f), "{}: screenshot {f} is in files", e.id);
+                let len = std::fs::metadata(root.join(&e.id).join(f)).unwrap().len() as usize;
+                assert!(len <= ext::shot_cap(f), "{}: screenshot {f} is too large", e.id);
+            }
             if let Some(g) = &m.game {
                 let skin = super::skin(&root.join(&e.id), g);
                 for (k, f) in g.sprites.iter().enumerate() {
                     assert_eq!(f.is_some(), skin.sprites[k].is_some(), "{}: sprite {k}", e.id);
+                }
+                // AWL_155: every custom game's picture is listed and decodes.
+                if let Some(p) = &g.custom {
+                    for (k, (name, f)) in p.images.iter().enumerate() {
+                        assert!(e.files.contains(f), "{}: picture {f} is in files", e.id);
+                        assert!(skin.images[k].is_some(), "{}: picture {name} decodes", e.id);
+                    }
                 }
             }
         }

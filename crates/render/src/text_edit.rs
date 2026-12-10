@@ -32,10 +32,27 @@ impl Renderer {
         ink: &ID2D1SolidColorBrush,
         s: f32,
     ) -> Result<f32> {
+        unsafe { self.edit_line_in(self.fonts.ui(), self.fonts.ui_set(), text, mark, clip, size, semibold, align, ink, s) }
+    }
+    /// AWL_157: `edit_line` in another font (the Terminal's monospace).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) unsafe fn edit_line_in(
+        &self,
+        family: PCWSTR,
+        set: Option<&IDWriteFontCollection>,
+        text: &str,
+        mark: Option<Mark>,
+        clip: [f32; 4],
+        size: f32,
+        semibold: bool,
+        align: EditAlign,
+        ink: &ID2D1SolidColorBrush,
+        s: f32,
+    ) -> Result<f32> {
         unsafe {
             let format = self.text_factory.CreateTextFormat(
-                self.fonts.ui(),
-                self.fonts.ui_set(),
+                family,
+                set,
                 if semibold {
                     DWRITE_FONT_WEIGHT_SEMI_BOLD
                 } else {

@@ -114,6 +114,32 @@ pub enum Hit {
     PlayPause,
     Next,
     Loop,
+    /// AWL_153: the Playlists button (results ↔ playlists).
+    Playlists,
+    /// ♥ on result `i`, and on the song playing.
+    Save(usize),
+    SaveNow,
+    /// The playlists view: new (named by the search text), open, pick as
+    /// the ♥'s target, delete.
+    NewList,
+    OpenList(usize),
+    PickList(usize),
+    DeleteList(usize),
+    /// An open playlist: back, use as the queue, and its song `k`: play,
+    /// queue, take out.
+    BackToLists,
+    UseAsQueue,
+    ListPlay(usize),
+    ListAdd(usize),
+    ListRemove(usize),
+}
+/// AWL_153: what the list area shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ListMode {
+    #[default]
+    Results,
+    Lists,
+    List(usize),
 }
 /// What the app must do after a press or a key.
 #[derive(Clone, Debug, PartialEq)]
@@ -137,6 +163,10 @@ pub enum Effect {
     Copy(String),
     /// AWL_143: show the Awl Web window on `provider`'s site.
     ShowWeb(Provider),
+    /// AWL_153: the playlists changed: write them.
+    SavePlaylists,
+    /// AWL_153: fetch these songs' album pictures (uri, address).
+    FetchArt(Vec<(String, String)>),
 }
 /// The longest search and Client ID kept.
 pub const QUERY_MAX: usize = 200;
@@ -169,6 +199,13 @@ pub struct Library {
     high: Option<u16>,
     /// AWL_148: the focused field's caret and selection.
     caret: crate::text_edit::Caret,
+    /// AWL_153: saved songs and playlists, what the list shows, and the
+    /// first playlist row shown.
+    pub playlists: crate::playlists::Playlists,
+    pub list_mode: ListMode,
+    pub list_first: usize,
+    /// The song playing, when Awl knows its Spotify URI (for ♥).
+    pub now_song: Option<Track>,
 }
 impl Library {
     /// Whether a field holds the keyboard (shown and focused).
@@ -287,7 +324,116 @@ impl Library {
                 self.loop_mode = self.loop_mode.next(self.provider);
                 Effect::Repeat(self.loop_mode)
             }
+            Hit::Playlists => {
+                self.list_mode = match self.list_mode {
+                    ListMode::Results => ListMode::Lists,
+                    _ => ListMode::Results,
+                };
+                self.list_first = 0;
+                self.note = None;
+                Effect::None
+            }
+            Hit::Save(i) => match self.results.get(i).cloned() {
+                Some(t) if self.playlists.toggle(&t) => Effect::SavePlaylists,
+                _ => Effect::None,
+            },
+            Hit::SaveNow => match self.now_song.clone() {
+                Some(t) if self.playlists.toggle(&t) => Effect::SavePlaylists,
+                _ => Effect::None,
+            },
+            Hit::NewList => match self.playlists.create(&self.query) {
+                Ok(_) => {
+                    self.note = None;
+                    Effect::SavePlaylists
+                }
+                Err(why) => {
+                    self.note = Some(why.into());
+                    Effect::None
+                }
+            },
+            Hit::OpenList(i) if i < self.playlists.lists.len() => {
+                self.list_mode = ListMode::List(i);
+                self.list_first = 0;
+                self.note = None;
+                let want: Vec<(String, String)> = self.playlists.lists[i]
+                    .songs
+                    .iter()
+                    .filter(|t| t.art.is_none() && !t.image.is_empty())
+                    .take(30)
+                    .map(|t| (t.uri.clone(), t.image.clone()))
+                    .collect();
+                if want.is_empty() { Effect::None } else { Effect::FetchArt(want) }
+            }
+            Hit::PickList(i) => {
+                if self.playlists.select(i) { Effect::SavePlaylists } else { Effect::None }
+            }
+            Hit::DeleteList(i) => {
+                if self.playlists.delete(i) {
+                    self.list_first = self.list_first.min(self.playlists.lists.len().saturating_sub(1));
+                    Effect::SavePlaylists
+                } else {
+                    Effect::None
+                }
+            }
+            Hit::BackToLists => {
+                self.list_mode = ListMode::Lists;
+                self.list_first = 0;
+                Effect::None
+            }
+            Hit::UseAsQueue => match self.open_list() {
+                Some(songs) if !songs.is_empty() && self.spotify_ready() => {
+                    self.queue = songs.iter().take(QUEUE_MAX).cloned().collect();
+                    self.queue_at = Some(0);
+                    self.queue_first = 0;
+                    Effect::PlayTracks { uris: self.queue.iter().map(|t| t.uri.clone()).collect(), offset: 0 }
+                }
+                _ => Effect::None,
+            },
+            Hit::ListPlay(k) => match self.open_list() {
+                Some(songs) if k < songs.len() && self.spotify_ready() => {
+                    let uris: Vec<String> = songs.iter().take(QUEUE_MAX).map(|t| t.uri.clone()).collect();
+                    self.queue_at = None;
+                    Effect::PlayTracks { offset: k.min(uris.len().saturating_sub(1)), uris }
+                }
+                _ => Effect::None,
+            },
+            Hit::ListAdd(k) => {
+                if let Some(t) = self.open_list().and_then(|s| s.get(k).cloned())
+                    && self.queue.len() < QUEUE_MAX
+                {
+                    self.queue.push(t);
+                }
+                Effect::None
+            }
+            Hit::ListRemove(k) => match self.list_mode {
+                ListMode::List(i) if self.playlists.remove(i, k) => Effect::SavePlaylists,
+                _ => Effect::None,
+            },
+            Hit::OpenList(_) => Effect::None,
         }
+    }
+    /// AWL_153: the open playlist's songs.
+    fn open_list(&self) -> Option<&Vec<Track>> {
+        match self.list_mode {
+            ListMode::List(i) => self.playlists.lists.get(i).map(|l| &l.songs),
+            _ => None,
+        }
+    }
+    /// AWL_153: the song playing, when Awl knows it (queued, found or
+    /// saved): its name matches and its artist overlaps.
+    pub fn find_song(&self, m: &Media) -> Option<Track> {
+        if m.title.is_empty() {
+            return None;
+        }
+        let artist = |t: &Track| {
+            t.artist.is_empty() || m.artist.is_empty() || m.artist.contains(&t.artist) || t.artist.contains(&m.artist)
+        };
+        self.queue
+            .iter()
+            .chain(self.results.iter())
+            .chain(self.playlists.lists.iter().flat_map(|l| l.songs.iter()))
+            .find(|t| t.name == m.title && artist(t))
+            .cloned()
     }
     /// The focused field, its caret and its limit (AWL_148).
     fn editing(&mut self) -> Option<(&mut String, &mut crate::text_edit::Caret, usize)> {
@@ -408,7 +554,15 @@ impl Library {
         let (first, n, fit) = if inside(l.queue) && self.provider == Provider::Spotify {
             (&mut self.queue_first, self.queue.len(), fit(l.queue, QUEUE_ROW_H))
         } else if inside(l.list) && !self.wants_client_id() {
-            (&mut self.results_first, self.results.len(), fit(l.list, ROW_H))
+            match self.list_mode {
+                ListMode::Results => (&mut self.results_first, self.results.len(), fit(l.list, ROW_H)),
+                ListMode::Lists => (&mut self.list_first, self.playlists.lists.len() + 1, fit(l.list_rows, ROW_H)),
+                ListMode::List(i) => (
+                    &mut self.list_first,
+                    self.playlists.lists.get(i).map_or(0, |p| p.songs.len()),
+                    fit(l.list_rows, ROW_H),
+                ),
+            }
         } else {
             return false;
         };
@@ -418,7 +572,8 @@ impl Library {
     }
     /// AWL_145: an album picture arrived for `uri`.
     pub fn set_art(&mut self, uri: &str, art: &crate::dashboard::Art) {
-        for t in self.results.iter_mut().chain(self.queue.iter_mut()) {
+        let lists = self.playlists.lists.iter_mut().flat_map(|l| l.songs.iter_mut());
+        for t in self.results.iter_mut().chain(self.queue.iter_mut()).chain(lists) {
             if t.uri == uri {
                 t.art = Some(art.clone());
             }
@@ -572,6 +727,12 @@ pub struct Layout {
     pub queue_title: [f64; 4],
     pub clear: [f64; 4],
     pub queue: [f64; 4],
+    /// AWL_153: the Playlists button, the playlists view's heading strip
+    /// and its rows' area, and the small player's ♥.
+    pub playlists: [f64; 4],
+    pub list_head: [f64; 4],
+    pub list_rows: [f64; 4],
+    pub now_heart: [f64; 4],
 }
 pub fn layout(m: &crate::media_tab::Layout) -> Layout {
     let [l, t, _, b] = m.area;
@@ -580,7 +741,8 @@ pub fn layout(m: &crate::media_tab::Layout) -> Layout {
     let chips = [[l, t + 6., l + 78., t + 34.], [l + 82., t + 6., l + 202., t + 34.]];
     let web = [restore[0] - 34., t + 6., restore[0] - 6., t + 34.];
     let sign_out = [web[0] - 76., t + 6., web[0] - 6., t + 34.];
-    let search = [l, t + 42., x1, t + 76.];
+    let playlists = [x1 - 104., t + 42., x1, t + 76.];
+    let search = [l, t + 42., playlists[0] - 8., t + 76.];
     let mini = [l, b - 50., x1, b - 2.];
     let list = [l, search[3] + 8., x1, mini[1] - 6.];
     let client = [l, list[1] + 4., x1 - 110., list[1] + 38.];
@@ -592,7 +754,10 @@ pub fn layout(m: &crate::media_tab::Layout) -> Layout {
         let x = x1 - (4 - i) as f64 * (unit + 4.);
         [x, mini[1] + 7., x + unit, mini[1] + 7. + unit]
     });
-    let now = [art[2] + 10., mini[1], controls[0][0] - 8., mini[3]];
+    let now_heart = [controls[0][0] - 38., mini[1] + 7., controls[0][0] - 4., mini[1] + 7. + unit];
+    let now = [art[2] + 10., mini[1], now_heart[0] - 6., mini[3]];
+    let list_head = [l, list[1], x1, list[1] + 32.];
+    let list_rows = [l, list_head[3] + 6., x1, list[3]];
     let queue_title = m.lyrics_title;
     let clear = m.desktop;
     let queue = m.lines;
@@ -613,6 +778,10 @@ pub fn layout(m: &crate::media_tab::Layout) -> Layout {
         queue_title,
         clear,
         queue,
+        playlists,
+        list_head,
+        list_rows,
+        now_heart,
     }
 }
 fn fit(area: [f64; 4], row: f64) -> usize {
@@ -637,6 +806,29 @@ pub fn result_rows(l: &Layout, n: usize, first: usize) -> Vec<(usize, [f64; 4])>
 /// The add ("+") button of a result row.
 pub fn add_button(row: [f64; 4]) -> [f64; 4] {
     [row[2] - 32., row[1] + 2., row[2] - 2., row[3] - 2.]
+}
+/// AWL_153: a row's second button, left of the first (♥, ✕ or pick).
+pub fn second_button(row: [f64; 4]) -> [f64; 4] {
+    [row[2] - 66., row[1] + 2., row[2] - 36., row[3] - 2.]
+}
+/// AWL_153: the playlists view's rows: "New playlist" first, then each
+/// playlist (item 0 = New, k + 1 = playlist k).
+pub fn list_rows(l: &Layout, lib: &Library) -> Vec<(usize, [f64; 4])> {
+    match lib.list_mode {
+        ListMode::Results => Vec::new(),
+        ListMode::Lists => rows(l.list_rows, ROW_H, lib.playlists.lists.len() + 1, lib.list_first),
+        ListMode::List(i) => rows(
+            l.list_rows,
+            ROW_H,
+            lib.playlists.lists.get(i).map_or(0, |p| p.songs.len()),
+            lib.list_first,
+        ),
+    }
+}
+/// AWL_153: the heading strip's back and action buttons.
+pub fn head_buttons(l: &Layout) -> ([f64; 4], [f64; 4]) {
+    let h = l.list_head;
+    ([h[0], h[1], h[0] + 30., h[3]], [h[2] - 120., h[1], h[2], h[3]])
 }
 /// Queue rows that show, for `n` songs scrolled to `first`.
 pub fn queue_rows(l: &Layout, n: usize, first: usize) -> Vec<(usize, [f64; 4])> {
@@ -676,13 +868,66 @@ pub fn hit(l: &Layout, lib: &Library, x: f64, y: f64) -> Option<Hit> {
             return Some(Hit::SignIn);
         }
     } else if spotify {
-        for (i, r) in result_rows(l, lib.results.len(), lib.results_first) {
-            if inside(add_button(r)) {
-                return Some(Hit::Add(i));
+        if lib.account == Account::SignedIn && inside(l.playlists) {
+            return Some(Hit::Playlists);
+        }
+        match lib.list_mode {
+            ListMode::Results => {
+                for (i, r) in result_rows(l, lib.results.len(), lib.results_first) {
+                    if inside(add_button(r)) {
+                        return Some(Hit::Add(i));
+                    }
+                    if inside(second_button(r)) {
+                        return Some(Hit::Save(i));
+                    }
+                    if inside(r) {
+                        return Some(Hit::Play(i));
+                    }
+                }
             }
-            if inside(r) {
-                return Some(Hit::Play(i));
+            ListMode::Lists => {
+                for (k, r) in list_rows(l, lib) {
+                    if k == 0 {
+                        if inside(r) {
+                            return Some(Hit::NewList);
+                        }
+                        continue;
+                    }
+                    let i = k - 1;
+                    if i > 0 && inside(add_button(r)) {
+                        return Some(Hit::DeleteList(i));
+                    }
+                    if inside(second_button(r)) {
+                        return Some(Hit::PickList(i));
+                    }
+                    if inside(r) {
+                        return Some(Hit::OpenList(i));
+                    }
+                }
             }
+            ListMode::List(_) => {
+                let (back, action) = head_buttons(l);
+                if inside(back) {
+                    return Some(Hit::BackToLists);
+                }
+                if inside(action) {
+                    return Some(Hit::UseAsQueue);
+                }
+                for (k, r) in list_rows(l, lib) {
+                    if inside(add_button(r)) {
+                        return Some(Hit::ListAdd(k));
+                    }
+                    if inside(second_button(r)) {
+                        return Some(Hit::ListRemove(k));
+                    }
+                    if inside(r) {
+                        return Some(Hit::ListPlay(k));
+                    }
+                }
+            }
+        }
+        if lib.now_song.is_some() && inside(l.now_heart) {
+            return Some(Hit::SaveNow);
         }
     }
     if spotify {
@@ -715,6 +960,30 @@ pub struct Row {
     pub button_hover: bool,
     /// AWL_145: the album picture (results), when fetched.
     pub art: Option<crate::dashboard::Art>,
+    /// AWL_153: what the button is, and a second button left of it.
+    pub kind: Button,
+    pub second: Option<([f32; 4], Button, bool)>,
+}
+/// AWL_153: a row button's look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Button {
+    Add,
+    Remove,
+    /// ♥, filled when saved.
+    Heart(bool),
+    /// The ♥'s target playlist (filled when it is).
+    Pick(bool),
+    Delete,
+    /// No button (the "New playlist" row).
+    None,
+}
+/// AWL_153: the playlists view's heading: title, back, action.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListHead {
+    pub rect: [f32; 4],
+    pub title: String,
+    pub back: Option<[f32; 4]>,
+    pub action: Option<([f32; 4], &'static str)>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignIn {
@@ -761,6 +1030,11 @@ pub struct View {
     pub playing: bool,
     pub loop_mode: LoopMode,
     pub hover: Option<Hit>,
+    /// AWL_153: the Playlists button (lit while the playlists show), the
+    /// playlists view's heading, and the small player's ♥ (saved, hover).
+    pub playlists: Option<([f32; 4], bool)>,
+    pub list_head: Option<ListHead>,
+    pub now_heart: Option<([f32; 4], bool, bool)>,
 }
 pub fn time_short(ms: u64) -> String {
     crate::media_tab::time_text(ms)
@@ -807,20 +1081,45 @@ pub fn view(l: &Layout, lib: &Library, media: Option<&Media>, scale: f64) -> Vie
                     hover: lib.hover == Some(Hit::Play(i)),
                     button_hover: lib.hover == Some(Hit::Add(i)),
                     art: t.art.clone(),
+                    kind: Button::Add,
+                    second: Some((px(second_button(r)), Button::Heart(lib.playlists.saved(&t.uri)), lib.hover == Some(Hit::Save(i)))),
                 }
             })
             .collect()
     } else {
         Vec::new()
     };
+    // AWL_153: the playlists view replaces the results.
+    let showing_lists = spotify && sign_in.is_none() && lib.list_mode != ListMode::Results;
+    let rows = if showing_lists { playlist_rows(l, lib, &px) } else { rows };
+    let list_head = showing_lists.then(|| {
+        let (back, action) = head_buttons(l);
+        match lib.list_mode {
+            ListMode::List(i) => ListHead {
+                rect: px(l.list_head),
+                title: lib.playlists.lists.get(i).map(|p| format!("{} · {} songs", p.name, p.songs.len())).unwrap_or_default(),
+                back: Some(px(back)),
+                action: Some((px(action), "Use as queue")),
+            },
+            _ => ListHead {
+                rect: px(l.list_head),
+                title: format!("Playlists · ♥ saves to {}", lib.playlists.lists.get(lib.playlists.selected).map_or("", |p| p.name.as_str())),
+                back: None,
+                action: None,
+            },
+        }
+    });
     let note = match (&lib.note, lib.provider) {
         (Some(n), _) => Some(n.clone()),
         (None, Provider::YouTubeMusic) => Some(
             "Press Enter to search YouTube Music in your browser. Play there; these controls follow it."
                 .into(),
         ),
-        (None, Provider::Spotify) if sign_in.is_none() && lib.results.is_empty() => {
-            Some("Search Spotify, then press a song to play it or + to queue it.".into())
+        (None, Provider::Spotify) if showing_lists && matches!(lib.list_mode, ListMode::List(i) if lib.playlists.lists.get(i).is_some_and(|p| p.songs.is_empty())) => {
+            Some("No songs here yet. Press ♥ on a song to save it to the selected playlist.".into())
+        }
+        (None, Provider::Spotify) if sign_in.is_none() && lib.results.is_empty() && !showing_lists => {
+            Some("Search Spotify, then press a song to play it, + to queue it or ♥ to save it.".into())
         }
         _ => None,
     };
@@ -838,6 +1137,8 @@ pub fn view(l: &Layout, lib: &Library, media: Option<&Media>, scale: f64) -> Vie
                 hover: lib.hover == Some(Hit::QueuePlay(i)),
                 button_hover: lib.hover == Some(Hit::Remove(i)),
                 art: None,
+                kind: Button::Remove,
+                second: None,
             }
         })
         .collect();
@@ -881,6 +1182,80 @@ pub fn view(l: &Layout, lib: &Library, media: Option<&Media>, scale: f64) -> Vie
         playing: media.is_some_and(|m| m.playing),
         loop_mode: lib.loop_mode,
         hover: lib.hover,
+        playlists: (spotify && lib.account == Account::SignedIn).then(|| (px(l.playlists), lib.list_mode != ListMode::Results)),
+        list_head,
+        now_heart: lib
+            .now_song
+            .as_ref()
+            .filter(|_| spotify)
+            .map(|t| (px(l.now_heart), lib.playlists.saved(&t.uri), lib.hover == Some(Hit::SaveNow))),
+    }
+}
+/// AWL_153: the playlists view's rows.
+fn playlist_rows(l: &Layout, lib: &Library, px: &dyn Fn([f64; 4]) -> [f32; 4]) -> Vec<Row> {
+    let row = |r: [f64; 4], name: String, detail: String, hover: Hit, kind: Button, first: Hit, second: Option<(Button, Hit)>| Row {
+        rect: px(r),
+        button: px(add_button(r)),
+        name,
+        detail,
+        current: false,
+        hover: lib.hover == Some(hover),
+        button_hover: lib.hover == Some(first),
+        art: None,
+        kind,
+        second: second.map(|(b, h)| (px(second_button(r)), b, lib.hover == Some(h))),
+    };
+    match lib.list_mode {
+        ListMode::Results => Vec::new(),
+        ListMode::Lists => list_rows(l, lib)
+            .into_iter()
+            .map(|(k, r)| {
+                if k == 0 {
+                    let name = lib.query.trim();
+                    return row(
+                        r,
+                        "New playlist".into(),
+                        if name.is_empty() { "Type its name in the search box, then press here".into() } else { format!("Named \"{name}\"") },
+                        Hit::NewList,
+                        Button::None,
+                        Hit::NewList,
+                        None,
+                    );
+                }
+                let i = k - 1;
+                let p = &lib.playlists.lists[i];
+                let detail = match p.songs.len() {
+                    1 => "1 song".to_string(),
+                    n => format!("{n} songs"),
+                };
+                row(
+                    r,
+                    p.name.clone(),
+                    detail,
+                    Hit::OpenList(i),
+                    if i == 0 { Button::None } else { Button::Delete },
+                    Hit::DeleteList(i),
+                    Some((Button::Pick(lib.playlists.selected == i), Hit::PickList(i))),
+                )
+            })
+            .collect(),
+        ListMode::List(i) => list_rows(l, lib)
+            .into_iter()
+            .map(|(k, r)| {
+                let t = &lib.playlists.lists[i].songs[k];
+                let mut x = row(
+                    r,
+                    t.name.clone(),
+                    if t.duration_ms > 0 { format!("{} · {}", t.artist, time_short(t.duration_ms)) } else { t.artist.clone() },
+                    Hit::ListPlay(k),
+                    Button::Add,
+                    Hit::ListAdd(k),
+                    Some((Button::Remove, Hit::ListRemove(k))),
+                );
+                x.art = t.art.clone();
+                x
+            })
+            .collect(),
     }
 }
 
@@ -1199,5 +1574,79 @@ mod tests {
         assert_eq!(lib.queue[0].art.as_ref().map(|a| a.key), Some(7));
         lib.results_first = 0;
         assert!(view(&l, &lib, None, 1.).rows[1].art.is_some());
+    }
+    /// AWL_153 P1 (library): ♥ on a result saves it; the Playlists view
+    /// opens, creates (named by the search text), picks and deletes; an
+    /// open playlist plays, queues and becomes the queue from its top; the
+    /// small player's ♥ follows the song playing.
+    #[test]
+    fn awl153_p1_library_playlists() {
+        let l = layout(&area());
+        let mut lib = Library { account: Account::SignedIn, ..Default::default() };
+        lib.results = vec![track("a"), track("b")];
+        let mid = |r: [f64; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+        let rows = result_rows(&l, 2, 0);
+        let (x, y) = mid(second_button(rows[1].1));
+        assert_eq!(hit(&l, &lib, x, y), Some(Hit::Save(1)));
+        assert_eq!(lib.press(Hit::Save(1)), Effect::SavePlaylists);
+        assert!(lib.playlists.saved("spotify:track:b"));
+        let v = view(&l, &lib, None, 1.);
+        assert_eq!(v.rows[1].second.map(|s| s.1), Some(Button::Heart(true)));
+        assert_eq!(v.rows[0].second.map(|s| s.1), Some(Button::Heart(false)));
+        // The Playlists button: the view swaps.
+        let (x, y) = mid(l.playlists);
+        assert_eq!(hit(&l, &lib, x, y), Some(Hit::Playlists));
+        lib.press(Hit::Playlists);
+        assert_eq!(lib.list_mode, ListMode::Lists);
+        let rows = list_rows(&l, &lib);
+        assert_eq!(rows.len(), 2, "New playlist, then Saved songs");
+        let (x, y) = mid(rows[0].1);
+        assert_eq!(hit(&l, &lib, x, y), Some(Hit::NewList));
+        assert_eq!(lib.press(Hit::NewList), Effect::None, "no name yet");
+        assert!(lib.note.is_some());
+        lib.query = "Gym".into();
+        assert_eq!(lib.press(Hit::NewList), Effect::SavePlaylists);
+        let rows = list_rows(&l, &lib);
+        let (x, y) = mid(second_button(rows[2].1));
+        assert_eq!(hit(&l, &lib, x, y), Some(Hit::PickList(1)));
+        let (x, y) = mid(add_button(rows[1].1));
+        assert_ne!(hit(&l, &lib, x, y), Some(Hit::DeleteList(0)), "Saved songs has no delete");
+        lib.press(Hit::PickList(1));
+        lib.press(Hit::Playlists);
+        lib.press(Hit::Save(0));
+        lib.press(Hit::Playlists);
+        assert_eq!(lib.playlists.lists[1].songs.len(), 1, "♥ saves to the picked playlist");
+        // Open "Saved songs" and use it as the queue.
+        lib.playlists.lists[0].songs.push(track("c"));
+        assert_eq!(lib.press(Hit::OpenList(0)), Effect::None);
+        assert_eq!(lib.list_mode, ListMode::List(0));
+        let (back, action) = head_buttons(&l);
+        assert_eq!(hit(&l, &lib, mid(back).0, mid(back).1), Some(Hit::BackToLists));
+        assert_eq!(hit(&l, &lib, mid(action).0, mid(action).1), Some(Hit::UseAsQueue));
+        assert_eq!(
+            lib.press(Hit::UseAsQueue),
+            Effect::PlayTracks { uris: vec!["spotify:track:b".into(), "spotify:track:c".into()], offset: 0 }
+        );
+        assert_eq!((lib.queue.len(), lib.queue_at), (2, Some(0)));
+        assert_eq!(lib.press(Hit::ListPlay(1)), Effect::PlayTracks { uris: vec!["spotify:track:b".into(), "spotify:track:c".into()], offset: 1 });
+        lib.press(Hit::ListAdd(0));
+        assert_eq!(lib.queue.len(), 3);
+        assert_eq!(lib.press(Hit::ListRemove(0)), Effect::SavePlaylists);
+        assert_eq!(lib.playlists.lists[0].songs.len(), 1);
+        let v = view(&l, &lib, None, 1.);
+        assert!(v.list_head.as_ref().is_some_and(|h| h.action.is_some() && h.title.starts_with("Saved songs")));
+        // A playlist with pictures to fetch asks for them.
+        lib.playlists.lists[1].songs[0].image = "https://i.example/1".into();
+        assert_eq!(lib.press(Hit::OpenList(1)), Effect::FetchArt(vec![("spotify:track:a".into(), "https://i.example/1".into())]));
+        // ♥ on the small player: only for a song Awl knows.
+        let m = Media { title: "c".into(), artist: "A".into(), ..Default::default() };
+        lib.now_song = lib.find_song(&m);
+        assert!(lib.now_song.is_some());
+        let (x, y) = mid(l.now_heart);
+        assert_eq!(hit(&l, &lib, x, y), Some(Hit::SaveNow));
+        assert!(lib.find_song(&Media { title: "zzz".into(), ..Default::default() }).is_none());
+        // Signed out: no Playlists button.
+        let out = Library::default();
+        assert!(view(&l, &out, None, 1.).playlists.is_none());
     }
 }

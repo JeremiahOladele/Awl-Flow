@@ -460,5 +460,64 @@ impl Renderer {
         }
         Ok(())
     }
-
+    /// AWL_155: a game-maker game: its world, objects (pictures, shapes and
+    /// texts), the score line, the close button and the Ready/Over cards.
+    pub(super) unsafe fn draw_custom(&self, v: &awl_core::game_maker::View, ink: &RunnerInk<'_>) -> Result<()> {
+        use awl_core::game_maker::Screen as S;
+        let s = v.scale;
+        let w = v.world;
+        unsafe {
+            let bg = v.background;
+            self.d2d.FillRoundedRectangle(&rounded(w, 8. * s), &self.solid(bg[0], bg[1], bg[2], 1.)?);
+            self.d2d.PushAxisAlignedClip(&rect(w), D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            for item in &v.items {
+                let r = item.rect;
+                if let Some(text) = &item.text {
+                    let c = item.color;
+                    let size = item.size.clamp(6. * s, 48. * s);
+                    self.drawer_text(text, r, size, true, Align::Center, &self.solid(c[0], c[1], c[2], 1.)?, false)?;
+                    continue;
+                }
+                let sprite = item.image.and_then(|k| v.images.as_ref()?.get(k)?.as_ref());
+                if let Some(sp) = sprite {
+                    self.sprite(sp, r)?;
+                    continue;
+                }
+                let c = item.color;
+                let fill = self.solid(c[0], c[1], c[2], c[3])?;
+                if item.round {
+                    let (cx, cy) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+                    self.d2d.FillEllipse(&ellipse(cx, cy, (r[2] - r[0]) / 2., (r[3] - r[1]) / 2.), &fill);
+                } else {
+                    let radius = ((r[2] - r[0]).min(r[3] - r[1]) * 0.18).min(4. * s);
+                    self.d2d.FillRoundedRectangle(&rounded(r, radius), &fill);
+                }
+            }
+            self.d2d.PopAxisAlignedClip();
+            let (title, detail) = match v.screen {
+                S::Ready => (v.title.clone(), v.hint.clone()),
+                S::Over if v.won => ("YOU WIN!".to_owned(), format!("Best {} · Space to play again", v.best)),
+                S::Over => ("GAME OVER".to_owned(), format!("Best {} · Space to play again", v.best)),
+                _ => (String::new(), String::new()),
+            };
+            if !title.is_empty() {
+                let back = self.solid(0.08, 0.09, 0.11, 0.78)?;
+                self.d2d.FillRoundedRectangle(
+                    &rounded([w[0] + 12. * s, v.title_rect[1] - 8. * s, w[2] - 12. * s, v.detail_rect[3] + 8. * s], 12. * s),
+                    &back,
+                );
+                self.drawer_text(&title, v.title_rect, 15. * s, true, Align::Center, ink.ink, false)?;
+                self.drawer_text(&detail, v.detail_rect, 11.5 * s, false, Align::Center, ink.muted, false)?;
+            }
+            let x = v.close;
+            self.d2d.FillRoundedRectangle(&rounded(x, 9. * s), if v.close_hover { ink.hover } else { ink.raised });
+            let glyph = String::from_utf16_lossy(&[0xE711]);
+            self.drawer_text(&glyph, x, 12. * s, false, Align::Center, ink.ink, true)?;
+            let fl = v.field;
+            self.drawer_text(&v.score, [fl[2] - 96. * s, fl[1] + 14. * s, fl[2] - 12. * s, fl[1] + 34. * s], 12. * s, true, Align::Trailing, ink.ink, false)?;
+            self.drawer_text(&format!("BEST {:03}", v.best), [fl[2] - 200. * s, fl[1] + 14. * s, fl[2] - 52. * s, fl[1] + 34. * s], 12. * s, false, Align::Trailing, ink.muted, false)?;
+            let _ = ink.accent;
+        }
+        Ok(())
+    }
 }

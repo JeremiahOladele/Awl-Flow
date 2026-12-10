@@ -12,11 +12,13 @@ pub enum Tab {
     Performance,
     /// AWL_150: installed extensions: switches, settings, delete.
     Extensions,
-    /// AWL_152: a core extension's section, after Extensions (0..3).
+    /// AWL_157: Awl's command line, after Extensions.
+    Terminal,
+    /// AWL_152: a core extension's section, after Terminal (0..3).
     Ext(u8),
 }
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::Dashboard, Tab::Media, Tab::Performance, Tab::Extensions];
+    pub const ALL: [Tab; 5] = [Tab::Dashboard, Tab::Media, Tab::Performance, Tab::Extensions, Tab::Terminal];
     /// Left-to-right position.
     pub fn index(self) -> usize {
         match self {
@@ -24,7 +26,8 @@ impl Tab {
             Self::Media => 1,
             Self::Performance => 2,
             Self::Extensions => 3,
-            Self::Ext(k) => 4 + usize::from(k),
+            Self::Terminal => 4,
+            Self::Ext(k) => 5 + usize::from(k),
         }
     }
 }
@@ -184,6 +187,8 @@ pub struct Media {
     pub shuffle: Option<bool>,
     pub repeat: Option<u8>,
     pub source: String,
+    /// AWL_153: the app's AppUserModelID (to find its audio sessions).
+    pub app_id: String,
     pub art: Option<Art>,
     /// AWL_137: every session Windows lists (the source picker), which of
     /// them is shown, and whether the owner chose it (else Windows' pick).

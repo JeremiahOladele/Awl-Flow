@@ -30,6 +30,9 @@ pub enum Command {
     Show,
     Hide,
     Quit,
+    /// AWL_156: stop the player: pause the page's media, then go to a
+    /// blank page (the media session ends; sign-ins stay).
+    Stop,
     /// AWL_147 Quick Browse: look `query` up in the hidden search pages
     /// (Google and Bing Images). Replies arrive through `take_found`.
     Search(String),
@@ -600,6 +603,21 @@ fn run(
                 Command::Hide => unsafe {
                     let _ = ShowWindow(hwnd, SW_HIDE);
                 },
+                Command::Stop => {
+                    BROWSER.with(|b| {
+                        if let Some(b) = b.borrow().as_ref() {
+                            let pause = HSTRING::from("document.querySelectorAll('video,audio').forEach(m=>{try{m.pause()}catch(e){}})");
+                            let _ = unsafe { b.webview.ExecuteScript(&pause, None) };
+                            let _ = unsafe { b.webview.Navigate(&HSTRING::from("about:blank")) };
+                        }
+                    });
+                    if let Ok(mut p) = page.lock() {
+                        p.clear();
+                    }
+                    unsafe {
+                        let _ = ShowWindow(hwnd, SW_HIDE);
+                    }
+                }
                 Command::Check => {
                     if !begin_check(hwnd) {
                         let q = ASKED.with(|a| a.borrow()[0].clone());

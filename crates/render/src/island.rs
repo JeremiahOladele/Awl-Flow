@@ -171,6 +171,12 @@ impl Renderer {
                             icon(glyphs[k], *b, size, if enabled[k] { &on } else { &off })?;
                         }
                     }
+                    Content::Notice(n) if v.upright => {
+                        // AWL_153: upright: the app's first letters, level.
+                        let on = brush(0.94, a)?;
+                        let short: String = n.app.chars().take(4).collect();
+                        text(&short, v.name, 11., true, Align::Center, &on)?;
+                    }
                     Content::Notice(n) => {
                         let on = brush(0.94, a)?;
                         text(&n.app, v.name, 14., true, Align::Leading, &on)?;

@@ -29,6 +29,12 @@ pub const SLOP: f64 = 6.;
 pub const DOT_SHARE: f32 = 0.35;
 /// The longest app name shown (DIP of text).
 pub const NAME_MAX: f64 = 220.;
+/// AWL_153: taps on the art this close together (ms) count as one series;
+/// three hide the island for that song. A single tap opens the Media tab
+/// once the series ends.
+pub const TAP_MS: u64 = 500;
+/// AWL_153: an upright notice's length (DIP): the logo and a few letters.
+pub const UPRIGHT_NOTICE: f64 = H + 30.;
 
 /// The island's section, reserved at the front of a monitor's sections
 /// (end-relative indices unchanged). `radius` follows the pill's size.
@@ -76,6 +82,13 @@ pub enum Content {
 pub fn text_width(text: &str) -> f64 {
     (text.chars().count() as f64 * 7.8).min(NAME_MAX)
 }
+/// The pill's full length (DIP) for `content`, along its long side.
+pub fn length(content: &Content, upright: bool) -> f64 {
+    match content {
+        Content::Notice(_) if upright => UPRIGHT_NOTICE,
+        c => width(c),
+    }
+}
 /// The pill's full width (DIP) for `content`.
 pub fn width(content: &Content) -> f64 {
     match content {
@@ -103,6 +116,8 @@ pub enum Step {
     Moved([f64; 2]),
     /// AWL_140: the art was clicked (pressed and let go without a drag).
     OpenMedia,
+    /// AWL_153: three taps on the art: hidden for this song.
+    Hidden,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pointer {
@@ -146,6 +161,18 @@ pub struct Island {
     pub snap: bool,
     /// Opening or open (presses count), not closing.
     wanted_open: bool,
+    /// AWL_153: quarter turns clockwise (0..4). 1 and 3 stand upright.
+    pub turn: u8,
+    /// AWL_153: the song (title, artist) the owner hid the island for.
+    pub hidden_for: Option<(String, String)>,
+    /// The song playing now (title, artist).
+    song: Option<(String, String)>,
+    /// Taps on the art in the current series, and the last one's time.
+    taps: (u8, u64),
+    /// A single (or double) tap's series ended: open the Media tab.
+    open_media: bool,
+    /// The tick clock at the last update.
+    clock: u64,
 }
 impl Default for Island {
     fn default() -> Self {
@@ -167,6 +194,12 @@ impl Default for Island {
             art_hover: false,
             snap: false,
             wanted_open: false,
+            turn: 0,
+            hidden_for: None,
+            song: None,
+            taps: (0, 0),
+            open_media: false,
+            clock: 0,
         }
     }
 }
@@ -195,7 +228,11 @@ impl Island {
             art: m.art.clone(),
             title: m.title.clone(),
         };
+        let hidden = media.is_some_and(|m| {
+            self.hidden_for.as_ref().is_some_and(|(t, a)| *t == m.title && *a == m.artist)
+        });
         match media {
+            _ if hidden => None,
             Some(m) if m.playing || now_ms < self.linger_until || self.always_on => {
                 Some(media_content(m))
             }
@@ -205,6 +242,19 @@ impl Island {
     }
     /// Follow the music and the clock; returns whether anything changed.
     pub fn update(&mut self, media: Option<&Media>, now_ms: u64) -> bool {
+        self.clock = now_ms;
+        // AWL_153: another song shows the island again.
+        let song = media.map(|m| (m.title.clone(), m.artist.clone()));
+        if song != self.song {
+            if self.hidden_for.is_some() && song.is_some() && song != self.hidden_for {
+                self.hidden_for = None;
+            }
+            self.song = song;
+        }
+        if self.taps.0 > 0 && now_ms >= self.taps.1 + TAP_MS {
+            self.taps = (0, 0);
+            self.open_media = true;
+        }
         let playing = media.is_some_and(|m| m.playing);
         if self.was_playing && !playing {
             self.linger_until = now_ms + LINGER_MS;
@@ -223,7 +273,7 @@ impl Island {
                     self.swap = Ease::new(0., SWAP_SECONDS);
                     self.swap.target(1.);
                 }
-                let w = width(&content) as f32;
+                let w = length(&content, self.upright()) as f32;
                 if fresh {
                     self.width = Ease::spring(w, SWAP_SECONDS);
                     self.swap = Ease::new(1., SWAP_SECONDS);
@@ -261,10 +311,50 @@ impl Island {
     pub fn next_change(&self, now_ms: u64) -> Option<u64> {
         let notice = self.notice.as_ref().map(|(_, until)| *until);
         let linger = (self.linger_until > now_ms).then_some(self.linger_until);
-        match (notice, linger) {
-            (Some(a), Some(b)) => Some(a.min(b)),
-            (a, b) => a.or(b),
+        let taps = (self.taps.0 > 0).then_some(self.taps.1 + TAP_MS);
+        [notice, linger, taps].into_iter().flatten().min()
+    }
+    /// AWL_153: a single or double tap's series ended: open the Media tab.
+    pub fn take_open_media(&mut self) -> bool {
+        std::mem::take(&mut self.open_media)
+    }
+    /// AWL_153: standing upright (90° or 270°).
+    pub fn upright(&self) -> bool {
+        self.turn % 2 == 1
+    }
+    /// AWL_153: the wheel while dragging turns the island 90° a notch
+    /// (positive notches clockwise). Returns whether it turned.
+    pub fn wheel(&mut self, notches: i32, w: f64, h: f64) -> bool {
+        if notches == 0 {
+            return false;
         }
+        let Some(d) = self.drag.as_mut() else {
+            return false;
+        };
+        let c = self.dragged.unwrap_or_else(|| {
+            let c = match self.place {
+                Some([fx, fy]) => [fx * w, fy * h],
+                None => [w / 2., TOP],
+            };
+            clamp_center(c, w, h)
+        });
+        d.moved = true;
+        // The grab point turns with it, so the pill stays under the pointer.
+        let (gx, gy) = (d.grab[0], d.grab[1]);
+        let k = notches.rem_euclid(4);
+        d.grab = match k {
+            1 => [-gy, gx],
+            2 => [-gx, -gy],
+            3 => [gy, -gx],
+            _ => [gx, gy],
+        };
+        self.turn = ((i32::from(self.turn) + notches).rem_euclid(4)) as u8;
+        self.dragged = Some(c);
+        self.hover = None;
+        self.art_hover = false;
+        let target = length(&self.content, self.upright()) as f32;
+        self.width = Ease::spring(target, SWAP_SECONDS);
+        true
     }
     /// The centre (DIP) on a `w` × `h` monitor.
     pub fn center(&self, w: f64, h: f64) -> [f64; 2] {
@@ -287,7 +377,8 @@ impl Island {
         }
         let q = f64::from((p - DOT_SHARE) / (1. - DOT_SHARE));
         let w = f64::from(self.width.value);
-        [H + (w - H) * q, H]
+        let long = H + (w - H) * q;
+        if self.upright() { [H, long] } else { [long, H] }
     }
     /// The pill's rectangle (DIP), when showing.
     pub fn rect(&self, w: f64, h: f64) -> Option<[f64; 4]> {
@@ -305,7 +396,7 @@ impl Island {
     }
     fn layout(&self, w: f64, h: f64) -> Option<Layout> {
         let r = self.rect(w, h)?;
-        Some(layout(r))
+        Some(layout_turned(r, self.turn))
     }
     /// A pointer event at DIP `(x, y)`.
     pub fn pointer(&mut self, kind: Pointer, x: f64, y: f64, w: f64, h: f64) -> Step {
@@ -330,7 +421,15 @@ impl Island {
                         return Step::Moved(place);
                     }
                     if kind == Pointer::Up && d.on_art && !d.moved {
-                        return Step::OpenMedia;
+                        // AWL_153: a series of taps; three hide the island.
+                        let now = self.clock;
+                        let n = if self.taps.0 > 0 && now < self.taps.1 + TAP_MS { self.taps.0 + 1 } else { 1 };
+                        if n >= 3 {
+                            self.taps = (0, 0);
+                            self.hidden_for = self.song.clone();
+                            return Step::Hidden;
+                        }
+                        self.taps = (n, now);
                     }
                     return Step::Taken;
                 }
@@ -402,8 +501,9 @@ impl Island {
             content_alpha: rest,
             content: self.content.clone(),
             hover: self.hover,
-            art_hover: self.art_hover && !self.dragging(),
+            art_hover: self.art_hover && !self.dragging() && !self.upright(),
             scale: scale as f32,
+            upright: self.upright(),
         })
     }
 }
@@ -457,6 +557,50 @@ pub fn layout(pill: [f64; 4]) -> Layout {
         name,
     }
 }
+/// AWL_153: the layout for a pill turned `turn` quarter turns: 0 is the
+/// wide pill, 2 its mirror (icon on the right), 1 and 3 stand upright with
+/// the icon on top or at the bottom and the buttons stacked.
+pub fn layout_turned(pill: [f64; 4], turn: u8) -> Layout {
+    match turn % 4 {
+        0 => layout(pill),
+        2 => {
+            // Mirror the wide layout across the pill's middle; the buttons
+            // keep their reading order.
+            let l = layout(pill);
+            let m = |r: [f64; 4]| [pill[0] + pill[2] - r[2], r[1], pill[0] + pill[2] - r[0], r[3]];
+            let b = l.buttons.map(m);
+            Layout { pill, icon: m(l.icon), buttons: [b[2], b[1], b[0]], name: m(l.name) }
+        }
+        t => {
+            let cx = (pill[0] + pill[2]) / 2.;
+            let pw = pill[2] - pill[0];
+            let ph = pill[3] - pill[1];
+            if ph < H - 0.5 {
+                // Still a dot: the icon in its middle.
+                let d = pw.min(ph) * ICON / H;
+                let cy = (pill[1] + pill[3]) / 2.;
+                let icon = [cx - d / 2., cy - d / 2., cx + d / 2., cy + d / 2.];
+                return Layout { pill, icon, buttons: [[cx, cy, cx, cy]; 3], name: [cx, cy, cx, cy] };
+            }
+            let icon_d = ICON.min(pw - 2. * PAD).max(0.);
+            let top = t == 1;
+            let iy = if top { pill[1] + PAD } else { pill[3] - PAD - icon_d };
+            let icon = [cx - icon_d / 2., iy, cx + icon_d / 2., iy + icon_d];
+            // Buttons in reading order, top to bottom, on the far side.
+            let start = if top { icon[3] + 10. } else { pill[1] + PAD + 4. };
+            let buttons = std::array::from_fn(|i| {
+                let y = start + i as f64 * (BUTTON + 2.);
+                [cx - BUTTON / 2., y, cx + BUTTON / 2., y + BUTTON]
+            });
+            let name = if top {
+                [pill[0] + 2., icon[3] + 4., pill[2] - 2., pill[3] - 6.]
+            } else {
+                [pill[0] + 2., pill[1] + 6., pill[2] - 2., icon[1] - 4.]
+            };
+            Layout { pill, icon, buttons, name }
+        }
+    }
+}
 /// What the overlay draws (pixels).
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
@@ -472,6 +616,8 @@ pub struct View {
     /// AWL_140: the song's title shows instead of the buttons.
     pub art_hover: bool,
     pub scale: f32,
+    /// AWL_153: standing upright: a notice shows a few letters.
+    pub upright: bool,
 }
 /// Where a fullscreen app leaves the overlay: the island alone stays up
 /// when "above fullscreen" is on and it shows.
@@ -673,7 +819,10 @@ mod tests {
         i.pointer(Pointer::Leave, 0., 0., w, h);
         assert!(!i.art_hover, "leaving clears it");
         assert_eq!(i.pointer(Pointer::Down, x, y, w, h), Step::Taken);
-        assert_eq!(i.pointer(Pointer::Up, x + 1., y, w, h), Step::OpenMedia);
+        // AWL_153: the click opens the Media tab once the tap series ends.
+        assert_eq!(i.pointer(Pointer::Up, x + 1., y, w, h), Step::Taken);
+        i.update(Some(&song(true)), TAP_MS);
+        assert!(i.take_open_media());
         i.pointer(Pointer::Down, x, y, w, h);
         i.pointer(Pointer::Move, x + 100., y + 100., w, h);
         assert!(matches!(i.pointer(Pointer::Up, x + 100., y + 100., w, h), Step::Moved(_)));
@@ -782,5 +931,138 @@ mod tests {
         i.snap = true;
         i.pointer(Pointer::Move, 620. + g[0], 390. + g[1], w, h);
         assert_eq!(i.pointer(Pointer::Up, 620. + g[0], 390. + g[1], w, h), Step::Moved([0.5, 0.5]));
+    }
+    fn tap(i: &mut Island, w: f64, h: f64, now: u64) -> Step {
+        let l = i.layout(w, h).unwrap();
+        let (x, y) = ((l.icon[0] + l.icon[2]) / 2., (l.icon[1] + l.icon[3]) / 2.);
+        i.clock = now;
+        i.pointer(Pointer::Down, x, y, w, h);
+        i.pointer(Pointer::Up, x, y, w, h)
+    }
+    /// AWL_153 I1: three taps hide the island for that song; notifications
+    /// still show; another song shows it again; one or two taps open the
+    /// Media tab once, after the series ends.
+    #[test]
+    fn awl153_i1_triple_tap() {
+        let (w, h) = (1920., 1080.);
+        let mut i = Island::default();
+        let a = Media { artist: "x".into(), ..song(true) };
+        i.update(Some(&a), 0);
+        settle(&mut i);
+        assert_eq!(tap(&mut i, w, h, 1_000), Step::Taken);
+        i.update(Some(&a), 1_000 + TAP_MS - 1);
+        assert!(!i.take_open_media(), "still waiting for more taps");
+        assert_eq!(i.next_change(1_000), Some(1_000 + TAP_MS), "the wait wakes Awl once");
+        i.update(Some(&a), 1_000 + TAP_MS);
+        assert!(i.take_open_media(), "one tap opens it");
+        assert!(!i.take_open_media(), "once");
+        // Two taps: opens once.
+        tap(&mut i, w, h, 5_000);
+        tap(&mut i, w, h, 5_300);
+        i.update(Some(&a), 5_300 + TAP_MS);
+        assert!(i.take_open_media());
+        // Three: hidden for this song, and the Media tab doesn't open.
+        tap(&mut i, w, h, 9_000);
+        tap(&mut i, w, h, 9_200);
+        assert_eq!(tap(&mut i, w, h, 9_400), Step::Hidden);
+        i.update(Some(&a), 9_400);
+        settle(&mut i);
+        assert!(!i.visible() && !i.take_open_media());
+        i.update(Some(&a), 60_000);
+        settle(&mut i);
+        assert!(!i.visible(), "stays hidden for this song");
+        i.notify(Notice { app: "Mail".into(), logo: None }, 61_000);
+        i.update(Some(&a), 61_000);
+        settle(&mut i);
+        assert!(i.visible() && matches!(i.content, Content::Notice(_)), "a notification still shows");
+        i.update(Some(&a), 61_000 + NOTICE_MS);
+        settle(&mut i);
+        assert!(!i.visible(), "hidden again after it");
+        let b = Media { title: "other".into(), ..a.clone() };
+        i.update(Some(&b), 70_000);
+        settle(&mut i);
+        assert!(i.visible() && i.hidden_for.is_none(), "a new song shows it");
+        // Slow taps never hide it.
+        tap(&mut i, w, h, 80_000);
+        tap(&mut i, w, h, 80_000 + TAP_MS);
+        tap(&mut i, w, h, 80_000 + 2 * TAP_MS);
+        assert!(i.hidden_for.is_none());
+    }
+    fn overlap(a: [f64; 4], b: [f64; 4]) -> bool {
+        a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+    }
+    fn inside(a: [f64; 4], p: [f64; 4]) -> bool {
+        a[0] >= p[0] - 1e-9 && a[1] >= p[1] - 1e-9 && a[2] <= p[2] + 1e-9 && a[3] <= p[3] + 1e-9
+    }
+    /// AWL_153 I2: the wheel while dragging turns it 90° a notch; upright it
+    /// is [H, w]; every turn's parts sit inside the pill apart from each
+    /// other, and presses find the buttons where they're drawn.
+    #[test]
+    fn awl153_i2_rotation() {
+        let (w, h) = (1920., 1080.);
+        let mut i = Island::default();
+        i.update(Some(&song(true)), 0);
+        settle(&mut i);
+        let wide = i.size();
+        assert!(!i.wheel(1, w, h), "only while dragging");
+        let c = i.center(w, h);
+        let ic = i.layout(w, h).unwrap().icon;
+        let p = [(ic[0] + ic[2]) / 2., (ic[1] + ic[3]) / 2.];
+        assert_eq!(i.pointer(Pointer::Down, p[0], p[1], w, h), Step::Taken);
+        assert!(i.wheel(1, w, h));
+        settle(&mut i);
+        assert_eq!(i.turn, 1);
+        assert_eq!(i.size(), [wide[1], wide[0]], "upright: [H, length]");
+        assert!(matches!(i.pointer(Pointer::Up, c[0], c[1], w, h), Step::Moved(_)), "a turn saves like a move");
+        for t in 0..4u8 {
+            i.turn = t;
+            let target = length(&i.content, i.upright()) as f32;
+            i.width = Ease::spring(target, SWAP_SECONDS);
+            settle(&mut i);
+            let l = i.layout(w, h).unwrap();
+            let mut parts = vec![l.icon];
+            parts.extend(l.buttons);
+            for (k, a) in parts.iter().enumerate() {
+                assert!(inside(*a, l.pill), "turn {t} part {k}");
+                for b in &parts[k + 1..] {
+                    assert!(!overlap(*a, *b), "turn {t} overlap {k}");
+                }
+            }
+            let v = i.view(w, h, 1.).unwrap();
+            for (k, b) in l.buttons.iter().enumerate() {
+                assert_eq!(v.buttons[k].map(f64::from), b.map(|x| x as f32).map(f64::from));
+                let (x, y) = ((b[0] + b[2]) / 2., (b[1] + b[3]) / 2.);
+                assert_eq!(i.pointer(Pointer::Down, x, y, w, h), Step::Press(BUTTONS[k]), "turn {t} button {k}");
+                i.pointer(Pointer::Up, x, y, w, h);
+            }
+            if t == 1 {
+                assert!(l.icon[1] < l.buttons[0][1], "90°: the icon on top");
+            }
+            if t == 3 {
+                assert!(l.icon[1] > l.buttons[2][1], "270°: the icon at the bottom");
+            }
+            if t == 2 {
+                assert!(l.icon[0] > l.buttons[2][0], "180°: the icon on the right");
+                assert!(l.buttons[0][0] < l.buttons[1][0], "reading order kept");
+            }
+        }
+        // Four notches return to 0; negative notches turn back.
+        let ic = i.layout(w, h).unwrap().icon;
+        let c = [(ic[0] + ic[2]) / 2., (ic[1] + ic[3]) / 2.];
+        i.pointer(Pointer::Down, c[0], c[1], w, h);
+        i.turn = 0;
+        i.wheel(4, w, h);
+        assert_eq!(i.turn, 0);
+        i.wheel(-1, w, h);
+        assert_eq!(i.turn, 3);
+        i.pointer(Pointer::Up, c[0], c[1], w, h);
+        // An upright notice is short, with letters below the logo.
+        let mut n = Island { turn: 1, ..Island::default() };
+        n.notify(Notice { app: "Mail".into(), logo: None }, 0);
+        n.update(None, 0);
+        settle(&mut n);
+        assert_eq!(n.size(), [H, UPRIGHT_NOTICE]);
+        let l = n.layout(w, h).unwrap();
+        assert!(inside(l.name, l.pill) && l.name[1] >= l.icon[3]);
     }
 }

@@ -2,7 +2,7 @@
 //! premultiplied BGRA for the desktop layer window. White text with a soft
 //! dark shadow so it reads on any wallpaper.
 use super::*;
-use awl_core::desktop_lyrics::View;
+use awl_core::desktop_lyrics::{Align, View};
 
 impl Renderer {
     pub fn paint_desktop_lyrics(&self, v: &View) -> Result<Vec<u8>> {
@@ -48,6 +48,10 @@ impl Renderer {
                     },
                     None,
                 )?;
+                // AWL_154: the backgrounds go under every line's text, so
+                // first measure each line.
+                let mut formats = Vec::new();
+                let mut widths = Vec::new();
                 for row in &v.rows {
                     let format = self.text_factory.CreateTextFormat(
                         self.fonts.ui(),
@@ -62,7 +66,11 @@ impl Renderer {
                         row.size,
                         w!("en-US"),
                     )?;
-                    format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+                    format.SetTextAlignment(match v.align {
+                        Align::Left => DWRITE_TEXT_ALIGNMENT_LEADING,
+                        Align::Center => DWRITE_TEXT_ALIGNMENT_CENTER,
+                        Align::Right => DWRITE_TEXT_ALIGNMENT_TRAILING,
+                    })?;
                     format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
                     format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
                     let sign = self.text_factory.CreateEllipsisTrimmingSign(&format)?;
@@ -74,8 +82,39 @@ impl Renderer {
                         &sign,
                     )?;
                     let wide: Vec<u16> = row.text.encode_utf16().collect();
+                    let layout = self.text_factory.CreateTextLayout(
+                        &wide,
+                        &format,
+                        (v.x1 - v.x0).max(1.),
+                        row.size * 2.,
+                    )?;
+                    let mut metrics = DWRITE_TEXT_METRICS::default();
+                    layout.GetMetrics(&mut metrics)?;
+                    widths.push(metrics.width);
+                    formats.push((format, wide));
+                }
+                let back = self.d2d.CreateSolidColorBrush(
+                    &D2D1_COLOR_F { r: v.back_color[0], g: v.back_color[1], b: v.back_color[2], a: v.back_color[3] },
+                    None,
+                )?;
+                for r in v.backgrounds(&widths) {
+                    let radius = ((r[3] - r[1]) / 2.).min(24. * v.x0 / 48.);
+                    self.d2d.FillRoundedRectangle(
+                        &D2D1_ROUNDED_RECT {
+                            rect: D2D_RECT_F { left: r[0], top: r[1], right: r[2], bottom: r[3] },
+                            radiusX: radius,
+                            radiusY: radius,
+                        },
+                        &back,
+                    );
+                }
+                for ((row, (format, wide)), width) in v.rows.iter().zip(&formats).zip(&widths) {
                     // The drum's turn squashes the line around its centre.
-                    let cx = (v.x0 + v.x1) / 2.;
+                    let cx = match v.align {
+                        Align::Left => v.x0 + width / 2.,
+                        Align::Center => (v.x0 + v.x1) / 2.,
+                        Align::Right => v.x1 - width / 2.,
+                    };
                     self.d2d.SetTransform(&Matrix3x2 {
                         M11: 1.,
                         M12: 0.,
@@ -92,15 +131,7 @@ impl Renderer {
                     };
                     // AWL_139: a faint pad behind the text takes the drag and
                     // the wheel; clear pixels let clicks through.
-                    let layout = self.text_factory.CreateTextLayout(
-                        &wide,
-                        &format,
-                        (v.x1 - v.x0).max(1.),
-                        row.size * 2.,
-                    )?;
-                    let mut metrics = DWRITE_TEXT_METRICS::default();
-                    layout.GetMetrics(&mut metrics)?;
-                    let half = (metrics.width / 2. + row.size * 0.6).min((v.x1 - v.x0) / 2.);
+                    let half = (width / 2. + row.size * 0.6).min((v.x1 - v.x0) / 2.);
                     shadow.SetOpacity(0.012);
                     self.d2d.FillRoundedRectangle(
                         &D2D1_ROUNDED_RECT {
@@ -116,21 +147,28 @@ impl Renderer {
                         &shadow,
                     );
                     let lift = (row.size / 18.).max(1.);
-                    for (dx, dy, a) in [(0., lift, 0.35), (0., lift * 0.5, 0.25), (lift * 0.5, lift, 0.15)] {
+                    let shadows: &[(f32, f32, f32)] = if v.shadow {
+                        &[(0., lift, 0.35), (0., lift * 0.5, 0.25), (lift * 0.5, lift, 0.15)]
+                    } else {
+                        &[]
+                    };
+                    for &(dx, dy, a) in shadows {
                         shadow.SetOpacity(a * row.alpha);
                         self.d2d.DrawText(
-                            &wide,
-                            &format,
+                            wide,
+                            format,
                             &rect(dx, dy),
                             &shadow,
                             D2D1_DRAW_TEXT_OPTIONS_CLIP,
                             DWRITE_MEASURING_MODE_NATURAL,
                         );
                     }
+                    // AWL_154: the line's colour.
+                    white.SetColor(&D2D1_COLOR_F { r: row.color[0], g: row.color[1], b: row.color[2], a: 1. });
                     white.SetOpacity(row.alpha);
                     self.d2d.DrawText(
-                        &wide,
-                        &format,
+                        wide,
+                        format,
                         &rect(0., 0.),
                         &white,
                         D2D1_DRAW_TEXT_OPTIONS_CLIP,

@@ -1860,6 +1860,118 @@ impl Search {
         }
         !news.is_empty()
     }
+    /// AWL_157: the Terminal's `awl quit` and `awl capture` (the same
+    /// paths as Quit Awl and Print Screen).
+    pub fn request_quit(&mut self) {
+        self.quit = true;
+    }
+    pub fn request_capture(&mut self) {
+        self.capture_request = true;
+    }
+    /// AWL_157: a Config value as the terminal shows it (`desktop_lyrics`
+    /// belongs to main).
+    pub fn term_config_value(&self, key: &str) -> String {
+        let s = &self.settings;
+        let sw = |v: bool| if v { "on".to_string() } else { "off".to_string() };
+        let slider = |k: awl_core::appearance::Slider| {
+            let v = self.appearance.get(k);
+            format!("{}", (v * 100.).round() / 100.)
+        };
+        use awl_core::appearance::Slider;
+        match key {
+            "hide_from_recordings" => sw(self.hide_recordings),
+            "print_screen_capture" => sw(self.print_screen),
+            "recent_apps" => sw(self.recent_on),
+            "start_with_windows" => sw(self.autostart_on),
+            "frost" => slider(Slider::Frost),
+            "element_contrast" => slider(Slider::Contrast),
+            "animation_speed" => slider(Slider::Speed),
+            "springiness" => slider(Slider::Springiness),
+            "border_outset" => slider(Slider::Outset),
+            "weather_location" => s.weather_location.clone().unwrap_or_else(|| "(not set)".into()),
+            "island_always_on" => sw(s.island_always_on.unwrap_or(false)),
+            "island_above_fullscreen" => sw(s.island_above_fullscreen.unwrap_or(false)),
+            "capture_quality" => s.capture_quality.map_or_else(|| "(default)".into(), |q| q.to_string()),
+            "capture_microphone" => sw(s.capture_microphone.unwrap_or(true)),
+            _ => String::new(),
+        }
+    }
+    /// AWL_157: set a Config value the way Config does (the same change
+    /// flags main applies). `value` was checked by the parser.
+    pub fn term_config(&mut self, key: &str, value: &str) -> Result<String, String> {
+        use awl_core::appearance::{SLIDERS, Slider};
+        let on = matches!(value.to_ascii_lowercase().as_str(), "on" | "true" | "yes" | "1");
+        let sw = |now: bool| now != on;
+        let i = 0;
+        match key {
+            "hide_from_recordings" => {
+                if sw(self.hide_recordings) {
+                    self.toggle_recordings(i);
+                }
+            }
+            "print_screen_capture" => {
+                if sw(self.print_screen) {
+                    self.toggle_print_screen(i);
+                }
+            }
+            "recent_apps" => {
+                if sw(self.recent_on) {
+                    self.toggle_recent(i);
+                }
+            }
+            "start_with_windows" => {
+                if sw(self.autostart_on) {
+                    self.toggle_autostart(i);
+                }
+            }
+            "island_always_on" | "island_above_fullscreen" => {
+                let top = key == "island_above_fullscreen";
+                let now = if top { self.settings.island_above_fullscreen } else { self.settings.island_always_on };
+                if sw(now.unwrap_or(false)) {
+                    self.toggle_island(i, top);
+                }
+            }
+            "frost" | "element_contrast" | "animation_speed" | "springiness" | "border_outset" => {
+                let slider = match key {
+                    "frost" => Slider::Frost,
+                    "element_contrast" => Slider::Contrast,
+                    "animation_speed" => Slider::Speed,
+                    "springiness" => Slider::Springiness,
+                    _ => Slider::Outset,
+                };
+                let v: f32 = value.parse().map_err(|_| format!("{key} takes a number"))?;
+                if !slider.valid(v) {
+                    return Err(format!("{key} is out of range"));
+                }
+                let n = SLIDERS.iter().position(|s| *s == slider).unwrap_or(0);
+                self.set_slider(i, n, v, true);
+            }
+            "weather_location" => {
+                let place = value.trim().to_string();
+                self.settings.weather_location = (!place.is_empty()).then(|| place.clone());
+                self.weather_change = Some(place);
+                self.save_settings(i);
+            }
+            "capture_quality" => {
+                let q: u32 = value.parse().map_err(|_| "capture_quality takes a height like 1080".to_string())?;
+                let mic = self.settings.capture_microphone.unwrap_or(true);
+                self.set_capture_prefs(q, mic);
+            }
+            "capture_microphone" => {
+                let q = self.settings.capture_quality.unwrap_or(1080);
+                self.set_capture_prefs(q, on);
+            }
+            _ => return Err(format!("No setting {key}")),
+        }
+        match self.states.first().and_then(|s| s.error.clone()) {
+            Some(e) => Err(e),
+            None => Ok(format!("{key} = {}", self.term_config_value(key))),
+        }
+    }
+    /// AWL_157: the extensions manager (the terminal's `awl extension`).
+    pub fn extensions_mut(&mut self) -> Option<&mut super::extensions::Manager> {
+        self.exts.as_mut()
+    }
     /// Whether Quit Awl was run since the last call.
     pub fn take_quit(&mut self) -> bool {
         std::mem::take(&mut self.quit)
@@ -1922,11 +2034,16 @@ impl Search {
     pub fn extension_panel(
         &mut self,
         minute: Option<u16>,
-    ) -> (Vec<awl_core::extensions::Item>, Option<awl_core::extensions::Page>, Option<String>) {
+    ) -> (
+        Vec<awl_core::extensions::Item>,
+        Option<awl_core::extensions::Page>,
+        Option<awl_core::extensions::Details>,
+        Option<String>,
+    ) {
         let library = self.wallpaper_choices();
         match &mut self.exts {
-            Some(m) => (m.installed_items(), m.page_view(&library, minute), m.panel_note.clone()),
-            None => (Vec::new(), None, Some("Extensions aren't available".into())),
+            Some(m) => (m.installed_items(), m.page_view(&library, minute), m.panel_details.clone(), m.panel_note.clone()),
+            None => (Vec::new(), None, None, Some("Extensions aren't available".into())),
         }
     }
     /// AWL_151: the owner's wallpaper library as schedule choices.

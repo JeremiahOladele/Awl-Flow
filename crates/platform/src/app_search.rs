@@ -79,6 +79,27 @@ pub fn set_snake_keys(on: bool) {
 pub fn take_snake_keys() -> Vec<awl_core::snake::Key> {
     SNAKE_KEYS.lock().map(|mut k| std::mem::take(&mut *k)).unwrap_or_default()
 }
+/// AWL_155: a game-maker game takes the keys its rules use (a bit per
+/// `game_maker::KEYS` index): presses in order, and the keys held.
+static CUSTOM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static CUSTOM_HELD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static CUSTOM_PRESSES: std::sync::Mutex<Vec<u8>> = std::sync::Mutex::new(Vec::new());
+/// The open game's key mask (0: none open; nothing is held then).
+pub fn set_custom_keys(mask: u64) {
+    if CUSTOM.swap(mask, Ordering::AcqRel) != mask {
+        CUSTOM_HELD.store(0, Ordering::Release);
+        if let Ok(mut k) = CUSTOM_PRESSES.lock() {
+            k.clear();
+        }
+    }
+}
+/// Key presses since the last call, and the keys held now.
+pub fn take_custom_keys() -> (Vec<u8>, u64) {
+    (
+        CUSTOM_PRESSES.lock().map(|mut k| std::mem::take(&mut *k)).unwrap_or_default(),
+        CUSTOM_HELD.load(Ordering::Acquire),
+    )
+}
 const FOCUS_REQUEST: u32 = WM_APP + 63;
 const EDGE_DEADLINE: usize = 0x4159;
 /// Dedicated one-shot search deadline, separate from hover/status dwell.
@@ -371,6 +392,40 @@ fn control_wake() {
     crate::wallpaper::wake(OWNER.load(Ordering::Relaxed));
 }
 unsafe extern "system" fn keyboard(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let custom = CUSTOM.load(Ordering::Acquire);
+    if code == HC_ACTION as i32 && custom != 0 {
+        let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
+        let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
+        let vk = event.vkCode as u16;
+        if down {
+            let modified = unsafe {
+                [VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN]
+                    .iter()
+                    .any(|k| GetAsyncKeyState(k.0 as i32) < 0)
+            };
+            let injected = event.flags.contains(LLKHF_INJECTED);
+            if let Some(k) = awl_core::game_maker::key_route(vk, custom, injected, modified) {
+                let bit = 1u64 << k;
+                // One press per press (key repeat is not another).
+                if CUSTOM_HELD.fetch_or(bit, Ordering::AcqRel) & bit == 0 {
+                    if let Ok(mut q) = CUSTOM_PRESSES.try_lock() {
+                        if q.len() < 16 {
+                            q.push(k);
+                        }
+                    }
+                }
+                control_wake();
+                return LRESULT(1);
+            }
+        } else if let Some(k) = awl_core::game_maker::key_route(vk, custom, false, false) {
+            // A release always lets go, even with a modifier down.
+            let bit = 1u64 << k;
+            if CUSTOM_HELD.fetch_and(!bit, Ordering::AcqRel) & bit != 0 {
+                control_wake();
+                return LRESULT(1);
+            }
+        }
+    }
     if code == HC_ACTION as i32 && SNAKE.load(Ordering::Acquire) {
         let event = unsafe { &*(l.0 as *const KBDLLHOOKSTRUCT) };
         let down = matches!(w.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);

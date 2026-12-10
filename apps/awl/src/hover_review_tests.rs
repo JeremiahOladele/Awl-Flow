@@ -895,7 +895,7 @@ fn performance_panel_review_exports() {
         });
         let (w, h) = (1600u32, 900u32);
         let (wf, hf) = (f64::from(w), f64::from(h));
-        for name in ["extensions", "extensions-settings"] {
+        for name in ["extensions", "extensions-settings", "extensions-details", "extensions-lyrics-settings"] {
             let mut panel = perf::Panel::default();
             panel.tab = awl_core::dashboard::Tab::Extensions;
             panel.from_tab = panel.tab;
@@ -906,6 +906,52 @@ fn performance_panel_review_exports() {
             panel.extensions.items = items.clone();
             panel.extensions.confirm = Some("bahnschrift".into());
             panel.extensions.hover = Some(PanelHit::Settings("midnight".into()));
+            // AWL_153 D3: Timed Wallpapers' details, its pictures from the repo.
+            if name == "extensions-details" {
+                let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions/timed-wallpapers");
+                let m = awl_core::extensions::parse_manifest(&std::fs::read_to_string(folder.join("extension.json")).unwrap()).unwrap();
+                let mut d = awl_core::extensions::Details::from_manifest(&m, None);
+                for (k, f) in m.screenshots.iter().enumerate() {
+                    let (pixels, w, h) = awl_platform::media::picture(&std::fs::read(folder.join(f)).unwrap(), super::extensions::SHOT_PX).unwrap();
+                    d.images[k] = Some(awl_core::extensions::Sprite { pixels: std::sync::Arc::new(pixels), w, h });
+                }
+                panel.extensions.confirm = None;
+                panel.extensions.hover = None;
+                panel.extensions.items.push(Item {
+                    id: m.id.clone(),
+                    name: m.name.clone(),
+                    kind: Kind::Core,
+                    version: m.version.clone(),
+                    description: m.description.clone(),
+                    installed: true,
+                    enabled: true,
+                    busy: false,
+                    icon: None,
+                    settings: true,
+                    asks: Vec::new(),
+                });
+                panel.extensions.details = Some(d);
+            }
+            // AWL_156 P7: Desktop Lyrics' page, scrolled to Background (a
+            // stepper: its six options don't fit as pills).
+            if name == "extensions-lyrics-settings" {
+                let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions/desktop-lyrics");
+                let m = awl_core::extensions::parse_manifest(&std::fs::read_to_string(folder.join("extension.json")).unwrap()).unwrap();
+                panel.extensions.confirm = None;
+                panel.extensions.hover = None;
+                panel.extensions.first = 5;
+                panel.extensions.page = Some(Page {
+                    id: m.id.clone(),
+                    granted: Vec::new(),
+                    schedule: None,
+                    name: m.name.clone(),
+                    rows: m
+                        .settings
+                        .iter()
+                        .map(|s| SettingRow { key: s.key.clone(), label: s.label.clone(), kind: s.kind.clone(), value: s.default.clone() })
+                        .collect(),
+                });
+            }
             if name == "extensions-settings" {
                 let m = manifest("space-dash");
                 panel.extensions.confirm = None;
@@ -940,6 +986,89 @@ fn performance_panel_review_exports() {
             let snapshot = field.shader_snapshot(bounds, 96).unwrap();
             renderer.performance = panel.view(wf, hf, 1., perf::Power::Charging(80));
             assert!(renderer.performance.as_ref().unwrap().extensions.is_some());
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../target/performance-{w}x{h}-{name}.bgra"));
+            renderer
+                .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+                .unwrap();
+        }
+    }
+    // AWL_157 T9: the Terminal tab (a fixed folder name; no user data).
+    {
+        use awl_core::terminal::{self as tm, Kind as K};
+        let (w, h) = (1600u32, 900u32);
+        let (wf, hf) = (f64::from(w), f64::from(h));
+        let ctx = tm::Context {
+            installed: vec![tm::ExtInfo {
+                id: "desktop-lyrics".into(),
+                name: "Desktop Lyrics".into(),
+                enabled: true,
+                settings: vec![tm::SettingInfo {
+                    key: "order".into(),
+                    label: "Coming lines".into(),
+                    choices: vec!["Below".into(), "Above".into(), "None".into()],
+                    value: "Below".into(),
+                    ..Default::default()
+                }],
+            }],
+            available: None,
+        };
+        for name in ["terminal-empty", "terminal-help", "terminal-options", "terminal-busy"] {
+            let mut panel = perf::Panel::default();
+            panel.tab = awl_core::dashboard::Tab::Terminal;
+            panel.from_tab = panel.tab;
+            panel.set_open(true);
+            for _ in 0..600 {
+                panel.advance(1. / 60.);
+            }
+            let t = &mut panel.terminal;
+            t.folder = "Projects".into();
+            t.push(K::Dim, "Awl Flow terminal. Type help, or end any command with ? to see its options.");
+            let mut run = |t: &mut tm::Terminal, line: &str| {
+                t.set_input(line.into());
+                if let tm::Out::Run(l) = t.key(0x0D, false, false) {
+                    if let tm::Interp::Print(lines) = tm::interpret(&l, &ctx) {
+                        t.print(lines);
+                    }
+                }
+            };
+            match name {
+                "terminal-empty" => t.set_input("awl config fro".into()),
+                "terminal-help" => {
+                    run(t, "help");
+                    panel.terminal.help_hover = true;
+                }
+                "terminal-options" => {
+                    run(t, "awl extension ?");
+                    run(t, "awl extension config desktop-lyrics order ?");
+                    t.push(K::Input, "Projects › awl extension config desktop-lyrics order above");
+                    t.push(K::Ok, "Coming lines set to above");
+                    t.push(K::Input, "Projects › awl volume 140");
+                    t.push(K::Err, "Use a number 0–100, or +10 / -10 (not 140)");
+                    t.set_input("awl media ".into());
+                }
+                _ => {
+                    t.push(K::Input, "Projects › awl compress \"holiday photo.png\" 500kb");
+                    t.push(K::Ok, "Saved C:\\Projects\\holiday photo-small.jpg (1920×1080, 498.2 KB from 4.1 MB)");
+                    t.push(K::Input, "Projects › ping -n 4 127.0.0.1");
+                    t.push(K::Out, "Pinging 127.0.0.1 with 32 bytes of data:");
+                    t.push(K::Out, "Reply from 127.0.0.1: bytes=32 time<1ms TTL=128");
+                    t.busy = Some("ping".into());
+                }
+            }
+            let bounds = Rect { x: 0, y: 0, width: w as i32, height: h as i32 };
+            let section = perf::section(wf, hf);
+            let depth = panel.depth(section.depth);
+            let field = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+                .unwrap()
+                .with_sections(vec![section], c.frame.merge_blend_radius)
+                .unwrap()
+                .with_section_depths(&[depth])
+                .unwrap();
+            let frame = FrameGeometry::from_field(bounds, 96, &field).unwrap();
+            let snapshot = field.shader_snapshot(bounds, 96).unwrap();
+            renderer.performance = panel.view(wf, hf, 1., perf::Power::Charging(80));
+            assert!(renderer.performance.as_ref().unwrap().terminal.is_some());
             let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join(format!("../../target/performance-{w}x{h}-{name}.bgra"));
             renderer
@@ -1031,6 +1160,137 @@ fn performance_panel_review_exports() {
         }
         renderer.ext_sections.clear();
     }
+    // AWL_153 P2: the library with ♥ on its rows, the Playlists view and
+    // an open playlist (made-up songs; no personal data).
+    {
+        use awl_core::music_library::{Account, ListMode, Provider, Track};
+        let song = |n: &str, a: &str| Track {
+            uri: format!("spotify:track:{}", n.replace(' ', "")),
+            name: n.into(),
+            artist: a.into(),
+            duration_ms: 200_000,
+            ..Default::default()
+        };
+        let results = vec![
+            song("Test Tone One", "Sample Band"),
+            song("Test Tone Two", "Sample Band"),
+            song("Quiet Loop", "Demo Artist"),
+            song("Morning Pattern", "Demo Artist"),
+        ];
+        let (w, h) = (1600u32, 900u32);
+        let (wf, hf) = (f64::from(w), f64::from(h));
+        for name in ["library-hearts", "library-playlists", "library-playlist-open", "media-stop"] {
+            let mut panel = perf::Panel::default();
+            panel.tab = awl_core::dashboard::Tab::Media;
+            panel.from_tab = panel.tab;
+            panel.set_open(true);
+            for _ in 0..600 {
+                panel.advance(1. / 60.);
+            }
+            panel.data.media = Some(awl_core::dashboard::Media {
+                title: "Quiet Loop".into(),
+                artist: "Demo Artist".into(),
+                playing: true,
+                source: "Spotify".into(),
+                ..Default::default()
+            });
+            let lib = &mut panel.library;
+            lib.show(Provider::Spotify);
+            lib.account = Account::SignedIn;
+            lib.focus = None;
+            lib.results = results.clone();
+            lib.queue = vec![results[2].clone()];
+            lib.playlists.toggle(&results[1]);
+            lib.playlists.toggle(&results[2]);
+            lib.query = "Evening".into();
+            lib.playlists.create("Focus").unwrap();
+            lib.playlists.create("Road trip").unwrap();
+            lib.playlists.select(1);
+            lib.playlists.toggle(&results[3]);
+            lib.playlists.select(0);
+            lib.now_song = lib.find_song(panel.data.media.as_ref().unwrap());
+            match name {
+                "library-playlists" => lib.list_mode = ListMode::Lists,
+                "library-playlist-open" => lib.list_mode = ListMode::List(0),
+                _ => lib.query = "test".into(),
+            }
+            // AWL_156 S1: the player with its stop button (✕ by minimise).
+            if name == "media-stop" {
+                panel.library.open = false;
+                panel.volume = Some(60);
+            }
+            let bounds = Rect { x: 0, y: 0, width: w as i32, height: h as i32 };
+            let section = perf::section(wf, hf);
+            let depth = panel.depth(section.depth);
+            let field = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+                .unwrap()
+                .with_sections(vec![section], c.frame.merge_blend_radius)
+                .unwrap()
+                .with_section_depths(&[depth])
+                .unwrap();
+            let frame = FrameGeometry::from_field(bounds, 96, &field).unwrap();
+            let snapshot = field.shader_snapshot(bounds, 96).unwrap();
+            renderer.performance = panel.view(wf, hf, 1., perf::Power::Charging(80));
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../target/performance-{w}x{h}-{name}.bgra"));
+            renderer
+                .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+                .unwrap();
+        }
+    }
+    // AWL_153 I3: the island at 0°, 90°, 180° and 270° (a song with no
+    // art, and an upright notice).
+    {
+        use awl_core::island::{self as isl, Island, Notice};
+        let (w, h) = (900u32, 500u32);
+        let (wf, hf) = (f64::from(w), f64::from(h));
+        for (name, turn, notice) in [
+            ("island-0", 0u8, false),
+            ("island-90", 1, false),
+            ("island-180", 2, false),
+            ("island-270", 3, false),
+            ("island-90-notice", 1, true),
+        ] {
+            let mut i = Island::default();
+            i.turn = turn;
+            i.place = Some([0.5, 0.5]);
+            let song = awl_core::dashboard::Media {
+                title: "Generated song".into(),
+                artist: "Generated".into(),
+                playing: true,
+                can_previous: true,
+                can_next: true,
+                ..Default::default()
+            };
+            if notice {
+                i.notify(Notice { app: "Mail".into(), logo: None }, 0);
+            }
+            i.update(Some(&song), 0);
+            while i.advance(1. / 60.) {}
+            let r = i.rect(wf, hf).unwrap();
+            let mut sections = Vec::new();
+            isl::reserve(&mut sections, i.radius());
+            let bounds = Rect { x: 0, y: 0, width: w as i32, height: h as i32 };
+            let field = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+                .unwrap()
+                .with_sections(sections, c.frame.merge_blend_radius)
+                .unwrap()
+                .with_section_depths(&[0.])
+                .unwrap()
+                .with_free_section(0, [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.], [r[2] - r[0], r[3] - r[1]])
+                .unwrap();
+            let frame = FrameGeometry::from_field(bounds, 96, &field).unwrap();
+            let snapshot = field.shader_snapshot(bounds, 96).unwrap();
+            renderer.performance = None;
+            renderer.island = i.view(wf, hf, 1.);
+            let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../target/island-{w}x{h}-{name}.bgra"));
+            renderer
+                .export_shader_frame(&frame, &snapshot, [0.03, 0.04, 0.05, 1.], &path)
+                .unwrap();
+        }
+        renderer.island = None;
+    }
     println!("performance_exports=8 synthetic_only=true");
 }
 /// Owner report 2026-12-03: values only update after closing and reopening.
@@ -1104,4 +1364,92 @@ fn performance_values_repaint_while_open() {
         "a new sample must repaint the open panel"
     );
     println!("PERF_LIVE repaint=true");
+}
+
+/// AWL_154 Y8: desktop lyrics styles over a repo wallpaper (made-up lines).
+#[test]
+#[ignore = "synthetic desktop lyrics; generated lines over a repo picture"]
+fn desktop_lyrics_style_exports() {
+    use awl_core::desktop_lyrics::{self as dl, Align, Back, Layout, Style};
+    let _apartment = Apartment::new().unwrap();
+    let renderer = Renderer::new().unwrap();
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions");
+    let read = |id: &str| {
+        awl_core::extensions::parse_manifest(&std::fs::read_to_string(repo.join(id).join("extension.json")).unwrap())
+            .unwrap()
+            .lyrics
+            .unwrap()
+    };
+    let lines: Vec<(u64, String)> = [
+        "Morning comes in slow",
+        "Over the quiet street",
+        "Every light turns gold",
+        "And the day finds its beat",
+        "Hold the moment still",
+        "Let the city hum",
+        "Here is where we start",
+        "Here is where we run",
+    ]
+    .iter()
+    .enumerate()
+    .map(|(i, t)| (i as u64 * 3_000, t.to_string()))
+    .collect();
+    let styles = [
+        ("lyrics-default", Style::default()),
+        ("lyrics-list", Style { layout: Layout::List, before: 1, after: 2, ..Style::default() }),
+        ("lyrics-karaoke-bar", read("karaoke-bar")),
+        (
+            "lyrics-left-lines-up",
+            Style {
+                layout: Layout::List,
+                up: true,
+                align: Align::Left,
+                before: 1,
+                after: 2,
+                back: Back::Lines,
+                back_opacity: 0.55,
+                size: 30.,
+                text: [0.81, 0.91, 1.],
+                current: [0.49, 0.78, 1.],
+                fade: Some(0.6),
+                shadow: false,
+                ..Style::default()
+            },
+        ),
+        ("lyrics-only-current", Style { only_current: true, size: 44., ..Style::default() }),
+        // AWL_156 P7: roomy pills, a tight bar, and coming lines: none.
+        ("lyrics-padded-lines", Style { layout: Layout::List, before: 1, after: 1, back: Back::Lines, back_opacity: 0.6, padding: Some([40., 16.]), ..Style::default() }),
+        ("lyrics-padded-bar", Style { padding: Some([4., 2.]), ..read("karaoke-bar") }),
+        ("lyrics-none-padded", Style { padding: Some([28., 11.2]), ..Style::parse(&serde_json::json!({ "order": "none", "background": { "kind": "lines", "color": "#101a3a" }, "background_opacity": 0.7 })).unwrap() }),
+    ];
+    let (w, h) = (1280., 720.);
+    let wall = awl_platform::media::picture(&std::fs::read(repo.join("timed-wallpapers/dusk.jpg")).unwrap(), 1280).unwrap();
+    let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/lyrics-review");
+    std::fs::create_dir_all(&out).unwrap();
+    for (name, style) in styles {
+        let v = dl::view_styled(&lines, 3., w, h, 1., &style);
+        let band = dl::band_styled(w, h, dl::DEFAULT_AT, &style);
+        let pixels = renderer.paint_desktop_lyrics(&v).unwrap();
+        // The wallpaper (cover-scaled by nearest pixel), the band over it.
+        let (ww, wh) = (wall.1 as usize, wall.2 as usize);
+        let mut img = vec![0u8; 1280 * 720 * 4];
+        for y in 0..720usize {
+            for x in 0..1280usize {
+                let (sx, sy) = (x * ww / 1280, (y * wh / 720).min(wh - 1));
+                let s = (sy * ww + sx) * 4;
+                img[(y * 1280 + x) * 4..(y * 1280 + x) * 4 + 4].copy_from_slice(&wall.0[s..s + 4]);
+            }
+        }
+        let top = band[1].round() as usize;
+        for y in 0..v.height as usize {
+            for x in 0..(v.width as usize).min(1280) {
+                let (d, s) = (((top + y).min(719) * 1280 + x) * 4, (y * v.width as usize + x) * 4);
+                let a = f32::from(pixels[s + 3]) / 255.;
+                for c in 0..3 {
+                    img[d + c] = (f32::from(pixels[s + c]) + f32::from(img[d + c]) * (1. - a)).min(255.) as u8;
+                }
+            }
+        }
+        std::fs::write(out.join(format!("{name}.bgra")), &img).unwrap();
+    }
 }

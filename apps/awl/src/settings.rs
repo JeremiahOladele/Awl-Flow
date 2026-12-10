@@ -29,6 +29,8 @@ pub struct Settings {
     pub island_always_on: Option<bool>,
     pub island_above_fullscreen: Option<bool>,
     pub island_place: Option<[f64; 2]>,
+    /// AWL_153: the island's quarter turns (0..=3).
+    pub island_turn: Option<u8>,
     /// AWL_139: where the desktop lyrics sit (a fraction of the height).
     pub desktop_lyrics_at: Option<f64>,
     /// AWL_149: the enabled extensions' ids (bad entries are skipped).
@@ -119,6 +121,15 @@ impl Settings {
                 Some(v) => Some(
                     v.as_f64()
                         .filter(|f| (0. ..=1.).contains(f))
+                        .ok_or_else(|| std::io::Error::other("invalid settings"))?,
+                ),
+            },
+            island_turn: match object.get("island_turn") {
+                None => None,
+                Some(v) => Some(
+                    v.as_u64()
+                        .filter(|t| *t <= 3)
+                        .map(|t| t as u8)
                         .ok_or_else(|| std::io::Error::other("invalid settings"))?,
                 ),
             },
@@ -235,6 +246,9 @@ impl Settings {
         }
         if let Some(at) = self.desktop_lyrics_at {
             json.insert("desktop_lyrics_at".into(), ((at * 10_000.).round() / 10_000.).into());
+        }
+        if let Some(t) = self.island_turn {
+            json.insert("island_turn".into(), t.into());
         }
         if let Some([x, y]) = self.island_place {
             let round = |f: f64| (f * 10_000.).round() / 10_000.;
@@ -483,6 +497,7 @@ mod island_tests {
             island_always_on: Some(false),
             island_above_fullscreen: Some(true),
             island_place: Some([0.25, 0.75]),
+            island_turn: Some(3),
             desktop_lyrics_at: Some(0.4),
             ..Default::default()
         };

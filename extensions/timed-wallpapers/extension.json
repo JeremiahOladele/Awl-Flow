@@ -1,11 +1,12 @@
 {
   "id": "timed-wallpapers",
   "name": "Timed Wallpapers",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "core",
   "author": "Awl Flow",
   "description": "A different wallpaper for each part of the day. Change the times and pictures in the top panel's Extensions tab",
   "icon": "icon.png",
+  "screenshots": ["dawn.jpg", "day.jpg", "dusk.jpg", "night.jpg"],
   "schedule": {
     "images": [
       { "file": "dawn.jpg", "name": "Dawn" },

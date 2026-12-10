@@ -96,6 +96,8 @@ pub struct GameExt {
     pub template: awl_core::extensions::Template,
     pub pace: f64,
     pub skin: Arc<awl_core::extensions::Skin>,
+    /// AWL_155: a custom game's program.
+    pub custom: Option<Arc<awl_core::game_maker::Program>>,
 }
 impl Shared {
     pub fn default_path() -> Option<PathBuf> {
@@ -581,6 +583,9 @@ pub struct Monitor {
     /// button under the pointer.
     pub snake: awl_core::snake::Game,
     pub snake_hover: bool,
+    /// AWL_155: a game-maker game, and its close hover.
+    pub custom: awl_core::game_maker::Game,
+    pub custom_hover: bool,
     pub pick_hover: Option<u8>,
     /// AWL_150: the game extension being played (None: Runner or Snake).
     pub game_id: Option<String>,
@@ -624,6 +629,14 @@ impl Monitor {
                 self.snake.best = shared.scores.get(&self.score_key(true));
                 self.snake.show(vp);
             }
+            Template::Custom => {
+                if let Some(p) = ext.and_then(|g| g.custom.clone()) {
+                    let seed = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(1, |d| d.as_nanos() as u64);
+                    self.custom.load(p, shared.scores.get(&self.score_key(false)), seed);
+                }
+            }
         }
     }
     /// AWL_150: the open game extension's look.
@@ -640,7 +653,7 @@ impl Monitor {
     }
     /// AWL_146: a game's screen is open (Runner or Snake).
     pub fn game_open(&self) -> bool {
-        self.runner.open() || self.snake.open()
+        self.runner.open() || self.snake.open() || self.custom.open()
     }
     /// The drawer's viewport (DIP), where the game plays.
     pub fn runner_viewport(&self, shared: &Shared, w: f64, h: f64) -> [f64; 4] {
@@ -656,6 +669,8 @@ impl Monitor {
             self.runner_hover = false;
             self.snake.close();
             self.snake_hover = false;
+            self.custom.close();
+            self.custom_hover = false;
             return true;
         }
         false
@@ -677,6 +692,24 @@ impl Monitor {
         v.skin = self.skin(shared);
         Some(v)
     }
+    /// AWL_155: a game-maker game's drawing data while its screen is open.
+    pub fn custom_view(
+        &mut self,
+        shared: &Shared,
+        w: f64,
+        h: f64,
+        scale: f32,
+    ) -> Option<awl_core::game_maker::View> {
+        if !self.custom.open() || !self.runner_shown(shared) {
+            return None;
+        }
+        let vp = self.runner_viewport(shared, w, h);
+        let dot = shared.feed.state() == FeedState::Ready;
+        let images = self.skin(shared).map(|k| k.images.clone());
+        let mut v = awl_core::game_maker::view(&mut self.custom, vp, scale, dot, self.custom_hover)?;
+        v.images = images;
+        Some(v)
+    }
     /// The game's drawing data, when shown; `dot` when notifications came in.
     pub fn runner_view(
         &self,
@@ -685,7 +718,7 @@ impl Monitor {
         h: f64,
         scale: f32,
     ) -> Option<awl_core::runner::View> {
-        if !self.runner_shown(shared) || self.snake.open() {
+        if !self.runner_shown(shared) || self.snake.open() || self.custom.open() {
             return None;
         }
         let vp = self.runner_viewport(shared, w, h);
@@ -966,6 +999,21 @@ impl Monitor {
                 // Awl Runner takes clicks on its scene or game screen.
                 if self.runner_shown(shared) && self.drawer.contains(w, h, p[0], p[1]) {
                     let vp = self.runner_viewport(shared, w, h);
+                    // AWL_155: a game-maker game's screen.
+                    if let Some(hit) = awl_core::game_maker::hit(&self.custom, vp, p[0], p[1]) {
+                        use awl_core::game_maker::Hit;
+                        match hit {
+                            Hit::Close => {
+                                self.custom.close();
+                                self.custom_hover = false;
+                            }
+                            Hit::World(at) => self.custom.click(at),
+                        }
+                        return Response { handled: true, changed: true, ..r };
+                    }
+                    if self.custom.open() {
+                        return Response { handled: true, ..r };
+                    }
                     // AWL_146: Awl Snake's screen.
                     if let Some(hit) = awl_core::snake::hit(&self.snake, vp, p[0], p[1]) {
                         use awl_core::snake::Hit;
@@ -1056,8 +1104,19 @@ impl Monitor {
                 r
             }
             Kind::Move => {
-                // AWL_146: the snake's close button, the idle scene's game buttons.
-                if self.snake.open() {
+                // AWL_155: a game-maker game's close button and pointer.
+                if self.custom.open() {
+                    let vp = self.runner_viewport(shared, w, h);
+                    let hit = awl_core::game_maker::hit(&self.custom, vp, p[0], p[1]);
+                    if let Some(awl_core::game_maker::Hit::World(at)) = hit {
+                        self.custom.mouse = at;
+                    }
+                    let hover = hit == Some(awl_core::game_maker::Hit::Close);
+                    if hover != self.custom_hover {
+                        self.custom_hover = hover;
+                        r.changed = true;
+                    }
+                } else if self.snake.open() {
                     let vp = self.runner_viewport(shared, w, h);
                     let hover = awl_core::snake::hit(&self.snake, vp, p[0], p[1])
                         == Some(awl_core::snake::Hit::Close);
@@ -1457,8 +1516,9 @@ mod game_extension_tests {
                 template: Template::Runner,
                 pace: 1.5,
                 skin: Arc::new(Skin { title: "SPACE DASH".into(), ..Default::default() }),
+                custom: None,
             },
-            GameExt { id: "neon".into(), template: Template::Snake, pace: 0.8, skin: Arc::default() },
+            GameExt { id: "neon".into(), template: Template::Snake, pace: 0.8, skin: Arc::default(), custom: None },
         ];
         let mut m = Monitor::default();
         m.runner.extras = vec!["Space Dash".into(), "Neon".into()];

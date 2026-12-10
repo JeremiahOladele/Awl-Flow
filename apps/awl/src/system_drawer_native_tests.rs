@@ -381,6 +381,10 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         ("runner-extra", Tab::Notifications, None, FeedState::Empty),
                         ("runner-skin", Tab::Notifications, None, FeedState::Empty),
                         ("snake-skin", Tab::Notifications, None, FeedState::Empty),
+                        // AWL_155 M9: a game-maker game (the repo's Coin Catch).
+                        ("custom-ready", Tab::Notifications, None, FeedState::Empty),
+                        ("custom-playing", Tab::Notifications, None, FeedState::Empty),
+                        ("custom-over", Tab::Notifications, None, FeedState::Empty),
                         // AWL_152 C7: a core extension's side panel page.
                         ("ext-page", Tab::Ext(0), None, FeedState::Empty),
                     ]
@@ -502,6 +506,12 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                     }
                     v.snake = Some(sv);
                 }
+                if let (Some(v), true) =
+                    (renderer.system_drawer.as_mut(), name.starts_with("custom-"))
+                {
+                    let viewport = drawer.layout(fw, fh, &tiles).viewport;
+                    v.custom = Some(custom_preview(name, viewport, scale as f32));
+                }
                 let motion = field.motion_frame(b, dpi, &allocation.strips).unwrap();
                 let snapshot = field.shader_snapshot(b, dpi).unwrap();
                 renderer
@@ -537,6 +547,40 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
     );
 }
 
+/// AWL_155 M9: Coin Catch on its Ready screen, mid-game, or over.
+fn custom_preview(name: &str, vp: [f64; 4], scale: f32) -> awl_core::game_maker::View {
+    use awl_core::game_maker as gm;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions/coin-catch");
+    let m = awl_core::extensions::parse_manifest(&std::fs::read_to_string(dir.join("extension.json")).unwrap()).unwrap();
+    let g = m.game.as_ref().unwrap();
+    let skin = super::extensions::skin(&dir, g);
+    let mut game = gm::Game::default();
+    game.load(g.custom.clone().unwrap(), 42, 2026);
+    if name != "custom-ready" {
+        game.press(gm::SPACE);
+        // Play a few seconds, the basket following the lowest coin.
+        let p = g.custom.clone().unwrap();
+        let kind = |n: &str| p.kinds.iter().position(|k| k.name == n).unwrap();
+        for _ in 0..60 * 9 {
+            let b = game.objs.iter().find(|o| o.kind == kind("basket")).map_or(0., |o| o.x);
+            let t = game.objs.iter().filter(|o| o.kind == kind("coin")).max_by(|a, c| a.y.total_cmp(&c.y)).map(|o| o.x);
+            game.set_held(match t {
+                Some(t) if t < b - 4. => 1,
+                Some(t) if t > b + 4. => 2,
+                _ => 0,
+            });
+            game.advance(1. / 60.);
+        }
+    }
+    if name == "custom-over" {
+        game.score = 23.;
+        game.values[0] = 0.;
+        game.advance(1. / 60.);
+    }
+    let mut v = gm::view(&mut game, vp, scale, false, false).unwrap();
+    v.images = Some(skin.images.clone());
+    v
+}
 /// Scripted game states for the G7 previews (AWL_RUNNER.md).
 /// AWL_150: a repo example game's look (its own pictures).
 fn repo_skin(id: &str) -> std::sync::Arc<awl_core::extensions::Skin> {

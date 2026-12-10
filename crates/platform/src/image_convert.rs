@@ -202,10 +202,164 @@ pub fn convert(
     result
 }
 
+/// AWL_157: one JPEG of `image` at `quality` (0..1), resized to `w`×`h`.
+fn encode_jpeg(factory: &IWICImagingFactory, image: &Pixels, dst: &Path, quality: f32, w: u32, h: u32) -> Result<()> {
+    let pixels = flatten(&image.bgra);
+    let wide: Vec<u16> = {
+        use std::os::windows::ffi::OsStrExt;
+        dst.as_os_str().encode_wide().chain(std::iter::once(0)).collect()
+    };
+    unsafe {
+        let bitmap = factory.CreateBitmapFromMemory(
+            image.width,
+            image.height,
+            &GUID_WICPixelFormat24bppBGR,
+            image.width * 3,
+            &pixels,
+        )?;
+        let source: IWICBitmapSource = if (w, h) == (image.width, image.height) {
+            bitmap.cast()?
+        } else {
+            let scaler = factory.CreateBitmapScaler()?;
+            scaler.Initialize(&bitmap, w, h, WICBitmapInterpolationModeFant)?;
+            scaler.cast()?
+        };
+        let _ = std::fs::remove_file(dst);
+        let stream = factory.CreateStream()?;
+        stream.InitializeFromFilename(PCWSTR(wide.as_ptr()), GENERIC_WRITE.0)?;
+        let encoder = factory.CreateEncoder(&GUID_ContainerFormatJpeg, std::ptr::null())?;
+        encoder.Initialize(&stream, WICBitmapEncoderNoCache)?;
+        let mut frame = None;
+        let mut bag = None;
+        encoder.CreateNewFrame(&mut frame, &mut bag)?;
+        let frame = frame.ok_or_else(|| fail("no frame"))?;
+        if let Some(bag) = &bag {
+            let mut name: Vec<u16> = "ImageQuality".encode_utf16().chain(std::iter::once(0)).collect();
+            let prop = windows::Win32::System::Com::StructuredStorage::PROPBAG2 {
+                pstrName: PWSTR(name.as_mut_ptr()),
+                ..Default::default()
+            };
+            let value = windows::Win32::System::Variant::VARIANT::from(quality.clamp(0., 1.));
+            bag.Write(1, &prop, &value)?;
+        }
+        frame.Initialize(bag.as_ref())?;
+        frame.SetSize(w, h)?;
+        let mut format = GUID_WICPixelFormat24bppBGR;
+        frame.SetPixelFormat(&mut format)?;
+        frame.WriteSource(&source, std::ptr::null())?;
+        frame.Commit()?;
+        encoder.Commit()?;
+        stream.Commit(STGC_DEFAULT)?;
+    }
+    Ok(())
+}
+/// AWL_157: write `src` as a JPEG at `dst` (which must not exist) no larger
+/// than `target` bytes: the best quality that fits, shrinking the picture
+/// when even low quality is too big. Ok((width, height, bytes, fits)):
+/// `fits` false means the smallest it got is still above the target.
+pub fn compress_to(src: &Path, dst: &Path, target: u64) -> std::result::Result<(u32, u32, u64, bool), String> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dst)
+        .map_err(|e| format!("Can't write {}: {e}", dst.display()))?;
+    let result = (|| {
+        let _com = Com::new();
+        let factory = factory().map_err(|e| e.message())?;
+        let image = load_with(&factory, src).map_err(|e| format!("Couldn't read the image: {}", e.message()))?;
+        let size = |q: f32, w: u32, h: u32| -> std::result::Result<u64, String> {
+            encode_jpeg(&factory, &image, dst, q, w, h).map_err(|e| format!("Couldn't write the image: {}", e.message()))?;
+            std::fs::metadata(dst).map(|m| m.len()).map_err(|e| e.to_string())
+        };
+        let mut best: Option<(f32, u32, u32)> = None;
+        for scale in [1., 0.8, 0.64, 0.5, 0.4, 0.3, 0.2, 0.12, 0.06] {
+            let w = ((image.width as f32 * scale).round() as u32).max(1);
+            let h = ((image.height as f32 * scale).round() as u32).max(1);
+            if size(0.92, w, h)? <= target {
+                best = Some((0.92, w, h));
+                break;
+            }
+            if size(0.3, w, h)? > target {
+                continue;
+            }
+            // 0.3 fits, 0.92 doesn't: the best quality between.
+            let (mut lo, mut hi) = (0.3f32, 0.92f32);
+            for _ in 0..6 {
+                let mid = (lo + hi) / 2.;
+                if size(mid, w, h)? <= target {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            best = Some((lo, w, h));
+            break;
+        }
+        let (q, w, h, fits) = match best {
+            Some((q, w, h)) => (q, w, h, true),
+            None => (0.3, ((image.width as f32 * 0.06).round() as u32).max(1), ((image.height as f32 * 0.06).round() as u32).max(1), false),
+        };
+        let bytes = size(q, w, h)?;
+        Ok((w, h, bytes, fits && bytes <= target))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(dst);
+    }
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use awl_core::tools::{IMAGE_FORMATS, unique_path};
+    /// AWL_157 T7: a generated noisy test picture (never a user file)
+    /// compresses under its target; the source is untouched; an existing
+    /// output is never overwritten; an impossible target says so.
+    #[test]
+    fn awl157_t7_compress_to_size() {
+        let dir = std::env::temp_dir().join(format!("awl-157-t7-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (w, h) = (640u32, 480u32);
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut bgra = vec![0u8; (w * h * 4) as usize];
+        for (i, p) in bgra.chunks_exact_mut(4).enumerate() {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let x = (i as u32 % w) as u8;
+            p[0] = x.wrapping_add((seed & 0x3f) as u8);
+            p[1] = ((i as u32 / w) as u8).wrapping_add((seed >> 8 & 0x3f) as u8);
+            p[2] = (seed >> 16) as u8;
+            p[3] = 255;
+        }
+        let src = dir.join("noise.png");
+        let png = dir.join("seed.bmp");
+        {
+            let _com = Com::new();
+            let f = factory().unwrap();
+            encode(&f, &Pixels { width: w, height: h, bgra: bgra.clone() }, &png, ImageFormat::Png).unwrap();
+        }
+        std::fs::rename(&png, &src).unwrap();
+        let before = std::fs::read(&src).unwrap();
+        for target in [200_000u64, 60_000, 20_000] {
+            let dst = dir.join(format!("out-{target}.jpg"));
+            let (ow, oh, bytes, fits) = compress_to(&src, &dst, target).unwrap();
+            assert!(fits, "target {target}");
+            assert!(bytes <= target && bytes == std::fs::metadata(&dst).unwrap().len());
+            let back = load(&dst).unwrap();
+            assert_eq!((back.width, back.height), (ow, oh));
+            assert!(ow <= w && oh <= h && ow * h == oh * w || (ow * h).abs_diff(oh * w) < w + h);
+        }
+        // Never overwrites; an impossible target is reported, not hidden.
+        let taken = dir.join("out-20000.jpg");
+        assert!(compress_to(&src, &taken, 10_000).is_err());
+        let tiny = dir.join("tiny.jpg");
+        let (_, _, bytes, fits) = compress_to(&src, &tiny, 300).unwrap();
+        assert!(!fits && bytes > 300);
+        assert_eq!(std::fs::read(&src).unwrap(), before, "source untouched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     /// AWL_130 T7: a generated test PNG (never a user file) converts to
     /// every format; outputs decode at the same size; transparency becomes
     /// white in JPEG and BMP; the source is unchanged; names never clash.

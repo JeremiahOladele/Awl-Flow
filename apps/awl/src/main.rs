@@ -33,6 +33,7 @@ mod shell_geometry;
 mod system_drawer;
 #[cfg(test)]
 mod system_drawer_native_tests;
+mod terminal;
 mod tools;
 mod updater;
 mod wallpaper_blur;
@@ -94,6 +95,27 @@ fn home_layout(
             }
             layout
         })
+}
+/// AWL_155: whose volume the Media tab's slider reads and sets: the
+/// playing app, else Awl's own built-in player (Awl Web).
+fn volume_target(
+    media: &Option<awl_core::dashboard::Media>,
+    web: &Option<awl_platform::awl_web::Handle>,
+) -> Option<(String, String)> {
+    let site = web.as_ref().map(|w| w.site()).unwrap_or_default();
+    awl_platform::app_volume::target(media.as_ref().map(|m| (m.app_id.as_str(), m.source.as_str())), &site)
+}
+/// AWL_155: a game-maker game's sounds, synthesized once.
+fn custom_sound(sound: awl_core::game_maker::Sound) -> &'static [u8] {
+    use awl_core::game_maker::{Sound, wav};
+    static SOUNDS: std::sync::OnceLock<[Vec<u8>; 4]> = std::sync::OnceLock::new();
+    let all = SOUNDS.get_or_init(|| [wav(Sound::Point), wav(Sound::Hit), wav(Sound::Jump), wav(Sound::Win)]);
+    &all[match sound {
+        Sound::Point => 0,
+        Sound::Hit => 1,
+        Sound::Jump => 2,
+        Sound::Win => 3,
+    }]
 }
 /// The runner's sounds, synthesized once and kept for the process
 /// (PlaySound reads them asynchronously).
@@ -768,6 +790,20 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     // one sampler that runs only while any panel is visible.
     let mut perf_panels: Vec<awl_core::performance::Panel> =
         (0..overlays.len()).map(|_| Default::default()).collect();
+    // AWL_153: saved songs and playlists (shared by every monitor's panel).
+    let playlists_path = std::env::var_os("LOCALAPPDATA")
+        .map(|p| awl_core::product::data_path(std::path::Path::new(&p), "playlists.json"));
+    {
+        let lists = playlists_path
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|t| awl_core::playlists::Playlists::from_json(&t))
+            .unwrap_or_default();
+        writeln!(log, "playlists load lists={} songs={}", lists.lists.len(), lists.lists.iter().map(|l| l.songs.len()).sum::<usize>())?;
+        for p in &mut perf_panels {
+            p.library.playlists = lists.clone();
+        }
+    }
     let mut perf_views: Vec<Option<awl_core::performance::View>> = vec![None; overlays.len()];
     // Awl Capture's border section per monitor: its drawn view and its
     // placed rectangle (DIP), AWL_CAPTURE_ATTACHED.md.
@@ -804,6 +840,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             }
         });
     let mut media_now: Option<awl_core::dashboard::Media> = None;
+    // AWL_156: the song stopped from the Media tab (hidden until it plays).
+    let mut media_stopped: Option<awl_core::media_tab::Stopped> = None;
     // AWL_135: the Media tab's lyrics (LRCLIB, per song, only while the tab
     // shows) and its one-shot redraw alarm (only while it shows and plays).
     let mut lyrics_cache = lyrics::LyricsCache::new(awl_platform::current_thread());
@@ -837,6 +875,24 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
     );
     let mut spotify_panel = 0usize;
     let mut media_typing: Option<usize> = None;
+    // AWL_157: the Terminal tab: its jobs, folder, typing panel, lines to
+    // run, a command waiting on the extensions list or an install, and a
+    // Spotify search whose first song should play.
+    let mut term_jobs = terminal::Jobs::new(awl_platform::current_thread());
+    let mut term_cwd: std::path::PathBuf =
+        std::env::var_os("USERPROFILE").map(Into::into).unwrap_or_else(|| ".".into());
+    let mut term_typing: Option<usize> = None;
+    let mut term_runs: Vec<(usize, String)> = Vec::new();
+    let mut term_wait: Option<(usize, TermWait)> = None;
+    let mut term_owner = 0usize;
+    let mut term_play: Option<usize> = None;
+    for p in &mut perf_panels {
+        p.terminal.folder = terminal::folder_name(&term_cwd);
+        p.terminal.push(
+            awl_core::terminal::Kind::Dim,
+            "Awl Flow terminal. Type help, or end any command with ? to see its options.",
+        );
+    }
     let mut media_tab_was_open = vec![false; overlays.len()];
     for p in &mut perf_panels {
         p.library.client_id = spotify.client_id();
@@ -863,11 +919,19 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         .position(|o| o.monitor.bounds.x == 0 && o.monitor.bounds.y == 0)
         .unwrap_or(0);
     let mut island = awl_core::island::Island::default();
+    // AWL_153: wheel notches while moving the island, summed to whole turns.
+    let mut island_spin = 0f32;
+    // AWL_153: the playing app's own volume (the Media tab's slider); the
+    // device's stays with the drawer and scripts.
+    let app_volume = awl_platform::app_volume::AppVolume::new(awl_platform::current_thread());
+    let mut volume_app = String::new();
+    let mut device_volume: Option<u8> = None;
     {
         let saved = app_search.saved();
         island.always_on = saved.island_always_on.unwrap_or(false);
         island.above_fullscreen = saved.island_above_fullscreen.unwrap_or(false);
         island.place = saved.island_place;
+        island.turn = saved.island_turn.unwrap_or(0) % 4;
     }
     let mut island_rect: Option<[f64; 4]> = None;
     let mut island_view: Option<awl_core::island::View> = None;
@@ -884,6 +948,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         .desktop_lyrics_at
         .unwrap_or(awl_core::desktop_lyrics::DEFAULT_AT);
     let mut desktop_drag: Option<(i32, f64)> = None;
+    // AWL_154: the desktop lyrics' style (a lyrics extension's, or AWL_138's).
+    let mut desktop_style = awl_core::desktop_lyrics::Style::default();
     let mut wheel_seek: Option<(u64, u64)> = None;
     let mut awl_loop = false;
     let mut loop_fired: Option<u64> = None;
@@ -1534,6 +1600,50 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         quick_activity = true;
                         continue;
                     }
+                    // AWL_157: the Terminal's prompt types here.
+                    if let Some(j) = term_typing.filter(|j| *j < perf_panels.len()) {
+                        use app_search::DrawerKey;
+                        use awl_core::terminal::{Kind as TK, Out};
+                        match key {
+                            DrawerKey::Char(v) => perf_panels[j].terminal.char(v),
+                            DrawerKey::Key(0x1B, _) => perf_panels[j].set_open(false),
+                            DrawerKey::Key(k, ctrl) => {
+                                match perf_panels[j].terminal.key(k, ctrl, awl_platform::shift_down()) {
+                                    Out::Run(line) => term_runs.push((j, line)),
+                                    Out::Complete => {
+                                        let ctx = app_search.extensions_mut().map(|m| m.term_context()).unwrap_or_default();
+                                        let t = &mut perf_panels[j].terminal;
+                                        let (line, opts) = awl_core::terminal::complete(&t.input, &ctx);
+                                        if !opts.is_empty() {
+                                            let shown = format!("{} {}", t.prompt(), t.input);
+                                            t.push(TK::Input, &shown);
+                                            let width = opts.iter().map(|o| o.word.chars().count()).max().unwrap_or(0).min(24);
+                                            for o in opts {
+                                                t.push(TK::Out, &format!("  {:<width$}  {}", o.word, o.about));
+                                            }
+                                        }
+                                        t.set_input(line);
+                                    }
+                                    Out::Stop => {
+                                        term_jobs.stop();
+                                        perf_panels[j].terminal.push(TK::Dim, "^C");
+                                    }
+                                    Out::Copy(text) => {
+                                        let _ = awl_platform::capture::copy_text(overlays[j].hwnd, &text);
+                                    }
+                                    Out::Paste => {
+                                        if let Some(text) = awl_platform::wallpaper_set::clipboard_text(overlays[j].hwnd, 4096) {
+                                            perf_panels[j].terminal.paste(&text);
+                                        }
+                                    }
+                                    Out::None => {}
+                                }
+                            }
+                            DrawerKey::Lost | DrawerKey::Ignored => {}
+                        }
+                        quick_activity = true;
+                        continue;
+                    }
                     // AWL_140: the Media library's field types here.
                     if let Some(j) = media_typing {
                         use app_search::DrawerKey;
@@ -1570,6 +1680,445 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     }
                     quick_activity = true;
                 }
+                // AWL_157: a command waiting on the extensions list or an
+                // install; then the lines run at the prompt; then job output.
+                if let Some((j, wait)) = term_wait.take() {
+                    if let Some(m) = app_search.extensions_mut() {
+                        m.poll(&mut devices.log);
+                        match wait {
+                            TermWait::Rerun(line) => match m.index_state() {
+                                None => term_wait = Some((j, TermWait::Rerun(line))),
+                                Some(Ok(())) => term_runs.push((j, line)),
+                                Some(Err(e)) => {
+                                    if let Some(p) = perf_panels.get_mut(j) {
+                                        p.terminal.push(awl_core::terminal::Kind::Err, &e);
+                                    }
+                                    quick_activity = true;
+                                }
+                            },
+                            TermWait::Install => {
+                                if m.installing() {
+                                    term_wait = Some((j, TermWait::Install));
+                                } else if let (Some(note), Some(p)) = (m.take_note(), perf_panels.get_mut(j)) {
+                                    let ok = note.starts_with("Installed");
+                                    let kind = if ok { awl_core::terminal::Kind::Ok } else { awl_core::terminal::Kind::Err };
+                                    p.terminal.push(kind, &note);
+                                    quick_activity = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                for (j, line) in std::mem::take(&mut term_runs) {
+                    use awl_core::terminal::{self as tm, Cmd, Interp, Kind as K, Level, Media as Md};
+                    if j >= perf_panels.len() {
+                        continue;
+                    }
+                    let ctx = app_search.extensions_mut().map(|m| m.term_context()).unwrap_or_default();
+                    let mut say: Vec<(K, String)> = Vec::new();
+                    let ok = |say: &mut Vec<(K, String)>, t: String| say.push((K::Ok, t));
+                    let err = |say: &mut Vec<(K, String)>, t: String| say.push((K::Err, t));
+                    let busy = term_jobs.busy().is_some();
+                    let pw = {
+                        let b = overlays[j].frame_bounds();
+                        b.width as f64 / (f64::from(overlays[j].dpi) / 96.)
+                    };
+                    let switch_text = |on: bool| if on { "on" } else { "off" };
+                    match tm::interpret(&line, &ctx) {
+                        Interp::Print(l) => say = l,
+                        Interp::Clear => perf_panels[j].terminal.clear(),
+                        Interp::Cd(t) => match terminal::change_dir(&term_cwd, &t) {
+                            Ok(p) => {
+                                term_cwd = p;
+                                let name = terminal::folder_name(&term_cwd);
+                                for p in &mut perf_panels {
+                                    p.terminal.folder = name.clone();
+                                }
+                                if t.trim().is_empty() {
+                                    say.push((K::Out, term_cwd.display().to_string()));
+                                }
+                            }
+                            Err(e) => err(&mut say, e),
+                        },
+                        Interp::Shell(l) => {
+                            if busy {
+                                err(&mut say, "Wait for the running command, or press Ctrl+C".into());
+                            } else {
+                                term_jobs.shell(&l, &term_cwd);
+                                term_owner = j;
+                                let _ = writeln!(devices.log, "terminal shell");
+                            }
+                        }
+                        Interp::Run(cmd) => {
+                            let name = format!("{cmd:?}");
+                            let _ = writeln!(devices.log, "terminal run={}", name.split(['(', ' ']).next().unwrap_or(""));
+                            let job = matches!(cmd, Cmd::Releases | Cmd::Install(_) | Cmd::Compress(..) | Cmd::Convert(..));
+                            if job && busy {
+                                err(&mut say, "Wait for the running command, or press Ctrl+C".into());
+                            } else {
+                                if job {
+                                    term_owner = j;
+                                }
+                                match cmd {
+                                    Cmd::Help => say = tm::help(),
+                                    Cmd::Version => ok(&mut say, format!("Awl Flow {}", env!("CARGO_PKG_VERSION"))),
+                                    Cmd::Releases => term_jobs.releases(),
+                                    Cmd::Install(spec) => term_jobs.install(spec),
+                                    Cmd::ConfigList | Cmd::ConfigGet(_) => {
+                                        let only = if let Cmd::ConfigGet(k) = &cmd { Some(k.clone()) } else { None };
+                                        for (k, _, about) in tm::CONFIG {
+                                            if only.as_deref().is_some_and(|o| o != k) {
+                                                continue;
+                                            }
+                                            let v = if k == "desktop_lyrics" {
+                                                switch_text(desktop_lyrics_on).to_string()
+                                            } else {
+                                                app_search.term_config_value(k)
+                                            };
+                                            say.push((K::Out, format!("  {k:<24} {v:<10} {about}")));
+                                        }
+                                    }
+                                    Cmd::ConfigSet(k, v) if k == "desktop_lyrics" => {
+                                        let on = matches!(v.to_ascii_lowercase().as_str(), "on" | "true" | "yes" | "1");
+                                        desktop_lyrics_on = on;
+                                        if !app_search.change_settings(|s| s.desktop_lyrics = Some(on)) {
+                                            let _ = writeln!(devices.log, "desktop_lyrics_save=failed");
+                                        }
+                                        desktop_failed = false;
+                                        ok(&mut say, format!("desktop_lyrics = {}", switch_text(on)));
+                                    }
+                                    Cmd::ConfigSet(k, v) => match app_search.term_config(&k, &v) {
+                                        Ok(t) => ok(&mut say, t),
+                                        Err(e) => err(&mut say, e),
+                                    },
+                                    Cmd::ExtList => {
+                                        if ctx.installed.is_empty() {
+                                            say.push((K::Dim, "No extensions installed (awl extension available lists more)".into()));
+                                        }
+                                        for e in &ctx.installed {
+                                            say.push((K::Out, format!("  {:<22} {:<4} {}", e.id, switch_text(e.enabled), e.name)));
+                                        }
+                                    }
+                                    c @ (Cmd::ExtAvailable | Cmd::ExtInstall(_) | Cmd::ExtInfo(_)) => match app_search.extensions_mut() {
+                                        None => err(&mut say, "Extensions aren't available".into()),
+                                        Some(m) => {
+                                            let need_list = match &c {
+                                                Cmd::ExtInfo(id) => m.term_info(id).is_none(),
+                                                _ => true,
+                                            };
+                                            if need_list && m.index.is_none() {
+                                                m.load_index();
+                                                say.push((K::Dim, "Reading the extensions list…".into()));
+                                                term_wait = Some((j, TermWait::Rerun(line.clone())));
+                                            } else {
+                                                match c {
+                                                    Cmd::ExtAvailable => {
+                                                        for (id, name) in ctx.available.clone().unwrap_or_default() {
+                                                            let mark = if ctx.installed.iter().any(|e| e.id == id) { "installed" } else { "" };
+                                                            say.push((K::Out, format!("  {id:<22} {mark:<10} {name}")));
+                                                        }
+                                                    }
+                                                    Cmd::ExtInstall(id) => match m.term_install(&id, &mut devices.log) {
+                                                        Ok(t) => {
+                                                            say.push((K::Dim, t));
+                                                            term_wait = Some((j, TermWait::Install));
+                                                        }
+                                                        Err(e) => err(&mut say, e),
+                                                    },
+                                                    Cmd::ExtInfo(id) => match m.term_info(&id) {
+                                                        Some(lines) => say.extend(lines.into_iter().map(|l| (K::Out, l))),
+                                                        None => err(&mut say, format!("No extension {id}")),
+                                                    },
+                                                    _ => {}
+                                                }
+                                            }
+                                        }
+                                    },
+                                    c @ (Cmd::ExtRemove(_) | Cmd::ExtReset(_) | Cmd::ExtEnable(..) | Cmd::ExtDisable(_)) => {
+                                        let log = &mut devices.log;
+                                        let r = app_search.extensions_mut().map(|m| match c {
+                                            Cmd::ExtRemove(id) => m.term_remove(&id, log),
+                                            Cmd::ExtReset(id) => m.term_reset(&id, log),
+                                            Cmd::ExtEnable(id, allow) => m.term_enable(&id, true, allow, log),
+                                            Cmd::ExtDisable(id) => m.term_enable(&id, false, false, log),
+                                            _ => Ok(String::new()),
+                                        });
+                                        match r {
+                                            Some(Ok(t)) => ok(&mut say, t),
+                                            Some(Err(e)) => err(&mut say, e),
+                                            None => err(&mut say, "Extensions aren't available".into()),
+                                        }
+                                    }
+                                    Cmd::ExtConfig(id, key, value) => match ctx.installed.iter().find(|e| e.id == id) {
+                                        None => err(&mut say, format!("{id} isn't installed")),
+                                        Some(e) => match (key, value) {
+                                            (None, _) => {
+                                                if e.settings.is_empty() {
+                                                    say.push((K::Dim, format!("{} has no settings", e.name)));
+                                                }
+                                                for s in &e.settings {
+                                                    say.push((K::Out, format!("  {:<22} {:<12} {}", s.key, s.value, s.label)));
+                                                }
+                                            }
+                                            (Some(k), None) => match e.settings.iter().find(|s| s.key.eq_ignore_ascii_case(&k)) {
+                                                Some(s) => {
+                                                    say.push((K::Out, format!("  {} = {}  ({})", s.key, s.value, s.label)));
+                                                    let path = ["awl".to_string(), "extension".into(), "config".into(), id.clone(), s.key.clone()];
+                                                    let list: Vec<String> = tm::options(&path, &ctx).into_iter().map(|o| o.word).collect();
+                                                    say.push((K::Dim, format!("  can be: {}", list.join(", "))));
+                                                }
+                                                None => err(&mut say, format!("{} has no setting {k}", e.name)),
+                                            },
+                                            (Some(k), Some(v)) => {
+                                                let r = app_search.extensions_mut().map(|m| m.term_set(&id, &k, &v, &mut devices.log));
+                                                match r {
+                                                    Some(Ok(t)) => ok(&mut say, t),
+                                                    Some(Err(e)) => err(&mut say, e),
+                                                    None => err(&mut say, "Extensions aren't available".into()),
+                                                }
+                                            }
+                                        },
+                                    },
+                                    Cmd::Media(Md::Status) => match &media_now {
+                                        Some(m) => {
+                                            let state = if m.playing { "Playing" } else { "Paused" };
+                                            say.push((K::Out, format!("{state}: {} — {}", m.title, m.artist)));
+                                            let mut extra = format!("on {}", if m.source.is_empty() { "an app" } else { &m.source });
+                                            if m.duration_ms > 0 {
+                                                let at = awl_core::media_tab::position_ms(m, awl_platform::media::now().tick_ms);
+                                                extra.push_str(&format!(
+                                                    " · {} / {}",
+                                                    awl_core::media_tab::time_text(at),
+                                                    awl_core::media_tab::time_text(m.duration_ms)
+                                                ));
+                                            }
+                                            say.push((K::Dim, extra));
+                                        }
+                                        None => say.push((K::Dim, "Nothing is playing".into())),
+                                    },
+                                    Cmd::Media(Md::Search(q)) => {
+                                        use awl_core::music_library::{Effect, Provider};
+                                        if spotify.signed_in() {
+                                            perf_panels[j].show_tab(awl_core::dashboard::Tab::Media, pw);
+                                            perf_panels[j].library.show(Provider::Spotify);
+                                            perf_panels[j].library.query = q.clone();
+                                            perf_panels[j].effects.push(Effect::Search(q));
+                                            ok(&mut say, "Searching Spotify in the Media tab".into());
+                                        } else {
+                                            perf_panels[j].effects.push(Effect::OpenYouTube(q));
+                                            ok(&mut say, "Opened YouTube Music's search".into());
+                                        }
+                                    }
+                                    Cmd::Media(Md::Volume(level)) => match volume_target(&media_now, &awl_web_handle) {
+                                        Some((id, name)) => match (level, perf_panels[j].volume) {
+                                            (Level::Get, Some(v)) => say.push((K::Out, format!("{name}: {v}%"))),
+                                            (Level::Get, None) => {
+                                                app_volume.read(&id, &name);
+                                                volume_app = id;
+                                                say.push((K::Dim, "Reading it; run it again in a moment".into()));
+                                            }
+                                            (level, now) => {
+                                                let v = level.apply(now.unwrap_or(100));
+                                                app_volume.set(&id, &name, f32::from(v) / 100.);
+                                                for p in &mut perf_panels {
+                                                    p.volume = Some(v);
+                                                }
+                                                ok(&mut say, format!("{name}: {v}%"));
+                                            }
+                                        },
+                                        None => err(&mut say, "Nothing is playing".into()),
+                                    },
+                                    Cmd::Media(Md::Loop(l)) => {
+                                        use awl_core::music_library::LoopMode;
+                                        let mode = match l {
+                                            tm::Loop::Off => LoopMode::Queue,
+                                            tm::Loop::Song => LoopMode::Track,
+                                            tm::Loop::Queue => LoopMode::QueueLoop,
+                                        };
+                                        perf_panels[j].library.loop_mode = mode;
+                                        perf_panels[j].effects.push(awl_core::music_library::Effect::Repeat(mode));
+                                        let what = match l {
+                                            tm::Loop::Off => "off",
+                                            tm::Loop::Song => "this song",
+                                            tm::Loop::Queue => "the queue",
+                                        };
+                                        ok(&mut say, format!("Loop {what}"));
+                                    }
+                                    Cmd::Media(md) => match &media_watcher {
+                                        None => err(&mut say, "Media control isn't available".into()),
+                                        Some(w) => {
+                                            let playing = media_now.as_ref().map(|m| m.playing);
+                                            match md {
+                                                Md::Play | Md::Pause | Md::Toggle | Md::Seek(_) if playing.is_none() => {
+                                                    err(&mut say, "Nothing is playing (awl play <song> finds one)".into())
+                                                }
+                                                Md::Play | Md::Pause | Md::Toggle => {
+                                                    let want = match md {
+                                                        Md::Play => true,
+                                                        Md::Pause => false,
+                                                        _ => playing != Some(true),
+                                                    };
+                                                    if playing != Some(want) {
+                                                        w.control(0);
+                                                    }
+                                                    ok(&mut say, if want { "Playing".into() } else { "Paused".into() });
+                                                }
+                                                Md::Next => {
+                                                    w.control(1);
+                                                    ok(&mut say, "Next".into());
+                                                }
+                                                Md::Previous => {
+                                                    w.control(-1);
+                                                    ok(&mut say, "Previous".into());
+                                                }
+                                                Md::Stop => {
+                                                    let own = media_now
+                                                        .as_ref()
+                                                        .is_none_or(|n| awl_platform::app_volume::is_own(&n.app_id, &n.source));
+                                                    if own && let Some(h) = &awl_web_handle {
+                                                        h.send(awl_platform::awl_web::Command::Stop);
+                                                    }
+                                                    w.press(awl_core::media_tab::Press::Stop);
+                                                    awl_loop = false;
+                                                    loop_fired = None;
+                                                    media_stopped = media_now.as_ref().map(awl_core::media_tab::Stopped::of);
+                                                    media_now = None;
+                                                    volume_app.clear();
+                                                    let _ = writeln!(devices.log, "media stop own={own}");
+                                                    ok(&mut say, "Stopped".into());
+                                                }
+                                                Md::Seek(t) => match &media_now {
+                                                    Some(m) if m.can_seek => {
+                                                        let ms = (t * 1000.) as u64;
+                                                        let ms = if m.duration_ms > 0 { ms.min(m.duration_ms) } else { ms };
+                                                        w.seek_ms(ms);
+                                                        ok(&mut say, format!("At {}", awl_core::media_tab::time_text(ms)));
+                                                    }
+                                                    _ => err(&mut say, "This app can't seek".into()),
+                                                },
+                                                _ => {}
+                                            }
+                                        }
+                                    },
+                                    Cmd::Play(q) => {
+                                        use awl_core::music_library::{Effect, Provider};
+                                        if spotify.signed_in() {
+                                            perf_panels[j].library.provider = Provider::Spotify;
+                                            perf_panels[j].library.query = q.clone();
+                                            perf_panels[j].effects.push(Effect::Search(q));
+                                            term_play = Some(j);
+                                            say.push((K::Dim, "Searching Spotify…".into()));
+                                        } else {
+                                            perf_panels[j].effects.push(Effect::OpenYouTube(q));
+                                            ok(&mut say, "Opened YouTube Music's search: pick a song there (sign in to Spotify in the Media tab to play straight away)".into());
+                                        }
+                                    }
+                                    Cmd::Volume(level) | Cmd::Brightness(level) => {
+                                        let (lane, what) = if matches!(cmd, Cmd::Volume(_)) { (0, "Volume") } else { (1, "Brightness") };
+                                        let m = if lane == 0 { 0 } else { j };
+                                        let now = quick_panels
+                                            .get(m)
+                                            .and_then(|q| q.values[lane])
+                                            .or(if lane == 0 { device_volume } else { None });
+                                        match (level, now) {
+                                            (Level::Get, Some(v)) => say.push((K::Out, format!("{what}: {v}%"))),
+                                            (Level::Set(v), _) => {
+                                                quick_workers[m].set(lane, v);
+                                                ok(&mut say, format!("{what}: {v}%"));
+                                            }
+                                            (Level::Add(_), Some(n)) => {
+                                                let v = level.apply(n);
+                                                quick_workers[m].set(lane, v);
+                                                ok(&mut say, format!("{what}: {v}%"));
+                                            }
+                                            (_, None) => {
+                                                quick_workers[m].refresh();
+                                                say.push((K::Dim, format!("Reading the {}; run it again in a moment", what.to_lowercase())));
+                                            }
+                                        }
+                                    }
+                                    Cmd::Radio(r, want) => {
+                                        use awl_core::system_panel::RadioKind;
+                                        use awl_core::system_status::Radio as R;
+                                        let (kind, label) = match r {
+                                            tm::Radio::Wifi => (RadioKind::Wifi, "Wi-Fi"),
+                                            tm::Radio::Bluetooth => (RadioKind::Bluetooth, "Bluetooth"),
+                                            tm::Radio::Hotspot => (RadioKind::Hotspot, "Mobile hotspot"),
+                                            tm::Radio::Cellular => (RadioKind::Cellular, "Mobile data"),
+                                        };
+                                        let state = drawer_shared.toggles.iter().find(|t| t.kind == kind).map(|t| t.actual());
+                                        match (want, state) {
+                                            (None, Some(R::On)) => say.push((K::Out, format!("{label} is on"))),
+                                            (None, Some(R::Off)) => say.push((K::Out, format!("{label} is off"))),
+                                            (None, _) => say.push((K::Dim, format!("{label}: not known yet"))),
+                                            (Some(on), Some(s)) if s != R::Unknown && (s == R::On) == on => {
+                                                say.push((K::Out, format!("{label} is already {}", switch_text(on))))
+                                            }
+                                            (Some(on), _) => {
+                                                drawer_shared.run(awl_core::system_panel::Action::Toggle(kind), &mut devices);
+                                                ok(&mut say, format!("Turning {label} {}…", switch_text(on)));
+                                            }
+                                        }
+                                    }
+                                    Cmd::Lyrics(want) => {
+                                        let on = want.unwrap_or(!desktop_lyrics_on);
+                                        desktop_lyrics_on = on;
+                                        if !app_search.change_settings(|s| s.desktop_lyrics = Some(on)) {
+                                            let _ = writeln!(devices.log, "desktop_lyrics_save=failed");
+                                        }
+                                        desktop_failed = false;
+                                        ok(&mut say, format!("Desktop lyrics {}", switch_text(on)));
+                                    }
+                                    Cmd::Island(want) => {
+                                        let now = app_search.saved().island_always_on.unwrap_or(false);
+                                        let on = want.unwrap_or(!now);
+                                        match app_search.term_config("island_always_on", switch_text(on)) {
+                                            Ok(_) => ok(&mut say, format!("Island always on: {}", switch_text(on))),
+                                            Err(e) => err(&mut say, e),
+                                        }
+                                    }
+                                    Cmd::Open(tab) => {
+                                        perf_panels[j].show_tab(tab, pw);
+                                    }
+                                    Cmd::Compress(path, target) => {
+                                        term_jobs.compress(terminal::resolve(&term_cwd, &path), target);
+                                    }
+                                    Cmd::Convert(path, format) => {
+                                        term_jobs.convert(terminal::resolve(&term_cwd, &path), &format);
+                                    }
+                                    Cmd::Capture => {
+                                        app_search.request_capture();
+                                        for p in &mut perf_panels {
+                                            p.set_open(false);
+                                        }
+                                    }
+                                    Cmd::Quit => {
+                                        ok(&mut say, "Closing Awl Flow".into());
+                                        app_search.request_quit();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    perf_panels[j].terminal.print(say);
+                    quick_activity = true;
+                }
+                {
+                    let lines = term_jobs.take();
+                    if !lines.is_empty() {
+                        if let Some(p) = perf_panels.get_mut(term_owner) {
+                            p.terminal.print(lines);
+                        }
+                        quick_activity = true;
+                    }
+                    let busy = term_jobs.busy().map(str::to_owned);
+                    for p in &mut perf_panels {
+                        if p.terminal.busy != busy {
+                            p.terminal.busy = busy.clone();
+                            quick_activity = true;
+                        }
+                    }
+                }
                 for m in drawer_monitors.iter_mut() {
                     quick_activity |= m.reconcile(&mut drawer_shared, &mut devices);
                 }
@@ -1581,6 +2130,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     .filter(|_| !app_search.any_open());
                 let media_changed = media_want != media_typing;
                 media_typing = media_want;
+                // AWL_157: the Terminal tab holds the keyboard while it shows.
+                let term_want = perf_panels
+                    .iter()
+                    .position(|p| p.terminal_open())
+                    .filter(|_| !app_search.any_open() && media_want.is_none());
+                if term_want != term_typing {
+                    let _ = writeln!(devices.log, "terminal typing={}", term_want.is_some());
+                }
+                term_typing = term_want;
                 // AWL_152: a script section's input (needs `input`).
                 script_typing = (0..overlays.len())
                     .find(|&j| {
@@ -1588,8 +2146,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             || drawer_monitors[j].drawer.ext_pages.iter().any(|s| s.focus.is_some())
                             || border_states[j].iter().any(|s| s.focus.is_some())
                     })
-                    .filter(|_| !app_search.any_open() && media_want.is_none());
+                    .filter(|_| !app_search.any_open() && media_want.is_none() && term_want.is_none());
                 let want = media_want
+                    .or(term_want)
                     .or(script_typing)
                     .or_else(|| {
                         drawer_monitors
@@ -1662,7 +2221,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     quick_activity = true;
                 }
                 if let Some(m) = media_watcher.as_ref().and_then(|w| w.take()) {
-                    media_now = m;
+                    media_now = awl_core::media_tab::after_stop(m, &mut media_stopped);
+                    // AWL_153: the song playing, when Awl knows its URI (♥).
+                    for p in &mut perf_panels {
+                        p.library.now_song = media_now.as_ref().and_then(|m| p.library.find_song(m));
+                    }
                     quick_activity = true;
                 }
                 // AWL_150: the top panel's Extensions tab: its presses go to
@@ -1676,10 +2239,11 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 let revision = app_search.extension_revision();
                 if revision != ext_revision {
                     ext_revision = revision;
-                    let (items, page, note) = app_search.extension_panel(Some(timed::now().1));
+                    let (items, page, details, note) = app_search.extension_panel(Some(timed::now().1));
                     for p in &mut perf_panels {
                         p.extensions.items = items.clone();
                         p.extensions.page = page.clone();
+                        p.extensions.details = details.clone();
                         p.extensions.note = note.clone();
                     }
                     quick_activity = true;
@@ -1744,7 +2308,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     d.connected = status_values.network.is_some();
                     d.wifi = status_values.network.clone().unwrap_or_default();
                     d.media = media_now.as_ref().map(|m| (m.title.clone(), m.artist.clone(), m.playing));
-                    d.volume = perf_panels.first().and_then(|p| p.volume).map_or(0., f64::from);
+                    d.volume = device_volume.map_or(0., |v| f64::from(v) / 100.);
                     if d != device_seen {
                         if let Ok(mut shared) = cores.device.lock() {
                             let (cpu, memory) = (shared.cpu, shared.memory);
@@ -1792,10 +2356,32 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
                 // AWL_140: the library's effects, Spotify's answers, and the
                 // volume asked of Windows when the Media tab opens.
+                // AWL_153: the app's volume answer; another app playing
+                // while the Media tab shows is read again (no polling).
+                if let Some(level) = app_volume.take() {
+                    for p in &mut perf_panels {
+                        if !p.volume_drag {
+                            p.volume = level.map(|v| (v * 100.).round().clamp(0., 100.) as u8);
+                        }
+                    }
+                    quick_activity = true;
+                }
+                if let Some((id, name)) = volume_target(&media_now, &awl_web_handle)
+                    && id != volume_app
+                    && perf_panels.iter().any(|p| p.media_open())
+                {
+                    app_volume.read(&id, &name);
+                    volume_app = id;
+                }
                 for j in 0..perf_panels.len() {
                     let open = perf_panels[j].media_open();
                     if open && !media_tab_was_open[j] {
                         quick_workers[j].refresh();
+                        // AWL_153: the playing app's volume, read on opening.
+                        if let Some((id, name)) = volume_target(&media_now, &awl_web_handle) {
+                            app_volume.read(&id, &name);
+                            volume_app = id;
+                        }
                     }
                     media_tab_was_open[j] = open;
                     for effect in perf_panels[j].take_effects() {
@@ -1863,11 +2449,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     // or with Awl's own loop.
                                     let want = mode == LoopMode::Track;
                                     match media_now.as_ref().and_then(|m| m.repeat) {
-                                        Some(r) => {
-                                            if (r == 1) != want
-                                                && let Some(m) = &media_watcher
-                                            {
-                                                m.press(awl_core::media_tab::Press::Repeat);
+                                        Some(_) => {
+                                            if let Some(m) = &media_watcher {
+                                                m.press(awl_core::media_tab::Press::RepeatTo(repeat_code(mode)));
                                             }
                                         }
                                         None => {
@@ -1877,6 +2461,34 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                     }
                                 }
                                 let _ = writeln!(devices.log, "library loop={mode:?}");
+                            }
+                            Effect::SavePlaylists => {
+                                // AWL_153: every panel shows the same lists.
+                                let lists = perf_panels[j].library.playlists.clone();
+                                let text = lists.to_json();
+                                let saved = playlists_path.as_ref().is_some_and(|p| {
+                                    p.parent().is_some_and(|d| std::fs::create_dir_all(d).is_ok())
+                                        && {
+                                            let temp = p.with_extension("json.tmp");
+                                            std::fs::write(&temp, text.as_bytes()).and_then(|_| std::fs::rename(&temp, p)).is_ok()
+                                        }
+                                });
+                                let _ = writeln!(
+                                    devices.log,
+                                    "playlists save={saved} lists={} songs={}",
+                                    lists.lists.len(),
+                                    lists.lists.iter().map(|l| l.songs.len()).sum::<usize>()
+                                );
+                                for (k, p) in perf_panels.iter_mut().enumerate() {
+                                    if k != j {
+                                        p.library.playlists = lists.clone();
+                                    }
+                                    p.library.now_song = media_now.as_ref().and_then(|m| p.library.find_song(m));
+                                }
+                            }
+                            Effect::FetchArt(images) => {
+                                let _ = writeln!(devices.log, "spotify art_fetch count={}", images.len());
+                                spotify.fetch_arts(images);
                             }
                             Effect::ShowWeb(provider) => {
                                 use awl_platform::awl_web::Command;
@@ -1946,6 +2558,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 && let Some(p) = perf_panels.get_mut(spotify_panel)
                             {
                                 p.library.found(result);
+                                // AWL_157: `awl play`: the first song plays.
+                                if term_play.take() == Some(spotify_panel) {
+                                    let first = p.library.results.first().map(|t| (t.name.clone(), t.artist.clone()));
+                                    match first {
+                                        Some((name, artist)) => {
+                                            let uris = p.library.results.iter().map(|t| t.uri.clone()).collect();
+                                            p.effects.push(awl_core::music_library::Effect::PlayTracks { uris, offset: 0 });
+                                            p.terminal.push(awl_core::terminal::Kind::Ok, &format!("Playing {name} — {artist}"));
+                                        }
+                                        None => p.terminal.push(awl_core::terminal::Kind::Err, "No songs found"),
+                                    }
+                                }
                             }
                         }
                         Reply::Failed(e) => {
@@ -1999,6 +2623,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     // AWL_138: the island follows the music and the clock.
                     island.blocked = perf_panels.get(island_monitor).is_some_and(|p| p.open);
                     if island.update(media_now.as_ref(), tick) {
+                        quick_activity = true;
+                    }
+                    // AWL_153: a tap (or two) on the art, once the series ends.
+                    if island.take_open_media() {
+                        if let Some(o) = overlays.get(island_monitor) {
+                            let fb = o.frame_bounds();
+                            let scale = f64::from(o.dpi) / 96.;
+                            perf_panels[island_monitor].open_media(fb.width as f64 / scale);
+                        }
                         quick_activity = true;
                     }
                     // AWL_138: lyrics on the desktop (timed lyrics only).
@@ -2335,9 +2968,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 }
                 for i in 0..overlays.len() {
                     if let Some(levels) = quick_workers[i].take() {
-                        // AWL_140: the Media tab's volume slider.
-                        if !perf_panels[i].volume_drag {
-                            perf_panels[i].volume = levels.values[0];
+                        if i == 0 {
+                            device_volume = levels.values[0];
                         }
                         for lane in 0..2 {
                             if quick_panels[i].held != Some(lane) {
@@ -2353,6 +2985,21 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             }
             // AWL_145: the wheel scrolls the Media library's results and queue.
             for (hwnd, x, y, notches) in awl_platform::pointer::take_wheels() {
+                // AWL_153: the wheel while moving the island turns it.
+                if island.dragging() {
+                    island_spin += notches;
+                    let whole = island_spin.trunc();
+                    island_spin -= whole;
+                    if let Some(o) = overlays.get(island_monitor).filter(|_| whole != 0.) {
+                        let fb = o.frame_bounds();
+                        let scale = f64::from(o.dpi) / 96.;
+                        if island.wheel(whole as i32, fb.width as f64 / scale, fb.height as f64 / scale) {
+                            let _ = writeln!(log, "island turn={}", island.turn);
+                            quick_activity = true;
+                        }
+                    }
+                    continue;
+                }
                 if app_search.any_open() {
                     continue;
                 }
@@ -2368,6 +3015,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         h,
                     );
                     quick_activity |= perf_panels[i].extensions_wheel(f64::from(notches), w, h);
+                    // AWL_157: the Terminal's output scrolls.
+                    quick_activity |= perf_panels[i].terminal_wheel(f64::from(notches));
                     // AWL_152: extension tabs, drawer pages and border sections.
                     if perf_panels[i].ext_open().is_some() {
                         quick_activity |= perf_panels[i].ext_wheel(f64::from(notches), w, h);
@@ -2486,8 +3135,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             quick_activity = true;
                             continue;
                         }
+                        Step::Hidden => {
+                            // AWL_153: hidden for this song (never logged).
+                            let _ = writeln!(log, "island hidden_for_song");
+                            quick_activity = true;
+                            continue;
+                        }
                         Step::Moved(place) => {
-                            if !app_search.change_settings(|s| s.island_place = Some(place)) {
+                            let turn = island.turn;
+                            if !app_search.change_settings(|s| {
+                                s.island_place = Some(place);
+                                s.island_turn = Some(turn);
+                            }) {
                                 let _ = writeln!(log, "island_place_save=failed");
                             }
                             quick_activity = true;
@@ -2543,8 +3202,10 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 // AWL_140: the volume follows the pointer.
                                 if let Hit::Media(awl_core::media_tab::Press::Volume(_)) = hit {
                                     awl_platform::pointer::capture(event.hwnd, false);
-                                    if let Some(v) = panel.volume {
-                                        quick_workers[i].set(0, v);
+                                    if let (Some(v), Some((id, name))) =
+                                        (panel.volume, volume_target(&media_now, &awl_web_handle))
+                                    {
+                                        app_volume.set(&id, &name, f32::from(v) / 100.);
                                     }
                                 }
                                 // AWL_140: library effects run on the next pass.
@@ -2562,11 +3223,42 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                         M::Seek(_) => {
                                             awl_platform::pointer::capture(event.hwnd, false);
                                         }
-                                        // No repeat in the app: Awl loops it.
-                                        M::Repeat if !app_repeat => {
-                                            awl_loop = !awl_loop;
+                                        // AWL_153: song → queue once → queue looped.
+                                        M::Repeat => {
+                                            if let Some(now) = media_now.as_ref() {
+                                                use awl_core::media_tab as mt;
+                                                let on_spotify = spotify.signed_in() && mt::is_spotify(now);
+                                                let mode = mt::loop_mode(now, awl_loop, panel.library.loop_mode, on_spotify);
+                                                let next = mt::next_loop(mode, now, on_spotify);
+                                                panel.library.loop_mode = next;
+                                                if on_spotify {
+                                                    spotify.repeat(next);
+                                                } else if app_repeat {
+                                                    m.press(M::RepeatTo(repeat_code(next)));
+                                                } else {
+                                                    awl_loop = next == awl_core::music_library::LoopMode::Track;
+                                                    loop_fired = None;
+                                                }
+                                                let _ = writeln!(log, "media loop={next:?}");
+                                            }
+                                        }
+                                        // AWL_156: stop the app (Awl's own
+                                        // player goes blank); the song
+                                        // leaves until it plays again.
+                                        M::Stop => {
+                                            let own = media_now
+                                                .as_ref()
+                                                .is_none_or(|n| awl_platform::app_volume::is_own(&n.app_id, &n.source));
+                                            if own && let Some(w) = &awl_web_handle {
+                                                w.send(awl_platform::awl_web::Command::Stop);
+                                            }
+                                            m.press(M::Stop);
+                                            awl_loop = false;
                                             loop_fired = None;
-                                            let _ = writeln!(log, "media awl_loop={awl_loop}");
+                                            media_stopped = media_now.as_ref().map(awl_core::media_tab::Stopped::of);
+                                            media_now = None;
+                                            volume_app.clear();
+                                            let _ = writeln!(log, "media stop own={own}");
                                         }
                                         _ => m.press(p),
                                     }
@@ -2600,15 +3292,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             if panel.volume_drag
                                 && (event.kind == Kind::Move || awl_platform::primary_button_down()) =>
                         {
-                            if let Some(v) = panel.volume_to(point[0], w, h) {
-                                quick_workers[i].set(0, v);
+                            if let (Some(v), Some(m)) = (panel.volume_to(point[0], w, h), volume_target(&media_now, &awl_web_handle)) {
+                                app_volume.set(&m.0, &m.1, f32::from(v) / 100.);
                                 quick_activity = true;
                             }
                             continue;
                         }
                         Kind::Up | Kind::Cancel | Kind::Hover if panel.volume_drag => {
-                            if let Some(v) = panel.volume_to(point[0], w, h) {
-                                quick_workers[i].set(0, v);
+                            if let (Some(v), Some(m)) = (panel.volume_to(point[0], w, h), volume_target(&media_now, &awl_web_handle)) {
+                                app_volume.set(&m.0, &m.1, f32::from(v) / 100.);
                             }
                             panel.volume_end();
                             awl_platform::pointer::release(event.hwnd);
@@ -3646,14 +4338,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let ds = f64::from(o.dpi) / 96.;
                     let mb = o.monitor.bounds;
                     let (dw, dh) = (mb.width as f64 / ds, mb.height as f64 / ds);
-                    let v = awl_core::desktop_lyrics::view(
+                    let v = awl_core::desktop_lyrics::view_styled(
                         lines,
                         f64::from(desktop_drum.roll.value),
                         dw,
                         dh,
                         ds,
+                        &desktop_style,
                     );
-                    let band = awl_core::desktop_lyrics::band(dw, dh, desktop_at);
+                    let band = awl_core::desktop_lyrics::band_styled(dw, dh, desktop_at, &desktop_style);
                     let bounds = awl_core::Rect {
                         x: mb.x,
                         y: mb.y + (band[1] * ds).round() as i32,
@@ -3835,6 +4528,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
             // AWL_149: extensions enabled or disabled: reshape, recolour,
             // and swap fonts and icons.
             if let Some(active) = app_search.take_extension_change() {
+                let style = active.lyrics.as_ref().map(|(_, s)| s.clone()).unwrap_or_default();
+                if style != desktop_style {
+                    let _ = writeln!(log, "desktop_lyrics style={}", active.lyrics.as_ref().map_or("default", |(id, _)| id.as_str()));
+                    desktop_style = style;
+                    desktop_dirty = true;
+                    motion_active = true;
+                }
                 let visual = active.visual.as_ref().map(|(_, v)| v.clone());
                 set_shape(&mut config, ext_base, visual.as_ref());
                 let fits = overlays.iter().all(|o| {
@@ -3858,6 +4558,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         id: id.clone(),
                         template: g.template,
                         pace: g.pace,
+                        custom: g.custom.clone(),
                         skin: std::sync::Arc::new(
                             app_search
                                 .extension_folder(id)
@@ -4017,7 +4718,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     let m = &mut drawer_monitors[i];
                     motion_active |= m.runner_keep();
                     // AWL_150: a run that beats the saved best is saved.
-                    let best_before = (m.runner.best, m.snake.best);
+                    let best_before = (m.runner.best, m.snake.best, m.custom.best);
                     if m.runner.open() {
                         let (jumps, duck) = awl_platform::app_search::take_game_keys();
                         if jumps > 0 {
@@ -4048,6 +4749,23 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             awl_platform::sound::play(snake_sound(sound));
                         }
                     }
+                    // AWL_155: a game-maker game: its keys, frames and sounds.
+                    if m.custom.open() {
+                        let (presses, held) = awl_platform::app_search::take_custom_keys();
+                        m.custom.set_held(held);
+                        for k in presses {
+                            m.custom.press(k);
+                            motion_active = true;
+                        }
+                        m.custom.advance(dt);
+                        motion_active |= m.custom.running();
+                        while let Some(sound) = m.custom.take_sound() {
+                            awl_platform::sound::play(custom_sound(sound));
+                        }
+                    }
+                    if m.custom.best > best_before.2 {
+                        drawer_shared.scores.raise(&m.score_key(false), m.custom.best);
+                    }
                     if m.runner.best > best_before.0 {
                         drawer_shared.scores.raise(&m.score_key(false), m.runner.best);
                     }
@@ -4059,6 +4777,9 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     );
                     awl_platform::app_search::set_snake_keys(
                         drawer_monitors.iter().any(|m| m.snake.open()),
+                    );
+                    awl_platform::app_search::set_custom_keys(
+                        drawer_monitors.iter().map(|m| m.custom.keys()).fold(0, |a, k| a | k),
                     );
                 }
                 let b = overlays[i].frame_bounds();
@@ -4098,6 +4819,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                             drawer_monitors[i].runner_view(&drawer_shared, dw, dh, panel_scale);
                         v.snake =
                             drawer_monitors[i].snake_view(&drawer_shared, dw, dh, panel_scale);
+                        v.custom =
+                            drawer_monitors[i].custom_view(&drawer_shared, dw, dh, panel_scale);
                         v.page = drawer_monitors[i].page_view(&drawer_shared, dw, dh, panel_scale);
                     }
                     view
@@ -5914,10 +6637,10 @@ mod identity_manifest_tests {
         );
         assert_eq!(attr(package, "Application", "Executable"), "Awl-Flow.exe");
         // AWL_100.md U6: publisher CN=Awl-Flow (the unsigned-package OID is
-        // refused in an exe manifest), version 1.19.0.0; common controls 6
+        // refused in an exe manifest), version 2.0.0.0; common controls 6
         // for the update task dialog.
         assert_eq!(attr(package, "Identity", "Publisher"), "CN=Awl-Flow");
-        assert_eq!(attr(package, "Identity", "Version"), "1.19.0.0");
+        assert_eq!(attr(package, "Identity", "Version"), "2.0.0.0");
         assert!(embedded.contains("Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\""));
         let capabilities: Vec<&str> = package
             .match_indices("Capability Name=\"")
@@ -6135,4 +6858,21 @@ fn ext_border_shapes(
     defs.iter()
         .filter_map(|(id, d)| awl_core::core_extension::border_section(id, d, w, h))
         .collect()
+}
+
+/// AWL_153: Windows' repeat mode for a loop mode (0 none, 1 track, 2 list).
+/// AWL_157: what a Terminal command waits for.
+enum TermWait {
+    /// Run this line again once the extensions list is read.
+    Rerun(String),
+    /// Print the install's result when it ends.
+    Install,
+}
+fn repeat_code(mode: awl_core::music_library::LoopMode) -> u8 {
+    use awl_core::music_library::LoopMode as L;
+    match mode {
+        L::Track => 1,
+        L::Queue => 0,
+        L::QueueLoop => 2,
+    }
 }

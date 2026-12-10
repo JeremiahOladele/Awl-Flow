@@ -3,7 +3,7 @@
 use super::system_drawer::Align;
 use super::*;
 use awl_core::core_extension::{Piece, SectionView, Style, Target};
-use awl_core::extensions::{ExtView, Hit, PanelHit, PanelView, Sprite, Tab};
+use awl_core::extensions::{DetailsView, ExtView, Hit, PanelHit, PanelView, Sprite, Tab};
 
 impl Renderer {
     pub(super) unsafe fn draw_extensions(
@@ -30,6 +30,10 @@ impl Renderer {
                 &D2D1_COLOR_F { r: 1., g: 0.55, b: 0.5, a: 1. },
                 None,
             )?;
+            // AWL_153: an extension's details instead of the list.
+            if let Some(d) = &view.details {
+                return self.draw_details(d, s, white, muted, &raised, &plain, lit_hit(Hit::Back), lit_hit(Hit::DetailsPrimary));
+            }
             for (n, (tab, label)) in [(Tab::Installed, "Installed"), (Tab::Browse, "Browse")]
                 .into_iter()
                 .enumerate()
@@ -101,6 +105,80 @@ impl Renderer {
 }
 
 impl Renderer {
+    /// AWL_153: an extension's details (Search and the top panel).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) unsafe fn draw_details(
+        &self,
+        d: &DetailsView,
+        s: f32,
+        ink: &ID2D1SolidColorBrush,
+        muted: &ID2D1SolidColorBrush,
+        raised: &ID2D1SolidColorBrush,
+        plain: &ID2D1SolidColorBrush,
+        lit_back: bool,
+        lit_primary: bool,
+    ) -> Result<()> {
+        let rounded = |r: [f32; 4], radius: f32| D2D1_ROUNDED_RECT {
+            rect: D2D_RECT_F { left: r[0], top: r[1], right: r[2], bottom: r[3] },
+            radiusX: radius,
+            radiusY: radius,
+        };
+        unsafe {
+            if let Some(b) = d.back {
+                let radius = (b[3] - b[1]) / 2.;
+                self.d2d.FillRoundedRectangle(&rounded(b, radius), raised);
+                if lit_back {
+                    self.glass(b, radius, 1., s)?;
+                }
+                let g = String::from_utf16_lossy(&[0xE72B]);
+                self.drawer_text(&g, b, 12. * s, false, Align::Center, ink, true)?;
+            }
+            self.ext_icon(d.icon.as_ref(), d.glyph, d.icon_rect, s, raised, ink)?;
+            self.drawer_text(&d.name.1, d.name.0, 16. * s, true, Align::Leading, ink, false)?;
+            self.drawer_text(&d.detail.1, d.detail.0, 12. * s, false, Align::Leading, muted, false)?;
+            if let Some((b, label, usable)) = d.primary {
+                let radius = (b[3] - b[1]) / 2.;
+                self.d2d.FillRoundedRectangle(&rounded(b, radius), if usable { raised } else { plain });
+                if usable && lit_primary {
+                    self.glass(b, radius, 1., s)?;
+                }
+                self.drawer_text(label, b, 12.5 * s, usable, Align::Center, if usable { ink } else { muted }, false)?;
+            }
+            for (r, text, fact) in &d.lines {
+                self.drawer_text(text, *r, if *fact { 12. } else { 12.5 } * s, false, Align::Leading, if *fact { muted } else { ink }, false)?;
+            }
+            for (r, picture) in &d.images {
+                match picture {
+                    Some(sp) => {
+                        // Cover the box, keeping the picture's shape.
+                        self.d2d.PushAxisAlignedClip(
+                            &D2D_RECT_F { left: r[0], top: r[1], right: r[2], bottom: r[3] },
+                            D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                        );
+                        let (bw, bh) = (r[2] - r[0], r[3] - r[1]);
+                        let k = (bw / sp.w.max(1) as f32).max(bh / sp.h.max(1) as f32);
+                        let (w, h) = (sp.w as f32 * k, sp.h as f32 * k);
+                        let (cx, cy) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
+                        // A square of the long side: the helper fits the
+                        // picture's long side to the box's short side.
+                        let half = w.max(h) / 2.;
+                        let drawn = self.sprite(sp, [cx - half, cy - half, cx + half, cy + half]);
+                        self.d2d.PopAxisAlignedClip();
+                        drawn?;
+                    }
+                    None => {
+                        self.d2d.FillRoundedRectangle(&rounded(*r, 8. * s), raised);
+                        let g = String::from_utf16_lossy(&[0xE91B]);
+                        self.drawer_text(&g, *r, 18. * s, false, Align::Center, muted, true)?;
+                    }
+                }
+            }
+            if let Some((r, text)) = &d.note {
+                self.drawer_text(text, *r, 12. * s, false, Align::Leading, muted, false)?;
+            }
+        }
+        Ok(())
+    }
     /// AWL_150: a picture fitted and centred in `r` (pixels).
     pub(super) unsafe fn sprite(&self, sp: &Sprite, r: [f32; 4]) -> Result<()> {
         unsafe { self.icon_image(&(sp.pixels.clone(), sp.w, sp.h), r, 1e6, true) }
@@ -197,6 +275,11 @@ impl Renderer {
             self.drawer_text(&v.title.1, v.title.0, 14. * s, true, Align::Leading, ink, false)?;
             let (ar, label, h) = (&v.action.0, &v.action.1, &v.action.2);
             button(*ar, label, h, true, ink)?;
+            // AWL_153: an extension's details.
+            if let Some((d, hit)) = &v.details {
+                let lit_primary = hit.as_ref().is_some_and(|h| lit(h));
+                self.draw_details(d, s, ink, muted, raised, card, false, lit_primary)?;
+            }
             for row in &v.rows {
                 let r = row.rect;
                 self.d2d.FillRoundedRectangle(&rounded(r, 14.), card);

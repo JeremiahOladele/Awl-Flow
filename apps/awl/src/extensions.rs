@@ -629,6 +629,12 @@ impl Manager {
             PanelHit::Browse => {}
         }
     }
+    /// Press a target of the list as drawn (tests).
+    #[cfg(test)]
+    fn press(&mut self, hit: Hit, query: &str, log: &mut impl std::io::Write) {
+        let view = self.view(query, [0., 600., 0., 2000.], 1.);
+        self.act(hit, view.row_id(hit), log);
+    }
     /// The rows of the current tab.
     pub fn items(&self) -> Vec<Item> {
         match self.tab {
@@ -787,21 +793,26 @@ impl Manager {
             }
         });
     }
-    pub fn scroll(&mut self, rows: i32, count: usize) {
-        self.first = (self.first as i64 + rows as i64).clamp(0, count.saturating_sub(1) as i64) as usize;
+    /// Scroll a list of `count` rows that shows `shown` at a time; the last
+    /// page is the end (AWL_158).
+    pub fn scroll(&mut self, rows: i32, count: usize, shown: usize) {
+        if self.details.is_some() {
+            return;
+        }
+        let last = count.saturating_sub(shown.max(1));
+        self.first = (self.first.min(last) as i64 + rows as i64).clamp(0, last as i64) as usize;
+        self.pressed = None;
     }
-    /// Act on a target of the view for `query`'s rows.
-    pub fn act(&mut self, hit: Hit, query: &str, log: &mut impl std::io::Write) {
+    /// Act on a target of the drawn view. `id` is the extension of the row
+    /// it is on, as drawn, never a position (AWL_158).
+    pub fn act(&mut self, hit: Hit, id: Option<&str>, log: &mut impl std::io::Write) {
         self.revision += 1;
         let items = self.items();
-        let shown = ext::filter(&items, query);
-        let cap = shown.len();
-        let first = self.first.min(cap);
-        let row = |n: usize| shown.get(first + n).map(|i| (*i).clone());
+        let row = || items.iter().find(|i| Some(i.id.as_str()) == id).cloned();
         match hit {
             Hit::Tab(tab) => self.set_tab(tab),
-            Hit::Open(n) => {
-                let Some(item) = row(n) else { return };
+            Hit::Open(_) => {
+                let Some(item) = row() else { return };
                 self.confirm = None;
                 self.note = None;
                 self.open_details(Shown::Search, &item.id, self.tab == Tab::Browse, log);
@@ -816,12 +827,12 @@ impl Manager {
                     self.primary(item, log);
                 }
             }
-            Hit::Primary(n) => {
-                let Some(item) = row(n) else { return };
+            Hit::Primary(_) => {
+                let Some(item) = row() else { return };
                 self.primary(item, log);
             }
-            Hit::Delete(n) => {
-                let Some(item) = row(n) else { return };
+            Hit::Delete(_) => {
+                let Some(item) = row() else { return };
                 if self.confirm.as_deref() != Some(item.id.as_str()) {
                     self.confirm = Some(item.id);
                     return;
@@ -1012,6 +1023,48 @@ mod tests {
             }
         })
     }
+    /// AWL_158 E1/E2: more extensions than fit, scrolled past the end: every
+    /// drawn button acts on its own row, and one step up moves one row.
+    #[test]
+    fn rows_at_the_end_of_the_list_act_on_themselves() {
+        let dir = std::env::temp_dir().join(format!("awl-e1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ids: Vec<String> = (0..12).map(|n| format!("look-{n:02}")).collect();
+        let mut files: HashMap<String, Vec<u8>> = HashMap::new();
+        let rows: Vec<String> = ids
+            .iter()
+            .map(|id| format!(r#"{{"id":"{id}","name":"{id}","version":"1.0.0","type":"visual","files":["extension.json"]}}"#))
+            .collect();
+        files.insert("index.json".into(), format!(r#"{{"extensions":[{}]}}"#, rows.join(",")).into());
+        for id in &ids {
+            files.insert(format!("{id}/extension.json"), MIDNIGHT.replace("midnight", id).into());
+        }
+        let mut log = Vec::new();
+        let mut m = Manager::new(dir.clone(), &[], Config::new(), fake(files));
+        m.set_tab(Tab::Browse);
+        wait(&mut m, |m| m.index.is_some());
+        let bounds = [0., 600., 0., 440.];
+        let drawn = |m: &Manager| m.view("", bounds, 1.).rows.iter().map(|r| r.id.clone()).collect::<Vec<_>>();
+        let shown = drawn(&m).len();
+        assert!(shown > 1 && shown < 12);
+        for _ in 0..30 {
+            m.scroll(1, 12, shown);
+        }
+        assert_eq!(drawn(&m), ids[12 - shown..]);
+        for n in 0..shown {
+            let view = m.view("", bounds, 1.);
+            let b = view.rows[n].primary.unwrap().0;
+            let hit = view.hit((b[0] + b[2]) / 2., (b[1] + b[3]) / 2.).unwrap();
+            assert_eq!(hit, Hit::Primary(n));
+            m.act(hit, view.row_id(hit), &mut log);
+            assert_eq!(m.busy.as_deref(), Some(ids[12 - shown + n].as_str()), "row {n}");
+            wait(&mut m, |m| m.busy.is_none());
+            assert!(dir.join(&ids[12 - shown + n]).join("extension.json").exists());
+        }
+        m.scroll(-1, 12, shown);
+        assert_eq!(drawn(&m), ids[11 - shown..11]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     fn wait(m: &mut Manager, until: impl Fn(&Manager) -> bool) {
         let mut log = Vec::new();
         for _ in 0..500 {
@@ -1047,30 +1100,30 @@ mod tests {
         let mut m = Manager::new(dir.clone(), &[], Config::new(), fake(files.clone()));
         assert_eq!(m.take_change(), Some(Active::default()));
         assert!(m.items().is_empty());
-        m.act(Hit::Tab(Tab::Browse), "", &mut log);
+        m.press(Hit::Tab(Tab::Browse), "", &mut log);
         wait(&mut m, |m| m.index.is_some());
         assert_eq!(m.items().len(), 4);
         // Install two; one at a time.
-        m.act(Hit::Primary(1), "", &mut log); // sorted as listed: bahn is row 1
+        m.press(Hit::Primary(1), "", &mut log); // sorted as listed: bahn is row 1
         wait(&mut m, |m| m.busy.is_none());
         assert!(dir.join("bahn/icons/search.png").exists());
-        m.act(Hit::Primary(0), "", &mut log);
+        m.press(Hit::Primary(0), "", &mut log);
         wait(&mut m, |m| m.busy.is_none());
         assert!(m.items()[0].installed);
         // A wrong id and a too-large picture are refused, nothing left behind.
-        m.act(Hit::Primary(2), "", &mut log);
+        m.press(Hit::Primary(2), "", &mut log);
         wait(&mut m, |m| m.busy.is_none());
         assert_eq!(m.note.as_deref(), Some("The extension's id doesn't match the list"));
-        m.act(Hit::Primary(3), "", &mut log);
+        m.press(Hit::Primary(3), "", &mut log);
         wait(&mut m, |m| m.busy.is_none());
         assert!(!dir.join("huge").exists() && !dir.join("liar").exists());
         assert!(!dir.join(".huge.part").exists());
         // Enable both under Installed.
-        m.act(Hit::Tab(Tab::Installed), "", &mut log);
+        m.press(Hit::Tab(Tab::Installed), "", &mut log);
         let names: Vec<String> = m.items().iter().map(|i| i.name.clone()).collect();
         assert_eq!(names, ["Bahnschrift", "Midnight"]);
-        m.act(Hit::Primary(0), "", &mut log);
-        m.act(Hit::Primary(1), "", &mut log);
+        m.press(Hit::Primary(0), "", &mut log);
+        m.press(Hit::Primary(1), "", &mut log);
         let active = m.take_change().unwrap();
         assert_eq!(active.visual.unwrap().1.thickness, Some(20.));
         assert_eq!(active.pack.unwrap().1.font.as_deref(), Some("Bahnschrift"));
@@ -1080,16 +1133,16 @@ mod tests {
         let mut again = Manager::new(dir.clone(), &saved.0, saved.1.clone(), fake(files));
         assert_eq!(again.store.enabled_ids(), ["bahn", "midnight"]);
         // Delete asks once more, then removes only that folder.
-        again.act(Hit::Delete(1), "", &mut log);
+        again.press(Hit::Delete(1), "", &mut log);
         assert_eq!(again.confirm.as_deref(), Some("midnight"));
         assert!(dir.join("midnight").exists());
-        again.act(Hit::Delete(1), "", &mut log);
+        again.press(Hit::Delete(1), "", &mut log);
         assert!(!dir.join("midnight").exists() && dir.join("bahn").exists());
         let active = again.take_change().unwrap();
         assert!(active.visual.is_none() && active.pack.is_some());
         assert_eq!(again.take_save().unwrap().0, ["bahn"]);
         // The filter applies to the rows acted on.
-        again.act(Hit::Primary(0), "zzz", &mut log);
+        again.press(Hit::Primary(0), "zzz", &mut log);
         assert_eq!(again.store.enabled_ids(), ["bahn"], "no row 0 under a filter that matches nothing");
         let text = String::from_utf8(log).unwrap();
         assert!(!text.contains("Bahnschrift\"") && text.contains("extension delete id=midnight ok=true"));
@@ -1150,7 +1203,7 @@ mod panel_tests {
         assert!(asked.lock().unwrap().iter().all(|k| k == "index.json" || k.ends_with("icon.png")), "only icons after the list");
         // Install Space Dash; its icon comes from its folder.
         let row = m.items().iter().position(|i| i.id == "space-dash").unwrap();
-        m.act(Hit::Primary(row), "", &mut log);
+        m.press(Hit::Primary(row), "", &mut log);
         wait(&mut m, &|m| m.busy.is_none());
         let installed = m.installed_items();
         assert_eq!(installed.len(), 1);
@@ -1234,7 +1287,7 @@ mod details_tests {
         wait(&mut m, &|m| m.index.is_some());
         asked.lock().unwrap().clear();
         let mut log = Vec::new();
-        m.act(Hit::Open(0), "", &mut log);
+        m.press(Hit::Open(0), "", &mut log);
         assert!(m.details.as_ref().is_some_and(|d| d.loading));
         wait(&mut m, &|m| m.details.as_ref().is_some_and(|d| d.images.first().is_some_and(Option::is_some) && d.note.is_some()));
         let d = m.details.clone().unwrap();
@@ -1244,11 +1297,11 @@ mod details_tests {
         assert_eq!(*asked.lock().unwrap(), ["shots/extension.json", "shots/a.png", "shots/big.jpg"], "the manifest, then only its pictures");
         let v = m.view("", [0., 900., 0., 600.], 1.);
         assert!(v.details.is_some() && v.rows.is_empty());
-        m.act(Hit::Back, "", &mut log);
+        m.press(Hit::Back, "", &mut log);
         assert!(m.details.is_none());
         // Install it, then its installed details read the folder only.
-        m.act(Hit::Open(0), "", &mut log);
-        m.act(Hit::DetailsPrimary, "", &mut log);
+        m.press(Hit::Open(0), "", &mut log);
+        m.press(Hit::DetailsPrimary, "", &mut log);
         wait(&mut m, &|m| m.busy.is_none() && m.store.get("shots").is_some());
         asked.lock().unwrap().clear();
         m.panel_act(PanelHit::Details("shots".into()), &mut log);

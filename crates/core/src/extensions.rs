@@ -1027,6 +1027,13 @@ impl ExtView {
             details: None,
         }
     }
+    /// The extension on the row `hit` is on (AWL_158).
+    pub fn row_id(&self, hit: Hit) -> Option<&str> {
+        match hit {
+            Hit::Open(n) | Hit::Primary(n) | Hit::Delete(n) => self.rows.get(n).map(|r| r.id.as_str()),
+            _ => None,
+        }
+    }
     pub fn targets(&self) -> Vec<(Hit, [f32; 4])> {
         // AWL_153: the details have Back and their own button.
         if let Some(d) = &self.details {

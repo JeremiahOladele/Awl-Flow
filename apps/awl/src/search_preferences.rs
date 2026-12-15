@@ -1,4 +1,4 @@
-//! Only explicit favorite/hidden app identities are persisted; no search history.
+//! Only explicit favorite and pin choices are persisted; no search history.
 use std::{
     collections::BTreeSet,
     path::{Path, PathBuf},
@@ -7,7 +7,10 @@ use std::{
 pub struct Preferences {
     pub favorites: BTreeSet<String>,
     pub favorite_order: Vec<String>,
-    pub hidden: BTreeSet<String>,
+    /// Apps pinned in Awl, in the order they were pinned (AWL_158).
+    pub pinned: Vec<String>,
+    /// Windows taskbar pins unpinned in Awl, as shortcut file names.
+    pub unpinned: BTreeSet<String>,
 }
 impl Preferences {
     pub fn path() -> Option<PathBuf> {
@@ -45,13 +48,21 @@ impl Preferences {
                 })
                 .collect()
         };
+        // Files from before 2.0.1 have no pins.
+        let optional = |name: &str| if json.get(name).is_some() { read(name) } else { Ok(Vec::new()) };
         let mut favorite_order = read("favorites")?;
         let mut seen = BTreeSet::new();
         favorite_order.retain(|key| seen.insert(key.clone()));
         Ok(Self {
             favorites: seen,
             favorite_order,
-            hidden: read("hidden")?.into_iter().collect(),
+            pinned: {
+                let mut seen = BTreeSet::new();
+                let mut rows = optional("pinned")?;
+                rows.retain(|key| seen.insert(key.clone()));
+                rows
+            },
+            unpinned: optional("unpinned")?.into_iter().collect(),
         })
     }
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
@@ -70,19 +81,32 @@ impl Preferences {
             }
         }
         let bytes = serde_json::to_vec_pretty(
-            &serde_json::json!({"favorites":order,"hidden":self.hidden}),
+            // Versions before 2.0.1 need a "hidden" list to read the file.
+            &serde_json::json!({"favorites":order,"hidden":[],"pinned":self.pinned,"unpinned":self.unpinned}),
         )?;
-        if bytes.len() > 1_048_576 || self.favorites.len() > 4096 || self.hidden.len() > 4096 {
+        if bytes.len() > 1_048_576 || self.favorites.len() > 4096 || self.pinned.len() > 4096 || self.unpinned.len() > 4096 {
             return Err(std::io::Error::other("preference limit"));
         }
         let temp = path.with_extension("json.tmp");
         std::fs::write(&temp, bytes)?;
         std::fs::rename(temp, path)
     }
-    pub fn toggle(set: &mut BTreeSet<String>, key: String) {
-        if !set.remove(&key) {
-            set.insert(key);
+    /// Pin or unpin an app; `shortcuts` are its Windows taskbar pins. Only
+    /// what Awl shows changes, never the Windows taskbar.
+    pub fn toggle_pin(&mut self, key: String, shortcuts: &[String]) {
+        if self.is_pinned(&key, shortcuts) {
+            self.pinned.retain(|k| *k != key);
+            self.unpinned.extend(shortcuts.iter().cloned());
+        } else if shortcuts.is_empty() {
+            self.pinned.push(key);
+        } else {
+            for shortcut in shortcuts {
+                self.unpinned.remove(shortcut);
+            }
         }
+    }
+    pub fn is_pinned(&self, key: &str, shortcuts: &[String]) -> bool {
+        self.pinned.iter().any(|k| k == key) || shortcuts.iter().any(|s| !self.unpinned.contains(s))
     }
     pub fn toggle_favorite(&mut self, key: String) {
         if self.favorites.remove(&key) {
@@ -92,6 +116,10 @@ impl Preferences {
             self.favorites.insert(key);
         }
     }
+}
+/// A taskbar pin's stable name: its shortcut's file name.
+pub fn shortcut_key(shortcut: &str) -> String {
+    shortcut.rsplit(['\\', '/']).next().unwrap_or(shortcut).to_lowercase()
 }
 pub fn identity(app: &awl_platform::app_catalog::App) -> String {
     match &app.aumid {
@@ -150,18 +178,44 @@ mod tests {
         );
     }
     #[test]
-    fn favorites_and_hidden_survive_atomic_replacement() {
+    fn favorites_and_pins_survive_atomic_replacement() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../target/search-preference-fixture");
         let path = dir.join("synthetic.json");
         let mut p = Preferences::default();
         p.toggle_favorite("target:generated-app-one".into());
-        p.hidden.insert("aumid:generated-app-two".into());
+        p.toggle_pin("aumid:generated-app-two".into(), &[]);
+        p.toggle_pin("aumid:generated-app-three".into(), &["generated.lnk".into()]);
+        assert_eq!((p.pinned.len(), p.unpinned.len()), (1, 1));
         p.save(&path).unwrap();
         assert!(Preferences::load(&path).unwrap() == p);
         p.toggle_favorite("target:generated-app-one".into());
         p.save(&path).unwrap();
         assert!(Preferences::load(&path).unwrap() == p);
         assert!(!path.with_extension("json.tmp").exists());
+    }
+    /// P1/P2 (AWL_158): Awl pins and Windows taskbar pins both toggle; a
+    /// file from before pins still loads, its hidden apps back in the list.
+    #[test]
+    fn pins_toggle_and_old_files_load() {
+        let mut p = Preferences::default();
+        let taskbar = ["discord.lnk".to_string()];
+        assert!(!p.is_pinned("a", &[]) && p.is_pinned("d", &taskbar));
+        p.toggle_pin("a".into(), &[]);
+        p.toggle_pin("d".into(), &taskbar);
+        assert!(p.is_pinned("a", &[]) && !p.is_pinned("d", &taskbar));
+        p.toggle_pin("a".into(), &[]);
+        p.toggle_pin("d".into(), &taskbar);
+        assert!(p == Preferences::default());
+        // Pinned in Awl first, then on the taskbar too: one click unpins.
+        p.toggle_pin("d".into(), &[]);
+        p.toggle_pin("d".into(), &taskbar);
+        assert!(!p.is_pinned("d", &taskbar) && !p.is_pinned("d", &[]));
+        assert_eq!(shortcut_key(r"C:\Pins\Discord.lnk"), "discord.lnk");
+        let path = std::env::temp_dir().join(format!("awl-158-old-{}.json", std::process::id()));
+        std::fs::write(&path, br#"{"favorites":["target:a"],"hidden":["target:b"]}"#).unwrap();
+        let old = Preferences::load(&path).unwrap();
+        assert!(old.favorites.contains("target:a") && old.pinned.is_empty() && old.unpinned.is_empty());
+        let _ = std::fs::remove_file(&path);
     }
 }

@@ -42,15 +42,11 @@ impl Renderer {
             let s = s * (1. + 0.16 * pulse);
             let x = (rect[0] + rect[2]) / 2.;
             let y = (rect[1] + rect[3]) / 2.;
+            // The pin leans while off and stands up, filled, while on.
+            let (sin, cos) = if heart { (0., 1.) } else { (std::f32::consts::FRAC_PI_4 * (1. - mix)).sin_cos() };
             let p = |a: f32, b: f32| Vector2 {
-                X: x + a * s,
-                Y: y + b
-                    * s
-                    * if heart {
-                        1.
-                    } else {
-                        1. - 0.5 * (mix * std::f32::consts::PI).sin()
-                    },
+                X: x + (a * cos - b * sin) * s,
+                Y: y + (a * sin + b * cos) * s,
             };
             let brush = self
                 .d2d
@@ -70,45 +66,22 @@ impl Renderer {
                     point3: p(0., 7.),
                 });
             } else {
-                sink.BeginFigure(p(-9., 0.), D2D1_FIGURE_BEGIN_FILLED);
-                sink.AddBezier(&D2D1_BEZIER_SEGMENT {
-                    point1: p(-3., -7.),
-                    point2: p(3., -7.),
-                    point3: p(9., 0.),
-                });
-                sink.AddBezier(&D2D1_BEZIER_SEGMENT {
-                    point1: p(3., 7.),
-                    point2: p(-3., 7.),
-                    point3: p(-9., 0.),
-                });
+                sink.BeginFigure(p(-4.5, -8.), D2D1_FIGURE_BEGIN_FILLED);
+                for (a, b) in [(4.5, -8.), (3., -6.), (3., -1.5), (5.5, 2.), (-5.5, 2.), (-3., -1.5), (-3., -6.)] {
+                    sink.AddLine(p(a, b));
+                }
             }
             sink.EndFigure(D2D1_FIGURE_END_CLOSED);
             sink.Close()?;
             self.d2d.DrawGeometry(&path, &brush, 1.3 * s, None);
-            if heart && mix > 0. {
+            if mix > 0. {
                 let fill = self
                     .d2d
                     .CreateSolidColorBrush(&self.ui_color(0.94, mix * opacity), None)?;
                 self.d2d.FillGeometry(&path, &fill, None);
             }
             if !heart {
-                self.d2d.FillEllipse(
-                    &D2D1_ELLIPSE {
-                        point: p(0., 0.),
-                        radiusX: 2. * s,
-                        radiusY: 2. * s,
-                    },
-                    &brush,
-                );
-                if mix > 0. {
-                    self.d2d.DrawLine(
-                        p(-8., -8.),
-                        p(-8. + 16. * mix, -8. + 16. * mix),
-                        &brush,
-                        1.5 * s,
-                        None,
-                    );
-                }
+                self.d2d.DrawLine(p(0., 2.), p(0., 8.), &brush, 1.3 * s, None);
             }
         }
         Ok(())
@@ -211,7 +184,7 @@ impl Renderer {
                         rect: *r,
                         opacity: 1.,
                         favorite: if view.favorites.contains(i) { 1. } else { 0. },
-                        hidden: if view.hidden_view { 1. } else { 0. },
+                        pinned: if view.pinned.contains(i) { 1. } else { 0. },
                         pulse: 0.,
                     })
                     .collect()
@@ -379,7 +352,7 @@ impl Renderer {
                 self.draw_search_action(
                     buttons[1],
                     false,
-                    paint.hidden,
+                    paint.pinned,
                     paint.opacity,
                     paint.pulse,
                     s,
@@ -728,11 +701,7 @@ impl Renderer {
                     } else if view.loading {
                         "Loading applications…"
                     } else {
-                        if view.hidden_view {
-                            "No hidden applications"
-                        } else {
-                            "No matching applications"
-                        }
+                        "No matching applications"
                     },
                     [
                         view.bounds[0] + 24. * s,
@@ -756,18 +725,6 @@ impl Renderer {
                     12.,
                     &muted,
                 )?;
-            } else if view.hidden_view {
-                text(
-                    "Hidden apps — click an eye to restore",
-                    [
-                        view.input[0] + 4. * s,
-                        view.input[1] - 30. * s,
-                        view.input[2] - 4. * s,
-                        view.input[1] - 6. * s,
-                    ],
-                    12.,
-                    &muted,
-                )?;
             }
             let input = self.d2d.CreateSolidColorBrush(
                 &if view.focused {
@@ -779,23 +736,6 @@ impl Renderer {
             )?;
             self.d2d
                 .FillRoundedRectangle(&rounded(view.input, 12.), &input);
-            if !view.commands
-                && view.settings.is_none()
-                && view.calculator.is_none()
-                && view.tool.is_none()
-                && view.browse.is_none()
-                && view.extensions.is_none()
-            {
-                self.draw_search_action(
-                    view.hidden_button(),
-                    false,
-                    view.hidden_mix
-                        .unwrap_or(if view.hidden_view { 1. } else { 0. }),
-                    1.,
-                    0.,
-                    s,
-                )?;
-            }
             let x = view.input[0] + 17. * s;
             let y = (view.input[1] + view.input[3]) / 2.;
             self.d2d.DrawEllipse(

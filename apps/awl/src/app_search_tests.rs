@@ -128,8 +128,6 @@ fn app_search_native_side_exit_fit_preview() {
             &renderer.app_search_names,
             &state.query,
             &[false, false, false, false, false, true],
-            &[false; 6],
-            false,
         );
         assert_eq!(matches.first(), Some(&5));
         let mut view = state.view(800., 600., 1., &matches, false).unwrap();
@@ -292,7 +290,7 @@ fn app_search_native_growth_idle_preview() {
     let all = search::rank(&renderer.app_search_names, "");
     let mut seed = state.view(800., 600., 1., &all, false).unwrap();
     rows.update(&mut seed, 0.2);
-    rows.click(0, None);
+    rows.click(0);
     let f = nominal.clone().with_section_depths(&[440.]).unwrap();
     let snapshot = f.shader_snapshot(b, 96).unwrap();
     for step in 0..12 {
@@ -318,7 +316,7 @@ fn app_search_native_growth_idle_preview() {
             assert!(!active);
         }
     }
-    rows.click(0, Some(true));
+    rows.click(0);
     for step in 0..12 {
         let mut view = state.view(800., 600., 1., &all[1..], false).unwrap();
         view.favorites = vec![0];
@@ -961,10 +959,12 @@ One more generated sentence to fill the space.".into(),
         assert_eq!(renderer.font_names(), ("Segoe UI".into(), "Segoe Fluent Icons".into(), 0));
         renderer.theme = theme_before;
     }
-    let mut hidden = state.view(800., 600., 1., &[7], false).unwrap();
-    hidden.hidden_view = true;
-    hidden.query.clear();
-    renderer.app_search = Some(hidden);
+    // AWL_158 V1: a pinned row beside rows that aren't.
+    let mut pinned = state.view(800., 600., 1., &[7, 8, 9], false).unwrap();
+    pinned.pinned = vec![7];
+    pinned.favorites = vec![7, 8];
+    pinned.query.clear();
+    renderer.app_search = Some(pinned);
     renderer.invalidate_dock();
     renderer
         .redraw_field(&scene, &snapshot, renderer.theme.border)
@@ -974,7 +974,7 @@ One more generated sentence to fill the space.".into(),
             &frame,
             &snapshot,
             renderer.theme.border,
-            &out.join("hidden.bgra"),
+            &out.join("pinned.bgra"),
         )
         .unwrap();
     state.close();

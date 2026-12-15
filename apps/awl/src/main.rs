@@ -52,7 +52,7 @@ use awl_config::Config;
 use awl_core::{BorderField, ContourCache, FrameGeometry, Rect, WindowBite, WindowSpec};
 use awl_platform::{Apartment, Overlay, QuitHotkey};
 use awl_render::Renderer;
-use std::{error::Error, fs::File, io::Write, path::PathBuf};
+use std::{error::Error, fs::File, io::Write, path::{Path, PathBuf}};
 
 const DCOMPOSITION_ERROR_WINDOW_ALREADY_COMPOSED: i32 = 0x88980800u32 as i32;
 
@@ -1202,6 +1202,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         renderer.gpu_active(),
         renderer.gpu_failure()
     )?;
+    STARTED.store(true, std::sync::atomic::Ordering::SeqCst);
     let initial_texture_bytes: u64 = scenes
         .iter()
         .flatten()
@@ -2810,8 +2811,13 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     drawer_shared.load_notifications(&mut devices);
                 }
             }
-            for state in &mut backgrounds {
+            for (i, state) in backgrounds.iter_mut().enumerate() {
                 home_changed |= state.ready();
+                if let Some(closed) = state.take_closed() {
+                    let _ = writeln!(log, "background_closed result={closed:?}");
+                    home_changed = true;
+                    awl_platform::background::show_close_error(overlays[i].hwnd.0 as usize, closed);
+                }
             }
             let outside_presses = awl_platform::edge_reveal::take_presses();
             search_activity |= app_search.outside(&overlays, &outside_presses);
@@ -3614,10 +3620,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 if let Some(app) = backgrounds[i].apps.get(index) {
                                     if let Err(error) = awl_platform::background::open(app) {
                                         let _ = writeln!(log, "background_launch_failed {error}");
-                                        awl_platform::background::show_error(
-                                            overlays[i].hwnd.0 as usize,
-                                            false,
-                                        );
+                                        awl_platform::background::show_open_error(overlays[i].hwnd.0 as usize);
                                     }
                                 }
                                 home_changed = true;
@@ -3963,21 +3966,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         home_states[i].power_open = false;
                         match target {
                             awl_core::home_dock::Hit::BackgroundApp(index) => {
-                                if let Some(app) = backgrounds[i].apps.get(index) {
-                                    let result = awl_platform::background::terminate_program(app);
-                                    if result.is_err() {
-                                        awl_platform::background::show_error(
-                                            overlays[i].hwnd.0 as usize,
-                                            true,
-                                        );
-                                    }
-                                    let _ = writeln!(
-                                        log,
-                                        "background_terminate physical_hold_seconds=2 success={}",
-                                        result.is_ok()
-                                    );
-                                }
-                                let _ = backgrounds[i].refresh();
+                                backgrounds[i].close(index);
+                                let _ = writeln!(log, "background_close physical_hold_seconds=2");
                                 home_changed = true;
                             }
                             awl_core::home_dock::Hit::PowerAction(index @ (1 | 2)) => {
@@ -4047,6 +4037,15 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     home_changed = true;
                 }
                 let _ = writeln!(log, "recent_apps={on}");
+            }
+            if let Some(dock) = dock.as_mut() {
+                if let Some(pins) = dock.take_taskbar_pins() {
+                    app_search.set_taskbar_pins(pins);
+                }
+                if let Some((apps, unpinned)) = app_search.take_dock_pins() {
+                    dock.set_pins(apps, unpinned);
+                    home_changed = true;
+                }
             }
             if let Some(favorites) = app_search.take_dock_favorites() {
                 if let Some(dock) = dock.as_mut() {
@@ -6393,6 +6392,61 @@ fn windows_error(message: String) -> awl_platform::NativeError {
     awl_platform::native_error(message)
 }
 
+/// Startup finished: a later error is a crash in use, not a failed start.
+static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn failure_title(started: bool) -> &'static str {
+    if started {
+        "Awl Flow stopped working"
+    } else {
+        "Awl Flow couldn't start"
+    }
+}
+/// The next start empties the log, so a fatal error also goes to crash.log
+/// (added to) and the whole log is copied to last-crash.log. Returns the file
+/// to name to the user.
+fn keep_failure(log: &Path, error: &str, started: bool) -> PathBuf {
+    let folder = log.parent().unwrap_or(Path::new(""));
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join("crash.log"))
+    {
+        let _ = writeln!(
+            file,
+            "v{} {} FAILED started={started} {error}",
+            env!("CARGO_PKG_VERSION"),
+            awl_platform::capture::local_stamp()
+        );
+    }
+    let copy = folder.join("last-crash.log");
+    match std::fs::copy(log, &copy) {
+        Ok(_) => copy,
+        Err(_) => log.to_path_buf(),
+    }
+}
+#[cfg(test)]
+mod failure_tests {
+    use super::*;
+    /// 2026-12-14: restarting after a crash emptied the only log of it.
+    #[test]
+    fn a_crash_reason_survives_the_next_start() {
+        let dir = std::env::temp_dir().join(format!("awl-failure-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("b2.log");
+        std::fs::write(&log, "capture recorded\nFAILED first\n").unwrap();
+        assert_eq!(keep_failure(&log, "first", true), dir.join("last-crash.log"));
+        File::create(&log).unwrap(); // the next start
+        let kept = std::fs::read_to_string(dir.join("last-crash.log")).unwrap();
+        assert!(kept.contains("capture recorded") && kept.contains("FAILED first"));
+        keep_failure(&log, "second", false);
+        let crashes = std::fs::read_to_string(dir.join("crash.log")).unwrap();
+        assert!(crashes.contains("started=true first"), "{crashes}");
+        assert!(crashes.contains("started=false second"), "{crashes}");
+        assert_ne!(failure_title(true), failure_title(false));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
 fn main() {
     // Never include potentially sensitive text in a panic report. Release the
     // transient hook even for the release profile's aborting panic path.
@@ -6485,10 +6539,12 @@ fn main() {
         let _ = writeln!(log, "FAILED {error}");
         let _ = log.flush();
         if interactive {
+            let started = STARTED.load(std::sync::atomic::Ordering::SeqCst);
+            let kept = keep_failure(&log_path, &error.to_string(), started);
             awl_platform::dialog::tell(
                 "Awl Flow",
-                "Awl Flow couldn't start",
-                &format!("{error}\n\nDetails are in {}", log_path.display()),
+                failure_title(started),
+                &format!("{error}\n\nDetails are in {}", kept.display()),
                 true,
             );
         }
@@ -6637,10 +6693,10 @@ mod identity_manifest_tests {
         );
         assert_eq!(attr(package, "Application", "Executable"), "Awl-Flow.exe");
         // AWL_100.md U6: publisher CN=Awl-Flow (the unsigned-package OID is
-        // refused in an exe manifest), version 2.0.0.0; common controls 6
+        // refused in an exe manifest), version 2.0.2.0; common controls 6
         // for the update task dialog.
         assert_eq!(attr(package, "Identity", "Publisher"), "CN=Awl-Flow");
-        assert_eq!(attr(package, "Identity", "Version"), "2.0.0.0");
+        assert_eq!(attr(package, "Identity", "Version"), "2.0.2.0");
         assert!(embedded.contains("Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\""));
         let capabilities: Vec<&str> = package
             .match_indices("Capability Name=\"")

@@ -341,8 +341,8 @@ pub fn protect_detail(
         })
         .collect();
 }
-/// Every open runtime panel (drawer/slim controls, app search, background
-/// and power) keeps its current extent clear of ordinary windows and opaque
+/// Every open runtime panel (drawer/slim controls, app search, background,
+/// power, topdash and status window) keeps its current extent clear of ordinary windows and opaque
 /// cuts, exactly like the detail/overflow panels; otherwise a covering window
 /// slices it off at the fixed reveal reserve with a hard straight edge.
 #[allow(clippy::too_many_arguments)]
@@ -365,6 +365,7 @@ pub fn protect_runtime_panels(
             super::background::ID,
             super::power_section::ID,
             awl_core::performance::ID,
+            awl_core::status_window::ID,
         ]
         .contains(&section.id.as_str());
         let depth = depths.get(index).copied().unwrap_or(0.);

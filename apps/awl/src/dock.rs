@@ -13,7 +13,16 @@ enum Target {
 }
 
 pub struct RunningDock {
+    /// Favorites, then (from `favorite_count`) the apps pinned in Awl, which
+    /// open and show the same way (AWL_158).
     favorites: Vec<awl_platform::app_catalog::App>,
+    favorite_count: usize,
+    /// Every Windows taskbar pin (`taskbar` leaves out those unpinned in
+    /// Awl), whether Search has them yet, and the unpinned ones.
+    taskbar_all: Vec<awl_platform::taskbar_pins::Pin>,
+    taskbar_news: bool,
+    unpinned: std::collections::BTreeSet<String>,
+    unpinned_changed: bool,
     favorite_executables: Vec<Option<String>>,
     favorite_windows: Vec<Option<awl_platform::tracking::TrackedWindow>>,
     favorites_changed: bool,
@@ -47,6 +56,11 @@ impl RunningDock {
             .fold(0, |key, c| (key << 8) | (c * 255.).round() as u32);
         Self {
             favorites: Vec::new(),
+            favorite_count: 0,
+            taskbar_all: Vec::new(),
+            taskbar_news: false,
+            unpinned: Default::default(),
+            unpinned_changed: false,
             favorite_executables: Vec::new(),
             favorite_windows: Vec::new(),
             favorites_changed: false,
@@ -73,8 +87,19 @@ impl RunningDock {
     pub fn refresh(&mut self, tracker: &Tracker) -> bool {
         let mut pins_changed = false;
         if let Some(pins) = self.pin_watcher.as_ref().and_then(|w| w.take()) {
-            pins_changed = self.taskbar != pins;
-            self.taskbar = pins;
+            self.taskbar_news |= self.taskbar_all != pins;
+            self.taskbar_all = pins;
+            self.unpinned_changed = true;
+        }
+        if std::mem::take(&mut self.unpinned_changed) {
+            let shown: Vec<_> = self
+                .taskbar_all
+                .iter()
+                .filter(|p| !self.unpinned.contains(&crate::search_preferences::shortcut_key(&p.shortcut)))
+                .cloned()
+                .collect();
+            pins_changed = self.taskbar != shown;
+            self.taskbar = shown;
         }
         let foreground = dock::foreground();
         let mut windows: Vec<_> = tracker
@@ -244,6 +269,29 @@ impl RunningDock {
     }
 
     pub fn set_favorites(&mut self, apps: Vec<awl_platform::app_catalog::App>) {
+        let pinned = self.favorites.split_off(self.favorite_count);
+        self.favorite_count = apps.len();
+        self.set_launchers(apps.into_iter().chain(pinned).collect());
+    }
+    /// The apps pinned in Awl, and the Windows taskbar pins unpinned in Awl
+    /// (shortcut keys); the latter apply at the next refresh (AWL_158).
+    pub fn set_pins(
+        &mut self,
+        apps: Vec<awl_platform::app_catalog::App>,
+        unpinned: std::collections::BTreeSet<String>,
+    ) {
+        self.unpinned_changed |= self.unpinned != unpinned;
+        self.unpinned = unpinned;
+        let mut all = std::mem::take(&mut self.favorites);
+        all.truncate(self.favorite_count);
+        all.extend(apps);
+        self.set_launchers(all);
+    }
+    /// The Windows taskbar pins when they changed, once (for Search).
+    pub fn take_taskbar_pins(&mut self) -> Option<Vec<awl_platform::taskbar_pins::Pin>> {
+        std::mem::take(&mut self.taskbar_news).then(|| self.taskbar_all.clone())
+    }
+    fn set_launchers(&mut self, apps: Vec<awl_platform::app_catalog::App>) {
         self.favorite_executables = apps
             .iter()
             .map(awl_platform::app_catalog::matching_executable)
@@ -419,8 +467,10 @@ impl RunningDock {
             .map(|(index, target)| {
                 if matches!(target, Target::Recent(_)) {
                     awl_core::home_dock::Category::Recent
-                } else if matches!(target, Target::Favorite(_)) {
+                } else if matches!(target, Target::Favorite(i) if i < self.favorite_count) {
                     awl_core::home_dock::Category::Favorites
+                } else if matches!(target, Target::Favorite(_)) {
+                    awl_core::home_dock::Category::Pinned
                 } else if matches!(target, Target::Taskbar(_)) {
                     awl_core::home_dock::Category::Pinned
                 } else {
@@ -751,4 +801,71 @@ pub fn overflow_geometry(
             )
         })
     })
+}
+
+#[cfg(test)]
+mod pin_tests {
+    use super::*;
+    use awl_core::home_dock::Category;
+    fn app(name: &str) -> awl_platform::app_catalog::App {
+        awl_platform::app_catalog::App {
+            name: name.into(),
+            description: None,
+            target: format!("generated-{name}"),
+            aumid: None,
+            icon: dock::generic(32, 0),
+        }
+    }
+    /// P1 (AWL_158): apps pinned in Awl show under Pinned beside the Windows
+    /// taskbar pins; a taskbar pin unpinned in Awl leaves, and comes back.
+    #[test]
+    fn pins_show_under_pinned_and_leave_when_unpinned() {
+        let tracker = Tracker::new();
+        let mut d = RunningDock::new(dock::Icons::new().unwrap(), 96, [1.; 4], Vec::new());
+        d.taskbar_all = ["One", "Two"]
+            .map(|n| awl_platform::taskbar_pins::Pin {
+                shortcut: format!(r"C:\Pins\{n}.lnk"),
+                identity: None,
+                target: None,
+            })
+            .to_vec();
+        d.unpinned_changed = true;
+        d.set_favorites(vec![app("Heart")]);
+        d.set_pins(vec![app("Alpha")], Default::default());
+        d.refresh(&tracker);
+        let pinned = |d: &RunningDock| d.categories().iter().filter(|c| **c == Category::Pinned).count();
+        let hearts = |d: &RunningDock| d.categories().iter().filter(|c| **c == Category::Favorites).count();
+        assert_eq!((pinned(&d), hearts(&d), d.icons().len()), (3, 1, 4));
+        d.set_pins(Vec::new(), ["one.lnk".to_string()].into());
+        d.refresh(&tracker);
+        assert_eq!((pinned(&d), hearts(&d)), (1, 1));
+        assert!(d.taskbar[0].shortcut.ends_with("Two.lnk"));
+        // Favorites and pins don't disturb each other.
+        d.set_pins(vec![app("Alpha"), app("Beta")], Default::default());
+        d.set_favorites(Vec::new());
+        d.refresh(&tracker);
+        assert_eq!((pinned(&d), hearts(&d), d.icons().len()), (4, 0, 4));
+    }
+    /// The real catalog and taskbar pins, read only: every pin belongs to an
+    /// app Search lists, so it can be unpinned. Prints counts, no names.
+    #[test]
+    #[ignore = "reads the installed catalog and taskbar pins"]
+    fn native_every_taskbar_pin_has_an_app() {
+        let _a = awl_platform::Apartment::new().unwrap();
+        let folder = std::path::Path::new(&std::env::var_os("APPDATA").unwrap())
+            .join("Microsoft/Internet Explorer/Quick Launch/User Pinned/TaskBar");
+        let pins = awl_platform::taskbar_pins::read(&folder);
+        let apps = awl_platform::app_catalog::scan().unwrap().apps;
+        let matched = pins
+            .iter()
+            .filter(|p| {
+                apps.iter().any(|a| {
+                    let path = awl_platform::tray::resolve_path(&a.target);
+                    crate::app_search::pins_app(p, a, path.as_deref())
+                })
+            })
+            .count();
+        println!("taskbar_pins={} matched={matched} apps={}", pins.len(), apps.len());
+        assert_eq!(matched, pins.len());
+    }
 }

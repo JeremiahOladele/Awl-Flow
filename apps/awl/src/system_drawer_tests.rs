@@ -669,6 +669,113 @@ fn covering_window_never_slices_an_open_drawer_or_search_panel() {
     }
 }
 
+/// 2.0.2 (owner): the status window (Regular, Game mode, Keep awake) was cut
+/// off by a covering window, as the other panels were before 2026-12-01.
+#[test]
+fn covering_window_never_slices_the_open_status_window() {
+    use crate::shell_geometry as sg;
+    use awl_core::{BorderField, WindowBite, WindowSpec, status_window};
+    let _apartment = awl_platform::Apartment::new().unwrap();
+    let tracker = awl_platform::tracking::Tracker::new();
+    let mut c = awl_config::Config::load(None).unwrap();
+    c.home_dock = true;
+    let mut sections =
+        crate::hover_detail::sections(&c, W, H, &crate::hover_detail::Detail::default()).unwrap();
+    status_window::reserve(&mut sections, W, H);
+    let status = sections.iter().position(|s| s.id == status_window::ID).unwrap();
+    for recording in [false, true] {
+        let mut depths = vec![0.; sections.len()];
+        depths[status] = status_window::full_depth(W, H, recording);
+        for reveal in [[0.; 4], [0., 0., 1., 0.]] {
+            let build = |protect: bool| {
+                let bite = WindowBite {
+                    creation_id: 7,
+                    piece_index: 0,
+                    x0: -8.,
+                    y0: -8.,
+                    x1: W + 8.,
+                    y1: H + 8.,
+                };
+                let mut windows = sg::windows_search(&c, vec![bite], W, H, reveal, 0.);
+                let monitor = awl_core::Rect {
+                    x: 0,
+                    y: 0,
+                    width: 1600,
+                    height: 900,
+                };
+                let mut opaque = sg::opaque_search(&c, vec![monitor], 96, 1600, 900, reveal, 0.);
+                if protect {
+                    sg::protect_runtime_panels(
+                        &c,
+                        &tracker,
+                        &mut windows,
+                        &mut opaque,
+                        96,
+                        &sections,
+                        &depths,
+                        |_| false,
+                        [W, H],
+                    );
+                }
+                BorderField::new(W, H, c.border_spec(W, H).unwrap())
+                    .unwrap()
+                    .with_sections(sections.clone(), c.frame.merge_blend_radius)
+                    .unwrap()
+                    .with_section_depths(&depths)
+                    .unwrap()
+                    .with_windows(
+                        windows,
+                        WindowSpec {
+                            margin: c.frame.window_margin,
+                            smoothing: c.frame.window_smoothing,
+                            corner_radius: c.frame.window_corner_radius,
+                        },
+                    )
+                    .unwrap()
+                    .with_straight_edge_guard()
+                    .without_rects(
+                        opaque
+                            .iter()
+                            .map(|r| WindowBite {
+                                creation_id: 0,
+                                piece_index: 0,
+                                x0: r.x as f64,
+                                y0: r.y as f64,
+                                x1: r.right() as f64,
+                                y1: r.bottom() as f64,
+                            })
+                            .collect(),
+                    )
+                    .unwrap()
+            };
+            // Every card and button, at its centre and inside its rounded corners.
+            let l = status_window::layout(W, H, depths[status], recording);
+            let mut rects = vec![l.panel, l.mode, l.regular, l.gaming, l.awake, l.toggle];
+            if let Some(r) = l.recording {
+                rects.extend([r.card, r.badge, r.time, r.pause, r.stop]);
+            }
+            let mut points = Vec::new();
+            for r in rects {
+                points.push([(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.]);
+                points.push([r[0] + 8., r[1] + 8.]);
+                points.push([r[2] - 8., r[1] + 8.]);
+            }
+            let before = build(false);
+            assert!(
+                points.iter().any(|p| before.sample(p[0], p[1]) > 0.),
+                "reproduction: the unprotected field cuts the status window"
+            );
+            let after = build(true);
+            for p in &points {
+                assert!(
+                    after.sample(p[0], p[1]) < 0.,
+                    "status window cut at {p:?} (recording={recording}, reveal={reveal:?})"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn hotspot_and_cellular_switch_directly_with_live_state() {
     for (kind, setting) in [

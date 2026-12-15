@@ -30,16 +30,18 @@ pub struct Search {
     edge_suppressed_epoch: Option<u64>,
     ready: bool,
     dock_favorites_dirty: bool,
+    /// Windows' taskbar pins, and for each app the keys of its own (AWL_158).
+    taskbar_pins: Vec<awl_platform::taskbar_pins::Pin>,
+    app_shortcuts: Vec<Vec<String>>,
+    dock_pins_dirty: bool,
     revision: Option<u64>,
     pressed: Vec<Option<(u64, Action)>>,
     preferences: super::search_preferences::Preferences,
     preference_path: Option<std::path::PathBuf>,
     preference_error: bool,
     description_error: bool,
-    hidden_view: Vec<bool>,
     highlights: Vec<Highlight>,
     row_motion: Vec<RowMotion>,
-    mode_motion: Vec<awl_core::ui_motion::Ease>,
     high: Option<u16>,
     /// AWL_148: each monitor's caret, in whichever box has the keyboard.
     carets: Vec<awl_core::text_edit::Caret>,
@@ -131,6 +133,29 @@ impl Backend for Unavailable {
     }
 }
 
+/// Whether a Windows taskbar pin is a pin of `app`; `path` is its target as
+/// a plain path. The app ID decides when the pin has one; otherwise its
+/// program, or its name (apps that start through an updater).
+pub(crate) fn pins_app(
+    pin: &awl_platform::taskbar_pins::Pin,
+    app: &awl_platform::app_catalog::App,
+    path: Option<&str>,
+) -> bool {
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    if let Some(id) = pin.identity.as_deref().and_then(|i| i.strip_prefix("shell:AppsFolder\\"))
+        && (app.aumid.as_deref().is_some_and(|a| same(a, id)) || same(&app.target, id))
+    {
+        return true;
+    }
+    let stem = std::path::Path::new(&pin.shortcut).file_stem().map(|s| s.to_string_lossy().into_owned());
+    stem.is_some_and(|s| same(s.trim(), app.name.trim()))
+        || pin
+            .target
+            .as_deref()
+            .zip(path)
+            .is_some_and(|(a, b)| awl_platform::dock::same_exe(a, b))
+}
+
 impl Drop for Search {
     fn drop(&mut self) {
         // Unhook before the catalog worker can block during field destruction.
@@ -175,7 +200,7 @@ mod tests {
         }
     }
     #[test]
-    fn dock_favorites_follow_saved_order_hide_and_save_failure() {
+    fn dock_favorites_follow_saved_order_and_save_failure() {
         let mut search = Search::new(1, false).unwrap();
         search.preferences = super::super::search_preferences::Preferences::default();
         search.preference_path = Some(
@@ -209,7 +234,7 @@ mod tests {
                 search.apps[0].target.as_str()
             ]
         );
-        search.action(0, Action::Hide(2), &[]);
+        search.action(0, Action::Favorite(2), &[]);
         assert_eq!(search.take_dock_favorites().unwrap().len(), 1);
         let loaded = super::super::search_preferences::Preferences::load(
             search.preference_path.as_ref().unwrap(),
@@ -375,7 +400,6 @@ mod tests {
         assert_eq!(search.states[0].query, "");
         assert_eq!(search.matches(0), vec![1, 0]);
         assert!(before == search.preferences);
-        assert!(!search.hidden_view[0]);
     }
     type Calls = std::rc::Rc<std::cell::RefCell<Vec<(String, std::path::PathBuf, usize)>>>;
     struct Recorder(Calls);
@@ -787,49 +811,68 @@ mod tests {
             assert!(!search.states[0].open, "{foreground:?} closes search");
         }
     }
+    /// P1 (AWL_158): the pin button pins and unpins, for apps pinned in Awl
+    /// and for Windows taskbar pins; saved; a failed save changes nothing.
     #[test]
-    fn favorite_hide_restore_and_failed_save_preserve_choices() {
+    fn pin_button_pins_unpins_and_survives_failed_save() {
         let mut search = Search::new(1, false).unwrap();
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../target/search-actions-fixture/preferences.json");
+            .join("../../target/search-pins-fixture/preferences.json");
+        let _ = std::fs::remove_file(&path);
+        search.preferences = Default::default();
         search.preference_path = Some(path.clone());
-        search.apps = [("Alpha", "generated-alpha"), ("Beta", "generated-beta")]
-            .into_iter()
-            .map(|(name, target)| awl_platform::app_catalog::App {
-                name: name.into(),
-                description: None,
-                target: target.into(),
-                aumid: None,
-                icon: awl_platform::dock::generic(32, 0),
-            })
-            .collect();
+        search.apps = [
+            ("Alpha", r"C:\Apps\alpha.exe"),
+            ("Beta", r"C:\Apps\beta.exe"),
+            ("Gamma", "Generated.Gamma!App"),
+        ]
+        .into_iter()
+        .map(|(name, target)| awl_platform::app_catalog::App {
+            name: name.into(),
+            description: None,
+            target: target.into(),
+            aumid: None,
+            icon: awl_platform::dock::generic(32, 0),
+        })
+        .collect();
         search.names = Arc::new(search.apps.iter().map(|a| a.name.clone()).collect());
+        let pin = |file: &str, identity: Option<&str>, target: Option<&str>| awl_platform::taskbar_pins::Pin {
+            shortcut: format!(r"C:\Pins\{file}.lnk"),
+            identity: identity.map(Into::into),
+            target: target.map(Into::into),
+        };
+        // Beta by its program (with arguments, so no identity), Gamma by ID.
+        search.set_taskbar_pins(vec![
+            pin("Work profile", None, Some(r"c:\apps\BETA.exe")),
+            pin("Other name", Some("shell:AppsFolder\\generated.gamma!app"), None),
+        ]);
         search.states[0].show();
-        search.action(0, Action::Favorite(1), &[]);
-        assert_eq!(search.matches(0), vec![1, 0]);
-        search.action(0, Action::Hide(1), &[]);
-        assert_eq!(search.matches(0), vec![0]);
-        search.states[0].text("Beta");
-        assert!(search.matches(0).is_empty());
-        search.launch(0, 1, &[]);
-        assert!(search.states[0].open);
-        search.action(0, Action::HiddenView, &[]);
-        assert_eq!(search.matches(0), vec![1]);
-        search.action(0, Action::Hide(1), &[]);
-        assert!(search.matches(0).is_empty());
-        search.action(0, Action::HiddenView, &[]);
-        assert_eq!(search.matches(0), vec![1, 0]);
-        assert!(
-            super::super::search_preferences::Preferences::load(&path).unwrap()
-                == search.preferences
-        );
+        assert_eq!([0, 1, 2].map(|i| search.pinned(i)), [false, true, true]);
+        let (apps, unpinned) = search.take_dock_pins().unwrap();
+        assert!(apps.is_empty() && unpinned.is_empty());
+        for index in [0, 1, 2] {
+            search.action(0, Action::Pin(index), &[]);
+        }
+        assert_eq!([0, 1, 2].map(|i| search.pinned(i)), [true, false, false]);
+        let (apps, unpinned) = search.take_dock_pins().unwrap();
+        assert_eq!(apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Alpha"]);
+        assert_eq!(unpinned.iter().map(String::as_str).collect::<Vec<_>>(), ["other name.lnk", "work profile.lnk"]);
+        assert!(search.take_dock_pins().is_none());
+        // Every app stays listed and can be opened; pins don't reorder them.
+        assert_eq!(search.matches(0), vec![0, 1, 2]);
+        let saved = super::super::search_preferences::Preferences::load(&path).unwrap();
+        assert!(saved == search.preferences);
+        search.action(0, Action::Pin(1), &[]);
+        assert!(search.pinned(1) && search.take_dock_pins().unwrap().1.len() == 1);
         let before = search.preferences.clone();
         search.preference_path = Some(path.join("not-a-directory.json"));
-        search.action(0, Action::Hide(0), &[]);
-        assert!(before == search.preferences);
+        search.action(0, Action::Pin(0), &[]);
+        assert!(before == search.preferences && search.pinned(0));
+        assert!(search.take_dock_pins().is_none());
         assert!(search.states[0].error.is_some());
     }
 }
+
 /// The updater behind Update Awl (AWL_100.md): `start` begins one check
 /// (false if one is running); `take` drains the statuses reported since.
 pub trait Updates {
@@ -909,14 +952,10 @@ impl Search {
             edge_suppressed_epoch: None,
             descriptions: Arc::new(Vec::new()),
             row_motion: (0..count).map(|_| RowMotion::default()).collect(),
-            mode_motion: (0..count)
-                .map(|_| awl_core::ui_motion::Ease::new(0., 0.16))
-                .collect(),
             preferences: loaded.unwrap_or_default(),
             preference_path,
             preference_error,
             description_error: false,
-            hidden_view: vec![false; count],
             highlights: (0..count).map(|_| Highlight::default()).collect(),
             states: (0..count).map(|_| State::default()).collect(),
             views: vec![None; count],
@@ -940,6 +979,9 @@ impl Search {
             },
             ready: false,
             dock_favorites_dirty: true,
+            taskbar_pins: Vec::new(),
+            app_shortcuts: Vec::new(),
+            dock_pins_dirty: true,
             revision: None,
             pressed: vec![None; count],
             high: None,
@@ -979,7 +1021,7 @@ impl Search {
             .iter()
             .filter(|app| {
                 let key = super::search_preferences::identity(app);
-                self.preferences.favorites.contains(&key) && !self.preferences.hidden.contains(&key)
+                self.preferences.favorites.contains(&key)
             })
             .cloned()
             .collect();
@@ -992,6 +1034,60 @@ impl Search {
         });
         rows.truncate(DOCK_FAVORITE_LIMIT);
         Some(rows)
+    }
+    /// Windows' taskbar pins changed.
+    pub fn set_taskbar_pins(&mut self, pins: Vec<awl_platform::taskbar_pins::Pin>) {
+        self.taskbar_pins = pins;
+        self.match_pins();
+    }
+    /// Which taskbar pins belong to which app.
+    fn match_pins(&mut self) {
+        self.app_shortcuts = self
+            .apps
+            .iter()
+            .map(|app| {
+                let target = awl_platform::tray::resolve_path(&app.target);
+                self.taskbar_pins
+                    .iter()
+                    .filter(|pin| pins_app(pin, app, target.as_deref()))
+                    .map(|pin| super::search_preferences::shortcut_key(&pin.shortcut))
+                    .collect()
+            })
+            .collect();
+        self.dock_pins_dirty = true;
+    }
+    fn shortcuts(&self, index: usize) -> &[String] {
+        self.app_shortcuts.get(index).map_or(&[], Vec::as_slice)
+    }
+    fn pinned(&self, index: usize) -> bool {
+        self.apps.get(index).is_some_and(|a| {
+            self.preferences
+                .is_pinned(&super::search_preferences::identity(a), self.shortcuts(index))
+        })
+    }
+    /// The apps pinned in Awl (those also on the taskbar show as that pin)
+    /// and the taskbar pins unpinned in Awl, when they changed.
+    pub fn take_dock_pins(
+        &mut self,
+    ) -> Option<(Vec<awl_platform::app_catalog::App>, std::collections::BTreeSet<String>)> {
+        if !std::mem::take(&mut self.dock_pins_dirty) {
+            return None;
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        let mut rows: Vec<_> = self
+            .apps
+            .iter()
+            .enumerate()
+            .filter_map(|(i, app)| {
+                let key = super::search_preferences::identity(app);
+                let order = self.preferences.pinned.iter().position(|k| *k == key)?;
+                let shown = self.shortcuts(i).iter().any(|s| !self.preferences.unpinned.contains(s));
+                (!shown && seen.insert(key)).then(|| (order, app.clone()))
+            })
+            .collect();
+        rows.sort_by_key(|(order, _)| *order);
+        rows.truncate(DOCK_FAVORITE_LIMIT);
+        Some((rows.into_iter().map(|(_, app)| app).collect(), self.preferences.unpinned.clone()))
     }
     pub fn visible(&self, i: usize) -> bool {
         self.states[i].open || self.states[i].growth.value > 0.
@@ -1106,7 +1202,6 @@ impl Search {
         }
         self.states[i].show();
         self.origins[i] = Some(origin);
-        self.hidden_view[i] = false;
         self.invalidate_matches();
         if self.preference_error {
             self.states[i].error = Some("Search preferences couldn't be loaded".into());
@@ -1144,16 +1239,6 @@ impl Search {
                                 .contains(&super::search_preferences::identity(a))
                         })
                         .collect::<Vec<_>>(),
-                    &self
-                        .apps
-                        .iter()
-                        .map(|a| {
-                            self.preferences
-                                .hidden
-                                .contains(&super::search_preferences::identity(a))
-                        })
-                        .collect::<Vec<_>>(),
-                    self.hidden_view[i],
                 );
                 rows.sort_by_key(|index| {
                     self.preferences
@@ -1178,23 +1263,14 @@ impl Search {
     fn action(&mut self, i: usize, action: Action, overlays: &[Overlay]) {
         match action {
             Action::Launch(index) => {
-                if !self.hidden_view[i] {
-                    self.launch(i, index, overlays);
-                }
+                self.launch(i, index, overlays);
             }
             Action::Command(index) => {
                 if let Some(command) = app_search::COMMANDS.get(index) {
                     self.run_command(i, *command);
                 }
             }
-            Action::HiddenView => {
-                self.states[i].reset_scroll();
-                self.hidden_view[i] = !self.hidden_view[i];
-                self.states[i].query.clear();
-                self.states[i].selected = 0;
-                self.invalidate_matches();
-            }
-            Action::Favorite(index) | Action::Hide(index) => {
+            Action::Favorite(index) | Action::Pin(index) => {
                 if self.preference_error {
                     self.states[i].error = Some("Search preferences are unavailable".into());
                     return;
@@ -1207,10 +1283,8 @@ impl Search {
                 if matches!(action, Action::Favorite(_)) {
                     self.preferences.toggle_favorite(key);
                 } else {
-                    super::search_preferences::Preferences::toggle(
-                        &mut self.preferences.hidden,
-                        key,
-                    );
+                    let shortcuts = self.shortcuts(index).to_vec();
+                    self.preferences.toggle_pin(key, &shortcuts);
                 }
                 let result = self
                     .preference_path
@@ -1221,13 +1295,9 @@ impl Search {
                     self.preferences = old;
                     self.states[i].error = Some("Couldn't save search preferences".into());
                 } else {
-                    let hidden = matches!(action, Action::Hide(_)).then(|| {
-                        self.preferences
-                            .hidden
-                            .contains(&super::search_preferences::identity(&self.apps[index]))
-                    });
-                    self.dock_favorites_dirty = true;
-                    self.row_motion[i].click(index, hidden);
+                    self.dock_favorites_dirty |= matches!(action, Action::Favorite(_));
+                    self.dock_pins_dirty |= matches!(action, Action::Pin(_));
+                    self.row_motion[i].click(index);
                 }
                 self.invalidate_matches();
                 self.states[i].selected = self.states[i]
@@ -2149,6 +2219,7 @@ impl Search {
     /// scroll, Backspace on an empty box leaves, Esc closes.
     fn extensions_key(&mut self, i: usize, key: u16) {
         let count = self.extension_rows(i);
+        let shown = self.extension_rows_shown(i);
         let Some(m) = &mut self.exts else { return };
         match key {
             0x1b => self.close(),
@@ -2159,10 +2230,10 @@ impl Search {
                 };
                 m.set_tab(next);
             }
-            0x26 => m.scroll(-1, count),
-            0x28 => m.scroll(1, count),
-            0x21 => m.scroll(-4, count),
-            0x22 => m.scroll(4, count),
+            0x26 => m.scroll(-1, count, shown),
+            0x28 => m.scroll(1, count, shown),
+            0x21 => m.scroll(-4, count, shown),
+            0x22 => m.scroll(4, count, shown),
             0x08 if self.states[i].query.is_empty() => {
                 self.states[i].set_extensions(false);
                 self.states[i].query = app_search::COMMAND_PREFIX.to_string();
@@ -2177,6 +2248,10 @@ impl Search {
             awl_core::extensions::filter(&items, &self.states[i].query).len()
         })
     }
+    /// Rows drawn on the current page.
+    fn extension_rows_shown(&self, i: usize) -> usize {
+        self.views[i].as_ref().and_then(|v| v.extensions.as_ref()).map_or(1, |v| v.rows.len())
+    }
     /// A pointer event on Extensions: a target acts on release over the
     /// target it was pressed on.
     fn extensions_pointer(&mut self, i: usize, kind: Kind, x: f32, y: f32) {
@@ -2184,14 +2259,13 @@ impl Search {
             return;
         };
         let at = view.hit(x, y);
-        let query = self.states[i].query.clone();
         let mut log = std::mem::take(&mut self.quick_log);
         if let Some(m) = &mut self.exts {
             match kind {
                 Kind::Down => m.pressed = at,
                 Kind::Up => {
                     if let Some(hit) = m.pressed.take().filter(|h| Some(*h) == at) {
-                        m.act(hit, &query, &mut log);
+                        m.act(hit, view.row_id(hit), &mut log);
                     }
                 }
                 Kind::Cancel => m.pressed = None,
@@ -2984,13 +3058,6 @@ impl Search {
         }
     }
     fn launch(&mut self, i: usize, index: usize, overlays: &[Overlay]) {
-        if self.apps.get(index).is_some_and(|a| {
-            self.preferences
-                .hidden
-                .contains(&super::search_preferences::identity(a))
-        }) {
-            return;
-        }
         input::end();
         if let Some(app) = self.apps.get(index) {
             match awl_platform::app_catalog::launch(app) {
@@ -3069,6 +3136,7 @@ impl Search {
                         );
                         self.apps = c.apps;
                         self.dock_favorites_dirty = true;
+                        self.match_pins();
                         self.pressed.fill(None);
                         changed |= self.any_open();
                     }
@@ -3161,8 +3229,9 @@ impl Search {
                                 && app_search::contains(view.bounds, x as f32, y as f32)
                             {
                                 let count = self.extension_rows(i);
+                                let shown = self.extension_rows_shown(i);
                                 if let Some(m) = &mut self.exts {
-                                    m.scroll(if delta > 0 { -1 } else { 1 }, count);
+                                    m.scroll(if delta > 0 { -1 } else { 1 }, count, shown);
                                 }
                                 changed = true;
                             } else if self.states[i].settings
@@ -3510,7 +3579,9 @@ impl Search {
         if let Some(v) = &mut view {
             v.catalog_revision = self.revision.unwrap_or(0);
             v.focused = self.states[i].open && input::focused(hwnd);
-            v.hidden_view = self.hidden_view[i] && !commands;
+            if !commands {
+                v.pinned = v.rows.iter().map(|(index, _)| *index).filter(|i| self.pinned(*i)).collect();
+            }
             v.favorites = if commands {
                 Vec::new()
             } else {
@@ -3528,9 +3599,6 @@ impl Search {
                     })
                     .collect()
             };
-            self.mode_motion[i].target(if v.hidden_view { 1. } else { 0. });
-            active |= self.mode_motion[i].advance(dt);
-            v.hidden_mix = Some(self.mode_motion[i].value);
             if self.states[i].growth.active() {
                 self.row_motion[i].snap_top(v);
             }
@@ -3650,7 +3718,6 @@ impl Search {
             }
         } else {
             self.row_motion[i] = RowMotion::default();
-            self.mode_motion[i] = awl_core::ui_motion::Ease::new(0., 0.16);
         }
         let target = view.as_ref().and_then(|v| {
             v.rows

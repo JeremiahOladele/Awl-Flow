@@ -23,6 +23,8 @@ pub struct Background {
     worker: awl_platform::dock::Icons,
     revision: u64,
     pub icons: Vec<awl_render::DockIcon>,
+    /// An app being closed on its own thread (AWL_158).
+    closing: Option<std::sync::mpsc::Receiver<awl_platform::background::Closed>>,
 }
 
 #[cfg(test)]
@@ -187,10 +189,11 @@ impl Background {
             worker: awl_platform::dock::Icons::new()?,
             revision: 0,
             icons: Vec::new(),
+            closing: None,
         })
     }
     pub fn refresh(&mut self) -> Result<(), awl_platform::NativeError> {
-        self.apps = awl_platform::background::snapshot_programs()?;
+        self.apps = awl_platform::background::programs()?;
         self.icons = self
             .apps
             .iter()
@@ -216,6 +219,29 @@ impl Background {
                 .collect(),
         );
         Ok(())
+    }
+    /// Close an app without holding up Awl; the thread wakes the loop when
+    /// the app is gone. One at a time.
+    pub fn close(&mut self, index: usize) {
+        let Some(app) = self.apps.get(index).filter(|_| self.closing.is_none()).cloned() else {
+            return;
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let wake = awl_platform::current_thread();
+        std::thread::spawn(move || {
+            let _ = tx.send(awl_platform::background::close_program(&app));
+            awl_platform::wake_thread(wake);
+        });
+        self.closing = Some(rx);
+    }
+    /// How the close ended, once; the list is read again.
+    pub fn take_closed(&mut self) -> Option<awl_platform::background::Closed> {
+        let closed = self.closing.as_ref()?.try_recv().ok()?;
+        self.closing = None;
+        if self.open {
+            let _ = self.refresh();
+        }
+        Some(closed)
     }
     pub fn toggle(&mut self) -> Result<(), awl_platform::NativeError> {
         if !self.open {

@@ -19,6 +19,9 @@ use windows::{
 pub struct Pin {
     pub shortcut: String,
     pub identity: Option<String>,
+    /// The program the shortcut starts when it names no app of its own
+    /// (AWL_158), also with arguments: what it's a pin of, not what to focus.
+    pub target: Option<String>,
 }
 #[repr(C)]
 struct LinkVtable {
@@ -79,6 +82,7 @@ pub fn read(folder: &Path) -> Vec<Pin> {
     paths
         .into_iter()
         .map(|p| {
+            let mut target = None;
             let identity = (|| -> Result<Option<String>> {
                 unsafe {
                     let link: IShellLinkW =
@@ -92,6 +96,7 @@ pub fn read(folder: &Path) -> Vec<Pin> {
                     {
                         return Ok(Some(crate::dock::packaged_path(&id)));
                     }
+                    target = link_target(&link);
                     // Without an explicit app identity, argument-specific pins
                     // (profiles/documents) must launch their shortcut rather
                     // than focus an arbitrary window of the same executable.
@@ -118,6 +123,7 @@ pub fn read(folder: &Path) -> Vec<Pin> {
             Pin {
                 shortcut: p.to_string_lossy().into_owned(),
                 identity: identity.ok().flatten(),
+                target,
             }
         })
         .collect()

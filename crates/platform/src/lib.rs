@@ -30,6 +30,7 @@ pub mod sound;
 pub mod system_status;
 pub mod taskbar_guard;
 pub mod taskbar_pins;
+pub mod tray;
 pub mod tracking;
 pub mod usage;
 pub mod wifi;

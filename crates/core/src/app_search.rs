@@ -196,7 +196,7 @@ pub struct RowPaint {
     pub rect: [f32; 4],
     pub opacity: f32,
     pub favorite: f32,
-    pub hidden: f32,
+    pub pinned: f32,
     pub pulse: f32,
 }
 // Finite damped landing: overshoot, rebound, exact settle; no idle spring tail.
@@ -248,7 +248,7 @@ struct MovingRow {
     rect: [RowEase; 4],
     opacity: Ease,
     favorite: Ease,
-    hidden: Ease,
+    pinned: Ease,
     pulse: Option<f64>,
     departure: f64,
 }
@@ -270,12 +270,9 @@ impl RowMotion {
             }
         }
     }
-    pub fn click(&mut self, index: usize, hidden: Option<bool>) {
+    pub fn click(&mut self, index: usize) {
         if let Some(row) = self.rows.get_mut(&index) {
             row.pulse = Some(0.);
-            if let Some(hidden) = hidden {
-                row.hidden.target(if hidden { 1. } else { 0. });
-            }
         }
     }
     pub fn update(&mut self, view: &mut View, dt: f64) -> bool {
@@ -307,11 +304,12 @@ impl RowMotion {
         view.bounds[1] = top.value;
         for (index, rect) in &view.rows {
             let favorite = view.favorites.contains(index);
+            let pinned = view.pinned.contains(index);
             let row = self.rows.entry(*index).or_insert_with(|| MovingRow {
                 rect: rect.map(RowEase::new),
                 opacity: Ease::new(0., ROW_EXIT_SECONDS),
                 favorite: Ease::new(if favorite { 1. } else { 0. }, 0.16),
-                hidden: Ease::new(if view.hidden_view { 1. } else { 0. }, 0.16),
+                pinned: Ease::new(if pinned { 1. } else { 0. }, 0.16),
                 pulse: None,
                 departure: 0.,
             });
@@ -330,7 +328,7 @@ impl RowMotion {
             }
             row.opacity.target(1.);
             row.favorite.target(if favorite { 1. } else { 0. });
-            row.hidden.target(if view.hidden_view { 1. } else { 0. });
+            row.pinned.target(if pinned { 1. } else { 0. });
         }
         let mut paint = Vec::new();
         for (index, row) in &mut self.rows {
@@ -346,7 +344,7 @@ impl RowMotion {
             }
             active |= row.opacity.advance(dt);
             active |= row.favorite.advance(dt);
-            active |= row.hidden.advance(dt);
+            active |= row.pinned.advance(dt);
             let pulse = if let Some(time) = &mut row.pulse {
                 *time = (*time + dt.max(0.)).min(0.18);
                 if *time >= 0.18 {
@@ -372,7 +370,7 @@ impl RowMotion {
                     rect,
                     opacity: row.opacity.value,
                     favorite: row.favorite.value,
-                    hidden: row.hidden.value,
+                    pinned: row.pinned.value,
                     pulse,
                 });
             }
@@ -521,8 +519,8 @@ pub enum Action {
     /// Run `COMMANDS[i]` (command mode only).
     Command(usize),
     Favorite(usize),
-    Hide(usize),
-    HiddenView,
+    /// Pin or unpin the app (AWL_158).
+    Pin(usize),
 }
 pub fn buttons(row: [f32; 4], scale: f32) -> [[f32; 4]; 2] {
     let y = (row[1] + row[3]) / 2.;
@@ -541,15 +539,8 @@ pub fn buttons(row: [f32; 4], scale: f32) -> [[f32; 4]; 2] {
         ],
     ]
 }
-pub fn rank_flags(
-    names: &[String],
-    query: &str,
-    favorites: &[bool],
-    hidden: &[bool],
-    show_hidden: bool,
-) -> Vec<usize> {
+pub fn rank_flags(names: &[String], query: &str, favorites: &[bool]) -> Vec<usize> {
     let mut rows = rank(names, query);
-    rows.retain(|i| hidden.get(*i).copied().unwrap_or(false) == show_hidden);
     rows.sort_by_key(|i| !favorites.get(*i).copied().unwrap_or(false));
     rows
 }
@@ -788,10 +779,10 @@ pub struct View {
     /// AWL_148: the box's caret and selection (the app fills it).
     pub mark: Option<crate::text_edit::Mark>,
     pub paint_rows: Option<Vec<RowPaint>>,
-    pub hidden_mix: Option<f32>,
     pub highlight: Option<[f32; 4]>,
     pub favorites: Vec<usize>,
-    pub hidden_view: bool,
+    /// Rows whose app is in Pinned.
+    pub pinned: Vec<usize>,
     pub focused: bool,
     pub bounds: [f32; 4],
     pub input: [f32; 4],
@@ -803,7 +794,7 @@ pub struct View {
     pub loading: bool,
     pub error: Option<String>,
     pub catalog_revision: u64,
-    /// Command mode: rows index `COMMANDS`, no favorite/hide buttons.
+    /// Command mode: rows index `COMMANDS`, no favorite/pin buttons.
     pub commands: bool,
     /// Section widening toward the screen edges (wallpaper picker), 0..1.
     pub wide: f32,
@@ -935,15 +926,6 @@ pub const SETTINGS_PITCH: f32 = 44.;
 pub const SETTINGS_ROW_HEIGHT: f32 = 40.;
 pub const SETTINGS_TITLE: f32 = 30.;
 impl View {
-    pub fn hidden_button(&self) -> [f32; 4] {
-        let y = (self.input[1] + self.input[3]) / 2.;
-        [
-            self.input[2] - 38. * self.scale,
-            y - 18. * self.scale,
-            self.input[2] - 2. * self.scale,
-            y + 18. * self.scale,
-        ]
-    }
     pub fn action(&self, x: f32, y: f32) -> Option<Action> {
         if self.settings.is_some()
             || self.calculator.is_some()
@@ -952,9 +934,6 @@ impl View {
             || self.extensions.is_some()
         {
             return None;
-        }
-        if !self.commands && contains(self.hidden_button(), x, y) {
-            return Some(Action::HiddenView);
         }
         self.rows.iter().find_map(|(i, r)| {
             if !contains(*r, x, y) {
@@ -967,7 +946,7 @@ impl View {
             Some(if contains(b[0], x, y) {
                 Action::Favorite(*i)
             } else if contains(b[1], x, y) {
-                Action::Hide(*i)
+                Action::Pin(*i)
             } else {
                 Action::Launch(*i)
             })
@@ -1241,10 +1220,9 @@ impl State {
         Some(View {
             mark: None,
             paint_rows: None,
-            hidden_mix: None,
             highlight: None,
             favorites: Vec::new(),
-            hidden_view: false,
+            pinned: Vec::new(),
             focused: self.open,
             bounds: rect([left, top, left + width, top + height]),
             input: rect(input),
@@ -1712,7 +1690,7 @@ mod tests {
         let mut view = state.view(800., 600., 1., &[0, 1], false).unwrap();
         view.favorites = vec![0];
         assert!(!motion.update(&mut view, 0.2));
-        motion.click(0, None);
+        motion.click(0);
         let mut view = state.view(800., 600., 1., &[0, 1], false).unwrap();
         motion.update(&mut view, 0.04);
         let row = view
@@ -1738,7 +1716,7 @@ mod tests {
                 .favorite,
             before
         );
-        motion.click(1, Some(true));
+        motion.click(1);
         let mut next = state.view(800., 600., 1., &[0], false).unwrap();
         next.favorites = vec![0];
         assert!(motion.update(&mut next, 0.04));
@@ -1749,7 +1727,7 @@ mod tests {
             .iter()
             .find(|r| r.index == 1)
             .unwrap();
-        assert!(ghost.opacity > 0. && ghost.opacity < 1. && ghost.hidden > 0. && ghost.hidden < 1.);
+        assert!(ghost.opacity > 0. && ghost.opacity < 1. && ghost.pinned == 0.);
         assert!(next.rows.iter().all(|(i, _)| *i != 1));
         assert_eq!(
             next.hit(
@@ -1771,19 +1749,11 @@ mod tests {
         );
     }
     #[test]
-    fn favorites_first_hidden_filter_unicode_and_action_targets() {
+    fn favorites_first_unicode_and_action_targets() {
         let names = ["Alpha", "Beta", "Beta Tool", "Gamma"].map(String::from);
         let favorite = [false, true, false, true];
-        let hidden = [false, false, true, true];
-        assert_eq!(
-            rank_flags(&names, "", &favorite, &hidden, false),
-            vec![1, 0]
-        );
-        assert_eq!(
-            rank_flags(&names, "beta", &favorite, &hidden, false),
-            vec![1]
-        );
-        assert_eq!(rank_flags(&names, "", &favorite, &hidden, true), vec![3, 2]);
+        assert_eq!(rank_flags(&names, "", &favorite), vec![1, 3, 0, 2]);
+        assert_eq!(rank_flags(&names, "beta", &favorite), vec![1, 2]);
         assert_eq!(display_name("Short"), "Short");
         assert_eq!(
             display_name(&"🦉".repeat(37)),
@@ -1800,13 +1770,14 @@ mod tests {
             let (x, y) = center(b[0]);
             assert_eq!(view.action(x, y), Some(Action::Favorite(0)));
             let (x, y) = center(b[1]);
-            assert_eq!(view.action(x, y), Some(Action::Hide(0)));
+            assert_eq!(view.action(x, y), Some(Action::Pin(0)));
             assert_eq!(
                 view.action(r[0] + 40. * scale, (r[1] + r[3]) / 2.),
                 Some(Action::Launch(0))
             );
-            let (x, y) = center(view.hidden_button());
-            assert_eq!(view.action(x, y), Some(Action::HiddenView));
+            // P2 (AWL_158): nothing to press in the box.
+            let i = view.input;
+            assert_eq!(view.action(i[2] - 20. * scale, (i[1] + i[3]) / 2.), None);
             assert!((r[3] - r[1] - ROW_HEIGHT * scale).abs() < 0.001);
         }
     }
@@ -1966,8 +1937,6 @@ mod tests {
             let last: Vec<usize> = down.rows.iter().rev().take(2).map(|r| r.0).collect();
             assert_eq!(last, [8, 7], "Quit Awl and Update Awl");
             let center = |r: [f32; 4]| ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.);
-            let (x, y) = center(view.hidden_button());
-            assert_eq!(view.action(x, y), None, "no hidden-apps target");
             for (i, r) in &view.rows {
                 assert!(r[1] >= view.bounds[1] && r[3] < view.input[1]);
                 for b in buttons(*r, scale) {

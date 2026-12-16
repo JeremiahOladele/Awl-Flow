@@ -293,6 +293,38 @@ fn compress(src: &Path, target: Option<u64>, stop: &AtomicBool) -> Result<String
             format!("Saved {} ({w}×{h}, {}); it can't get under {}", dst.display(), size(bytes), size(target))
         });
     }
+    // AWL_159: videos re-encode smaller (to a size when one is given),
+    // pictures without a size re-encode at the default strength.
+    let kind = awl_core::tools::media_kind(&ext);
+    if kind == awl_core::tools::MediaKind::Video {
+        let dst = crate::tools::output_path(src, "mp4");
+        let original = meta.len();
+        let bytes = match target {
+            Some(t) if t >= original => {
+                return Ok(format!("{} is already {} (under {})", src.display(), size(original), size(t)));
+            }
+            Some(t) => awl_platform::media_compress::compress_video(
+                src,
+                &dst,
+                |info| awl_core::tools::video_plan_for_size(info.size[0], info.size[1], t, info.duration, info.audio),
+                stop,
+                |_| {},
+            )?,
+            None => {
+                return crate::tools::compress_chosen(src, awl_core::tools::LEVEL_DEFAULT, stop, |_| {})
+                    .map(|(dst, bytes)| format!("Saved {} ({} from {})", dst.display(), size(bytes), size(original)));
+            }
+        };
+        let mut text = format!("Saved {} ({} from {})", dst.display(), size(bytes), size(original));
+        if let Some(t) = target.filter(|t| bytes > *t) {
+            text.push_str(&format!("; still above {}", size(t)));
+        }
+        return Ok(text);
+    }
+    if target.is_none() && kind == awl_core::tools::MediaKind::Image {
+        return crate::tools::compress_chosen(src, awl_core::tools::LEVEL_DEFAULT, stop, |_| {})
+            .map(|(dst, bytes)| format!("Saved {} ({} from {})", dst.display(), size(bytes), size(meta.len())));
+    }
     let dst = crate::tools::zip_path(src);
     let bytes = crate::tools::compress_file(src, &dst, awl_core::tools::LEVEL_MAX, stop, |_| {})?;
     let mut text = format!("Zipped to {} ({} from {})", dst.display(), size(bytes), size(meta.len()));

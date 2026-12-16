@@ -308,6 +308,164 @@ pub fn compress_to(src: &Path, dst: &Path, target: u64) -> std::result::Result<(
     result
 }
 
+/// AWL_159: the EXIF orientation (1..8) of a JPEG/TIFF/HEIC frame, 1 when
+/// there is none.
+fn orientation(frame: &IWICBitmapFrameDecode) -> u16 {
+    unsafe {
+        let Ok(query) = frame.GetMetadataQueryReader() else {
+            return 1;
+        };
+        for name in ["/app1/ifd/{ushort=274}", "/ifd/{ushort=274}"] {
+            let mut value = windows::Win32::System::Com::StructuredStorage::PROPVARIANT::default();
+            let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+            if query.GetMetadataByName(PCWSTR(wide.as_ptr()), &mut value).is_ok() {
+                if let Ok(o) = u16::try_from(&value) {
+                    if (1..=8).contains(&o) {
+                        return o;
+                    }
+                }
+            }
+        }
+        1
+    }
+}
+/// The WIC turn for an EXIF orientation.
+fn transform(orientation: u16) -> WICBitmapTransformOptions {
+    match orientation {
+        2 => WICBitmapTransformFlipHorizontal,
+        3 => WICBitmapTransformRotate180,
+        4 => WICBitmapTransformFlipVertical,
+        5 => WICBitmapTransformOptions(WICBitmapTransformRotate90.0 | WICBitmapTransformFlipHorizontal.0),
+        6 => WICBitmapTransformRotate90,
+        7 => WICBitmapTransformOptions(WICBitmapTransformRotate270.0 | WICBitmapTransformFlipHorizontal.0),
+        8 => WICBitmapTransformRotate270,
+        _ => WICBitmapTransformRotate0,
+    }
+}
+/// Decode `path` upright (its EXIF orientation applied), as straight BGRA.
+fn load_upright(factory: &IWICImagingFactory, path: &Path) -> Result<Pixels> {
+    let bytes = std::fs::read(path).map_err(|e| fail(e.to_string()))?;
+    unsafe {
+        let stream = factory.CreateStream()?;
+        stream.InitializeFromMemory(&bytes)?;
+        let decoder =
+            factory.CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnLoad)?;
+        let frame = decoder.GetFrame(0)?;
+        let (mut w, mut h) = (0, 0);
+        frame.GetSize(&mut w, &mut h)?;
+        if w == 0 || h == 0 {
+            return Err(fail("empty image"));
+        }
+        if u64::from(w) * u64::from(h) > MAX_PIXELS {
+            return Err(fail("image too large"));
+        }
+        let converter = factory.CreateFormatConverter()?;
+        converter.Initialize(
+            &frame,
+            &GUID_WICPixelFormat32bppBGRA,
+            WICBitmapDitherTypeNone,
+            None,
+            0.,
+            WICBitmapPaletteTypeCustom,
+        )?;
+        let turn = transform(orientation(&frame));
+        let source: IWICBitmapSource = if turn == WICBitmapTransformRotate0 {
+            converter.cast()?
+        } else {
+            let rotator = factory.CreateBitmapFlipRotator()?;
+            rotator.Initialize(&converter, turn)?;
+            rotator.cast()?
+        };
+        source.GetSize(&mut w, &mut h)?;
+        let mut bgra = vec![0; (w as usize) * (h as usize) * 4];
+        source.CopyPixels(std::ptr::null(), w * 4, &mut bgra)?;
+        Ok(Pixels { width: w, height: h, bgra })
+    }
+}
+/// `image` resized to `w`×`h` (Fant filter).
+fn resized(factory: &IWICImagingFactory, image: &Pixels, w: u32, h: u32) -> Result<Pixels> {
+    if (w, h) == (image.width, image.height) {
+        return Ok(Pixels { width: w, height: h, bgra: image.bgra.clone() });
+    }
+    unsafe {
+        let bitmap = factory.CreateBitmapFromMemory(
+            image.width,
+            image.height,
+            &GUID_WICPixelFormat32bppBGRA,
+            image.width * 4,
+            &image.bgra,
+        )?;
+        let scaler = factory.CreateBitmapScaler()?;
+        scaler.Initialize(&bitmap, w, h, WICBitmapInterpolationModeFant)?;
+        let mut bgra = vec![0; (w as usize) * (h as usize) * 4];
+        scaler.CopyPixels(std::ptr::null(), w * 4, &mut bgra)?;
+        Ok(Pixels { width: w, height: h, bgra })
+    }
+}
+/// The size `w`×`h` takes with its longest side at most `side`.
+pub fn fit(w: u32, h: u32, side: Option<u32>) -> (u32, u32) {
+    let Some(side) = side else { return (w, h) };
+    let long = w.max(h);
+    if long <= side {
+        return (w, h);
+    }
+    let k = side as f64 / long as f64;
+    (((w as f64 * k).round() as u32).max(1), ((h as f64 * k).round() as u32).max(1))
+}
+/// AWL_159: write `src` smaller: a JPEG at `quality` (0..1), or a PNG
+/// when the picture has see-through pixels, its longest side at most
+/// `side`. `dst_for` names the output from its extension ("jpg" or
+/// "png"); that file must not exist and is removed on failure. Returns
+/// the output, its size in pixels and its bytes.
+pub fn compress_image(
+    src: &Path,
+    quality: f32,
+    side: Option<u32>,
+    dst_for: impl FnOnce(&str) -> std::path::PathBuf,
+) -> std::result::Result<(std::path::PathBuf, u32, u32, u64), String> {
+    let _com = Com::new();
+    let factory = factory().map_err(|e| e.message())?;
+    let image = load_upright(&factory, src).map_err(|e| {
+        if e.code() == WINCODEC_ERR_COMPONENTNOTFOUND {
+            "Windows can't read this image type (for WebP or HEIC, install the extension from the Microsoft Store)".to_string()
+        } else {
+            format!("Couldn't read the image: {}", e.message())
+        }
+    })?;
+    let see_through = image.bgra.chunks_exact(4).any(|p| p[3] < 255);
+    let dst = dst_for(if see_through { "png" } else { "jpg" });
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&dst)
+        .map_err(|e| format!("Can't write {}: {e}", dst.display()))?;
+    let (w, h) = fit(image.width, image.height, side);
+    let result = (|| {
+        if see_through {
+            let small = resized(&factory, &image, w, h)?;
+            let _ = std::fs::remove_file(&dst);
+            encode(&factory, &small, &dst, ImageFormat::Png)
+        } else {
+            encode_jpeg(&factory, &image, &dst, quality, w, h)
+        }
+    })()
+    .map_err(|e| format!("Couldn't write the image: {}", e.message()));
+    match result.and_then(|_| std::fs::metadata(&dst).map(|m| m.len()).map_err(|e| e.to_string())) {
+        Ok(bytes) => Ok((dst, w, h, bytes)),
+        Err(e) => {
+            let _ = std::fs::remove_file(&dst);
+            Err(e)
+        }
+    }
+}
+
+/// Write `image` as a PNG at `path` (other crates' tests make their test
+/// pictures with this).
+pub fn write_png_for_tests(image: &Pixels, path: &Path) -> std::result::Result<(), String> {
+    let _com = Com::new();
+    let factory = factory().map_err(|e| e.message())?;
+    encode(&factory, image, path, ImageFormat::Png).map_err(|e| e.message())
+}
 #[cfg(test)]
 mod tests {
     use super::*;

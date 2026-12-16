@@ -115,7 +115,7 @@ pub const VERBS: [(&str, &str); 22] = [
     ("lyrics", "Lyrics on the desktop on or off"),
     ("island", "The island always on, or off"),
     ("open", "Show a tab of this panel"),
-    ("compress", "Shrink a file: awl compress photo.png 500kb"),
+    ("compress", "Shrink a file: awl compress clip.mp4 10mb"),
     ("convert", "Convert an image: awl convert photo.png jpg"),
     ("capture", "Open Awl Capture"),
     ("quit", "Close Awl Flow"),
@@ -288,7 +288,7 @@ pub fn options(path: &[String], ctx: &Context) -> Vec<Opt> {
         ["awl", "open"] => TABS.iter().map(|(w, a)| opt(w, a)).collect(),
         ["awl", "compress"] | ["awl", "convert"] => vec![opt("<file>", "A path; quote it if it has spaces")],
         ["awl", "compress", _] => vec![
-            opt("<size>", "Like 500kb or 2mb (images); leave out to zip it"),
+            opt("<size>", "Like 500kb or 10mb (videos, images); leave out for the default"),
         ],
         ["awl", "convert", _] => ["png", "jpg", "bmp", "tiff"].iter().map(|f| opt(f, "Image format")).collect(),
         _ => Vec::new(),

@@ -129,6 +129,145 @@ pub fn compress_file(
     }
     result
 }
+fn extension(src: &Path) -> String {
+    src.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+/// AWL_159: what Compress does with `src`.
+pub fn kind_of(src: &Path) -> core::MediaKind {
+    core::media_kind(&extension(src))
+}
+/// AWL_159: `<name> (compressed).<ext>` beside `src`, never an existing
+/// name.
+pub fn output_path(src: &Path, ext: &str) -> PathBuf {
+    let folder = src.parent().unwrap_or(Path::new("."));
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".into());
+    core::unique_path(folder, &format!("{stem} (compressed)"), ext, |p| p.exists())
+}
+/// The video plan for `info` at `level`, `bytes` being the source's size.
+fn video_plan(level: u32, info: &awl_platform::media_compress::VideoInfo, bytes: u64) -> core::VideoPlan {
+    let sound = if info.audio { 128_000. } else { 0. };
+    let source = core::source_video_bps(bytes, info.duration, sound);
+    core::video_plan(level, info.size[0], info.size[1], source)
+}
+/// A finished re-encode that isn't smaller is removed and reported.
+fn smaller(dst: PathBuf, bytes: u64, original: u64, level: u32) -> Result<(PathBuf, u64), String> {
+    if bytes < original {
+        return Ok((dst, bytes));
+    }
+    let _ = std::fs::remove_file(&dst);
+    Err(if level < core::LEVEL_MAX {
+        format!(
+            "Strength {level} can't make this smaller ({} → {}); try a higher strength",
+            core::format_size(original),
+            core::format_size(bytes)
+        )
+    } else {
+        format!(
+            "This file is already as small as Awl can make it ({} → {})",
+            core::format_size(original),
+            core::format_size(bytes)
+        )
+    })
+}
+/// AWL_159: compress `src` at `level`: a video is re-encoded as a smaller
+/// MP4 (H.264 + AAC), a picture as a smaller JPEG (PNG when it has
+/// see-through pixels), anything else zipped. The output goes beside the
+/// source and never overwrites. Returns it and its size.
+pub fn compress_chosen(
+    src: &Path,
+    level: u32,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u32),
+) -> Result<(PathBuf, u64), String> {
+    let original = std::fs::metadata(src)
+        .map_err(|e| format!("Can't read the file: {e}"))?
+        .len();
+    match kind_of(src) {
+        core::MediaKind::Video => {
+            let dst = output_path(src, "mp4");
+            let bytes = awl_platform::media_compress::compress_video(
+                src,
+                &dst,
+                |info| video_plan(level, info, original),
+                cancel,
+                progress,
+            )?;
+            smaller(dst, bytes, original, level)
+        }
+        core::MediaKind::Image => {
+            let (quality, side) = core::image_plan(level);
+            let (dst, _, _, bytes) = awl_platform::image_convert::compress_image(
+                src,
+                quality,
+                side,
+                |ext| output_path(src, ext),
+            )?;
+            if cancel.load(Ordering::Relaxed) {
+                let _ = std::fs::remove_file(&dst);
+                return Err("Cancelled".into());
+            }
+            progress(100);
+            smaller(dst, bytes, original, level)
+        }
+        core::MediaKind::Other => {
+            let dst = zip_path(src);
+            compress_file(src, &dst, level, cancel, progress).map(|b| (dst, b))
+        }
+    }
+}
+/// AWL_159: the size Compress should give `src` at `level`, and what it
+/// will do ("1280×720 at 2.1 Mbit/s").
+pub fn estimate_chosen(src: &Path, level: u32, id: u64) -> Result<(u64, String), String> {
+    match kind_of(src) {
+        core::MediaKind::Video => {
+            let original = std::fs::metadata(src).map_err(|e| e.to_string())?.len();
+            let info = awl_platform::media_compress::inspect(src)?;
+            let plan = video_plan(level, &info, original);
+            Ok((
+                core::video_estimate(plan, info.duration, info.audio),
+                format!(
+                    "{}×{} at {:.1} Mbit/s, MP4",
+                    plan.width,
+                    plan.height,
+                    plan.video_bps as f64 / 1e6
+                ),
+            ))
+        }
+        core::MediaKind::Image => {
+            // Pictures are quick: compress into a scratch folder and measure.
+            let dir = std::env::temp_dir().join(format!(
+                "awl-estimate-{}-{id}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let (quality, side) = core::image_plan(level);
+            let result = awl_platform::image_convert::compress_image(src, quality, side, |ext| {
+                dir.join(format!("estimate.{ext}"))
+            });
+            let _ = std::fs::remove_dir_all(&dir);
+            let (dst, w, h, bytes) = result?;
+            let what = if extension(&dst) == "png" {
+                "PNG (it has see-through parts)".to_string()
+            } else {
+                format!("JPEG quality {}", (quality * 100.).round())
+            };
+            Ok((bytes, format!("{w}×{h}, {what}")))
+        }
+        core::MediaKind::Other => {
+            let size = std::fs::metadata(src).map_err(|e| e.to_string())?.len();
+            estimate_file(src, level).map(|b| {
+                let from = if size <= core::SAMPLE_WHOLE { "the whole file" } else { "a sample" };
+                (b, format!("zipped, estimated from {from}"))
+            })
+        }
+    }
+}
 /// The zip size `src` should give at `level` (AWL_130.md): the whole file
 /// when small, otherwise evenly spread slices scaled up.
 pub fn estimate_file(src: &Path, level: u32) -> Result<u64, String> {
@@ -284,7 +423,7 @@ pub enum Estimate {
     Failed(String),
 }
 pub enum Msg {
-    Estimate(u64, Result<u64, String>),
+    Estimate(u64, Result<(u64, String), String>),
     Progress(u64, u32),
     Done(u64, Result<(PathBuf, u64), String>),
 }
@@ -327,6 +466,8 @@ pub struct Tools {
     pub file: Option<Chosen>,
     pub level: u32,
     pub estimate: Estimate,
+    /// AWL_159: what Compress will do ("1280×720 at 2.1 Mbit/s, MP4").
+    pub estimate_note: String,
     estimate_id: u64,
     // Converter
     pub category: usize,
@@ -370,6 +511,7 @@ impl Tools {
             file: None,
             level: core::LEVEL_DEFAULT,
             estimate: Estimate::None,
+            estimate_note: String::new(),
             estimate_id: 0,
             category: 0,
             unit_from: a,
@@ -445,7 +587,7 @@ impl Tools {
         self.estimate = Estimate::Working;
         let (tx, wake, level) = (self.tx.clone(), self.wake, self.level);
         std::thread::spawn(move || {
-            let _ = tx.send(Msg::Estimate(id, estimate_file(&file.path, level)));
+            let _ = tx.send(Msg::Estimate(id, estimate_chosen(&file.path, level, id)));
             awl_platform::wake_thread(wake);
         });
     }
@@ -468,12 +610,10 @@ impl Tools {
         self.outcome = None;
         let (tx, wake, level) = (self.tx.clone(), self.wake, self.level);
         std::thread::spawn(move || {
-            let dst = zip_path(&file.path);
-            let result = compress_file(&file.path, &dst, level, &cancel, |pct| {
+            let result = compress_chosen(&file.path, level, &cancel, |pct| {
                 let _ = tx.send(Msg::Progress(id, pct));
                 awl_platform::wake_thread(wake);
-            })
-            .map(|bytes| (dst, bytes));
+            });
             let _ = tx.send(Msg::Done(id, result));
             awl_platform::wake_thread(wake);
         });
@@ -740,7 +880,10 @@ impl Tools {
             match msg {
                 Msg::Estimate(id, result) if id == self.estimate_id => {
                     self.estimate = match result {
-                        Ok(b) => Estimate::Ready(b),
+                        Ok((b, note)) => {
+                            self.estimate_note = note;
+                            Estimate::Ready(b)
+                        }
                         Err(e) => Estimate::Failed(e),
                     };
                     changed = true;
@@ -874,7 +1017,7 @@ impl Tools {
                 match &self.file {
                     None => {
                         view.headline = "Pick a file to compress".into();
-                        view.detail = "Awl estimates the size before compressing".into();
+                        view.detail = "Videos and pictures are re-encoded smaller; other files are zipped".into();
                     }
                     Some(f) => {
                         let size = core::format_size(f.size);
@@ -882,13 +1025,9 @@ impl Tools {
                             Estimate::Ready(e) => {
                                 view.headline = format!("{size} → about {}", core::format_size(*e));
                                 view.detail = format!(
-                                    "About {}% of the original — estimated from {}",
+                                    "About {}% of the original — {}",
                                     (*e as f64 * 100. / f.size.max(1) as f64).round(),
-                                    if f.size <= core::SAMPLE_WHOLE {
-                                        "the whole file"
-                                    } else {
-                                        "a sample"
-                                    }
+                                    self.estimate_note
                                 );
                             }
                             Estimate::Working => {
@@ -907,7 +1046,10 @@ impl Tools {
                             .extension()
                             .map(|e| e.to_string_lossy().into_owned())
                             .unwrap_or_default();
-                        if core::already_compressed(&ext) && !view.warning {
+                        if core::already_compressed(&ext)
+                            && core::media_kind(&ext) == core::MediaKind::Other
+                            && !view.warning
+                        {
                             view.detail = format!(
                                 "Already compressed (.{}): expect little saving",
                                 ext.to_lowercase()
@@ -1226,6 +1368,127 @@ pub(crate) mod tests {
             let error = (estimate as f64 - real as f64).abs() / real as f64;
             assert!(error <= 0.01, "1 MiB level {level}: {estimate} vs {real}");
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    /// AWL_159 V1: a generated test video (never a user file) really
+    /// shrinks: a playable MP4 well under the source, same length and
+    /// picture shape, sound kept; the source is untouched.
+    #[test]
+    fn v1_video_really_shrinks() {
+        use awl_platform::recorder::{AudioFormat, Mp4Writer, probe};
+        let dir = scratch("v1");
+        let src = dir.join("clip.mp4");
+        let (w, h) = (640u32, 360u32);
+        let audio = AudioFormat { rate: 48_000, channels: 2 };
+        {
+            let writer = Mp4Writer::create(&src, [w, h], Some(audio)).unwrap();
+            let mut seed = 0x2545_F491_4F6C_DD1Du64;
+            let frames = 120i64;
+            for f in 0..frames {
+                let mut nv12 = vec![128u8; (w * h * 3 / 2) as usize];
+                for y in 0..h {
+                    for x in 0..w {
+                        seed ^= seed << 13;
+                        seed ^= seed >> 7;
+                        seed ^= seed << 17;
+                        let v = ((x + y + f as u32 * 6) % 256) as u8 / 2 + (seed & 0x7f) as u8;
+                        nv12[(y * w + x) as usize] = v;
+                    }
+                }
+                let t = f * 10_000_000 / 30;
+                writer.video(&nv12, t).unwrap();
+                let pcm: Vec<i16> = (0..1600 * 2)
+                    .map(|i| ((((f * 1600 + i / 2) as f64) * 0.0573).sin() * 8000.) as i16)
+                    .collect();
+                writer.audio(&pcm, t).unwrap();
+            }
+            writer.finish().unwrap();
+        }
+        let before = std::fs::read(&src).unwrap();
+        let source = probe(&src).unwrap();
+        // Cancelled: nothing left behind.
+        assert_eq!(
+            compress_chosen(&src, 6, &AtomicBool::new(true), |_| {}),
+            Err("Cancelled".into())
+        );
+        assert!(!dir.join("clip (compressed).mp4").exists());
+        let (estimate, note) = estimate_chosen(&src, 6, 1).unwrap();
+        let mut percents = Vec::new();
+        let (dst, bytes) =
+            compress_chosen(&src, 6, &AtomicBool::new(false), |p| percents.push(p)).unwrap();
+        eprintln!(
+            "V1 source {} -> {} bytes, estimate {estimate} ({note})",
+            before.len(),
+            bytes
+        );
+        assert_eq!(dst, dir.join("clip (compressed).mp4"));
+        assert!(percents.windows(2).all(|w| w[0] < w[1]) && percents.last() == Some(&100));
+        let error = (estimate as f64 - bytes as f64).abs() / bytes as f64;
+        assert!(error <= 0.3, "estimate {estimate} vs {bytes}");
+        assert_eq!(bytes, std::fs::metadata(&dst).unwrap().len());
+        assert!(
+            bytes * 100 < before.len() as u64 * 60,
+            "video only went from {} to {bytes}",
+            before.len()
+        );
+        let out = probe(&dst).unwrap();
+        assert_eq!(out.size, source.size, "level 6 keeps 640x360");
+        assert!((out.duration - source.duration).abs() < 1_000_000, "same length");
+        assert!(out.frames.len() >= 100);
+        assert_eq!(out.audio.map(|a| a.channels), Some(2), "sound kept");
+        assert_eq!(std::fs::read(&src).unwrap(), before, "source untouched");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    /// AWL_159 V3: generated test pictures (never user files): an opaque
+    /// one becomes a smaller JPEG at the same size, a see-through one
+    /// stays PNG; strength 9 shrinks a big picture; the source is untouched.
+    #[test]
+    fn v3_pictures_really_shrink() {
+        use awl_platform::image_convert::{load, Pixels};
+        let dir = scratch("v3");
+        let make = |name: &str, w: u32, h: u32, clear: bool| -> PathBuf {
+            let mut bgra = vec![0u8; (w * h * 4) as usize];
+            let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+            for (i, p) in bgra.chunks_exact_mut(4).enumerate() {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                let (x, y) = (i as u32 % w, i as u32 / w);
+                p[0] = (x / 3) as u8 ^ (seed & 0x0f) as u8;
+                p[1] = (y / 3) as u8 ^ (seed >> 8 & 0x0f) as u8;
+                p[2] = ((x + y) / 5) as u8;
+                p[3] = if clear && x < w / 4 { 0 } else { 255 };
+            }
+            let tmp = dir.join(format!("{name}.tmp.png"));
+            awl_platform::image_convert::write_png_for_tests(&Pixels { width: w, height: h, bgra }, &tmp).unwrap();
+            let src = dir.join(format!("{name}.png"));
+            std::fs::rename(&tmp, &src).unwrap();
+            src
+        };
+        let photo = make("photo", 2400, 1600, false);
+        let before = std::fs::read(&photo).unwrap();
+        let (estimate, note) = estimate_chosen(&photo, 6, 2).unwrap();
+        let (dst, bytes) = compress_chosen(&photo, 6, &AtomicBool::new(false), |_| {}).unwrap();
+        eprintln!("V3 photo {} -> {bytes} ({note})", before.len());
+        assert_eq!(dst, dir.join("photo (compressed).jpg"));
+        assert_eq!(estimate, bytes, "pictures are measured, not guessed");
+        assert!(bytes * 2 < before.len() as u64, "{} -> {bytes}", before.len());
+        let back = load(&dst).unwrap();
+        assert_eq!((back.width, back.height), (2400, 1600));
+        let (dst9, _) = compress_chosen(&photo, 9, &AtomicBool::new(false), |_| {}).unwrap();
+        assert_eq!(dst9, dir.join("photo (compressed) (2).jpg"));
+        let back = load(&dst9).unwrap();
+        assert_eq!((back.width, back.height), (1920, 1280));
+        assert_eq!(std::fs::read(&photo).unwrap(), before, "source untouched");
+        let clear = make("logo", 3000, 2000, true);
+        let (dst, _) = compress_chosen(&clear, 9, &AtomicBool::new(false), |_| {}).unwrap();
+        assert_eq!(dst, dir.join("logo (compressed).png"), "keeps transparency");
+        assert_eq!(load(&dst).unwrap().bgra[3], 0);
+        // A file that won't get smaller is reported, and nothing is left.
+        let small = make("dot", 8, 8, false);
+        let got = compress_chosen(&small, 1, &AtomicBool::new(false), |_| {});
+        assert!(got.as_ref().is_err_and(|e| e.contains("can't make this smaller")), "{got:?}");
+        assert!(!dir.join("dot (compressed).jpg").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
     /// AWL_134 K1/K2: ExchangeRate-API parsing (a saved sample, no network).

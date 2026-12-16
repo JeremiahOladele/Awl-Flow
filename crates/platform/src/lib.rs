@@ -17,6 +17,7 @@ pub mod keep_awake;
 pub mod alarm;
 pub mod app_volume;
 pub mod media;
+pub mod media_compress;
 pub mod meter;
 pub mod motion;
 pub mod notification_access;

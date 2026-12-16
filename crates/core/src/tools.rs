@@ -700,6 +700,129 @@ pub fn already_compressed(extension: &str) -> bool {
     ];
     LIST.contains(&extension.to_ascii_lowercase().as_str())
 }
+/// AWL_159: what Compress does with a file: re-encode a video or a
+/// picture smaller, or zip anything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaKind {
+    Video,
+    Image,
+    Other,
+}
+/// The kind for a file extension (any case). GIF and ICO stay zipped (a
+/// re-encode would lose animation or icon sizes).
+pub fn media_kind(extension: &str) -> MediaKind {
+    const VIDEO: &[&str] = &[
+        "mp4", "m4v", "mov", "wmv", "avi", "mkv", "webm", "3gp", "3g2", "mpg", "mpeg", "ts",
+        "mts", "m2ts",
+    ];
+    const IMAGE: &[&str] = &[
+        "jpg", "jpeg", "jpe", "jfif", "png", "bmp", "tif", "tiff", "webp", "heic", "heif",
+    ];
+    let e = extension.to_ascii_lowercase();
+    if VIDEO.contains(&e.as_str()) {
+        MediaKind::Video
+    } else if IMAGE.contains(&e.as_str()) {
+        MediaKind::Image
+    } else {
+        MediaKind::Other
+    }
+}
+/// AWL_159: how a video is re-encoded (H.264 + AAC in MP4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VideoPlan {
+    /// Output picture size (even numbers, never larger than the source).
+    pub width: u32,
+    pub height: u32,
+    /// H.264 bits a second.
+    pub video_bps: u32,
+    /// AAC bytes a second (12 000 = 96 kbit/s, 16 000 = 128 kbit/s).
+    pub audio_bytes: u32,
+}
+/// The lowest video bitrate Compress aims for.
+pub const VIDEO_MIN_BPS: u32 = 150_000;
+/// The share of the source's video bitrate kept at `level`: 85 % at 1
+/// down to 15 % at 9.
+pub fn video_keep(level: u32) -> f64 {
+    let l = level.clamp(LEVEL_MIN, LEVEL_MAX) as f64;
+    0.85 - (l - 1.) * 0.0875
+}
+/// The shorter side's limit at `level`: none up to 5, then 1080, 1080,
+/// 720, 480.
+pub fn video_short_side(level: u32) -> Option<u32> {
+    match level {
+        0..=5 => None,
+        6 | 7 => Some(1080),
+        8 => Some(720),
+        _ => Some(480),
+    }
+}
+/// `n` rounded to an even number, at least 2.
+fn even(n: f64) -> u32 {
+    ((n / 2.).round() as u32 * 2).max(2)
+}
+/// The plan for a `width`×`height` source whose video runs at
+/// `source_bps` bits a second.
+pub fn video_plan(level: u32, width: u32, height: u32, source_bps: f64) -> VideoPlan {
+    let short = width.min(height).max(1) as f64;
+    let scale = video_short_side(level).map_or(1., |cap| (cap as f64 / short).min(1.));
+    let (w, h) = (even(width as f64 * scale), even(height as f64 * scale));
+    let area = (w as f64 * h as f64) / (width.max(1) as f64 * height.max(1) as f64);
+    let bps = source_bps.max(0.) * video_keep(level) * area.min(1.).sqrt();
+    VideoPlan {
+        width: w,
+        height: h,
+        video_bps: bps.clamp(VIDEO_MIN_BPS as f64, 40_000_000.) as u32,
+        audio_bytes: if level <= 4 { 16_000 } else { 12_000 },
+    }
+}
+/// The source's video bitrate from its file size and length (100 ns
+/// units), less `audio_bps` for its sound.
+pub fn source_video_bps(bytes: u64, duration: i64, audio_bps: f64) -> f64 {
+    let secs = duration as f64 / 1e7;
+    if secs <= 0. {
+        return 0.;
+    }
+    (bytes as f64 * 8. / secs - audio_bps).max(VIDEO_MIN_BPS as f64)
+}
+/// The MP4 size a plan gives for `duration` (100 ns units): the streams
+/// plus about 2 % for the container.
+pub fn video_estimate(plan: VideoPlan, duration: i64, audio: bool) -> u64 {
+    let secs = duration.max(0) as f64 / 1e7;
+    let bits = plan.video_bps as f64 + if audio { plan.audio_bytes as f64 * 8. } else { 0. };
+    (bits * secs / 8. * 1.02).round() as u64
+}
+/// AWL_159: the plan that should land a video near `target` bytes: the
+/// bitrate that fits (2 % for the container, 96 kbit/s sound), a smaller
+/// picture when that bitrate is thin for the size.
+pub fn video_plan_for_size(width: u32, height: u32, target: u64, duration: i64, audio: bool) -> VideoPlan {
+    let secs = (duration as f64 / 1e7).max(0.1);
+    let sound = if audio { 96_000. } else { 0. };
+    let bps = (target as f64 * 8. / 1.02 / secs - sound).max(VIDEO_MIN_BPS as f64);
+    // Under about 0.04 bit a pixel at 30 frames the picture falls apart:
+    // shrink it instead (never below a 240 shorter side).
+    let short = width.min(height).max(1) as f64;
+    let pixels = bps / (0.04 * 30.);
+    let scale = (pixels / (width.max(1) as f64 * height.max(1) as f64)).sqrt().min(1.).max(240. / short).min(1.);
+    VideoPlan {
+        width: even(width as f64 * scale),
+        height: even(height as f64 * scale),
+        video_bps: bps.min(40_000_000.) as u32,
+        audio_bytes: 12_000,
+    }
+}
+/// AWL_159: a picture's JPEG quality (0..1) and longest-side limit.
+pub fn image_plan(level: u32) -> (f32, Option<u32>) {
+    let l = level.clamp(LEVEL_MIN, LEVEL_MAX);
+    let quality = 0.92 - (l - 1) as f32 * 0.05;
+    let side = match l {
+        0..=5 => None,
+        6 => Some(4096),
+        7 => Some(3200),
+        8 => Some(2560),
+        _ => Some(1920),
+    };
+    (quality, side)
+}
 pub fn level_text(level: u32) -> String {
     match level {
         0..=2 => format!("{level} · Fast"),
@@ -1402,6 +1525,51 @@ mod tests {
         assert_eq!(level_at(2.), LEVEL_MAX);
     }
     /// AWL_131 A1: type-to-find ranking and the match list's place.
+    /// AWL_159: the kinds, and the plans grow smaller with strength,
+    /// never upscale, keep even sizes and aim near a requested size.
+    #[test]
+    fn v2_media_plans() {
+        assert_eq!(media_kind("MP4"), MediaKind::Video);
+        assert_eq!(media_kind("mov"), MediaKind::Video);
+        assert_eq!(media_kind("JPG"), MediaKind::Image);
+        assert_eq!(media_kind("png"), MediaKind::Image);
+        assert_eq!(media_kind("gif"), MediaKind::Other, "animation would be lost");
+        assert_eq!(media_kind("txt"), MediaKind::Other);
+        // A 25 MB, 60 s 1080p clip: about 3.2 Mbit/s of picture.
+        let source = source_video_bps(25 * 1024 * 1024, 600_000_000, 128_000.);
+        assert!((source - 3_367_000.).abs() < 10_000., "{source}");
+        let mut last = u32::MAX;
+        for level in LEVEL_MIN..=LEVEL_MAX {
+            let p = video_plan(level, 1920, 1080, source);
+            assert!(p.video_bps < last, "level {level} lower bitrate");
+            last = p.video_bps;
+            assert!(p.width <= 1920 && p.height <= 1080 && p.width % 2 == 0 && p.height % 2 == 0);
+            assert!((p.width as f64 / p.height as f64 - 16. / 9.).abs() < 0.01);
+            let est = video_estimate(p, 600_000_000, true);
+            assert!(est < 25 * 1024 * 1024, "level {level} {est}");
+        }
+        let six = video_plan(6, 1920, 1080, source);
+        assert_eq!((six.width, six.height), (1920, 1080));
+        assert!(video_estimate(six, 600_000_000, true) < 25 * 1024 * 1024 / 2, "default halves it");
+        let nine = video_plan(9, 1920, 1080, source);
+        assert_eq!((nine.width, nine.height), (854, 480));
+        // Portrait: the shorter side is limited; small videos never grow.
+        let tall = video_plan(8, 1080, 1920, source);
+        assert_eq!((tall.width, tall.height), (720, 1280));
+        assert_eq!(video_plan(9, 320, 240, 400_000.).width, 320);
+        assert_eq!(video_plan(9, 320, 240, 100.).video_bps, VIDEO_MIN_BPS);
+        // To a size: 10 MB over 60 s.
+        let fit = video_plan_for_size(1920, 1080, 10 * 1024 * 1024, 600_000_000, true);
+        let got = video_estimate(fit, 600_000_000, true);
+        assert!(got.abs_diff(10 * 1024 * 1024) < 200_000, "{got}");
+        let tiny = video_plan_for_size(1920, 1080, 2 * 1024 * 1024, 600_000_000, true);
+        assert!(tiny.height < 1080 && tiny.height >= 240, "thin bitrate shrinks the picture");
+        // Pictures: quality falls with strength; big ones shrink from 6.
+        assert_eq!(image_plan(1), (0.92, None));
+        assert!(image_plan(9).0 < image_plan(6).0 && image_plan(6).0 < image_plan(1).0);
+        assert_eq!(image_plan(5).1, None);
+        assert_eq!(image_plan(9).1, Some(1920));
+    }
     #[test]
     fn a1_rank_options_and_match_rects() {
         let weights = unit_choices(Category::Weight);

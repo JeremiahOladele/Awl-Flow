@@ -247,6 +247,11 @@ fn options() -> Result<Options, Box<dyn Error>> {
     Ok(result)
 }
 
+/// AWL_160: the Christmas touches for the local date.
+fn festive_now(on: bool) -> Option<awl_core::festive::Festive> {
+    let t = awl_platform::clock::local_now();
+    awl_core::festive::state(on, t.1, t.2, t.4)
+}
 /// The saved Recent list when the category is on; turning it off deletes
 /// the file (AWL_110 R5).
 fn recent_list(on: bool) -> recent::Recent {
@@ -742,6 +747,8 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
         dock.set_recent(recent_apps, list);
     }
     writeln!(log, "recent_apps={recent_apps}")?;
+    renderer.festive = festive_now(app_search.christmas_on());
+    writeln!(log, "festive={}", renderer.festive.is_some())?;
     let mut capture: Option<capture::Session> = None;
     awl_platform::edge_reveal::set_search_regions(if config.home_dock {
         overlays
@@ -4031,6 +4038,18 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                 );
                 quick_activity = true;
             }
+            // AWL_160: the lights follow the date and their switch; the
+            // colours move with the clock's own minute redraw.
+            let mut festive_changed = false;
+            if app_search.take_christmas_change() || clock_update.is_some() {
+                let next = festive_now(app_search.christmas_on());
+                if next.is_some() != renderer.festive.is_some() {
+                    festive_changed = true;
+                    home_changed = true;
+                    let _ = writeln!(log, "festive={}", next.is_some());
+                }
+                renderer.festive = next;
+            }
             if let Some(on) = app_search.take_recent_change() {
                 if let Some(dock) = dock.as_mut() {
                     dock.set_recent(on, recent_list(on));
@@ -4324,7 +4343,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                     renderer.reveal_scene(scene, opening.value)?;
                 }
             }
-            let mut theme_paint_changed = vec![false; overlays.len()];
+            let mut theme_paint_changed = vec![festive_changed; overlays.len()];
             motion_active = opening.active() || shape_reveals.iter().any(Option::is_some);
             // AWL_138: the island's motion and the desktop lyrics' drum.
             motion_active |= island.advance(dt) | island.moving();
@@ -5809,6 +5828,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                         cpu_renderer.contrast = renderer.contrast;
                         cpu_renderer.reveal = opening.value;
                         cpu_renderer.logo = renderer.logo.clone();
+                        cpu_renderer.festive = renderer.festive;
                         cpu_renderer.theme = renderer.theme;
                         motion_active = true;
                         let old_renderer = std::mem::replace(&mut renderer, cpu_renderer);
@@ -5927,6 +5947,7 @@ fn run(options: Options, log: &mut File) -> Result<(), Box<dyn Error>> {
                                 gpu_renderer.section_tint = renderer.section_tint;
                                 gpu_renderer.contrast = renderer.contrast;
                                 gpu_renderer.logo = renderer.logo.clone();
+                                gpu_renderer.festive = renderer.festive;
                                 gpu_renderer.theme = renderer.theme;
                                 gpu_renderer.reveal = opening.value;
                                 for s in cpu_scenes.drain(..).flatten() {
@@ -6693,10 +6714,10 @@ mod identity_manifest_tests {
         );
         assert_eq!(attr(package, "Application", "Executable"), "Awl-Flow.exe");
         // AWL_100.md U6: publisher CN=Awl-Flow (the unsigned-package OID is
-        // refused in an exe manifest), version 2.1.0.0; common controls 6
+        // refused in an exe manifest), version 2.2.0.0; common controls 6
         // for the update task dialog.
         assert_eq!(attr(package, "Identity", "Publisher"), "CN=Awl-Flow");
-        assert_eq!(attr(package, "Identity", "Version"), "2.1.0.0");
+        assert_eq!(attr(package, "Identity", "Version"), "2.2.0.0");
         assert!(embedded.contains("Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\""));
         let capabilities: Vec<&str> = package
             .match_indices("Capability Name=\"")

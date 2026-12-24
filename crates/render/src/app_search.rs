@@ -436,8 +436,21 @@ impl Renderer {
                             "Hides with Awl in fullscreen apps"
                         },
                     ),
+                    // AWL_160 (the last row).
+                    (
+                        settings.christmas_row,
+                        settings.christmas_switch,
+                        settings.christmas_on,
+                        "Christmas lights",
+                        "On the border from 1 December to 1 January",
+                    ),
                 ];
                 for (k, (row, track, on, title, description)) in switches.into_iter().enumerate() {
+                    let k = if k == awl_core::app_search::FIRST_SLIDER_ROW {
+                        awl_core::app_search::CHRISTMAS_ROW
+                    } else {
+                        k
+                    };
                     if !settings.visible(k) {
                         continue;
                     }
@@ -644,7 +657,7 @@ impl Renderer {
                     ]
                     .into_iter()
                     .chain(settings.sliders.iter().map(|r| r.row))
-                    .chain([settings.weather_row])
+                    .chain([settings.weather_row, settings.christmas_row])
                     .filter(|r| !r[1].is_nan())
                     .collect();
                     if let (Some(top), Some(bottom), Some(right)) = (

@@ -31,6 +31,8 @@ pub struct Settings {
     pub island_place: Option<[f64; 2]>,
     /// AWL_153: the island's quarter turns (0..=3).
     pub island_turn: Option<u8>,
+    /// AWL_160: the Christmas touches in season; None = on.
+    pub christmas_lights: Option<bool>,
     /// AWL_139: where the desktop lyrics sit (a fraction of the height).
     pub desktop_lyrics_at: Option<f64>,
     /// AWL_149: the enabled extensions' ids (bad entries are skipped).
@@ -114,6 +116,7 @@ impl Settings {
             print_screen_capture: flag("print_screen_capture")?,
             recent_apps: flag("recent_apps")?,
             desktop_lyrics: flag("desktop_lyrics")?,
+            christmas_lights: flag("christmas_lights")?,
             island_always_on: flag("island_always_on")?,
             island_above_fullscreen: flag("island_above_fullscreen")?,
             desktop_lyrics_at: match object.get("desktop_lyrics_at") {
@@ -237,6 +240,7 @@ impl Settings {
         }
         for (name, v) in [
             ("desktop_lyrics", self.desktop_lyrics),
+            ("christmas_lights", self.christmas_lights),
             ("island_always_on", self.island_always_on),
             ("island_above_fullscreen", self.island_above_fullscreen),
         ] {
@@ -494,6 +498,7 @@ mod island_tests {
         let path = dir.join("settings.json");
         let s = Settings {
             desktop_lyrics: Some(true),
+            christmas_lights: Some(false),
             island_always_on: Some(false),
             island_above_fullscreen: Some(true),
             island_place: Some([0.25, 0.75]),
@@ -507,6 +512,7 @@ mod island_tests {
             br#"{"island_place":[2,0.5]}"#.to_vec(),
             br#"{"island_place":[0.5]}"#.to_vec(),
             br#"{"desktop_lyrics":1}"#.to_vec(),
+            br#"{"christmas_lights":"on"}"#.to_vec(),
             br#"{"desktop_lyrics_at":1.5}"#.to_vec(),
         ] {
             std::fs::write(&path, &bad).unwrap();

@@ -2038,6 +2038,7 @@ pub mod theme;
 pub mod app_search;
 pub mod text_edit;
 pub mod extensions;
+pub mod festive;
 pub mod playlists;
 pub mod schedule;
 pub mod core_extension;

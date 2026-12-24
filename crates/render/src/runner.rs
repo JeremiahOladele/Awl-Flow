@@ -120,8 +120,11 @@ impl Renderer {
                 ),
                 &self.solid(0.62, 0.88, 0.84, 1.)?,
             );
-            // Sprout on top (not while ducking).
-            if !v.ducking {
+            // Sprout on top (not while ducking); AWL_160: a Santa hat instead.
+            if self.festive.is_some() && skin.is_none() {
+                let half = if v.ducking { 0.2 } else { 0.38 };
+                self.santa_hat(body[0] + bw * (0.5 - half), body[0] + bw * (0.5 + half), body[1] + 4. * s)?;
+            } else if !v.ducking {
                 let sx = body[0] + bw * 0.46;
                 self.polygon(
                     &[
@@ -200,6 +203,14 @@ impl Renderer {
                         self.sprite(sp, o)?;
                         continue;
                     }
+                    // AWL_160: presents and baubles in season.
+                    if self.festive.is_some() && skin.is_none() {
+                        match kind {
+                            Kind::Rock => self.present(o)?,
+                            Kind::Drifter(_) => self.bauble(o)?,
+                        }
+                        continue;
+                    }
                     match kind {
                         Kind::Rock => {
                             self.polygon(
@@ -244,6 +255,9 @@ impl Renderer {
             result?;
             // Texts and controls over the field.
             let (title, detail) = match v.screen {
+                Screen::Idle if self.festive.is_some_and(|f| f.christmas) => {
+                    ("Merry Christmas!".to_owned(), "All up to date · Pick a game".to_owned())
+                }
                 Screen::Idle => ("All up to date!".to_owned(), "Pick a game".to_owned()),
                 Screen::Ready => (
                     v.skin.as_ref().map_or_else(|| "AWL RUNNER".to_owned(), |k| k.title.clone()),

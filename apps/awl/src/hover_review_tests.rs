@@ -40,6 +40,56 @@ fn compact_shell_layout_keeps_scaled_input_and_motion_aligned() {
         }
     }
 }
+/// AWL_160 C4: the lights and hat draw in season only; with festive off the
+/// frame is byte-identical to one drawn before it was ever set. Previews of
+/// the whole border, and with the top panel open (synthetic content only).
+#[test]
+fn c4_festive_border_exports() {
+    let _apartment = Apartment::new().unwrap();
+    let c = Config::load(Some(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../config/awl.toml"))).unwrap();
+    let mut renderer = Renderer::new().unwrap();
+    assert!(renderer.gpu_active(), "{:?}", renderer.gpu_failure());
+    renderer.frame_underlay = true;
+    renderer.border_opacity = 0.9;
+    renderer.logo = Some(awl_render::DockIcon {
+        pixels: awl_platform::image::decode(include_bytes!("../../../assets/awl-mark.png"), 48, 48)
+            .unwrap()
+            .into(),
+        size: 48,
+        active: false,
+        running: false,
+    });
+    let festive = awl_core::festive::state(true, 12, 25, 7);
+    for (name, w, h, dpi, open) in [("96", 1600, 900, 96, false), ("144", 1920, 1080, 144, false), ("open", 1600, 900, 96, true)] {
+        let b = Rect { x: 0, y: 0, width: w, height: h };
+        let s = f64::from(dpi) / 96.;
+        let (wf, hf) = (f64::from(w) / s, f64::from(h) / s);
+        let layout = home_layout(&c, &Groups::default(), b, dpi, &[C::Home, C::Music]).unwrap();
+        renderer.home_dock = Some(DockMotion::default().update(layout, 1.).0);
+        let section = awl_core::performance::section(wf, hf);
+        let depth = if open { section.depth } else { 0. };
+        let field = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+            .unwrap()
+            .with_sections(vec![section], c.frame.merge_blend_radius)
+            .unwrap()
+            .with_section_depths(&[depth])
+            .unwrap();
+        let frame = FrameGeometry::from_field(b, dpi, &field).unwrap();
+        let snapshot = field.shader_snapshot(b, dpi).unwrap();
+        let out = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("../../target/festive-{name}.bgra"));
+        let mut export = |f| {
+            renderer.festive = f;
+            renderer.export_shader_frame(&frame, &snapshot, c.color().unwrap(), &out).unwrap();
+            std::fs::read(&out).unwrap()
+        };
+        let before = export(None);
+        let on = export(festive);
+        assert_ne!(before, on);
+        assert_eq!(before, export(None), "nothing left once off");
+        std::fs::write(&out, on).unwrap();
+    }
+}
 #[test]
 #[ignore = "native scene texture accounting at requested physical resolutions and DPIs"]
 fn hover_scene_texture_totals() {

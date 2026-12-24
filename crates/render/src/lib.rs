@@ -22,6 +22,7 @@ mod text_edit;
 mod terminal;
 mod fonts;
 mod extensions;
+mod festive;
 pub use fonts::PackFonts;
 mod wallpaper_picker;
 pub use system_drawer::glyph as setting_glyph;
@@ -154,6 +155,8 @@ pub struct Renderer {
     pub theme_wipe: Option<ThemeWipe>,
     paint_theme: std::cell::Cell<Option<awl_core::theme::Theme>>,
     pub logo: Option<DockIcon>,
+    /// AWL_160: the Christmas touches, in season and turned on.
+    pub festive: Option<awl_core::festive::Festive>,
     pub home_dock: Option<awl_core::home_dock::Layout>,
     dock_revision: u64,
     pub frame_underlay: bool,
@@ -219,6 +222,8 @@ struct StripScene {
                 Option<(awl_core::capture::View, u64)>,
                 Option<awl_core::status_window::View>,
                 Option<awl_core::island::View>,
+                Option<awl_core::festive::Festive>,
+                Vec<awl_core::festive::Light>,
             ),
         )>,
     >,
@@ -408,6 +413,7 @@ impl Renderer {
                 theme_wipe: None,
                 paint_theme: std::cell::Cell::new(None),
                 logo: None,
+            festive: None,
                 dock_icons: Vec::new(),
                 background_icons: Vec::new(),
                 scene_rebuilds: 0,
@@ -791,6 +797,8 @@ impl Renderer {
                             self.capture_for_band(*band),
                             self.status_for_band(*band),
                             self.island_for_band(*band),
+                            self.festive,
+                            self.lights_for_band(field, *band),
                         ),
                     ))),
                 });
@@ -869,6 +877,8 @@ impl Renderer {
                         self.capture_for_band(strip.band),
                         self.status_for_band(strip.band),
                         self.island_for_band(strip.band),
+                        self.festive,
+                        self.lights_for_band(field, strip.band),
                     ),
                 );
                 let mut old_label = strip.old_label.borrow_mut();
@@ -1161,6 +1171,7 @@ impl Renderer {
                 },
                 None,
             )?;
+            self.draw_lights(field, band)?;
             for label in &Self::labels_for_band(field, band) {
                 self.draw_shader_label(label, field, &white)?;
             }

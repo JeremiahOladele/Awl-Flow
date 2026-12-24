@@ -881,6 +881,10 @@ pub struct SettingsView {
     pub weather_editing: bool,
     /// AWL_148: the Weather location's caret and selection while editing.
     pub weather_mark: Option<crate::text_edit::Mark>,
+    /// AWL_160: "Christmas lights", the last row.
+    pub christmas_row: [f32; 4],
+    pub christmas_switch: [f32; 4],
+    pub christmas_on: bool,
     /// Highlighted row: 0 = the recording switch, 1 = the Print Screen
     /// switch, 2 = auto start, 3 = recent apps, 4.. = `sliders[n - 4]`.
     pub focus: usize,
@@ -909,7 +913,9 @@ pub struct SliderRow {
     pub text: String,
 }
 /// Rows in the Config view: four switches and the four sliders.
-pub const SETTINGS_ROWS: usize = WEATHER_ROW + 1;
+pub const SETTINGS_ROWS: usize = CHRISTMAS_ROW + 1;
+/// AWL_160: the Christmas lights switch, last.
+pub const CHRISTMAS_ROW: usize = WEATHER_ROW + 1;
 /// The weather location row comes after the sliders (AWL_120 D5).
 pub const WEATHER_ROW: usize = FIRST_SLIDER_ROW + crate::appearance::SLIDERS.len();
 /// The focus index of the auto-start switch, the recent-apps switch and
@@ -1327,6 +1333,9 @@ impl State {
                     weather_text: String::new(),
                     weather_editing: false,
                     weather_mark: None,
+                    christmas_row: rect(row_at(CHRISTMAS_ROW)),
+                    christmas_switch: rect(switch_in(row_at(CHRISTMAS_ROW))),
+                    christmas_on: true,
                     focus: 0,
                     first,
                     shown,
@@ -2197,7 +2206,8 @@ mod config_rows_tests {
     fn r4_config_rows_scroll_fit_without_overlap() {
         // 1.2.0 (AWL_120 D4, D5): Border outset slider and Weather location.
         // 1.8.0 (AWL_138): two island switches.
-        assert_eq!(SETTINGS_ROWS, 12);
+        // 2.2.0 (AWL_160): Christmas lights, last.
+        assert_eq!(SETTINGS_ROWS, 13);
         for (w, h) in [(800f32, 600f32), (1920., 1080.), (800., 400.)] {
             for scale in [1f32, 1.25, 1.5, 2.] {
                 let mut state = State::default();
@@ -2224,6 +2234,7 @@ mod config_rows_tests {
                     ];
                     rows.extend(s.sliders.iter().map(|r| r.row));
                     rows.push(s.weather_row);
+                    rows.push(s.christmas_row);
                     assert_eq!(rows.len(), SETTINGS_ROWS);
                     let shown: Vec<_> = (0..SETTINGS_ROWS).filter(|k| s.visible(*k)).collect();
                     assert_eq!(shown.len(), s.shown);

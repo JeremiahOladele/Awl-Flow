@@ -79,6 +79,8 @@ pub struct Search {
     print_screen_change: Option<bool>,
     /// "Show recent apps" (AWL_110.md) and a flip not yet applied by main.
     recent_on: bool,
+    /// AWL_160: the Christmas switch flipped, not yet applied by main.
+    christmas_change: bool,
     /// AWL_138: an island switch flipped (main re-reads the settings).
     island_change: bool,
     recent_change: Option<bool>,
@@ -921,6 +923,7 @@ impl Search {
             print_screen: true,
             print_screen_change: None,
             recent_on: false,
+            christmas_change: false,
             island_change: false,
             recent_change: None,
             weather_edit: None,
@@ -1416,6 +1419,8 @@ impl Search {
             Some(app_search::ISLAND_ROW)
         } else if on_island_top {
             Some(app_search::ISLAND_TOP_ROW)
+        } else if app_search::contains(view.christmas_row, x, y) {
+            Some(app_search::CHRISTMAS_ROW)
         } else {
             None
         };
@@ -1520,6 +1525,19 @@ impl Search {
             None => true,
         }
     }
+    /// AWL_160: the Christmas lights, on when unset.
+    pub fn christmas_on(&self) -> bool {
+        self.settings.christmas_lights.unwrap_or(true)
+    }
+    fn toggle_christmas(&mut self, i: usize) {
+        self.settings.christmas_lights = Some(!self.christmas_on());
+        self.christmas_change = true;
+        self.save_settings(i);
+    }
+    /// Whether the Christmas switch flipped since the last call.
+    pub fn take_christmas_change(&mut self) -> bool {
+        std::mem::take(&mut self.christmas_change)
+    }
     fn toggle_recent(&mut self, i: usize) {
         self.recent_on = !self.recent_on;
         self.settings.recent_apps = Some(self.recent_on);
@@ -1585,6 +1603,7 @@ impl Search {
                         0 => self.toggle_recordings(i),
                         1 => self.toggle_print_screen(i),
                         app_search::AUTOSTART_ROW => self.toggle_autostart(i),
+                        app_search::CHRISTMAS_ROW => self.toggle_christmas(i),
                         _ => self.toggle_recent(i),
                     }
                 }
@@ -1889,6 +1908,7 @@ impl Search {
             0x0d | 0x20 if focus == app_search::RECENT_ROW => self.toggle_recent(i),
             0x0d | 0x20 if focus == app_search::ISLAND_ROW => self.toggle_island(i, false),
             0x0d | 0x20 if focus == app_search::ISLAND_TOP_ROW => self.toggle_island(i, true),
+            0x0d | 0x20 if focus == app_search::CHRISTMAS_ROW => self.toggle_christmas(i),
             0x26 | 0x28 => {
                 let focus = if key == 0x26 {
                     focus.saturating_sub(1)
@@ -1952,6 +1972,7 @@ impl Search {
             "hide_from_recordings" => sw(self.hide_recordings),
             "print_screen_capture" => sw(self.print_screen),
             "recent_apps" => sw(self.recent_on),
+            "christmas_lights" => sw(self.christmas_on()),
             "start_with_windows" => sw(self.autostart_on),
             "frost" => slider(Slider::Frost),
             "element_contrast" => slider(Slider::Contrast),
@@ -1982,6 +2003,11 @@ impl Search {
             "print_screen_capture" => {
                 if sw(self.print_screen) {
                     self.toggle_print_screen(i);
+                }
+            }
+            "christmas_lights" => {
+                if sw(self.christmas_on()) {
+                    self.toggle_christmas(i);
                 }
             }
             "recent_apps" => {
@@ -3661,6 +3687,7 @@ impl Search {
                 settings.recent_on = self.recent_on;
                 settings.island_on = self.settings.island_always_on.unwrap_or(false);
                 settings.island_top_on = self.settings.island_above_fullscreen.unwrap_or(false);
+                settings.christmas_on = self.settings.christmas_lights.unwrap_or(true);
                 settings.weather_editing = self.weather_edit.is_some();
                 settings.weather_text = self
                     .weather_edit
@@ -3775,6 +3802,9 @@ mod appearance_controller_tests {
         // 1.2.0: Border outset is the last slider and Weather location
         // the last row.
         // 1.8.0: two island switches come before the sliders.
+        // 2.2.0: Christmas lights is the last row, after it.
+        assert_eq!(search.settings_focus[0], app_search::CHRISTMAS_ROW);
+        search.settings_key(0, 0x26);
         assert_eq!(search.settings_focus[0], SLIDERS.len() + 6);
         assert_eq!(search.settings_focus[0], app_search::WEATHER_ROW);
         // Left/Right on the weather row change no slider.
@@ -3898,7 +3928,7 @@ mod appearance_controller_tests {
         search.states[0].text(">conf");
         search.action(0, Action::Command(5), &[]);
         assert!(search.states[0].settings);
-        for _ in 0..20 {
+        for _ in 0..app_search::WEATHER_ROW {
             search.settings_key(0, 0x28);
         }
         assert_eq!(search.settings_focus[0], app_search::WEATHER_ROW);
@@ -3921,6 +3951,38 @@ mod appearance_controller_tests {
         search.settings_key(0, 0x0d);
         assert_eq!(search.take_weather_change().as_deref(), Some(""));
         assert_eq!(search.weather_place(), None);
+    }
+    /// AWL_160 C3: Christmas lights are on when unset, flip on their row
+    /// (keyboard and terminal), are saved, and are reported once.
+    #[test]
+    fn c3_config_christmas_switch_flips_and_reports_once() {
+        let mut search = Search::new(1, false).unwrap();
+        assert!(search.christmas_on() && !search.take_christmas_change());
+        search.states[0].show();
+        search.states[0].text(">conf");
+        search.action(0, Action::Command(5), &[]);
+        for _ in 0..app_search::CHRISTMAS_ROW {
+            search.settings_key(0, 0x28);
+        }
+        assert_eq!(search.settings_focus[0], app_search::CHRISTMAS_ROW);
+        search.settings_key(0, 0x0d);
+        assert!(!search.christmas_on() && search.take_christmas_change());
+        assert!(!search.take_christmas_change(), "reported once");
+        assert_eq!(search.settings.christmas_lights, Some(false));
+        search.term_config("christmas_lights", "off").unwrap();
+        assert!(!search.take_christmas_change(), "already off");
+        search.term_config("christmas_lights", "on").unwrap();
+        assert!(search.christmas_on() && search.take_christmas_change());
+        assert_eq!(search.term_config_value("christmas_lights"), "on");
+        assert_eq!(search.take_recent_change(), None, "other switches untouched");
+        // A click on its switch.
+        search.states[0].growth.advance(1.);
+        let view = search.states[0].view(800., 600., 1., &[], false).unwrap();
+        let s = view.settings.unwrap();
+        let (x, y) = (s.christmas_switch[0] + 4., (s.christmas_row[1] + s.christmas_row[3]) / 2.);
+        search.settings_event(0, Kind::Down, x, y, &s);
+        search.settings_event(0, Kind::Up, x, y, &s);
+        assert!(!search.christmas_on() && search.take_christmas_change());
     }
     #[test]
     fn r5_config_recent_switch_flips_and_reports_once() {

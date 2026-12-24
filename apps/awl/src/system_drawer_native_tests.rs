@@ -373,6 +373,10 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                         ("runner-dot", Tab::Notifications, None, FeedState::Ready),
                         // AWL_146: the game picker (hovered) and Awl Snake.
                         ("runner-pick", Tab::Notifications, None, FeedState::Empty),
+                        // AWL_160: the same scenes at Christmas.
+                        ("runner-festive-idle", Tab::Notifications, None, FeedState::Empty),
+                        ("runner-festive-running", Tab::Notifications, None, FeedState::Empty),
+                        ("runner-festive-duck", Tab::Notifications, None, FeedState::Empty),
                         ("snake-ready", Tab::Notifications, None, FeedState::Empty),
                         ("snake-running", Tab::Notifications, None, FeedState::Empty),
                         ("snake-over", Tab::Notifications, None, FeedState::Empty),
@@ -393,6 +397,9 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                 };
             for &(name, tab, selected, feed) in variants {
                 drawer.set_ext_pages(if name == "ext-page" { vec![pulse_page()] } else { Vec::new() });
+                renderer.festive = name
+                    .contains("festive")
+                    .then(|| awl_core::festive::state(true, 12, 25, 7).unwrap());
                 drawer.tab = tab;
                 drawer.feed = feed;
                 drawer.drag = None;
@@ -460,7 +467,7 @@ fn drawer_native_progress_exact_input_stable_surfaces() {
                     (renderer.system_drawer.as_mut(), name.starts_with("runner-"))
                 {
                     let viewport = drawer.layout(fw, fh, &tiles).viewport;
-                    let mut game = synthetic_game(name);
+                    let mut game = synthetic_game(&name.replace("-festive", ""));
                     if name == "runner-extra" {
                         game.extras = vec!["Space Dash".into(), "Neon Snake".into()];
                     }

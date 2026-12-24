@@ -141,6 +141,11 @@ impl Renderer {
                 None,
                 None,
             );
+            // AWL_160: a Santa hat over the mark's top.
+            if self.festive.is_some() {
+                let w = r[2] - r[0];
+                self.santa_hat(r[0] + w * 0.2, r[0] + w * 0.8, r[1] + w * 0.24)?;
+            }
         }
         Ok(())
     }

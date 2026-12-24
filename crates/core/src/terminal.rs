@@ -159,7 +159,7 @@ pub enum KeyKind {
     Number(f64, f64),
     Text,
 }
-pub const CONFIG: [(&str, KeyKind, &str); 15] = [
+pub const CONFIG: [(&str, KeyKind, &str); 16] = [
     ("hide_from_recordings", KeyKind::Switch, "Hide Awl from screenshots and recordings"),
     ("print_screen_capture", KeyKind::Switch, "Print Screen opens Awl Capture"),
     ("recent_apps", KeyKind::Switch, "The dock's Recent apps"),
@@ -175,6 +175,7 @@ pub const CONFIG: [(&str, KeyKind, &str); 15] = [
     ("island_above_fullscreen", KeyKind::Switch, "The island over fullscreen apps"),
     ("capture_quality", KeyKind::Number(360., 2160.), "Recording height in pixels"),
     ("capture_microphone", KeyKind::Switch, "Record the microphone"),
+    ("christmas_lights", KeyKind::Switch, "Christmas lights, 1 December to 1 January"),
 ];
 pub fn config_kind(key: &str) -> Option<KeyKind> {
     CONFIG.iter().find(|c| c.0 == key).map(|c| c.1)

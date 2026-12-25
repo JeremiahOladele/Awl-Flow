@@ -40,6 +40,40 @@ fn compact_shell_layout_keeps_scaled_input_and_motion_aligned() {
         }
     }
 }
+/// AWL_160 (2.2.1): with every section the running app reserves, all closed,
+/// the string of lights is whole at the thinnest, bundled and default border.
+#[test]
+fn c2_closed_live_sections_hide_no_lights() {
+    let mut c = Config::load(None).unwrap();
+    for outset in [6., 12., 26., 48.] {
+        set_outset(&mut c, outset);
+        for (w, h, dpi) in [(1600, 900, 96), (1920, 1080, 120), (3840, 2160, 144)] {
+            let s = f64::from(dpi) / 96.;
+            let (wf, hf) = (f64::from(w) / s, f64::from(h) / s);
+            let b = Rect { x: 0, y: 0, width: w, height: h };
+            let mut nominal = hover_detail::sections(&c, wf, hf, &hover_detail::Detail::default()).unwrap();
+            system_drawer::reserve(&mut nominal, wf, hf, 0.);
+            awl_core::performance::reserve(&mut nominal, wf, hf);
+            awl_core::capture::reserve(&mut nominal);
+            awl_core::status_window::reserve(&mut nominal, wf, hf);
+            awl_core::island::reserve(&mut nominal, awl_core::island::H / 2.);
+            awl_core::core_extension::reserve(&mut nominal, &[]);
+            let depths = vec![0.; nominal.len()];
+            let count = |sections: Vec<awl_core::Section>, depths: &[f64]| {
+                let f = BorderField::new(wf, hf, c.border_spec(wf, hf).unwrap())
+                    .unwrap()
+                    .with_sections(sections, c.frame.merge_blend_radius)
+                    .unwrap()
+                    .with_section_depths(depths)
+                    .unwrap();
+                awl_core::festive::lights(&f.shader_snapshot(b, dpi).unwrap(), 0).len()
+            };
+            let whole = count(Vec::new(), &[]);
+            assert!(whole > 40, "{whole}");
+            assert_eq!(count(nominal, &depths), whole, "{w}x{h}@{dpi} outset {outset}");
+        }
+    }
+}
 /// AWL_160 C4: the lights and hat draw in season only; with festive off the
 /// frame is byte-identical to one drawn before it was ever set. Previews of
 /// the whole border, and with the top panel open (synthetic content only).
@@ -60,7 +94,16 @@ fn c4_festive_border_exports() {
         running: false,
     });
     let festive = awl_core::festive::state(true, 12, 25, 7);
-    for (name, w, h, dpi, open) in [("96", 1600, 900, 96, false), ("144", 1920, 1080, 144, false), ("open", 1600, 900, 96, true)] {
+    // 2.2.1: "thin" is the owner's own Border outset, the slider's smallest.
+    let mut c = c;
+    for (name, w, h, dpi, open, outset) in [
+        ("96", 1600, 900, 96, false, 12.),
+        ("144", 1920, 1080, 144, false, 12.),
+        ("open", 1600, 900, 96, true, 12.),
+        ("thin", 1600, 900, 96, false, 6.),
+        ("default", 1600, 900, 96, false, 26.),
+    ] {
+        set_outset(&mut c, outset);
         let b = Rect { x: 0, y: 0, width: w, height: h };
         let s = f64::from(dpi) / 96.;
         let (wf, hf) = (f64::from(w) / s, f64::from(h) / s);
@@ -86,6 +129,21 @@ fn c4_festive_border_exports() {
         let before = export(None);
         let on = export(festive);
         assert_ne!(before, on);
+        // Lights along the top, right and bottom borders.
+        let px = |x: usize, y: usize| (y * w as usize + x) * 4;
+        let differs = |xs: std::ops::Range<usize>, ys: std::ops::Range<usize>| {
+            ys.flat_map(|y| xs.clone().map(move |x| (x, y)))
+                .filter(|&(x, y)| before[px(x, y)..][..4] != on[px(x, y)..][..4])
+                .count()
+        };
+        let (wu, hu) = (w as usize, h as usize);
+        for (edge, n) in [
+            ("top", differs(100..wu - 100, 0..6)),
+            ("bottom", differs(100..wu - 100, hu - 6..hu)),
+            ("right", differs(wu - 6..wu, 100..hu - 100)),
+        ] {
+            assert!(n > 100, "{name} {edge}: {n}");
+        }
         assert_eq!(before, export(None), "nothing left once off");
         std::fs::write(&out, on).unwrap();
     }

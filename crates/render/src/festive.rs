@@ -1,7 +1,7 @@
 //! Christmas touches (AWL_160.md): string lights along the border, the Santa
 //! hat, and Awl Runner's presents and baubles. All drawn from shapes.
 use super::*;
-use awl_core::festive::{BULB, COLOURS, Light, lights};
+use awl_core::festive::{COLOURS, Light, lights};
 
 const BULBS: [[f32; 3]; COLOURS] = [
     [0.96, 0.26, 0.24],
@@ -75,10 +75,16 @@ impl Renderer {
                 self.d2d.FillEllipse(&oval(c, 10. * k, 10. * k), halo);
                 self.d2d.FillEllipse(&oval(c, 6. * k, 6. * k), glow);
                 let n = l.inward;
-                let (long, wide) = (BULB[0] * k, BULB[1] * k);
-                let base = [c[0] - n[0] * long, c[1] - n[1] * long];
+                let (along, across) = (l.half[0] * s, l.half[1] * s);
+                // The cap: towards the wire, or at one end of a bulb that
+                // lies along a thin border.
+                let base = if along > across {
+                    [c[0] - n[1].abs() * along, c[1] - n[0].abs() * along]
+                } else {
+                    [c[0] - n[0] * across, c[1] - n[1] * across]
+                };
                 self.d2d.FillEllipse(&oval(base, 1.3 * k, 1.3 * k), &cap);
-                let (rx, ry) = if n[0] == 0. { (wide, long) } else { (long, wide) };
+                let (rx, ry) = if n[0] == 0. { (along, across) } else { (across, along) };
                 self.d2d.FillEllipse(&oval(c, rx, ry), ink);
                 self.d2d.FillEllipse(&oval([c[0] - 0.6 * k, c[1] - 0.8 * k], 0.6 * k, 0.8 * k), &shine);
             }

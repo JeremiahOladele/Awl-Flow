@@ -28,9 +28,11 @@ pub const COLOURS: usize = 5;
 pub const SPACING: f32 = 46.;
 /// Kept clear at each end of a border piece, for the corners.
 const INSET: f32 = 40.;
-/// Thinner borders have no room for lights.
-pub const MIN_BORDER: f32 = 8.;
-/// A bulb's half length and half width at size 1 (DIP).
+/// Thinner borders have no room for lights (Border outset's smallest is 6).
+pub const MIN_BORDER: f32 = 4.;
+/// Thinner borders lay their bulbs along the string, as wide as they fit.
+pub const THIN: f32 = 10.;
+/// A hanging bulb's half length and half width at size 1 (DIP).
 pub const BULB: [f32; 2] = [3., 2.1];
 
 /// One bulb and its half spans of wire. Monitor-local DIP.
@@ -44,6 +46,8 @@ pub struct Light {
     /// Into the screen (unit).
     pub inward: [f32; 2],
     pub size: f32,
+    /// Half extents along the border and across it.
+    pub half: [f32; 2],
     pub colour: usize,
 }
 
@@ -105,11 +109,18 @@ pub fn lights(field: &ShaderField, phase: u32) -> Vec<Light> {
             if hidden {
                 continue;
             }
+            // Depths of the bulb, the wire's ends and its sag.
+            let (centre, ends, sag, half) = if t < THIN {
+                (t / 2., t * 0.25, t * 0.75, [t * 0.7, t * 0.37])
+            } else {
+                (t - 5. * k, t - 9.5 * k, t - 6.5 * k, [BULB[1] * k, BULB[0] * k])
+            };
             out.push(Light {
-                bulb: at(mid, t - 5. * k),
-                from: at(a, t - 9.5 * k),
-                sag: at(mid, t - 6.5 * k),
-                to: at(a + SPACING, t - 9.5 * k),
+                bulb: at(mid, centre),
+                from: at(a, ends),
+                sag: at(mid, sag),
+                to: at(a + SPACING, ends),
+                half,
                 inward,
                 size: k,
                 colour: (i as usize + phase as usize) % COLOURS,
@@ -146,14 +157,15 @@ mod tests {
     #[test]
     fn c2_lights_stay_inside_the_border_and_clear_of_panels() {
         for (w, h) in [(1920., 1080.), (800., 600.), (1080., 1920.)] {
-            for t in [8., 12., 26., 48.] {
+            // 2.2.1: every Border outset the slider allows (6 to 48) has lights.
+            for t in (6..=48).step_by(2).map(f64::from) {
                 let l = lights(&field(w, h, t, vec![], &[]), 0);
                 assert!(l.len() > 10, "{w}x{h} {t}: {}", l.len());
                 for b in &l {
                     let d = [b.bulb[1], w as f32 - b.bulb[0], h as f32 - b.bulb[1]]
                         .into_iter()
                         .fold(f32::MAX, f32::min);
-                    assert!(d - BULB[0] * b.size >= 0. && d + BULB[0] * b.size <= t as f32, "{b:?} {t}");
+                    assert!(d - b.half[1] >= 0. && d + b.half[1] <= t as f32 && b.half[1] >= 2., "{b:?} {t}");
                     assert!(b.bulb[0] > t as f32, "none on the left edge");
                 }
                 let next = lights(&field(w, h, t, vec![], &[]), 1);
@@ -163,7 +175,6 @@ mod tests {
                 }
             }
         }
-        assert!(lights(&field(1920., 1080., 6., vec![], &[]), 0).is_empty());
         // The open top panel clears its stretch; closed, the string is whole.
         let whole = lights(&field(1920., 1080., 12., vec![], &[]), 0).len();
         let section = performance::section(1920., 1080.);

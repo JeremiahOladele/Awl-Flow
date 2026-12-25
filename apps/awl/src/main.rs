@@ -6714,10 +6714,10 @@ mod identity_manifest_tests {
         );
         assert_eq!(attr(package, "Application", "Executable"), "Awl-Flow.exe");
         // AWL_100.md U6: publisher CN=Awl-Flow (the unsigned-package OID is
-        // refused in an exe manifest), version 2.2.0.0; common controls 6
+        // refused in an exe manifest), version 2.2.1.0; common controls 6
         // for the update task dialog.
         assert_eq!(attr(package, "Identity", "Publisher"), "CN=Awl-Flow");
-        assert_eq!(attr(package, "Identity", "Version"), "2.2.0.0");
+        assert_eq!(attr(package, "Identity", "Version"), "2.2.1.0");
         assert!(embedded.contains("Microsoft.Windows.Common-Controls\" version=\"6.0.0.0\""));
         let capabilities: Vec<&str> = package
             .match_indices("Capability Name=\"")
